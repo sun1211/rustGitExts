@@ -62,7 +62,7 @@ export default [
         // Convention §7: no TS `enum`, use `as const` objects instead.
         { selector: "TSEnumDeclaration", message: "No TS enum (convention §7). Use `as const` + a derived union type." },
       ],
-      "no-console": ["warn", { allow: [] }],
+      "no-console": "warn",
       "unicorn/no-null": "off",
       "import/no-default-export": "error",
       "import/extensions": ["error", "always", { ignorePackages: true }],

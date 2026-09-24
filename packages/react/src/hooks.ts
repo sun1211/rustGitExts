@@ -36,7 +36,8 @@ function useRepoQuery<T>(load: () => Promise<T>, deps: readonly unknown[]): Asyn
           setState({ data: undefined, isLoading: false, error: error instanceof Error ? error : new Error(String(error)) });
         }
       });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    // `deps` is caller-supplied on purpose (each use*Thing hook below picks its own dependency
+    // list, e.g. a JSON-stringified filter) — this wrapper intentionally isn't statically analyzable.
   }, deps);
 
   useEffect(() => {

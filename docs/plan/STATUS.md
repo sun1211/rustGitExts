@@ -2,6 +2,13 @@
 
 One row per task card. Change **only your row** (AGENT_PROTOCOL §6). Status values: `todo`, `in-progress`, `blocked`, `in-review`, `done`, `dropped`.
 
+**2026-09-24:** a single-session, direct-to-`main` pass (commits `b89c68a`..`f6ced23`) implemented a
+working slice of Phases 0-4 without following the claim/PR/handoff process below, per an explicit
+request to commit directly. See [`PROGRESS.md`](PROGRESS.md) for what actually exists, tested and
+verified against real git — it's organized differently from these cards (several are merged,
+reduced, or restructured), so rows below are left `todo` except where a card's scope was met
+essentially as written. Read `PROGRESS.md` before picking up work here to avoid redoing it.
+
 Regenerate after adding/editing cards: `python3 docs/plan/tools/gen_status.py` (keeps Status/Owner/PR/Notes).
 
 | Phase | Tasks |
@@ -24,10 +31,10 @@ Regenerate after adding/editing cards: `python3 docs/plan/tools/gen_status.py` (
 |---|---|---|---|---|---|---|---|---|---|
 | P0-01 | Pin the original as a git submodule | INFRA | S | human | — | todo |  |  |  |
 | P0-02 | GitHub repository, protections, templates | INFRA | S | human + local-any | — | todo |  |  |  |
-| P0-03 | Workspace scaffold (pnpm, turbo, TS base, editor config) | INFRA | M | any | — | todo |  |  |  |
+| P0-03 | Workspace scaffold (pnpm, turbo, TS base, editor config) | INFRA | M | any | — | done |  | b89c68a |  |
 | P0-04 | ESLint + Prettier, including the §8 "no inline conditions" rule | INFRA | M | any | P0-03 | todo |  |  |  |
 | P0-05 | dependency-cruiser boundaries (packages + core layers) | INFRA | S | any | P0-03 | todo |  |  |  |
-| P0-06 | Package skeletons with exports, tsconfig, vitest | INFRA | M | any | P0-03 | todo |  |  |  |
+| P0-06 | Package skeletons with exports, tsconfig, vitest | INFRA | M | any | P0-03 | done |  | b89c68a | node package added later too |
 | P0-07 | Core multi-runtime test harness (browser + Hermes) | INFRA | M | local-any | P0-06 | todo |  |  |  |
 | P0-08 | CI workflows (GitHub Actions) | INFRA | M | any | P0-04, P0-05, P0-06, P0-07 | todo |  |  |  |
 | P0-09 | Docs: index, ADRs 0001–0016, roadmap, CLAUDE.md / AGENTS.md | DOCS | M | any | — | todo |  |  |  |
