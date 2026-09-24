@@ -4,7 +4,7 @@
  * read-side members, `RevisionReader.BuildArguments`, `GetAllChangedFilesOutputParser` callers.
  */
 import { ArgumentBuilder, GitArgumentBuilder } from "../args/argument-builder.js";
-import { LOG_RECORD_FORMAT, REF_FORMAT } from "../formats.js";
+import { LOG_RECORD_FORMAT, REF_FORMAT, STASH_RECORD_FORMAT } from "../formats.js";
 import { readCommand, type GitCommand } from "./types.js";
 
 /** `git --version` (Contract, convention §11.3). */
@@ -165,9 +165,9 @@ export function describe(revision: string, options: { readonly tags?: boolean; r
   return readCommand(builder.toArgv());
 }
 
-/** `git stash list -z` in the Contract log format, so stash entries parse like revisions. */
+/** `git stash list -z` in the log format plus a `%gd` reflog selector, so entries parse like revisions. */
 export function stashList(): GitCommand {
-  return readCommand(["stash", "list", "-z", `--pretty=format:${LOG_RECORD_FORMAT}`]);
+  return readCommand(["stash", "list", "-z", `--pretty=format:${STASH_RECORD_FORMAT}`]);
 }
 
 /** `git reflog show -z` for one ref (default `HEAD`). */
