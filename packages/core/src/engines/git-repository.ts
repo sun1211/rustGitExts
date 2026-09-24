@@ -1,0 +1,107 @@
+/**
+ * The `GitRepository` engine interface (architect §4.4): the one surface every service calls, so
+ * services never know whether they're talking to the cli engine or (future) isogit. Implemented
+ * in core (`engines/cli`, `engines/isogit`) — this is not a platform capability interface.
+ */
+import type { ObjectId, RelativePath } from "../domain/primitives.js";
+import type { GitRevision } from "../domain/models/revision.js";
+import type { GitRef } from "../domain/models/refs.js";
+import type { GitItemStatus } from "../domain/models/status.js";
+import type { RepoState } from "../domain/models/repo-state.js";
+import type { BlameLine } from "../domain/models/blame.js";
+import type { GitCommand } from "../git/commands/types.js";
+import type { DiffOptions, LogOptions, RefsFilter, StatusOptions } from "../git/commands/index.js";
+
+/**
+ * A feature an engine may fully, partly, or not at all support (architect §4.5). The UI reads
+ * `capabilities` and hides/disables features from this data — it never branches on engine/platform.
+ */
+export type EngineFeature =
+  | "log"
+  | "status"
+  | "diff"
+  | "blame"
+  | "commit"
+  | "amend"
+  | "stage-lines"
+  | "branch"
+  | "tag"
+  | "checkout"
+  | "merge"
+  | "rebase"
+  | "rebase-interactive"
+  | "cherry-pick"
+  | "revert"
+  | "reset"
+  | "stash"
+  | "clean"
+  | "fetch"
+  | "pull"
+  | "push"
+  | "clone"
+  | "remotes-ssh"
+  | "remotes-https"
+  | "submodules"
+  | "worktrees"
+  | "sparse-checkout"
+  | "bisect"
+  | "reflog"
+  | "notes"
+  | "gpg-sign"
+  | "gpg-verify"
+  | "format-patch"
+  | "apply-patch"
+  | "archive"
+  | "gc"
+  | "fsck"
+  | "lfs"
+  | "hooks"
+  | "external-tools"
+  | "console";
+
+export type EngineCapabilityLevel = "full" | "partial" | "none";
+export type EngineCapabilities = Readonly<Record<EngineFeature, EngineCapabilityLevel>>;
+
+export interface DiffRequest extends DiffOptions {
+  readonly path: string;
+  readonly contextLines?: number;
+}
+export interface DiffResult {
+  readonly patch: string;
+}
+
+export interface BlameRequest {
+  readonly path: string;
+  readonly revision?: string;
+}
+
+export interface OperationSink {
+  onOutput?(chunk: string): void;
+}
+export type OperationResultKind = "succeeded" | "failed" | "cancelled";
+export interface OperationResult {
+  readonly kind: OperationResultKind;
+  readonly stdout: string;
+  readonly stderr: string;
+  readonly exitCode: number;
+}
+
+/** The engine surface `services/` calls (architect §4.4). Unsupported members throw `UnsupportedByEngineError`. */
+export interface GitRepository {
+  readonly capabilities: EngineCapabilities;
+  readonly workingDir: string;
+
+  getState(): Promise<RepoState>;
+  /** Batches of revisions, newest first (`RevisionService` streams these to the UI). */
+  readRevisions(filter: LogOptions, signal?: AbortSignal): AsyncIterable<readonly GitRevision[]>;
+  getRefs(query?: RefsFilter): Promise<readonly GitRef[]>;
+  getStatus(query?: StatusOptions): Promise<readonly GitItemStatus[]>;
+  getDiff(request: DiffRequest): Promise<DiffResult>;
+  getBlame(request: BlameRequest, signal?: AbortSignal): Promise<readonly BlameLine[]>;
+  getFileContent(revision: string, path: string): Promise<string>;
+  getConflictedFilePaths(): Promise<readonly RelativePath[]>;
+  getMergeBase(revisions: readonly string[]): Promise<ObjectId | undefined>;
+
+  /** Runs any `GitCommand` — the general escape hatch mutating services use via `OperationService`. */
+  execute(command: GitCommand, sink?: OperationSink, signal?: AbortSignal): Promise<OperationResult>;
+}

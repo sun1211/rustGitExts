@@ -10,6 +10,7 @@
     "./log": { "types": "./dist/log/index.d.ts", "default": "./dist/log/index.js" },
     "./interfaces": { "types": "./dist/interfaces/index.d.ts", "default": "./dist/interfaces/index.js" },
     "./git": { "types": "./dist/git/index.d.ts", "default": "./dist/git/index.js" },
+    "./engines": { "types": "./dist/engines/index.d.ts", "default": "./dist/engines/index.js" },
     "./testing": { "types": "./dist/testing/index.d.ts", "default": "./dist/testing/index.js" }
   },
   "scripts": {

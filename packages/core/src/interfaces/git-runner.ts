@@ -9,9 +9,9 @@ export interface GitRunRequest {
   /** Built only by `core/git/commands` + `ArgumentBuilder` — never assembled ad hoc (convention §11.1). */
   readonly argv: readonly string[];
   readonly cwd: string;
-  readonly env?: Readonly<Record<string, string>>;
-  readonly stdin?: Uint8Array;
-  readonly interactive?: InteractiveHooks;
+  readonly env?: Readonly<Record<string, string>> | undefined;
+  readonly stdin?: Uint8Array | undefined;
+  readonly interactive?: InteractiveHooks | undefined;
 }
 
 /** Askpass/editor callbacks for a git process that may prompt interactively (convention §7.6). */

@@ -1,0 +1,337 @@
+/**
+ * `GitModule`: the repository engine built only on `GitRunner` + `TextCodec` (architect §4.3,
+ * Original: `GitModule.cs`). One repository session = one `GitModule` instance (convention §11.3);
+ * a submodule gets its own. Ports the subset of `IGitModule` (Appendix A) that
+ * `CliGitRepository` needs; the rest is added as later services need it.
+ */
+import { parseObjectId, tryParseObjectId, type ObjectId } from "../domain/primitives.js";
+import type { GitRevision } from "../domain/models/revision.js";
+import type { GitRef } from "../domain/models/refs.js";
+import type { GitItemStatus } from "../domain/models/status.js";
+import type { Remote, AheadBehind } from "../domain/models/remote.js";
+import type { Stash } from "../domain/models/stash.js";
+import type { Submodule, Worktree } from "../domain/models/submodule.js";
+import type { BlameLine } from "../domain/models/blame.js";
+import type { RepoState } from "../domain/models/repo-state.js";
+import type { GitRunner, TextCodec } from "../interfaces/git-runner.js";
+import { commands, type DiffOptions, type GitCommand, type LogOptions, type RefsFilter, type StatusOptions } from "./commands/index.js";
+import { CommandCache, runGit } from "./execution.js";
+import {
+  parseBlamePorcelain,
+  parseConfigListOutput,
+  parseDiffNameStatus,
+  parseForEachRefOutput,
+  parseLogOutput,
+  parseLsFilesStageOutput,
+  parseLsTreeOutput,
+  parseStashListOutput,
+  parseStatusPorcelainV2,
+  parseSubmoduleStatusOutput,
+  parseWorktreeListOutput,
+  getLastConfigValue,
+  type TreeEntry,
+} from "./parsers/index.js";
+import type { RelativePath } from "../domain/primitives.js";
+import { parseGitVersion, type GitVersion } from "./version.js";
+
+export interface GitModuleDeps {
+  readonly runner: GitRunner;
+  readonly codec: TextCodec;
+  readonly workingDir: string;
+  /** `i18n.commitEncoding`/`i18n.logOutputEncoding`; defaults to UTF-8 (convention §7). */
+  readonly encoding?: string;
+}
+
+/** Builds `GitModule` for one repository working directory (Original: `new GitModule(path)`). */
+export class GitModule {
+  readonly workingDir: string;
+  private readonly runner: GitRunner;
+  private readonly codec: TextCodec;
+  private readonly encoding: string;
+  private readonly cache = new CommandCache();
+
+  constructor(deps: GitModuleDeps) {
+    this.runner = deps.runner;
+    this.codec = deps.codec;
+    this.workingDir = deps.workingDir;
+    this.encoding = deps.encoding ?? "utf-8";
+  }
+
+  /** Runs any `GitCommand` (the low-level escape hatch `OperationService` and read helpers below both use). */
+  async execute(command: GitCommand, options: { readonly signal?: AbortSignal | undefined; readonly acceptExitCodes?: readonly number[] | undefined } = {}) {
+    const result = await runGit(this.runner, this.codec, command, {
+      cwd: this.workingDir,
+      encoding: this.encoding,
+      signal: options.signal,
+      acceptExitCodes: options.acceptExitCodes,
+    });
+    // Invalidate the read-only cache for any command that can have changed refs/index/worktree.
+    if (command.changesRepoState) {
+      this.cache.invalidate();
+    }
+    return result;
+  }
+
+  /** Runs a read command and caches its decoded stdout by argv (Original: `CommandCache`). */
+  private async runCached(command: GitCommand, options: { readonly acceptExitCodes?: readonly number[] } = {}): Promise<string> {
+    const cached = this.cache.get(command.argv, this.workingDir);
+    if (cached !== undefined) {
+      return cached;
+    }
+    const result = await this.execute(command, options);
+    // Only read commands are ever cached; execute() already invalidates on a mutate command,
+    // so it's safe to always store here — a mutate command's own result is simply never reused.
+    this.cache.set(command.argv, this.workingDir, result.stdout);
+    return result.stdout;
+  }
+
+  // ---------------------------------------------------------------------
+  // Identity & version
+  // ---------------------------------------------------------------------
+
+  async getVersion(): Promise<GitVersion> {
+    const result = await this.execute(commands.version());
+    return parseGitVersion(result.stdout);
+  }
+
+  /** `undefined` when HEAD is detached (Original: GitModule.GetSelectedBranch / IsDetachedHead). */
+  async getCurrentBranch(): Promise<string | undefined> {
+    const result = await this.execute(commands.revParse(["--abbrev-ref", "HEAD"]), { acceptExitCodes: [128] });
+    const branch = result.stdout.trim();
+    return branch.length === 0 || branch === "HEAD" ? undefined : branch;
+  }
+
+  async isDetachedHead(): Promise<boolean> {
+    return (await this.getCurrentBranch()) === undefined;
+  }
+
+  // ---------------------------------------------------------------------
+  // Repo state (merge/rebase/bisect/cherry-pick/revert in progress)
+  // ---------------------------------------------------------------------
+
+  /**
+   * Reads mid-operation state via plumbing pseudo-refs, so `GitModule` never needs `FileSystem`
+   * access (architect §4.3: "built only on GitRunner + TextCodec"). `git rev-parse --verify -q
+   * <REF>` exits 0 only when that ref exists.
+   *
+   * Known gap: rebase step/total counts and interactive-vs-not require reading files under
+   * `.git/rebase-merge/` — not available without a `FileSystem` dependency. `RebaseService`
+   * (Phase 5) takes an optional `FileSystem` to fill these in; here they default to 0/false.
+   */
+  async getState(): Promise<RepoState> {
+    const [mergeHead, cherryPickHead, revertHead, rebaseHead, bisectRefs] = await Promise.all([
+      this.refExists("MERGE_HEAD"),
+      this.refExists("CHERRY_PICK_HEAD"),
+      this.refExists("REVERT_HEAD"),
+      this.refExists("REBASE_HEAD"),
+      this.getRefs("all").then((refs) => refs.filter((r) => r.kind === "bisect" || r.kind === "bisect-good" || r.kind === "bisect-bad")),
+    ]);
+
+    if (mergeHead) {
+      return { kind: "merging", hasConflicts: await this.hasUnmergedFiles() };
+    }
+    if (cherryPickHead) {
+      return { kind: "cherry-picking", hasConflicts: await this.hasUnmergedFiles() };
+    }
+    if (revertHead) {
+      return { kind: "reverting", hasConflicts: await this.hasUnmergedFiles() };
+    }
+    if (rebaseHead) {
+      return { kind: "rebasing", step: 0, total: 0, hasConflicts: await this.hasUnmergedFiles() };
+    }
+    if (bisectRefs.length > 0) {
+      return { kind: "bisecting" };
+    }
+    return { kind: "clean" };
+  }
+
+  private async refExists(ref: string): Promise<boolean> {
+    const result = await this.execute(commands.revParse(["--verify", "-q", ref]), { acceptExitCodes: [1, 128] });
+    return result.exitCode === 0;
+  }
+
+  private async hasUnmergedFiles(): Promise<boolean> {
+    const conflicts = await this.getConflictedFilePaths();
+    return conflicts.length > 0;
+  }
+
+  /** Paths with an unresolved conflict: any index entry at stage 2 or 3 (ours/theirs). */
+  async getConflictedFilePaths(): Promise<readonly RelativePath[]> {
+    const result = await this.execute(commands.lsFilesStage(), {});
+    const entries = parseLsFilesStageOutput(result.stdout);
+    const paths = new Set<RelativePath>();
+    for (const entry of entries) {
+      if (entry.stage > 1) {
+        paths.add(entry.path);
+      }
+    }
+    return [...paths];
+  }
+
+  // ---------------------------------------------------------------------
+  // Refs & revisions
+  // ---------------------------------------------------------------------
+
+  async getRefs(filter: RefsFilter = "all"): Promise<readonly GitRef[]> {
+    const stdout = await this.runCached(commands.getRefs(filter));
+    return parseForEachRefOutput(stdout);
+  }
+
+  /** Not yet streaming/batched — `RevisionService` (Phase 1 services) wraps this for the UI. */
+  async getRevisions(options: LogOptions = {}): Promise<readonly GitRevision[]> {
+    const result = await this.execute(commands.log(options));
+    return parseLogOutput(result.stdout);
+  }
+
+  async getRevision(objectId: ObjectId): Promise<GitRevision | undefined> {
+    const revisions = await this.getRevisions({ extraArgs: [objectId], maxCount: 1 });
+    return revisions[0];
+  }
+
+  async getMergeBase(revisions: readonly string[]): Promise<ObjectId | undefined> {
+    const result = await this.execute(commands.mergeBase(revisions), { acceptExitCodes: [1] });
+    return tryParseObjectId(result.stdout.trim());
+  }
+
+  async getDescribe(revision: string, options: { readonly tags?: boolean; readonly always?: boolean } = {}): Promise<string | undefined> {
+    const result = await this.execute(commands.describe(revision, options), { acceptExitCodes: [128] });
+    const text = result.stdout.trim();
+    return text.length === 0 ? undefined : text;
+  }
+
+  async getStashes(): Promise<readonly Stash[]> {
+    const result = await this.execute(commands.stashList());
+    return parseStashListOutput(result.stdout);
+  }
+
+  // ---------------------------------------------------------------------
+  // Status & diff
+  // ---------------------------------------------------------------------
+
+  async getStatus(options: StatusOptions = {}): Promise<readonly GitItemStatus[]> {
+    const result = await this.execute(commands.status(options));
+    return parseStatusPorcelainV2(result.stdout);
+  }
+
+  async getDiffFiles(options: DiffOptions = {}): Promise<readonly GitItemStatus[]> {
+    const result = await this.execute(commands.diffNameStatus(options));
+    return parseDiffNameStatus(result.stdout);
+  }
+
+  async getDiffContent(path: string, options: DiffOptions & { readonly contextLines?: number } = {}): Promise<string> {
+    const result = await this.execute(commands.diffFile(path, options));
+    return result.stdout;
+  }
+
+  /** Raw file content at a revision, e.g. `getFileContent("main", "src/a.ts")`. */
+  async getFileContent(revision: string, path: string): Promise<string> {
+    const result = await this.execute(commands.showObject(`${revision}:${path}`));
+    return result.stdout;
+  }
+
+  async getTree(revision: string, options: { readonly recursive?: boolean; readonly path?: string } = {}): Promise<readonly TreeEntry[]> {
+    const result = await this.execute(commands.lsTree(revision, options));
+    return parseLsTreeOutput(result.stdout);
+  }
+
+  async getBlame(path: string, revision?: string): Promise<readonly BlameLine[]> {
+    const result = await this.execute(commands.blame(path, revision));
+    return parseBlamePorcelain(result.stdout);
+  }
+
+  // ---------------------------------------------------------------------
+  // Remotes
+  // ---------------------------------------------------------------------
+
+  async getRemotes(): Promise<readonly Remote[]> {
+    const result = await this.execute(commands.remoteVerbose());
+    const byName = new Map<string, { fetchUrl: string | undefined; pushUrl: string | undefined }>();
+    for (const line of result.stdout.split("\n")) {
+      // "<name>\t<url> (fetch|push)"
+      const match = /^(\S+)\t(\S+) \((fetch|push)\)$/.exec(line);
+      if (match === null) {
+        continue;
+      }
+      const [, name, url, kind] = match;
+      if (name === undefined || url === undefined) {
+        continue;
+      }
+      const entry = byName.get(name) ?? { fetchUrl: undefined, pushUrl: undefined };
+      if (kind === "fetch") {
+        entry.fetchUrl = url;
+      } else {
+        entry.pushUrl = url;
+      }
+      byName.set(name, entry);
+    }
+    return [...byName.entries()].map(([name, urls]) => ({
+      name,
+      fetchUrl: urls.fetchUrl ?? urls.pushUrl ?? "",
+      pushUrl: urls.pushUrl === urls.fetchUrl ? undefined : urls.pushUrl,
+    }));
+  }
+
+  /** Ahead/behind counts vs the branch's upstream, or `undefined` when it has none. */
+  async getAheadBehind(branch: string, upstream: string): Promise<AheadBehind | undefined> {
+    const result = await this.execute(commands.revParse([`--left-right`, `--count`, `${upstream}...${branch}`]), {
+      acceptExitCodes: [128],
+    });
+    if (result.exitCode !== 0) {
+      return undefined;
+    }
+    const [behindText, aheadText] = result.stdout.trim().split(/\s+/);
+    return { ahead: Number.parseInt(aheadText ?? "0", 10), behind: Number.parseInt(behindText ?? "0", 10) };
+  }
+
+  // ---------------------------------------------------------------------
+  // Config
+  // ---------------------------------------------------------------------
+
+  async getSetting(key: string): Promise<string | undefined> {
+    const result = await this.execute(commands.configList(), {});
+    return getLastConfigValue(parseConfigListOutput(result.stdout), key);
+  }
+
+  /** Same as {@link getSetting} today; kept distinct because effective-setting resolution may
+   *  later add worktree-scoped layering that plain local config doesn't (architect §5.3). */
+  async getEffectiveSetting(key: string): Promise<string | undefined> {
+    return this.getSetting(key);
+  }
+
+  // ---------------------------------------------------------------------
+  // Submodules & worktrees
+  // ---------------------------------------------------------------------
+
+  async hasSubmodules(): Promise<boolean> {
+    const submodules = await this.getSubmodules();
+    return submodules.length > 0;
+  }
+
+  async getSubmodules(): Promise<readonly Submodule[]> {
+    const result = await this.execute(commands.submoduleStatus(), { acceptExitCodes: [1] });
+    return parseSubmoduleStatusOutput(result.stdout);
+  }
+
+  async getWorktrees(): Promise<readonly Worktree[]> {
+    const result = await this.execute(commands.worktreeList());
+    return parseWorktreeListOutput(result.stdout);
+  }
+
+  // ---------------------------------------------------------------------
+  // Working-directory validity
+  // ---------------------------------------------------------------------
+
+  /** True when `workingDir` is a valid git working directory or bare repository. */
+  async isValidGitWorkingDir(): Promise<boolean> {
+    const result = await this.execute(commands.revParse(["--git-dir"]), { acceptExitCodes: [128] });
+    return result.exitCode === 0;
+  }
+
+  async isBareRepository(): Promise<boolean> {
+    const result = await this.execute(commands.revParse(["--is-bare-repository"]), { acceptExitCodes: [128] });
+    return result.stdout.trim() === "true";
+  }
+}
+
+/** Convenience re-export so callers building revisions/refs by hand don't need a second import. */
+export { parseObjectId };
