@@ -50,14 +50,12 @@ export interface StatusOptions {
 
 /** `git status --porcelain=2 -z` (Contract format, convention §11.2 — the only status format core parses). */
 export function status(options: StatusOptions = {}): GitCommand {
-  const builder = new ArgumentBuilder();
-  builder
-    .add("status")
-    .add("--porcelain=2")
-    .add("-z")
-    .addOneOf(options.includeUntracked !== false, "--untracked-files=all", "--untracked-files=no")
-    // A background read must not take index.lock and block the user's own git commands.
-    .addWhen(options.noOptionalLocks === true, "--no-optional-locks");
+  // --no-optional-locks is a *global* git option, so it must precede the subcommand name
+  // (`git --no-optional-locks status ...`), not follow it — git rejects it as a `status` option.
+  const builder = new GitArgumentBuilder("status", {
+    gitOptions: options.noOptionalLocks === true ? ["--no-optional-locks"] : [],
+  });
+  builder.add("--porcelain=2").add("-z").addOneOf(options.includeUntracked !== false, "--untracked-files=all", "--untracked-files=no");
   return readCommand(builder.toArgv());
 }
 

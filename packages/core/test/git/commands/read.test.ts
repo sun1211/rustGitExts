@@ -34,6 +34,10 @@ describe("status", () => {
     expect(status({ noOptionalLocks: true }).argv).toContain("--no-optional-locks");
     expect(status().argv).not.toContain("--no-optional-locks");
   });
+  it("places --no-optional-locks before the status subcommand (it's a global git option, not a status option)", () => {
+    const argv = status({ noOptionalLocks: true }).argv;
+    expect(argv.indexOf("--no-optional-locks")).toBeLessThan(argv.indexOf("status"));
+  });
 });
 
 describe("getRefs", () => {

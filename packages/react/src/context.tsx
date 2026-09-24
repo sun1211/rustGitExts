@@ -11,7 +11,7 @@ import type { RevisionFilter } from "@gitext/core/features";
 import type { AppSettings } from "@gitext/core/features";
 import type { GraphRow } from "@gitext/core/features";
 import type { OperationResult } from "@gitext/core/engines";
-import type { CommitOptions } from "@gitext/core/git";
+import type { CommitOptions } from "@gitext/core/services";
 
 /** The service surface hooks call — matches the method names the desktop/agent host registers. */
 export interface GitExtServices {

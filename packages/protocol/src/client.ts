@@ -11,7 +11,7 @@ function isResponse(message: RpcMessage): message is RpcResponse {
 
 let requestCounter = 0;
 
-export function createRemoteServices<T extends Record<string, (...args: never[]) => unknown>>(transport: Transport): T {
+export function createRemoteServices<T>(transport: Transport): T {
   const pending = new Map<string, { resolve: (value: unknown) => void; reject: (reason: unknown) => void }>();
 
   transport.onMessage((message) => {

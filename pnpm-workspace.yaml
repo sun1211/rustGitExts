@@ -3,3 +3,6 @@ packages:
   - "packages/*"
   - "plugins/*"
   - "tools/*"
+allowBuilds:
+  electron: true
+  esbuild: true
