@@ -4,7 +4,13 @@
   "private": true,
   "type": "module",
   "sideEffects": false,
-  "exports": {},
+  "exports": {
+    "./domain": { "types": "./dist/domain/index.d.ts", "default": "./dist/domain/index.js" },
+    "./errors": { "types": "./dist/errors/index.d.ts", "default": "./dist/errors/index.js" },
+    "./log": { "types": "./dist/log/index.d.ts", "default": "./dist/log/index.js" },
+    "./interfaces": { "types": "./dist/interfaces/index.d.ts", "default": "./dist/interfaces/index.js" },
+    "./testing": { "types": "./dist/testing/index.d.ts", "default": "./dist/testing/index.js" }
+  },
   "scripts": {
     "build": "tsc -b",
     "typecheck": "tsc --noEmit",
