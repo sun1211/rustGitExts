@@ -52,4 +52,45 @@ describe("layoutRevisionGraph", () => {
     const rows = layoutRevisionGraph([rev("c1", ["b"]), rev("c2", ["b"]), rev("b", [])]);
     expect(rows[2]?.lane).toBe(rows[0]?.lane);
   });
+
+  describe("isBranchTip", () => {
+    it("is true for the first row (no earlier row expects it)", () => {
+      const [head] = layoutRevisionGraph([rev("c", ["b"]), rev("b", [])]);
+      expect(head?.isBranchTip).toBe(true);
+    });
+
+    it("is false for a row an earlier row already expects as its parent", () => {
+      const rows = layoutRevisionGraph([rev("c", ["b"]), rev("b", [])]);
+      expect(rows[1]?.isBranchTip).toBe(false);
+    });
+
+    it("is true only for the window's own entry point when every other row is someone's parent", () => {
+      const rows = layoutRevisionGraph([rev("c", ["b", "f"]), rev("b", ["a"]), rev("f", []), rev("a", [])]);
+      // c starts the window (nothing points at it) — the only tip here. b, f, and a are each
+      // referenced as a parent by an earlier row (b and f by c, a by b), so none of them is a tip.
+      expect(rows.map((r) => r.isBranchTip)).toEqual([true, false, false, false]);
+    });
+
+    it("is true for a genuinely unreferenced tip that isn't the window's first row", () => {
+      // Two independent linear histories shown in one window: only their own first rows are tips.
+      const rows = layoutRevisionGraph([rev("c", ["b"]), rev("b", []), rev("9", ["8"]), rev("8", [])]);
+      expect(rows.map((r) => r.isBranchTip)).toEqual([true, false, true, false]);
+    });
+  });
+
+  describe("passThroughLanes", () => {
+    it("is empty when only one lane is active", () => {
+      const rows = layoutRevisionGraph([rev("c", ["b"]), rev("b", [])]);
+      expect(rows.every((r) => r.passThroughLanes.length === 0)).toBe(true);
+    });
+
+    it("reports the other branch's lane while a merge's two parents are both still pending", () => {
+      // c merges b (lane 0) and f (lane 1). Rows for "a" (b's parent) should see lane 1 (f's
+      // branch) as a pass-through, since f hasn't been reached yet at that row.
+      const rows = layoutRevisionGraph([rev("c", ["b", "f"]), rev("b", ["a"]), rev("f", []), rev("a", [])]);
+      const bRow = rows[1];
+      expect(bRow?.lane).toBe(0);
+      expect(bRow?.passThroughLanes).toContain(1);
+    });
+  });
 });

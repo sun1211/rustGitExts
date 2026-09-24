@@ -17,6 +17,10 @@ export interface GraphRow {
   readonly parentLanes: readonly number[];
   /** Lanes in use at this row (including freed-but-not-yet-reclaimed ones); drives canvas width. */
   readonly laneCount: number;
+  /** True when no earlier row expects this commit as a parent — a branch tip, so its lane has no incoming edge from above. */
+  readonly isBranchTip: boolean;
+  /** Other lanes with a pending edge passing straight through this row (draw a plain vertical line, no dot). */
+  readonly passThroughLanes: readonly number[];
 }
 
 /**
@@ -31,7 +35,17 @@ export function layoutRevisionGraph(revisions: readonly GitRevision[]): readonly
   const rows: GraphRow[] = [];
 
   for (const revision of revisions) {
+    const isBranchTip = lanes.indexOf(revision.objectId) === -1;
     const ownLane = findOrAllocateLane(lanes, revision.objectId);
+    // Snapshot which other lanes are occupied *before* this row's own parent-connection mutates
+    // them, so the renderer knows which columns need a plain pass-through line at this row.
+    const passThroughLanes = lanes.reduce<number[]>((acc, id, index) => {
+      if (id !== undefined && index !== ownLane) {
+        acc.push(index);
+      }
+      return acc;
+    }, []);
+
     const parentIds = revision.parentIds ?? [];
     const parentLanes = connectParents(lanes, ownLane, parentIds);
 
@@ -40,7 +54,7 @@ export function layoutRevisionGraph(revisions: readonly GitRevision[]): readonly
       lanes[ownLane] = undefined;
     }
 
-    rows.push({ objectId: revision.objectId, lane: ownLane, parentLanes, laneCount: lanes.length });
+    rows.push({ objectId: revision.objectId, lane: ownLane, parentLanes, laneCount: lanes.length, isBranchTip, passThroughLanes });
   }
   return rows;
 }
