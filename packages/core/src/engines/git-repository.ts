@@ -96,6 +96,8 @@ export interface GitRepository {
   readRevisions(filter: LogOptions, signal?: AbortSignal): AsyncIterable<readonly GitRevision[]>;
   getRefs(query?: RefsFilter): Promise<readonly GitRef[]>;
   getStatus(query?: StatusOptions): Promise<readonly GitItemStatus[]>;
+  /** The changed-file list between two revisions (or index/worktree when they're omitted) — the file picker for a diff/commit view. */
+  getChangedFiles(request?: DiffOptions): Promise<readonly GitItemStatus[]>;
   getDiff(request: DiffRequest): Promise<DiffResult>;
   getBlame(request: BlameRequest, signal?: AbortSignal): Promise<readonly BlameLine[]>;
   getFileContent(revision: string, path: string): Promise<string>;

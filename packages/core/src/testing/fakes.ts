@@ -19,7 +19,7 @@ import type {
   OperationSink,
 } from "../engines/git-repository.js";
 import type { GitCommand } from "../git/commands/types.js";
-import type { LogOptions, RefsFilter, StatusOptions } from "../git/commands/index.js";
+import type { DiffOptions, LogOptions, RefsFilter, StatusOptions } from "../git/commands/index.js";
 
 /** A scripted git process result: fixed stdout/stderr bytes and an exit code. */
 export interface FakeGitRunResult {
@@ -143,6 +143,10 @@ export class FakeGitRepository implements GitRepository {
   }
 
   getStatus(_query?: StatusOptions): Promise<readonly GitItemStatus[]> {
+    return Promise.resolve(this.status);
+  }
+
+  getChangedFiles(_request?: DiffOptions): Promise<readonly GitItemStatus[]> {
     return Promise.resolve(this.status);
   }
 

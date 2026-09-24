@@ -10,7 +10,7 @@ import type { GitItemStatus } from "../domain/models/status.js";
 import type { RepoState } from "../domain/models/repo-state.js";
 import type { BlameLine } from "../domain/models/blame.js";
 import type { GitCommand } from "../git/commands/types.js";
-import type { LogOptions, RefsFilter, StatusOptions } from "../git/commands/index.js";
+import type { DiffOptions, LogOptions, RefsFilter, StatusOptions } from "../git/commands/index.js";
 import { GitModule, type GitModuleDeps } from "../git/module.js";
 import type { BlameRequest, DiffRequest, DiffResult, EngineCapabilities, GitRepository, OperationResult, OperationSink } from "./git-repository.js";
 
@@ -91,6 +91,10 @@ export class CliGitRepository implements GitRepository {
 
   getStatus(query?: StatusOptions): Promise<readonly GitItemStatus[]> {
     return this.module.getStatus(query);
+  }
+
+  getChangedFiles(request?: DiffOptions): Promise<readonly GitItemStatus[]> {
+    return this.module.getDiffFiles(request ?? {});
   }
 
   async getDiff(request: DiffRequest): Promise<DiffResult> {
