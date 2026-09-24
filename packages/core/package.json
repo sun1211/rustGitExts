@@ -12,6 +12,7 @@
     "./git": { "types": "./dist/git/index.d.ts", "default": "./dist/git/index.js" },
     "./engines": { "types": "./dist/engines/index.d.ts", "default": "./dist/engines/index.js" },
     "./features": { "types": "./dist/features/index.d.ts", "default": "./dist/features/index.js" },
+    "./services": { "types": "./dist/services/index.d.ts", "default": "./dist/services/index.js" },
     "./testing": { "types": "./dist/testing/index.d.ts", "default": "./dist/testing/index.js" }
   },
   "scripts": {

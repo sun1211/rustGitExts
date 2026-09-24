@@ -3,6 +3,23 @@
  * Dev-only: this module is never imported outside `test/` (enforced by dependency-cruiser).
  */
 import type { Clock, GitProcess, GitProcessExit, GitRunner, GitRunRequest, KeyValueStore } from "../interfaces/index.js";
+import type { ObjectId, RelativePath } from "../domain/primitives.js";
+import type { GitRevision } from "../domain/models/revision.js";
+import type { GitRef } from "../domain/models/refs.js";
+import type { GitItemStatus } from "../domain/models/status.js";
+import type { RepoState } from "../domain/models/repo-state.js";
+import type { BlameLine } from "../domain/models/blame.js";
+import type {
+  BlameRequest,
+  DiffRequest,
+  DiffResult,
+  EngineCapabilities,
+  GitRepository,
+  OperationResult,
+  OperationSink,
+} from "../engines/git-repository.js";
+import type { GitCommand } from "../git/commands/types.js";
+import type { LogOptions, RefsFilter, StatusOptions } from "../git/commands/index.js";
 
 /** A scripted git process result: fixed stdout/stderr bytes and an exit code. */
 export interface FakeGitRunResult {
@@ -79,5 +96,78 @@ export class FakeClock implements Clock {
   }
   advance(ms: number): void {
     this.currentMs += ms;
+  }
+}
+
+const FULL_CAPABILITIES: EngineCapabilities = new Proxy({} as EngineCapabilities, { get: () => "full" });
+
+/**
+ * A `GitRepository` fake for service unit tests: scripted return values per method, plus a log of
+ * every `execute()` call so tests can assert which `GitCommand` a service issued.
+ */
+export class FakeGitRepository implements GitRepository {
+  readonly capabilities = FULL_CAPABILITIES;
+  readonly workingDir: string;
+  readonly executedCommands: GitCommand[] = [];
+
+  state: RepoState = { kind: "clean" };
+  revisionBatches: readonly (readonly GitRevision[])[] = [];
+  refs: readonly GitRef[] = [];
+  status: readonly GitItemStatus[] = [];
+  diffResult: DiffResult = { patch: "" };
+  blameLines: readonly BlameLine[] = [];
+  fileContent = "";
+  conflictedPaths: readonly RelativePath[] = [];
+  mergeBaseResult: ObjectId | undefined;
+  /** The result `execute()` returns for every call, unless `executeResults` has more entries queued. */
+  defaultExecuteResult: OperationResult = { kind: "succeeded", stdout: "", stderr: "", exitCode: 0 };
+  executeResults: OperationResult[] = [];
+
+  constructor(workingDir = "/repo") {
+    this.workingDir = workingDir;
+  }
+
+  getState(): Promise<RepoState> {
+    return Promise.resolve(this.state);
+  }
+
+  async *readRevisions(_filter: LogOptions, signal?: AbortSignal): AsyncIterable<readonly GitRevision[]> {
+    for (const batch of this.revisionBatches) {
+      signal?.throwIfAborted();
+      yield batch;
+    }
+  }
+
+  getRefs(_query?: RefsFilter): Promise<readonly GitRef[]> {
+    return Promise.resolve(this.refs);
+  }
+
+  getStatus(_query?: StatusOptions): Promise<readonly GitItemStatus[]> {
+    return Promise.resolve(this.status);
+  }
+
+  getDiff(_request: DiffRequest): Promise<DiffResult> {
+    return Promise.resolve(this.diffResult);
+  }
+
+  getBlame(_request: BlameRequest): Promise<readonly BlameLine[]> {
+    return Promise.resolve(this.blameLines);
+  }
+
+  getFileContent(_revision: string, _path: string): Promise<string> {
+    return Promise.resolve(this.fileContent);
+  }
+
+  getConflictedFilePaths(): Promise<readonly RelativePath[]> {
+    return Promise.resolve(this.conflictedPaths);
+  }
+
+  getMergeBase(_revisions: readonly string[]): Promise<ObjectId | undefined> {
+    return Promise.resolve(this.mergeBaseResult);
+  }
+
+  execute(command: GitCommand, _sink?: OperationSink, _signal?: AbortSignal): Promise<OperationResult> {
+    this.executedCommands.push(command);
+    return Promise.resolve(this.executeResults.shift() ?? this.defaultExecuteResult);
   }
 }
