@@ -1,0 +1,116 @@
+// Package and core-layer boundaries (convention §5.1, §6).
+/** @type {import('dependency-cruiser').IConfiguration} */
+module.exports = {
+  forbidden: [
+    {
+      name: "core-no-platform-apis",
+      comment: "core must not import platform APIs (convention §5.1)",
+      severity: "error",
+      from: { path: "^packages/core/src" },
+      to: {
+        path: [
+          "^electron",
+          "^react",
+          "^react-native",
+          "^node:fs",
+          "^node:child_process",
+          "^node:os",
+          "^fs$",
+          "^child_process$",
+          "^os$",
+        ],
+      },
+    },
+    {
+      name: "core-no-node-path",
+      comment: "core may not import node:path either (path handling is core's own module)",
+      severity: "error",
+      from: { path: "^packages/core/src" },
+      to: { path: "^node:path$" },
+    },
+    {
+      name: "core-test-support-node-allowed",
+      comment: "convention §15 exception: the test-only node git runner may use node:child_process",
+      severity: "error",
+      from: { path: "^packages/core/src", pathNot: "^packages/core/test" },
+      to: { path: "^node:" },
+    },
+    {
+      name: "no-electron-node-in-react-ui",
+      comment: "react/ui-dom must not import Electron or Node (convention §6)",
+      severity: "error",
+      from: { path: "^packages/(react|ui-dom)/src" },
+      to: { path: ["^electron", "^node:"] },
+    },
+    {
+      name: "core-layer-domain-is-leaf",
+      comment: "domain/ may only import domain/, interfaces/, errors/, log/",
+      severity: "error",
+      from: { path: "^packages/core/src/domain" },
+      to: {
+        path: "^packages/core/src/(git|engines|features|services|stores)",
+      },
+    },
+    {
+      name: "core-layer-git-no-features-services",
+      comment: "git/ may not import features/, services/, stores/",
+      severity: "error",
+      from: { path: "^packages/core/src/git" },
+      to: { path: "^packages/core/src/(features|engines|services|stores)" },
+    },
+    {
+      name: "core-layer-features-engines-no-services-stores",
+      comment: "features/ and engines/ may not import services/ or stores/",
+      severity: "error",
+      from: { path: "^packages/core/src/(features|engines)" },
+      to: { path: "^packages/core/src/(services|stores)" },
+    },
+    {
+      name: "core-layer-engines-no-features",
+      comment: "engines/ never imports features/ (convention §5.1)",
+      severity: "error",
+      from: { path: "^packages/core/src/engines" },
+      to: { path: "^packages/core/src/features" },
+    },
+    {
+      name: "core-layer-services-no-stores",
+      comment: "services/ may not import stores/ (stores depend on services, not vice versa)",
+      severity: "error",
+      from: { path: "^packages/core/src/services" },
+      to: { path: "^packages/core/src/stores" },
+    },
+    {
+      name: "core-testing-only-from-tests",
+      comment: "testing/ (contract suites, fixtures loader) is importable only from tests",
+      severity: "error",
+      from: { path: "^packages/core/src", pathNot: "test" },
+      to: { path: "^packages/core/src/testing" },
+    },
+    {
+      name: "package-graph",
+      comment: "packages import only what convention §6 allows",
+      severity: "error",
+      from: { path: "^packages/(tokens|i18n)/src" },
+      to: { path: "^packages/(core|protocol|react|ui-dom)/src" },
+    },
+    {
+      name: "apps-never-import-apps",
+      comment: "an app may never import another app",
+      severity: "error",
+      from: { path: "^apps/([^/]+)/src" },
+      to: { path: "^apps/(?!\\1)([^/]+)/src" },
+    },
+    {
+      name: "no-circular",
+      severity: "warn",
+      from: {},
+      to: { circular: true },
+    },
+  ],
+  options: {
+    doNotFollow: { path: "node_modules" },
+    exclude: { path: "docs/researchs/gitextension_origin_windows" },
+    tsPreCompilationDeps: true,
+    tsConfig: { fileName: "tsconfig.base.json" },
+  },
+};

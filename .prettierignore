@@ -1,0 +1,5 @@
+docs/researchs/gitextension_origin_windows/**
+pnpm-lock.yaml
+dist/
+node_modules/
+coverage/

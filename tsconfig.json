@@ -1,0 +1,12 @@
+{
+  "files": [],
+  "references": [
+    { "path": "packages/core" },
+    { "path": "packages/tokens" },
+    { "path": "packages/i18n" },
+    { "path": "packages/protocol" },
+    { "path": "packages/react" },
+    { "path": "packages/ui-dom" },
+    { "path": "packages/node" }
+  ]
+}
