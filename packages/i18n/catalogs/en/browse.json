@@ -1,0 +1,18 @@
+{
+  "browse.fetch": "Fetch",
+  "browse.pull": "Pull",
+  "browse.push": "Push",
+  "browse.stash": "Stash",
+  "browse.popStash": "Pop stash",
+  "browse.startBisect": "Start bisect",
+  "browse.tools": "Tools",
+  "browse.history": "History",
+  "browse.reflog": "Reflog",
+  "browse.backToHistory": "Back to history",
+  "browse.branchesAndTags": "Branches & tags",
+  "browse.changes": "Changes",
+  "browse.commit": "Commit",
+  "browse.noChanges": "No changes.",
+  "browse.commitMessagePlaceholder": "Commit message",
+  "browse.settings": "Settings"
+}

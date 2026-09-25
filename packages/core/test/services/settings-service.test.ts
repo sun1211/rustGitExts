@@ -13,14 +13,14 @@ describe("SettingsService", () => {
     const store = new FakeKeyValueStore();
     const service = new SettingsService(store);
     const seen: string[] = [];
-    service.onSaved((s) => seen.push(s.theme));
+    service.onSaved((s) => seen.push(s.appearance.theme));
 
-    service.update({ theme: "dark" });
-    expect(service.getSettings().theme).toBe("dark");
+    service.update({ appearance: { ...getDefaultAppSettings().appearance, theme: "dark" } });
+    expect(service.getSettings().appearance.theme).toBe("dark");
     expect(seen).toEqual(["dark"]);
 
     // A second instance reading the same store picks up the persisted value.
     const reloaded = new SettingsService(store);
-    expect(reloaded.getSettings().theme).toBe("dark");
+    expect(reloaded.getSettings().appearance.theme).toBe("dark");
   });
 });

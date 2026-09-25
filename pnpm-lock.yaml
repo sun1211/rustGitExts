@@ -50,6 +50,9 @@ importers:
       '@gitext/core':
         specifier: workspace:*
         version: link:../../packages/core
+      '@gitext/i18n':
+        specifier: workspace:*
+        version: link:../../packages/i18n
       '@gitext/node':
         specifier: workspace:*
         version: link:../../packages/node
@@ -59,6 +62,9 @@ importers:
       '@gitext/react':
         specifier: workspace:*
         version: link:../../packages/react
+      '@gitext/tokens':
+        specifier: workspace:*
+        version: link:../../packages/tokens
       react:
         specifier: ^18.3.1
         version: 18.3.1
