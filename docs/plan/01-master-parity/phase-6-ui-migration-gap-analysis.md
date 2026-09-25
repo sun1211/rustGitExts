@@ -39,7 +39,7 @@ remotes): `browse`, `commit`, `branches-tags`, `remote`, `history-operations`, `
 | `FormGoToLine` | none | ❌ | line jump inside the diff viewer not built |
 | `FormRevisionFilter` | `dialogs/misc-dialogs.tsx` (`RevisionFilterDialog`) | ✅ | date/author/committer/message/diff/limit/path/branches/merges |
 | `FormSelectMultipleBranches`, `FormCompareToBranch` | `branch-dialogs.tsx` (`MultiBranchSelect`), `revision-dialogs.tsx` | ✅ | |
-| `RevisionGrid/*` | `browse/revision-grid/*` on `ui-dom` `VirtualGrid` | ✅ | graph lanes, ref labels, artificial rows, columns, quick search, multi-select, context menu |
+| `RevisionGrid/*` | `browse/revision-grid/*` on `ui-dom` `VirtualGrid` | ✅ | graph lanes (active branch highlighted, other branches dimmed), ref labels, artificial rows, columns, quick search, multi-select, context menu |
 | `FileStatusList*` | `browse/file-status/file-status-list.tsx` | ✅ | tree/flat toggle, grouping, filter, context menu, stage/unstage |
 | `BranchSelector`, `RemotesComboboxControl` | `dialogs/pickers.tsx` | ✅ | |
 | `CommitPickerSmallControl`, `CommitSummaryUserControl` | `dialogs/pickers.tsx` | ✅ | |

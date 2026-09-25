@@ -181,7 +181,7 @@ export const SETTINGS_PAGES: readonly SettingsPageDef[] = [
           bool("colors.multicolorBranches", "Multicolor branches", true),
           bool("colors.alternateBackground", "Draw alternate background", true),
           bool("colors.nonRelativesGray", "Draw non relatives graph gray", true),
-          bool("colors.nonRelativesTextGray", "Draw non relatives text gray", false),
+          bool("colors.nonRelativesTextGray", "Draw non relatives text gray", true),
           bool("colors.highlightAuthored", "Highlight authored revisions", true),
           bool("colors.fillRefLabels", "Fill git ref labels", true),
         ],
@@ -605,4 +605,19 @@ export function notificationModeOf(settings: AppSettings): NotificationMode {
 export function terminalAppOf(settings: AppSettings): string {
   const value = settings.values["browse.terminalApp"];
   return typeof value === "string" && value.trim().length > 0 ? value.trim() : "Terminal";
+}
+
+/** Which parts of the revision grid dim commits that are not ancestors of the checked-out one. */
+export interface NonRelativeDimming {
+  readonly graph: boolean;
+  readonly text: boolean;
+}
+
+export function nonRelativeDimmingOf(settings: AppSettings | undefined): NonRelativeDimming {
+  // Absent (never saved, or not loaded yet) means the registry default, so an untouched install dims both
+  const values = settings?.values ?? {};
+  return {
+    graph: values["colors.nonRelativesGray"] !== false,
+    text: values["colors.nonRelativesTextGray"] !== false,
+  };
 }

@@ -7,7 +7,7 @@
 | Pure logic (git parsers, services, menu model, keymaps, rules) | Vitest | `packages/core/test` | no | ~480 |
 | Shared UI components | Vitest + Testing Library (jsdom) | `packages/ui-dom/test` | no | ~28 |
 | Desktop-only logic (icon coverage, packaging config) | Vitest | `apps/desktop/test` | no | ~10 |
-| The app end to end | Vitest + Playwright (`_electron`) | `apps/desktop/e2e` | **yes** | ~115 |
+| The app end to end | Vitest + Playwright (`_electron`) | `apps/desktop/e2e` | **yes** | ~120 |
 | Screenshot baselines (macOS skin) | Vitest + pixelmatch | `apps/desktop/e2e/visual` | **yes** | 4 |
 | Architecture and style rules | tsc, ESLint, dependency-cruiser | whole repo | no | n/a |
 

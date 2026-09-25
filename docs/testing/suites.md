@@ -7,6 +7,7 @@ where covered items carry an `E2E:<suite>` tag.
 | Suite (file) | Tests | Style | Covers |
 |---|---|---|---|
 | `browse.test.ts` | 14 | classic | Open a repo, revision grid and graph, selection, commit info, Diff and File-tree tabs, compare two commits, filters and quick search, left-panel tree, menus, revision graph on by default and its View toggle |
+| `graph-highlight.test.ts` | 2 | classic | Graph highlight: checked-out branch and everything merged into it keep their colors, other branches dimmed (graph dot and row text), flips on checkout |
 | `commit.test.ts` | 7 | classic | Commit dialog: stage/unstage, line and hunk staging, amend, message history, commit and push |
 | `branches-tags.test.ts` | 9 | classic | Create/rename/delete branch, checkout, tags, merge, reset (soft/mixed/hard), discard |
 | `remote.test.ts` | 7 | classic | Remotes manager, fetch (Pull split button), pull dialog, push dialog (branch and tags), delete remote branch, clone |
