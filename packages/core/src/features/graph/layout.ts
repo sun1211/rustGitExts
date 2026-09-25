@@ -8,10 +8,14 @@
  *
  * Colors follow the original's `LaneInfo`: every branch gets its own color slot, taken from a seed
  * derived from the commit ids and moved on until it differs from the lanes on both sides (and, for
- * a merge, from the lane the merge comes from), so neighboring lines are always told apart.
+ * a merge, from the lane the merge comes from), so neighboring lines are always told apart. A branch
+ * tip whose name matches a known family (`feature/*`, `hotfix/*`, ...) instead gets that family's
+ * fixed slot (`branch-family.ts`), trading the neighbor-distinctness guarantee for a color that means
+ * the same thing everywhere — a deliberate deviation from the original, not a port.
  */
 import type { ObjectId } from "../../domain/primitives.js";
 import type { GitRevision } from "../../domain/models/revision.js";
+import { BRANCH_FAMILIES, classifyBranchFamily } from "./branch-family.js";
 
 export interface GraphRow {
   readonly objectId: ObjectId;
@@ -55,7 +59,7 @@ export function layoutRevisionGraph(revisions: readonly GitRevision[], colorCoun
     const parentIds = revision.parentIds ?? [];
     // A branch tip starts a new colored line; anything else continues the color of the line above
     if (isBranchTip) {
-      laneColors[ownLane] = pickLaneColor(seedOf(revision.objectId) ^ seedOf(parentIds[0] ?? ""), colorCount, neighborColors(lanes, laneColors, ownLane), undefined);
+      laneColors[ownLane] = colorForBranchTip(revision, seedOf(revision.objectId) ^ seedOf(parentIds[0] ?? ""), colorCount, neighborColors(lanes, laneColors, ownLane));
     }
     const nodeColor = laneColors[ownLane] ?? 0;
     // Snapshot which other lanes are occupied *before* this row's own parent-connection mutates
@@ -144,6 +148,35 @@ function nearestColor(lanes: readonly (ObjectId | undefined)[], laneColors: read
   for (let index = from + step; index >= 0 && index < lanes.length; index += step) {
     if (lanes[index] !== undefined) {
       return laneColors[index];
+    }
+  }
+  return undefined;
+}
+
+/**
+ * A branch tip with a recognizable name (`feature/*`, `hotfix/*`, ...) always gets that family's own
+ * slot, appended after the `colorCount` hash-picked ones — so e.g. every `feature/*` branch reads the
+ * same color everywhere (graph and ref badges), at the cost of occasionally matching a neighboring
+ * lane. A tip with no recognizable name (or none at all, e.g. a detached commit) falls back to the
+ * original neighbor-avoiding pick.
+ */
+function colorForBranchTip(revision: GitRevision, seed: number, colorCount: number, neighbors: readonly (number | undefined)[]): number {
+  const family = classifyTipFamily(revision);
+  if (family !== undefined) {
+    return DEFAULT_GRAPH_COLOR_COUNT + BRANCH_FAMILIES.indexOf(family);
+  }
+  return pickLaneColor(seed, colorCount, neighbors, undefined);
+}
+
+/** The first family a local or remote branch ref on this revision classifies to, if any (tags and other ref kinds don't drive lane color). */
+function classifyTipFamily(revision: GitRevision) {
+  for (const ref of revision.refs ?? []) {
+    if (ref.kind !== "head" && ref.kind !== "remote") {
+      continue;
+    }
+    const family = classifyBranchFamily(ref.name);
+    if (family !== undefined) {
+      return family;
     }
   }
   return undefined;

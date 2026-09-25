@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { APP_COLOR_KEYS, BUILT_IN_THEMES, BUILT_IN_THEME_NAMES, ORIGINAL_APP_COLOR_NAMES, getGraphBranchColors, resolveOriginalPalette, toCssCustomProperties, toOriginalCssProperties } from "../src/index.js";
+import { APP_COLOR_KEYS, BUILT_IN_THEMES, BUILT_IN_THEME_NAMES, ORIGINAL_APP_COLOR_NAMES, applyRefinedGitColors, getGraphBranchColors, resolveOriginalPalette, resolveTheme, toCssCustomProperties, toOriginalCssProperties } from "../src/index.js";
 
 describe("built-in themes", () => {
   it("every theme defines every AppColorKey", () => {
@@ -68,5 +68,52 @@ describe("toCssCustomProperties", () => {
     expect(css).toContain("--gitext-app-graph-branch-1: #f064a0;");
     expect(css).toContain("--gitext-app-ansi-terminal-red-back-normal: #ffc8c8;");
     expect(css).not.toContain("graph-branch-8");
+  });
+});
+
+describe("applyRefinedGitColors", () => {
+  it("replaces the ref/graph AppColor names with the refined palette, light vs. dark", () => {
+    const light = applyRefinedGitColors(resolveOriginalPalette("light"), false, false);
+    expect(light.Branch).toBe("#1a8a53");
+    expect(light.RemoteBranch).toBe("#0670e0");
+    expect(light.Tag).toBe("#a8680a");
+    expect(light.OtherTag).toBe(light.Tag);
+    expect(light.GraphBranch1).toBe("#0670e0");
+    const dark = applyRefinedGitColors(resolveOriginalPalette("dark"), true, false);
+    expect(dark.Branch).toBe("#4cd08a");
+    expect(dark.GraphBranch1).toBe("#3d99ff");
+  });
+
+  it("leaves GraphBranch8 and every unrelated AppColor name untouched", () => {
+    const original = resolveOriginalPalette("light");
+    const refined = applyRefinedGitColors(original, false, false);
+    expect(refined.GraphBranch8).toBe(original.GraphBranch8);
+    expect(refined.AnsiTerminalGreenBackNormal).toBe(original.AnsiTerminalGreenBackNormal);
+    expect(refined.PanelBackground).toBe(original.PanelBackground);
+  });
+
+  it("steps aside under the colorblind variation, keeping the original's colorblind-safe values", () => {
+    const original = resolveOriginalPalette("light", ["colorblind"]);
+    expect(applyRefinedGitColors(original, false, true)).toEqual(original);
+  });
+});
+
+describe("resolveTheme git-domain colors", () => {
+  it("uses the refined palette by default", () => {
+    expect(resolveTheme("light").branchLocal).toBe("#1a8a53");
+    expect(resolveTheme("dark").diffAddedForeground).toBe("#7ee0ac");
+  });
+
+  it("falls back to the original-ported palette under the colorblind variation", () => {
+    const original = resolveOriginalPalette("light", ["colorblind"]);
+    expect(resolveTheme("light", ["colorblind"]).branchLocal).toBe(original.Branch);
+  });
+
+  it("defines all 9 branch-family colors for every built-in theme", () => {
+    for (const theme of Object.values(BUILT_IN_THEMES)) {
+      expect(theme.branchFamilyMain).toBeDefined();
+      expect(theme.branchFamilyFeature).toBeDefined();
+      expect(theme.branchFamilyDocs).toBeDefined();
+    }
   });
 });

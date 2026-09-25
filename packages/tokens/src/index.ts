@@ -54,6 +54,15 @@ export const APP_COLOR_KEYS = [
   "graphBranch6",
   "graphBranch7",
   "graphNonRelative",
+  "branchFamilyMain",
+  "branchFamilyDevelop",
+  "branchFamilyFeature",
+  "branchFamilyRelease",
+  "branchFamilyHotfix",
+  "branchFamilyBugfix",
+  "branchFamilyChore",
+  "branchFamilyRefactor",
+  "branchFamilyDocs",
 ] as const;
 
 export type AppColorKey = (typeof APP_COLOR_KEYS)[number];
@@ -109,6 +118,105 @@ const SYSTEM_DARK: SystemSlots = {
   diffHunkHeaderForeground: "#9d9d9d",
 };
 
+/**
+ * Refined git-domain colors from the mac design refresh (docs/design/mac-refresh/), replacing the
+ * original-ported diff/branch/tag/graph-lane values below — a deliberate departure from `$ORIG`
+ * fidelity for these specific colors, not a port. `resolveTheme`/`applyRefinedGitColors` fall back to
+ * the original-ported values under the colorblind variation, which this palette doesn't cover.
+ */
+interface RefinedGitColors {
+  readonly branchLocal: string;
+  readonly branchRemote: string;
+  readonly tag: string;
+  readonly diffAddedBackground: string;
+  readonly diffAddedForeground: string;
+  readonly diffRemovedBackground: string;
+  readonly diffRemovedForeground: string;
+  readonly diffHunkHeaderBackground: string;
+  readonly graphBranch: readonly [string, string, string, string, string, string, string];
+  readonly branchFamily: Readonly<Record<(typeof BRANCH_FAMILY_KEYS)[number], string>>;
+}
+
+/** Same 9 keys, in the same order, as `@gitext/core`'s `BRANCH_FAMILIES` (`features/graph/branch-family.ts`) — kept in step by hand; `tokens` has no dependency on `core` to check it automatically. */
+const BRANCH_FAMILY_KEYS = ["main", "develop", "feature", "release", "hotfix", "bugfix", "chore", "refactor", "docs"] as const;
+
+const REFINED_LIGHT: RefinedGitColors = {
+  branchLocal: "#1a8a53",
+  branchRemote: "#0670e0",
+  tag: "#a8680a",
+  diffAddedBackground: "rgba(26,138,83,.12)",
+  diffAddedForeground: "#0f6b3e",
+  diffRemovedBackground: "rgba(209,41,61,.10)",
+  diffRemovedForeground: "#ad1f31",
+  diffHunkHeaderBackground: "#eef2f8",
+  graphBranch: ["#0670e0", "#8551d9", "#d1293d", "#b06400", "#1a8a53", "#c23b8f", "#0e9a94"],
+  branchFamily: {
+    main: "#2E7D32",
+    develop: "#1565C0",
+    feature: "#6A1B9A",
+    release: "#00695C",
+    hotfix: "#C62828",
+    bugfix: "#EF6C00",
+    chore: "#FF8F00",
+    refactor: "#283593",
+    docs: "#00838F",
+  },
+};
+
+const REFINED_DARK: RefinedGitColors = {
+  branchLocal: "#4cd08a",
+  branchRemote: "#3d99ff",
+  tag: "#e3ac53",
+  diffAddedBackground: "rgba(76,208,138,.14)",
+  diffAddedForeground: "#7ee0ac",
+  diffRemovedBackground: "rgba(255,107,107,.13)",
+  diffRemovedForeground: "#ff9d9d",
+  diffHunkHeaderBackground: "#2a2f38",
+  graphBranch: ["#3d99ff", "#a980ff", "#ff6b6b", "#e3ac53", "#4cd08a", "#ec6fc4", "#4fd6cf"],
+  branchFamily: {
+    main: "#81C784",
+    develop: "#64B5F6",
+    feature: "#BA68C8",
+    release: "#4DB6AC",
+    hotfix: "#E57373",
+    bugfix: "#FFB74D",
+    chore: "#FFD54F",
+    refactor: "#7986CB",
+    docs: "#4DD0E1",
+  },
+};
+
+/**
+ * Overrides `Branch`/`RemoteBranch`/`Tag`/`OtherTag`/`GraphBranch1..7` on a raw original palette with
+ * the refined values, unless `isColorblind` (that variation's original values are colorblind-safe;
+ * this palette doesn't have its own variant, so it steps aside rather than fight it). Ref labels and
+ * the revision graph read these `AppColor` names directly (`--gitext-app-*`, `toOriginalCssProperties`),
+ * bypassing the semantic `AppColorTheme` layer, so the override has to happen at this level to take
+ * effect. `AnsiTerminal*` names are left untouched even though `resolveTheme`'s diff colors are derived
+ * from them — they're also the embedded terminal's colors, and diff rendering reads the semantic layer
+ * (`--gitext-diff-added-background`, not the raw Ansi name), so no diff color is lost by leaving them.
+ */
+export function applyRefinedGitColors(palette: OriginalPalette, isDark: boolean, isColorblind: boolean): OriginalPalette {
+  if (isColorblind) {
+    return palette;
+  }
+  const refined = isDark ? REFINED_DARK : REFINED_LIGHT;
+  return {
+    ...palette,
+    Branch: refined.branchLocal,
+    RemoteBranch: refined.branchRemote,
+    Tag: refined.tag,
+    OtherTag: refined.tag,
+    GraphBranch1: refined.graphBranch[0],
+    GraphBranch2: refined.graphBranch[1],
+    GraphBranch3: refined.graphBranch[2],
+    GraphBranch4: refined.graphBranch[3],
+    GraphBranch5: refined.graphBranch[4],
+    GraphBranch6: refined.graphBranch[5],
+    GraphBranch7: refined.graphBranch[6],
+  };
+}
+
 /** The palette of a theme with the variation's alternative values applied (the original's `GetBy(name, variations)`). */
 export function resolveOriginalPalette(theme: OriginalThemeName, variations: readonly ThemeVariation[] = []): OriginalPalette {
   const { colors, variations: available } = ORIGINAL_PALETTES[theme];
@@ -123,8 +231,12 @@ export function resolveOriginalPalette(theme: OriginalThemeName, variations: rea
 export function resolveTheme(name: BuiltInThemeName, variations: readonly ThemeVariation[] = []): AppColorTheme {
   const p = resolveOriginalPalette(name, variations);
   const isDark = name.startsWith("dark");
+  const isColorblind = variations.includes("colorblind");
   const system = isDark ? SYSTEM_DARK : SYSTEM_LIGHT;
   const isPlus = name.endsWith("+");
+  // Refined values replace the original-ported ones below except under colorblind, which this
+  // palette doesn't have its own variant for (see `applyRefinedGitColors`'s comment).
+  const refined = isDark ? REFINED_DARK : REFINED_LIGHT;
   return {
     ...system,
     // "+" themes exist for their slightly different panels: those become the window surfaces
@@ -141,24 +253,32 @@ export function resolveTheme(name: BuiltInThemeName, variations: readonly ThemeV
     dangerBorder: p.AnsiTerminalRedBackBold,
     warning: p.AnsiTerminalYellowForeNormal,
     success: p.AnsiTerminalGreenForeNormal,
-    branchLocal: p.Branch,
-    branchRemote: p.RemoteBranch,
-    tag: p.Tag,
-    tagOther: p.OtherTag,
-    // Diff lines use the original's DiffHighlightService pairs: back Normal, fore Bold
-    diffAddedBackground: p.AnsiTerminalGreenBackNormal,
-    diffAddedForeground: p.AnsiTerminalGreenForeBold,
-    diffRemovedBackground: p.AnsiTerminalRedBackNormal,
-    diffRemovedForeground: p.AnsiTerminalRedForeBold,
-    diffHunkHeaderBackground: p.DiffSection,
-    graphBranch1: p.GraphBranch1,
-    graphBranch2: p.GraphBranch2,
-    graphBranch3: p.GraphBranch3,
-    graphBranch4: p.GraphBranch4,
-    graphBranch5: p.GraphBranch5,
-    graphBranch6: p.GraphBranch6,
-    graphBranch7: p.GraphBranch7,
+    branchLocal: pick(isColorblind, p.Branch, refined.branchLocal),
+    branchRemote: pick(isColorblind, p.RemoteBranch, refined.branchRemote),
+    tag: pick(isColorblind, p.Tag, refined.tag),
+    tagOther: pick(isColorblind, p.OtherTag, refined.tag),
+    diffAddedBackground: pick(isColorblind, p.AnsiTerminalGreenBackNormal, refined.diffAddedBackground),
+    diffAddedForeground: pick(isColorblind, p.AnsiTerminalGreenForeBold, refined.diffAddedForeground),
+    diffRemovedBackground: pick(isColorblind, p.AnsiTerminalRedBackNormal, refined.diffRemovedBackground),
+    diffRemovedForeground: pick(isColorblind, p.AnsiTerminalRedForeBold, refined.diffRemovedForeground),
+    diffHunkHeaderBackground: pick(isColorblind, p.DiffSection, refined.diffHunkHeaderBackground),
+    graphBranch1: pick(isColorblind, p.GraphBranch1, refined.graphBranch[0]),
+    graphBranch2: pick(isColorblind, p.GraphBranch2, refined.graphBranch[1]),
+    graphBranch3: pick(isColorblind, p.GraphBranch3, refined.graphBranch[2]),
+    graphBranch4: pick(isColorblind, p.GraphBranch4, refined.graphBranch[3]),
+    graphBranch5: pick(isColorblind, p.GraphBranch5, refined.graphBranch[4]),
+    graphBranch6: pick(isColorblind, p.GraphBranch6, refined.graphBranch[5]),
+    graphBranch7: pick(isColorblind, p.GraphBranch7, refined.graphBranch[6]),
     graphNonRelative: p.GraphNonRelativeBranch,
+    branchFamilyMain: refined.branchFamily.main,
+    branchFamilyDevelop: refined.branchFamily.develop,
+    branchFamilyFeature: refined.branchFamily.feature,
+    branchFamilyRelease: refined.branchFamily.release,
+    branchFamilyHotfix: refined.branchFamily.hotfix,
+    branchFamilyBugfix: refined.branchFamily.bugfix,
+    branchFamilyChore: refined.branchFamily.chore,
+    branchFamilyRefactor: refined.branchFamily.refactor,
+    branchFamilyDocs: refined.branchFamily.docs,
   };
 }
 

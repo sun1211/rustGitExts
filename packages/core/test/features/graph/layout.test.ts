@@ -1,12 +1,18 @@
 import { describe, expect, it } from "vitest";
-import { layoutRevisionGraph } from "../../../src/features/graph/layout.js";
+import { DEFAULT_GRAPH_COLOR_COUNT, layoutRevisionGraph } from "../../../src/features/graph/layout.js";
+import { BRANCH_FAMILIES } from "../../../src/features/graph/branch-family.js";
 import type { GitRevision } from "../../../src/domain/models/revision.js";
+import type { GitRef } from "../../../src/domain/models/refs.js";
 import { parseObjectId } from "../../../src/domain/primitives.js";
 
-function rev(hex: string, parents: readonly string[] = []): GitRevision {
+function headRef(name: string): GitRef {
+  return { objectId: parseObjectId("f".repeat(40)), completeName: `refs/heads/${name}`, name, kind: "head", remote: "", isDereference: false };
+}
+
+function rev(hex: string, parents: readonly string[] = [], refs: readonly GitRef[] = []): GitRevision {
   return {
     objectId: parseObjectId(hex.repeat(40).slice(0, 40)),
-    refs: [],
+    refs,
     parentIds: parents.map((p) => parseObjectId(p.repeat(40).slice(0, 40))),
     treeId: undefined,
     author: undefined,
@@ -138,5 +144,34 @@ describe("layoutRevisionGraph lane colors (original LaneInfo)", () => {
     for (const row of layoutRevisionGraph(revisions, 4)) {
       expect(row.nodeColor).toBeLessThan(4);
     }
+  });
+});
+
+describe("layoutRevisionGraph branch-family colors", () => {
+  it("gives a branch tip with a recognizable name its family's fixed slot", () => {
+    const [tip] = layoutRevisionGraph([rev("f", ["b"], [headRef("feature/login")]), rev("b", [])]);
+    expect(tip?.nodeColor).toBe(DEFAULT_GRAPH_COLOR_COUNT + BRANCH_FAMILIES.indexOf("feature"));
+  });
+
+  it("gives every branch of the same family the same slot, even side by side", () => {
+    const rows = layoutRevisionGraph([rev("a", ["1"], [headRef("feature/login")]), rev("b", ["1"], [headRef("feature/signup")]), rev("1", [])]);
+    expect(rows[0]?.nodeColor).toBe(rows[1]?.nodeColor);
+  });
+
+  it("falls back to the hash-picked palette for a tip with no recognizable name", () => {
+    const [tip] = layoutRevisionGraph([rev("f", ["b"], [headRef("spike/try-something")]), rev("b", [])]);
+    expect(tip?.nodeColor).toBeLessThan(DEFAULT_GRAPH_COLOR_COUNT);
+  });
+
+  it("classifies a remote-tracking branch ref the same as a local one", () => {
+    const remoteRef: GitRef = { objectId: parseObjectId("f".repeat(40)), completeName: "refs/remotes/origin/hotfix/auth", name: "hotfix/auth", kind: "remote", remote: "origin", isDereference: false };
+    const [tip] = layoutRevisionGraph([rev("f", ["b"], [remoteRef]), rev("b", [])]);
+    expect(tip?.nodeColor).toBe(DEFAULT_GRAPH_COLOR_COUNT + BRANCH_FAMILIES.indexOf("hotfix"));
+  });
+
+  it("ignores a tag ref when picking a tip's family", () => {
+    const tagRef: GitRef = { objectId: parseObjectId("f".repeat(40)), completeName: "refs/tags/feature-flag-on", name: "feature-flag-on", kind: "tag", remote: "", isDereference: false };
+    const [tip] = layoutRevisionGraph([rev("f", ["b"], [tagRef]), rev("b", [])]);
+    expect(tip?.nodeColor).toBeLessThan(DEFAULT_GRAPH_COLOR_COUNT);
   });
 });
