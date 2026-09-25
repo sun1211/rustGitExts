@@ -20,6 +20,8 @@ export interface LogOptions {
   readonly topoOrder?: boolean;
   /** `--` followed by these paths, to scope the log to a subtree. */
   readonly paths?: readonly string[];
+  /** `--follow` — track a single file's history across renames. Git requires exactly one path with this. */
+  readonly follow?: boolean;
 }
 
 /**
@@ -35,6 +37,7 @@ export function log(options: LogOptions = {}): GitCommand {
     .addWhen(options.firstParentOnly === true, "--first-parent")
     .addWhen(options.topoOrder === true, "--topo-order")
     .addWhen(options.maxCount !== undefined, `--max-count=${options.maxCount}`)
+    .addWhen(options.follow === true, "--follow")
     .addRange(options.extraArgs ?? []);
   if (options.paths !== undefined && options.paths.length > 0) {
     builder.addPaths(options.paths);
@@ -127,6 +130,16 @@ export function lsFilesStage(): GitCommand {
   return readCommand(["ls-files", "--stage", "-z"]);
 }
 
+/**
+ * `git bisect log` — exits 0 (with a log of marks so far, possibly none) while a bisect session
+ * is active, and non-zero ("We are not bisecting") otherwise. `GitModule.getState()` uses the
+ * exit code alone, not the output, since `refs/bisect/*` don't exist yet right after `bisect
+ * start` (before the first `good`/`bad` mark) and refs are the only other bisect signal.
+ */
+export function bisectLog(): GitCommand {
+  return readCommand(["bisect", "log"]);
+}
+
 /** `git blame --porcelain` for one file at a revision. */
 export function blame(path: string, revision?: string): GitCommand {
   const builder = new ArgumentBuilder();
@@ -168,9 +181,12 @@ export function stashList(): GitCommand {
   return readCommand(["stash", "list", "-z", `--pretty=format:${STASH_RECORD_FORMAT}`]);
 }
 
-/** `git reflog show -z` for one ref (default `HEAD`). */
+/**
+ * `git reflog show -z` for one ref (default `HEAD`), with an explicit full-hash format —
+ * `reflog show`'s default output abbreviates the commit id, which `parseReflogOutput` can't use.
+ */
 export function reflog(ref = "HEAD"): GitCommand {
-  return readCommand(["reflog", "show", "-z", ref]);
+  return readCommand(["reflog", "show", "-z", "--format=%H %gd: %gs", ref]);
 }
 
 /** `git remote -v` — configured remotes with their fetch/push URLs. */

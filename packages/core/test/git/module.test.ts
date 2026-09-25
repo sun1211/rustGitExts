@@ -97,8 +97,8 @@ describe("GitModule cache", () => {
 });
 
 describe("GitModule.getState", () => {
-  it("returns clean when no operation pseudo-refs exist and no bisect refs are present", async () => {
-    const runner = new FakeGitRunner([fail(1), fail(1), fail(1), fail(1), ok("")]);
+  it("returns clean when no operation pseudo-refs exist and no bisect is in progress", async () => {
+    const runner = new FakeGitRunner([fail(1), fail(1), fail(1), fail(1), fail(1)]);
     expect(await makeModule(runner).getState()).toEqual({ kind: "clean" });
   });
 
@@ -109,9 +109,57 @@ describe("GitModule.getState", () => {
       fail(1), // CHERRY_PICK_HEAD
       fail(1), // REVERT_HEAD
       fail(1), // REBASE_HEAD
-      ok(""), // for-each-ref (bisect refs)
+      fail(1), // bisect log (not bisecting)
       ok(`100644 ${h} 2\tconflict.txt\0`), // ls-files --stage
     ]);
     expect(await makeModule(runner).getState()).toEqual({ kind: "merging", hasConflicts: true });
+  });
+
+  it("returns bisecting as soon as 'bisect start' has run, before any good/bad mark exists", async () => {
+    // `bisect log` exits 0 the moment a session is active, even with no marks yet — the only
+    // reliable signal, since `refs/bisect/*` don't exist until the first mark.
+    const runner = new FakeGitRunner([fail(1), fail(1), fail(1), fail(1), ok("git bisect start\n")]);
+    expect(await makeModule(runner).getState()).toEqual({ kind: "bisecting" });
+  });
+});
+
+describe("GitModule.getConflicts", () => {
+  it("groups ls-files --stage entries by path into base/local/remote sides", async () => {
+    const base = "1".repeat(40);
+    const local = "2".repeat(40);
+    const remote = "3".repeat(40);
+    const entries = [`100644 ${base} 1\ta.txt`, `100644 ${local} 2\ta.txt`, `100644 ${remote} 3\ta.txt`, ""];
+    const runner = new FakeGitRunner([ok(entries.join("\0"))]);
+    const conflicts = await makeModule(runner).getConflicts();
+    expect(conflicts).toHaveLength(1);
+    expect(conflicts[0]?.filename).toBe("a.txt");
+    expect(conflicts[0]?.base?.objectId).toBe(base);
+    expect(conflicts[0]?.local?.objectId).toBe(local);
+    expect(conflicts[0]?.remote?.objectId).toBe(remote);
+  });
+
+  it("leaves a side undefined when its stage is missing (e.g. an add/add conflict has no base)", async () => {
+    const local = "2".repeat(40);
+    const remote = "3".repeat(40);
+    const stageEntries = [`100644 ${local} 2\ta.txt`, `100644 ${remote} 3\ta.txt`, ""];
+    const runner = new FakeGitRunner([ok(stageEntries.join("\0"))]);
+    const [conflict] = await makeModule(runner).getConflicts();
+    expect(conflict?.base).toBeUndefined();
+  });
+
+  it("ignores stage-0 (non-conflicted) entries", async () => {
+    const h = "1".repeat(40);
+    const runner = new FakeGitRunner([ok(`100644 ${h} 0\tclean.txt\0`)]);
+    expect(await makeModule(runner).getConflicts()).toEqual([]);
+  });
+});
+
+describe("GitModule.getReflog", () => {
+  it("parses reflog entries and defaults to HEAD", async () => {
+    const h = "a".repeat(40);
+    const runner = new FakeGitRunner([ok(`${h} HEAD@{0}: commit: Subject\0`)]);
+    const entries = await makeModule(runner).getReflog();
+    expect(entries).toEqual([{ objectId: h, selector: "HEAD@{0}", message: "commit: Subject" }]);
+    expect(runner.calls[0]?.argv).toContain("HEAD");
   });
 });

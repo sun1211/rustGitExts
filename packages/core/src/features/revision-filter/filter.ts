@@ -11,6 +11,8 @@ export interface RevisionFilter {
   /** `true` = every branch (`git log --all`). */
   readonly allBranches?: boolean;
   readonly paths?: readonly string[];
+  /** Track a single file's history across renames (`git log --follow`); only meaningful with exactly one path. */
+  readonly follow?: boolean;
   readonly author?: string;
   readonly committer?: string;
   /** Matched against the commit message (`--grep`). */
@@ -66,5 +68,6 @@ export function buildLogOptionsFromFilter(filter: RevisionFilter): LogOptions {
     ...(filter.firstParentOnly !== undefined ? { firstParentOnly: filter.firstParentOnly } : {}),
     ...(filter.maxCount !== undefined ? { maxCount: filter.maxCount } : {}),
     ...(filter.paths !== undefined && filter.paths.length > 0 ? { paths: filter.paths } : {}),
+    ...(filter.follow === true && filter.paths?.length === 1 ? { follow: true } : {}),
   };
 }

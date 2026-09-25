@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { diffNameStatus, getRefs, log, status, version } from "../../../src/git/commands/read.js";
+import { diffNameStatus, getRefs, log, reflog, status, version } from "../../../src/git/commands/read.js";
 
 describe("read commands are read-only", () => {
   it("version/log/status/diff/getRefs never access the remote or change repo state", () => {
@@ -23,6 +23,10 @@ describe("log", () => {
     expect(dashDashIndex).toBeGreaterThan(-1);
     expect(cmd.argv[dashDashIndex + 1]).toBe("src/a.ts");
   });
+  it("adds --follow only when requested", () => {
+    expect(log({ paths: ["a.ts"], follow: true }).argv).toContain("--follow");
+    expect(log({ paths: ["a.ts"] }).argv).not.toContain("--follow");
+  });
 });
 
 describe("status", () => {
@@ -45,5 +49,14 @@ describe("getRefs", () => {
     expect(getRefs("heads").argv).toEqual(expect.arrayContaining(["refs/heads/"]));
     expect(getRefs("heads").argv).not.toContain("refs/tags/");
     expect(getRefs("all").argv).toEqual(expect.arrayContaining(["refs/heads/", "refs/remotes/", "refs/tags/"]));
+  });
+});
+
+describe("reflog", () => {
+  it("defaults to HEAD and forces a full-hash format (the default format abbreviates the commit id)", () => {
+    expect(reflog().argv).toEqual(["reflog", "show", "-z", "--format=%H %gd: %gs", "HEAD"]);
+  });
+  it("takes an explicit ref", () => {
+    expect(reflog("refs/heads/main").argv).toContain("refs/heads/main");
   });
 });

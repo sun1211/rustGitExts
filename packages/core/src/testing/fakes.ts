@@ -10,6 +10,7 @@ import type { GitItemStatus } from "../domain/models/status.js";
 import type { RepoState } from "../domain/models/repo-state.js";
 import type { BlameLine } from "../domain/models/blame.js";
 import type { Conflict } from "../domain/models/conflict.js";
+import type { ReflogEntry } from "../git/parsers/reflog.js";
 import type {
   BlameRequest,
   DiffRequest,
@@ -120,6 +121,7 @@ export class FakeGitRepository implements GitRepository {
   fileContent = "";
   conflictedPaths: readonly RelativePath[] = [];
   conflicts: readonly Conflict[] = [];
+  reflogEntries: readonly ReflogEntry[] = [];
   mergeBaseResult: ObjectId | undefined;
   /** The result `execute()` returns for every call, unless `executeResults` has more entries queued. */
   defaultExecuteResult: OperationResult = { kind: "succeeded", stdout: "", stderr: "", exitCode: 0 };
@@ -170,6 +172,10 @@ export class FakeGitRepository implements GitRepository {
 
   getConflicts(): Promise<readonly Conflict[]> {
     return Promise.resolve(this.conflicts);
+  }
+
+  getReflog(_ref?: string): Promise<readonly ReflogEntry[]> {
+    return Promise.resolve(this.reflogEntries);
   }
 
   getMergeBase(_revisions: readonly string[]): Promise<ObjectId | undefined> {

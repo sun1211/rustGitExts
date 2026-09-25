@@ -24,4 +24,10 @@ describe("buildLogOptionsFromFilter", () => {
     expect(options.firstParentOnly).toBe(true);
     expect(buildLogOptionsFromFilter({}).paths).toBeUndefined();
   });
+
+  it("adds follow only when explicitly requested with exactly one path", () => {
+    expect(buildLogOptionsFromFilter({ paths: ["a.txt"], follow: true }).follow).toBe(true);
+    expect(buildLogOptionsFromFilter({ paths: ["a.txt", "b.txt"], follow: true }).follow).toBeUndefined();
+    expect(buildLogOptionsFromFilter({ paths: ["a.txt"] }).follow).toBeUndefined();
+  });
 });

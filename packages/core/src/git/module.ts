@@ -25,6 +25,8 @@ import {
   parseLogOutput,
   parseLsFilesStageOutput,
   parseLsTreeOutput,
+  parseReflogOutput,
+  type ReflogEntry,
   parseStashListOutput,
   parseStatusPorcelainV2,
   parseSubmoduleStatusOutput,
@@ -120,12 +122,12 @@ export class GitModule {
    * (Phase 5) takes an optional `FileSystem` to fill these in; here they default to 0/false.
    */
   async getState(): Promise<RepoState> {
-    const [mergeHead, cherryPickHead, revertHead, rebaseHead, bisectRefs] = await Promise.all([
+    const [mergeHead, cherryPickHead, revertHead, rebaseHead, isBisecting] = await Promise.all([
       this.refExists("MERGE_HEAD"),
       this.refExists("CHERRY_PICK_HEAD"),
       this.refExists("REVERT_HEAD"),
       this.refExists("REBASE_HEAD"),
-      this.getRefs("all").then((refs) => refs.filter((r) => r.kind === "bisect" || r.kind === "bisect-good" || r.kind === "bisect-bad")),
+      this.isBisecting(),
     ]);
 
     if (mergeHead) {
@@ -140,7 +142,7 @@ export class GitModule {
     if (rebaseHead) {
       return { kind: "rebasing", step: 0, total: 0, hasConflicts: await this.hasUnmergedFiles() };
     }
-    if (bisectRefs.length > 0) {
+    if (isBisecting) {
       return { kind: "bisecting" };
     }
     return { kind: "clean" };
@@ -148,6 +150,12 @@ export class GitModule {
 
   private async refExists(ref: string): Promise<boolean> {
     const result = await this.execute(commands.revParse(["--verify", "-q", ref]), { acceptExitCodes: [1, 128] });
+    return result.exitCode === 0;
+  }
+
+  /** `refs/bisect/*` don't exist until the first `good`/`bad` mark, so `bisect log`'s exit code is the only reliable signal right after `bisect start`. */
+  private async isBisecting(): Promise<boolean> {
+    const result = await this.execute(commands.bisectLog(), { acceptExitCodes: [1] });
     return result.exitCode === 0;
   }
 
@@ -222,6 +230,11 @@ export class GitModule {
   async getStashes(): Promise<readonly Stash[]> {
     const result = await this.execute(commands.stashList());
     return parseStashListOutput(result.stdout);
+  }
+
+  async getReflog(ref = "HEAD"): Promise<readonly ReflogEntry[]> {
+    const result = await this.execute(commands.reflog(ref));
+    return parseReflogOutput(result.stdout);
   }
 
   // ---------------------------------------------------------------------

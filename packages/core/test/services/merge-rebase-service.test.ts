@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CherryPickService, ConflictService, MergeService, RebaseService, RevertService } from "../../src/services/merge-rebase-service.js";
+import { BisectService, CherryPickService, ConflictService, MergeService, RebaseService, RevertService } from "../../src/services/merge-rebase-service.js";
 import { OperationService } from "../../src/services/operation-service.js";
 import { RepoChangedBus } from "../../src/services/repo-changed-bus.js";
 import { FakeGitRepository } from "../../src/testing/fakes.js";
@@ -65,6 +65,32 @@ describe("RevertService", () => {
     const service = new RevertService(makeOperations(repository));
     await service.revert("abc123");
     expect(repository.executedCommands[0]?.argv).toEqual(["revert", "abc123"]);
+  });
+});
+
+describe("BisectService", () => {
+  it("start/markGood/markBad/skip/stop each issue the matching command", async () => {
+    const repository = new FakeGitRepository();
+    const service = new BisectService(makeOperations(repository));
+    await service.start();
+    await service.markGood("good-sha");
+    await service.markBad("bad-sha");
+    await service.skip();
+    await service.stop();
+    expect(repository.executedCommands.map((c) => c.argv)).toEqual([
+      ["bisect", "start"],
+      ["bisect", "good", "good-sha"],
+      ["bisect", "bad", "bad-sha"],
+      ["bisect", "skip"],
+      ["bisect", "reset"],
+    ]);
+  });
+
+  it("markGood/markBad default to the current commit when no objectId is given", async () => {
+    const repository = new FakeGitRepository();
+    const service = new BisectService(makeOperations(repository));
+    await service.markGood();
+    expect(repository.executedCommands[0]?.argv).toEqual(["bisect", "good"]);
   });
 });
 

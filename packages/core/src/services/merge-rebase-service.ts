@@ -102,11 +102,23 @@ export class ApplyMailboxService {
   }
 }
 
-/** Minimal today (`stop` only, so the repo-state banner can always offer "abort a bisect in progress"); the full start/good/bad/skip workflow is a later task. */
 export class BisectService {
   private readonly operations: OperationService;
   constructor(operations: OperationService) {
     this.operations = operations;
+  }
+  start(signal?: AbortSignal): Promise<OperationResult> {
+    return this.operations.execute(commands.startBisect(), undefined, signal);
+  }
+  /** Marks `objectId` (default: HEAD) good; git checks out the next candidate to test. */
+  markGood(objectId?: string, signal?: AbortSignal): Promise<OperationResult> {
+    return this.operations.execute(commands.markBisectGood(objectId), undefined, signal, { notifyOnFailure: true });
+  }
+  markBad(objectId?: string, signal?: AbortSignal): Promise<OperationResult> {
+    return this.operations.execute(commands.markBisectBad(objectId), undefined, signal, { notifyOnFailure: true });
+  }
+  skip(signal?: AbortSignal): Promise<OperationResult> {
+    return this.operations.execute(commands.skipBisect(), undefined, signal, { notifyOnFailure: true });
   }
   stop(signal?: AbortSignal): Promise<OperationResult> {
     return this.operations.execute(commands.stopBisect(), undefined, signal);

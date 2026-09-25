@@ -10,6 +10,7 @@ import type { GitItemStatus } from "../domain/models/status.js";
 import type { RepoState } from "../domain/models/repo-state.js";
 import type { BlameLine } from "../domain/models/blame.js";
 import type { Conflict } from "../domain/models/conflict.js";
+import type { ReflogEntry } from "../git/parsers/reflog.js";
 import type { GitCommand } from "../git/commands/types.js";
 import type { DiffOptions, LogOptions, RefsFilter, StatusOptions } from "../git/commands/index.js";
 import { GitModule, type GitModuleDeps } from "../git/module.js";
@@ -117,6 +118,10 @@ export class CliGitRepository implements GitRepository {
 
   getConflicts(): Promise<readonly Conflict[]> {
     return this.module.getConflicts();
+  }
+
+  getReflog(ref?: string): Promise<readonly ReflogEntry[]> {
+    return this.module.getReflog(ref);
   }
 
   getMergeBase(revisions: readonly string[]): Promise<ObjectId | undefined> {
