@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { GitRevision } from "@gitext/core/domain";
 import type { GitRef } from "@gitext/core/domain";
 import type { GitItemStatus } from "@gitext/core/domain";
+import type { RepoState } from "@gitext/core/domain";
 import type { RevisionFilter, AppSettings } from "@gitext/core/features";
 import type { GraphRow } from "@gitext/core/features";
 import { useGitExtClient } from "./context.js";
@@ -74,6 +75,12 @@ export function useStatus(): AsyncState<readonly GitItemStatus[]> & { readonly r
 export function useRefs(): AsyncState<readonly GitRef[]> & { readonly refetch: () => void } {
   const client = useGitExtClient();
   return useRepoQuery(() => client.services.getRefs(), [client]);
+}
+
+/** The repo's mid-operation state (clean/merging/rebasing/...) — drives the busy banner + conflict panel. */
+export function useRepoState(): AsyncState<RepoState> & { readonly refetch: () => void } {
+  const client = useGitExtClient();
+  return useRepoQuery(() => client.services.getRepoState(), [client]);
 }
 
 export interface UseSettingsResult {

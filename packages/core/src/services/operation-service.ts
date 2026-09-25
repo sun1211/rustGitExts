@@ -25,12 +25,16 @@ export class OperationService {
     this.repoId = deps.repoId;
   }
 
-  /** Runs `command`; fires `repoChanged` only on a successful, state-changing command. */
-  async execute(command: GitCommand, sink?: OperationSink, signal?: AbortSignal): Promise<OperationResult> {
+  /**
+   * Runs `command`; fires `repoChanged` on a successful, state-changing command, and also on a
+   * *failed* one when `notifyOnFailure` is set. That's for merge/rebase/cherry-pick/revert/am:
+   * git exits non-zero for an ordinary conflict too, but the repo genuinely changed (MERGE_HEAD,
+   * a dirty index) and the conflict-resolution UI needs the stores to refetch and show it.
+   */
+  async execute(command: GitCommand, sink?: OperationSink, signal?: AbortSignal, options: { readonly notifyOnFailure?: boolean } = {}): Promise<OperationResult> {
     const result = await this.repository.execute(command, sink, signal);
-    // A cancelled or failed command never touched the repo in a way worth invalidating stores for
-    // (a failed command may have partially run, but callers re-read status explicitly if needed).
-    if (result.kind === "succeeded" && command.changesRepoState) {
+    const shouldNotify = command.changesRepoState && (result.kind === "succeeded" || (result.kind === "failed" && options.notifyOnFailure === true));
+    if (shouldNotify) {
       this.bus.notify(this.repoId, "operation");
     }
     return result;

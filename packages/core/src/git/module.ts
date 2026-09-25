@@ -13,6 +13,7 @@ import type { Stash } from "../domain/models/stash.js";
 import type { Submodule, Worktree } from "../domain/models/submodule.js";
 import type { BlameLine } from "../domain/models/blame.js";
 import type { RepoState } from "../domain/models/repo-state.js";
+import type { Conflict, ConflictedFile } from "../domain/models/conflict.js";
 import type { GitRunner, TextCodec } from "../interfaces/git-runner.js";
 import { commands, type DiffOptions, type GitCommand, type LogOptions, type RefsFilter, type StatusOptions } from "./commands/index.js";
 import { CommandCache, runGit } from "./execution.js";
@@ -157,15 +158,34 @@ export class GitModule {
 
   /** Paths with an unresolved conflict: any index entry at stage 2 or 3 (ours/theirs). */
   async getConflictedFilePaths(): Promise<readonly RelativePath[]> {
+    const conflicts = await this.getConflicts();
+    return conflicts.map((conflict) => conflict.filename);
+  }
+
+  /**
+   * Full 3-way conflict detail (Original: `MergeConflictHandler`'s listing) — `base`/`local`/`remote`
+   * come from index stage 1/2/3; any side can be `undefined` (e.g. an add/add conflict has no base).
+   */
+  async getConflicts(): Promise<readonly Conflict[]> {
     const result = await this.execute(commands.lsFilesStage(), {});
     const entries = parseLsFilesStageOutput(result.stdout);
-    const paths = new Set<RelativePath>();
+    const byPath = new Map<RelativePath, { base: ConflictedFile | undefined; local: ConflictedFile | undefined; remote: ConflictedFile | undefined }>();
     for (const entry of entries) {
-      if (entry.stage > 1) {
-        paths.add(entry.path);
+      if (entry.stage === 0) {
+        continue; // stage 0 = no conflict on this path
       }
+      const sides = byPath.get(entry.path) ?? { base: undefined, local: undefined, remote: undefined };
+      const side: ConflictedFile = { objectId: entry.objectId, mode: entry.mode };
+      if (entry.stage === 1) {
+        sides.base = side;
+      } else if (entry.stage === 2) {
+        sides.local = side;
+      } else if (entry.stage === 3) {
+        sides.remote = side;
+      }
+      byPath.set(entry.path, sides);
     }
-    return [...paths];
+    return [...byPath.entries()].map(([filename, sides]) => ({ filename, ...sides }));
   }
 
   // ---------------------------------------------------------------------

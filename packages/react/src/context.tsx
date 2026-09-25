@@ -7,6 +7,7 @@ import { createContext, createElement, useContext, type ReactElement, type React
 import type { GitRevision } from "@gitext/core/domain";
 import type { GitRef } from "@gitext/core/domain";
 import type { GitItemStatus } from "@gitext/core/domain";
+import type { RepoState } from "@gitext/core/domain";
 import type { RevisionFilter } from "@gitext/core/features";
 import type { AppSettings } from "@gitext/core/features";
 import type { GraphRow } from "@gitext/core/features";
@@ -18,6 +19,7 @@ export interface GitExtServices {
   getRevisions(filter: RevisionFilter): Promise<{ readonly revisions: readonly GitRevision[]; readonly graph: readonly GraphRow[] }>;
   getStatus(): Promise<readonly GitItemStatus[]>;
   getRefs(): Promise<readonly GitRef[]>;
+  getRepoState(): Promise<RepoState>;
   commit(options: CommitOptions): Promise<OperationResult>;
   stageFiles(paths: readonly string[]): Promise<OperationResult>;
   unstageFiles(paths: readonly string[]): Promise<OperationResult>;

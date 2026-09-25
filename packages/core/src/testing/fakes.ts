@@ -9,6 +9,7 @@ import type { GitRef } from "../domain/models/refs.js";
 import type { GitItemStatus } from "../domain/models/status.js";
 import type { RepoState } from "../domain/models/repo-state.js";
 import type { BlameLine } from "../domain/models/blame.js";
+import type { Conflict } from "../domain/models/conflict.js";
 import type {
   BlameRequest,
   DiffRequest,
@@ -118,6 +119,7 @@ export class FakeGitRepository implements GitRepository {
   blameLines: readonly BlameLine[] = [];
   fileContent = "";
   conflictedPaths: readonly RelativePath[] = [];
+  conflicts: readonly Conflict[] = [];
   mergeBaseResult: ObjectId | undefined;
   /** The result `execute()` returns for every call, unless `executeResults` has more entries queued. */
   defaultExecuteResult: OperationResult = { kind: "succeeded", stdout: "", stderr: "", exitCode: 0 };
@@ -164,6 +166,10 @@ export class FakeGitRepository implements GitRepository {
 
   getConflictedFilePaths(): Promise<readonly RelativePath[]> {
     return Promise.resolve(this.conflictedPaths);
+  }
+
+  getConflicts(): Promise<readonly Conflict[]> {
+    return Promise.resolve(this.conflicts);
   }
 
   getMergeBase(_revisions: readonly string[]): Promise<ObjectId | undefined> {

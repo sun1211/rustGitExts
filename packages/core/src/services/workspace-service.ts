@@ -17,6 +17,7 @@ import { CheckoutService } from "./checkout-service.js";
 import { StashService } from "./stash-service.js";
 import { ResetService, CleanService } from "./reset-clean-service.js";
 import { RemoteService } from "./remote-service.js";
+import { MergeService, RebaseService, CherryPickService, RevertService, ConflictService, ApplyMailboxService, BisectService } from "./merge-rebase-service.js";
 import type { RepoHistoryService } from "./repo-history-service.js";
 import { EventBus, type Unsubscribe } from "./event-bus.js";
 
@@ -38,6 +39,13 @@ export interface RepositorySession {
   readonly reset: ResetService;
   readonly clean: CleanService;
   readonly remote: RemoteService;
+  readonly merge: MergeService;
+  readonly rebase: RebaseService;
+  readonly cherryPick: CherryPickService;
+  readonly revert: RevertService;
+  readonly conflicts: ConflictService;
+  readonly applyMailbox: ApplyMailboxService;
+  readonly bisect: BisectService;
 }
 
 export type RepositoryFactory = (workingDir: string) => GitRepository;
@@ -69,6 +77,13 @@ function buildSession(workingDir: string, repository: GitRepository, clock: Cloc
     reset: new ResetService(operations),
     clean: new CleanService(operations),
     remote: new RemoteService(operations),
+    merge: new MergeService(operations),
+    rebase: new RebaseService(operations),
+    cherryPick: new CherryPickService(operations),
+    revert: new RevertService(operations),
+    conflicts: new ConflictService(repository, operations),
+    applyMailbox: new ApplyMailboxService(operations),
+    bisect: new BisectService(operations),
   };
 }
 

@@ -38,4 +38,18 @@ describe("OperationService", () => {
     await operations.execute({ argv: ["commit"], accessesRemote: false, changesRepoState: true, kind: "mutate" });
     expect(events).toEqual([]);
   });
+
+  it("fires repoChanged for a failed command when notifyOnFailure is set (e.g. a conflicted merge)", async () => {
+    const repository = new FakeGitRepository();
+    repository.defaultExecuteResult = { kind: "failed", stdout: "", stderr: "CONFLICT", exitCode: 1 };
+    const bus = new RepoChangedBus();
+    const events: string[] = [];
+    bus.onChanged((e) => events.push(e.reason));
+    const operations = new OperationService({ repository, bus, repoId: "/repo" });
+
+    await operations.execute({ argv: ["merge", "feature"], accessesRemote: false, changesRepoState: true, kind: "mutate" }, undefined, undefined, {
+      notifyOnFailure: true,
+    });
+    expect(events).toEqual(["operation"]);
+  });
 });

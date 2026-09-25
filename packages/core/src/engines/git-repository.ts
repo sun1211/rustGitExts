@@ -9,6 +9,7 @@ import type { GitRef } from "../domain/models/refs.js";
 import type { GitItemStatus } from "../domain/models/status.js";
 import type { RepoState } from "../domain/models/repo-state.js";
 import type { BlameLine } from "../domain/models/blame.js";
+import type { Conflict } from "../domain/models/conflict.js";
 import type { GitCommand } from "../git/commands/types.js";
 import type { DiffOptions, LogOptions, RefsFilter, StatusOptions } from "../git/commands/index.js";
 
@@ -102,6 +103,7 @@ export interface GitRepository {
   getBlame(request: BlameRequest, signal?: AbortSignal): Promise<readonly BlameLine[]>;
   getFileContent(revision: string, path: string): Promise<string>;
   getConflictedFilePaths(): Promise<readonly RelativePath[]>;
+  getConflicts(): Promise<readonly Conflict[]>;
   getMergeBase(revisions: readonly string[]): Promise<ObjectId | undefined>;
 
   /** Runs any `GitCommand` — the general escape hatch mutating services use via `OperationService`. */

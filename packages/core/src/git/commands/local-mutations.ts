@@ -383,6 +383,12 @@ export function abortRevert(): GitCommand {
 export function abortApplyMailbox(): GitCommand {
   return mutateCommand(["am", "--abort"]);
 }
+export function continueApplyMailbox(): GitCommand {
+  return mutateCommand(["am", "--continue"]);
+}
+export function skipApplyMailbox(): GitCommand {
+  return mutateCommand(["am", "--skip"]);
+}
 /** Marks a conflicted path as resolved (`git add`) so the operation can continue. */
 export function resolveConflict(path: string): GitCommand {
   return mutateCommand(["add", "--", path]);
