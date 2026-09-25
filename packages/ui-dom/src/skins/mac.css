@@ -119,8 +119,8 @@
     color: var(--c-control-text);
     background: var(--c-control);
     border: 1px solid var(--c-separator);
-    border-radius: 6px;
-    box-shadow: 0 0.5px 1px rgba(0, 0, 0, 0.14);
+    border-radius: 7px;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
   }
   .ui-button:hover:not(:disabled) {
     filter: brightness(0.98);
@@ -165,7 +165,7 @@
     color: var(--c-label);
     background: var(--c-content);
     border: 1px solid var(--c-separator);
-    border-radius: 5px;
+    border-radius: 6px;
     box-shadow: inset 0 0.5px 1px rgba(0, 0, 0, 0.12);
   }
   .ui-textbox,
@@ -236,7 +236,7 @@
     font-size: 13px;
     color: var(--c-label-secondary);
     border: 1px solid transparent;
-    border-radius: 6px;
+    border-radius: 7px;
   }
   .ui-tab:hover {
     background: var(--c-label-quaternary);
@@ -247,7 +247,7 @@
     color: var(--c-label);
     background: var(--c-control);
     border-color: var(--c-separator);
-    box-shadow: 0 0.5px 1px rgba(0, 0, 0, 0.14);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
   }
 
   /* ---- Splits: a hairline, with a generous grab area ---- */
@@ -337,12 +337,12 @@
     -webkit-backdrop-filter: blur(24px) saturate(1.8);
     backdrop-filter: blur(24px) saturate(1.8);
     border: 1px solid var(--c-separator);
-    border-radius: 8px;
-    box-shadow: 0 8px 24px var(--c-shadow);
+    border-radius: 9px;
+    box-shadow: 0 12px 32px var(--c-shadow);
     -webkit-app-region: no-drag;
   }
   .ui-menu-row {
-    border-radius: 5px;
+    border-radius: 6px;
   }
   .ui-menu-row-active {
     color: var(--c-selection-text);
@@ -362,7 +362,7 @@
     padding: 0 8px;
     font-size: 13px;
     color: var(--c-label);
-    border-radius: 6px;
+    border-radius: 7px;
   }
   .ui-toolstrip-button:hover:not(:disabled) {
     background: var(--c-label-quaternary);
@@ -392,7 +392,7 @@
     color: var(--c-label);
     background: var(--c-content);
     border: 1px solid var(--c-separator);
-    border-radius: 5px;
+    border-radius: 6px;
   }
 
   /* ---- Dialogs: sheets and panels ---- */
@@ -408,7 +408,7 @@
     color: var(--c-label);
     background: var(--c-window);
     border: 1px solid var(--c-separator);
-    box-shadow: 0 12px 36px var(--c-shadow);
+    box-shadow: 0 16px 44px var(--c-shadow);
   }
   .ui-dialog-sheet {
     border-top: none;
@@ -416,7 +416,7 @@
     animation: ui-sheet-in var(--dur-sheet) cubic-bezier(0.2, 0.9, 0.3, 1);
   }
   .ui-dialog-panel {
-    border-radius: 10px;
+    border-radius: 12px;
   }
   .ui-dialog-titlebar {
     background: transparent;
