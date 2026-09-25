@@ -163,3 +163,20 @@ describe("GitModule.getReflog", () => {
     expect(runner.calls[0]?.argv).toContain("HEAD");
   });
 });
+
+describe("GitModule.fillCredential", () => {
+  it("runs `git credential fill` with url= on stdin and parses the result", async () => {
+    const runner = new FakeGitRunner([ok("protocol=https\nhost=example.com\nusername=alice\npassword=secret\n")]);
+    const credential = await makeModule(runner).fillCredential("https://example.com/repo.git");
+    expect(credential).toEqual({ protocol: "https", host: "example.com", username: "alice", password: "secret" });
+    expect(runner.calls[0]?.argv).toEqual(["credential", "fill"]);
+    expect(new TextDecoder().decode(runner.calls[0]?.stdin)).toBe("url=https://example.com/repo.git\n\n");
+  });
+
+  it("threads the interactive hooks through to the runner (the askpass bridge itself lives there)", async () => {
+    const runner = new FakeGitRunner([ok("")]);
+    const onCredentialPrompt = async () => "answer";
+    await makeModule(runner).fillCredential("https://example.com/repo.git", { onCredentialPrompt });
+    expect(runner.calls[0]?.interactive?.onCredentialPrompt).toBe(onCredentialPrompt);
+  });
+});

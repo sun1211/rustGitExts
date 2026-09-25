@@ -1,11 +1,17 @@
 /**
- * `RemoteService` (architect §4.6): fetch, pull, push, clone, remote CRUD. Credentials
- * (`CredentialService`, the askpass bridge) are a platform concern layered on by the app that owns
- * `GitRunner`'s interactive hooks — this service only builds and runs the commands.
+ * `RemoteService` (architect §4.6): fetch, pull, push, clone, remote CRUD. The askpass bridge
+ * itself (spawning the helper, brokering the prompt) is a platform concern the app's `GitRunner`
+ * owns; this service only threads the caller's `InteractiveHooks` through to it.
  */
 import { commands, type CloneOptions, type FetchOptions, type ForcePushMode, type PullOptions, type PushOptions, type PushRef } from "../git/commands/index.js";
 import type { OperationResult } from "../engines/git-repository.js";
 import type { OperationService } from "./operation-service.js";
+import type { InteractiveHooks } from "../interfaces/git-runner.js";
+
+/** `exactOptionalPropertyTypes` needs the key omitted entirely, not set to `undefined`, when there's no hook. */
+function interactiveOptions(interactive: InteractiveHooks | undefined): { readonly interactive?: InteractiveHooks } {
+  return interactive === undefined ? {} : { interactive };
+}
 
 export class RemoteService {
   private readonly operations: OperationService;
@@ -14,29 +20,29 @@ export class RemoteService {
     this.operations = operations;
   }
 
-  fetch(options: FetchOptions = {}, signal?: AbortSignal): Promise<OperationResult> {
-    return this.operations.execute(commands.fetch(options), undefined, signal);
+  fetch(options: FetchOptions = {}, signal?: AbortSignal, interactive?: InteractiveHooks): Promise<OperationResult> {
+    return this.operations.execute(commands.fetch(options), undefined, signal, interactiveOptions(interactive));
   }
 
-  pull(options: PullOptions, signal?: AbortSignal): Promise<OperationResult> {
-    return this.operations.execute(commands.pull(options), undefined, signal);
+  pull(options: PullOptions, signal?: AbortSignal, interactive?: InteractiveHooks): Promise<OperationResult> {
+    return this.operations.execute(commands.pull(options), undefined, signal, interactiveOptions(interactive));
   }
 
   /** Defaults to `--force-with-lease` (convention §11.4); plain `--force` needs the caller's explicit confirmation. */
-  push(options: PushOptions, signal?: AbortSignal): Promise<OperationResult> {
-    return this.operations.execute(commands.push(options), undefined, signal);
+  push(options: PushOptions, signal?: AbortSignal, interactive?: InteractiveHooks): Promise<OperationResult> {
+    return this.operations.execute(commands.push(options), undefined, signal, interactiveOptions(interactive));
   }
 
-  pushAll(remote: string, options: { readonly force?: ForcePushMode; readonly track?: boolean } = {}, signal?: AbortSignal): Promise<OperationResult> {
-    return this.operations.execute(commands.pushAll(remote, options), undefined, signal);
+  pushAll(remote: string, options: { readonly force?: ForcePushMode; readonly track?: boolean } = {}, signal?: AbortSignal, interactive?: InteractiveHooks): Promise<OperationResult> {
+    return this.operations.execute(commands.pushAll(remote, options), undefined, signal, interactiveOptions(interactive));
   }
 
-  pushMultiple(remote: string, refs: readonly PushRef[], signal?: AbortSignal): Promise<OperationResult> {
-    return this.operations.execute(commands.pushMultiple(remote, refs), undefined, signal);
+  pushMultiple(remote: string, refs: readonly PushRef[], signal?: AbortSignal, interactive?: InteractiveHooks): Promise<OperationResult> {
+    return this.operations.execute(commands.pushMultiple(remote, refs), undefined, signal, interactiveOptions(interactive));
   }
 
-  clone(fromPath: string, toPath: string, options: CloneOptions = {}, signal?: AbortSignal): Promise<OperationResult> {
-    return this.operations.execute(commands.clone(fromPath, toPath, options), undefined, signal);
+  clone(fromPath: string, toPath: string, options: CloneOptions = {}, signal?: AbortSignal, interactive?: InteractiveHooks): Promise<OperationResult> {
+    return this.operations.execute(commands.clone(fromPath, toPath, options), undefined, signal, interactiveOptions(interactive));
   }
 
   addRemote(name: string, url: string, signal?: AbortSignal): Promise<OperationResult> {

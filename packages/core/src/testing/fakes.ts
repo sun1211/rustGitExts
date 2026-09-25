@@ -2,7 +2,7 @@
  * In-memory fakes for core's platform interfaces, used by service unit tests (convention §15).
  * Dev-only: this module is never imported outside `test/` (enforced by dependency-cruiser).
  */
-import type { Clock, GitProcess, GitProcessExit, GitRunner, GitRunRequest, KeyValueStore } from "../interfaces/index.js";
+import type { Clock, GitProcess, GitProcessExit, GitRunner, GitRunRequest, InteractiveHooks, KeyValueStore } from "../interfaces/index.js";
 import type { ObjectId, RelativePath } from "../domain/primitives.js";
 import type { GitRevision } from "../domain/models/revision.js";
 import type { GitRef } from "../domain/models/refs.js";
@@ -11,6 +11,7 @@ import type { RepoState } from "../domain/models/repo-state.js";
 import type { BlameLine } from "../domain/models/blame.js";
 import type { Conflict } from "../domain/models/conflict.js";
 import type { ReflogEntry } from "../git/parsers/reflog.js";
+import type { FilledCredential } from "../git/parsers/credential.js";
 import type { Submodule, Worktree } from "../domain/models/submodule.js";
 import type {
   BlameRequest,
@@ -126,6 +127,9 @@ export class FakeGitRepository implements GitRepository {
   submodules: readonly Submodule[] = [];
   worktrees: readonly Worktree[] = [];
   mergeBaseResult: ObjectId | undefined;
+  filledCredential: FilledCredential = {};
+  /** Every `interactive` hook passed to `execute()`/`fillCredential()`, for asserting a service threaded it through. */
+  readonly interactiveHooks: (InteractiveHooks | undefined)[] = [];
   /** The result `execute()` returns for every call, unless `executeResults` has more entries queued. */
   defaultExecuteResult: OperationResult = { kind: "succeeded", stdout: "", stderr: "", exitCode: 0 };
   executeResults: OperationResult[] = [];
@@ -193,8 +197,14 @@ export class FakeGitRepository implements GitRepository {
     return Promise.resolve(this.mergeBaseResult);
   }
 
-  execute(command: GitCommand, _sink?: OperationSink, _signal?: AbortSignal): Promise<OperationResult> {
+  fillCredential(_url: string, interactive?: InteractiveHooks): Promise<FilledCredential> {
+    this.interactiveHooks.push(interactive);
+    return Promise.resolve(this.filledCredential);
+  }
+
+  execute(command: GitCommand, _sink?: OperationSink, _signal?: AbortSignal, interactive?: InteractiveHooks): Promise<OperationResult> {
     this.executedCommands.push(command);
+    this.interactiveHooks.push(interactive);
     return Promise.resolve(this.executeResults.shift() ?? this.defaultExecuteResult);
   }
 }

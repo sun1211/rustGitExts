@@ -20,4 +20,21 @@ describe("RemoteService", () => {
     await service.clone("u", "d");
     expect(repository.executedCommands.every((c) => c.accessesRemote)).toBe(true);
   });
+
+  it("threads interactive hooks through to the repository for fetch/pull/push (the askpass bridge, convention §7.6)", async () => {
+    const repository = new FakeGitRepository();
+    const service = new RemoteService(new OperationService({ repository, bus: new RepoChangedBus(), repoId: "/repo" }));
+    const onCredentialPrompt = async () => "answer";
+    await service.fetch({}, undefined, { onCredentialPrompt });
+    await service.pull({ remote: "origin", strategy: "merge" }, undefined, { onCredentialPrompt });
+    await service.push({ remote: "origin", fromBranch: "main" }, undefined, { onCredentialPrompt });
+    expect(repository.interactiveHooks).toEqual([{ onCredentialPrompt }, { onCredentialPrompt }, { onCredentialPrompt }]);
+  });
+
+  it("passes no interactive hooks when the caller doesn't supply any", async () => {
+    const repository = new FakeGitRepository();
+    const service = new RemoteService(new OperationService({ repository, bus: new RepoChangedBus(), repoId: "/repo" }));
+    await service.fetch();
+    expect(repository.interactiveHooks).toEqual([undefined]);
+  });
 });

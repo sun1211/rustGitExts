@@ -5,7 +5,7 @@
  */
 import { GitError } from "../errors/index.js";
 import { redactArgv } from "../log/redact.js";
-import type { GitRunner, TextCodec } from "../interfaces/git-runner.js";
+import type { GitRunner, InteractiveHooks, TextCodec } from "../interfaces/git-runner.js";
 import type { GitCommand } from "./commands/types.js";
 
 async function readAllBytes(stream: AsyncIterable<Uint8Array>): Promise<Uint8Array> {
@@ -32,6 +32,9 @@ export interface RunGitOptions {
   /** Exit codes besides 0 that are a valid result, not a `GitError` (e.g. `diff --exit-code`). */
   readonly acceptExitCodes?: readonly number[] | undefined;
   readonly env?: Readonly<Record<string, string>> | undefined;
+  readonly stdin?: Uint8Array | undefined;
+  /** Askpass/credential callbacks for a command that may prompt (`git credential fill`, fetch/pull/push/clone) — convention §7.6. */
+  readonly interactive?: InteractiveHooks | undefined;
 }
 
 export interface RunGitResult {
@@ -45,7 +48,10 @@ export interface RunGitResult {
  * caller didn't declare acceptable.
  */
 export async function runGit(runner: GitRunner, codec: TextCodec, command: GitCommand, options: RunGitOptions): Promise<RunGitResult> {
-  const process = runner.run({ argv: command.argv, cwd: options.cwd, env: options.env }, options.signal);
+  const process = runner.run(
+    { argv: command.argv, cwd: options.cwd, env: options.env, stdin: options.stdin, interactive: options.interactive },
+    options.signal,
+  );
   const [stdoutBytes, stderrBytes] = await Promise.all([readAllBytes(process.stdout), readAllBytes(process.stderr)]);
   const exit = await process.exit;
   const encoding = options.encoding ?? "utf-8";

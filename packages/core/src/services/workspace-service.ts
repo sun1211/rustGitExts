@@ -19,6 +19,7 @@ import { ResetService, CleanService } from "./reset-clean-service.js";
 import { RemoteService } from "./remote-service.js";
 import { MergeService, RebaseService, CherryPickService, RevertService, ConflictService, ApplyMailboxService, BisectService } from "./merge-rebase-service.js";
 import { SubmoduleService, WorktreeService, SparseCheckoutService, ArchiveService, PatchService, MaintenanceService } from "./repo-tools-service.js";
+import { CredentialService } from "./credential-service.js";
 import type { RepoHistoryService } from "./repo-history-service.js";
 import { EventBus, type Unsubscribe } from "./event-bus.js";
 
@@ -53,6 +54,7 @@ export interface RepositorySession {
   readonly archive: ArchiveService;
   readonly patches: PatchService;
   readonly maintenance: MaintenanceService;
+  readonly credentials: CredentialService;
 }
 
 export type RepositoryFactory = (workingDir: string) => GitRepository;
@@ -97,6 +99,7 @@ function buildSession(workingDir: string, repository: GitRepository, clock: Cloc
     archive: new ArchiveService(operations),
     patches: new PatchService(operations),
     maintenance: new MaintenanceService(operations),
+    credentials: new CredentialService(repository),
   };
 }
 

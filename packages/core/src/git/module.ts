@@ -14,7 +14,7 @@ import type { Submodule, Worktree } from "../domain/models/submodule.js";
 import type { BlameLine } from "../domain/models/blame.js";
 import type { RepoState } from "../domain/models/repo-state.js";
 import type { Conflict, ConflictedFile } from "../domain/models/conflict.js";
-import type { GitRunner, TextCodec } from "../interfaces/git-runner.js";
+import type { GitRunner, InteractiveHooks, TextCodec } from "../interfaces/git-runner.js";
 import { commands, type DiffOptions, type GitCommand, type LogOptions, type RefsFilter, type StatusOptions } from "./commands/index.js";
 import { CommandCache, runGit } from "./execution.js";
 import {
@@ -32,6 +32,9 @@ import {
   parseSubmoduleStatusOutput,
   parseWorktreeListOutput,
   getLastConfigValue,
+  buildCredentialInput,
+  parseCredentialOutput,
+  type FilledCredential,
   type TreeEntry,
 } from "./parsers/index.js";
 import type { RelativePath } from "../domain/primitives.js";
@@ -61,12 +64,22 @@ export class GitModule {
   }
 
   /** Runs any `GitCommand` (the low-level escape hatch `OperationService` and read helpers below both use). */
-  async execute(command: GitCommand, options: { readonly signal?: AbortSignal | undefined; readonly acceptExitCodes?: readonly number[] | undefined } = {}) {
+  async execute(
+    command: GitCommand,
+    options: {
+      readonly signal?: AbortSignal | undefined;
+      readonly acceptExitCodes?: readonly number[] | undefined;
+      readonly stdin?: Uint8Array | undefined;
+      readonly interactive?: InteractiveHooks | undefined;
+    } = {},
+  ) {
     const result = await runGit(this.runner, this.codec, command, {
       cwd: this.workingDir,
       encoding: this.encoding,
       signal: options.signal,
       acceptExitCodes: options.acceptExitCodes,
+      stdin: options.stdin,
+      interactive: options.interactive,
     });
     // Invalidate the read-only cache for any command that can have changed refs/index/worktree.
     if (command.changesRepoState) {
@@ -329,6 +342,22 @@ export class GitModule {
    *  later add worktree-scoped layering that plain local config doesn't (architect §5.3). */
   async getEffectiveSetting(key: string): Promise<string | undefined> {
     return this.getSetting(key);
+  }
+
+  // ---------------------------------------------------------------------
+  // Credentials (askpass bridge, convention §7.6)
+  // ---------------------------------------------------------------------
+
+  /**
+   * Resolves a credential for `url` through git's own credential subsystem — any configured
+   * credential helper first, falling back to `interactive.onCredentialPrompt` via `GIT_ASKPASS`
+   * (wired by the `GitRunner`). This is the exact path `fetch`/`pull`/`push`/`clone` use
+   * internally, so it's a faithful (and, unlike a live network op, deterministic and offline-
+   * testable) way to exercise the askpass bridge.
+   */
+  async fillCredential(url: string, interactive?: InteractiveHooks): Promise<FilledCredential> {
+    const result = await this.execute(commands.credentialFill(), { stdin: buildCredentialInput(url), interactive });
+    return parseCredentialOutput(result.stdout);
   }
 
   // ---------------------------------------------------------------------

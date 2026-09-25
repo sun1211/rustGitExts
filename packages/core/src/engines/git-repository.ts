@@ -11,9 +11,11 @@ import type { RepoState } from "../domain/models/repo-state.js";
 import type { BlameLine } from "../domain/models/blame.js";
 import type { Conflict } from "../domain/models/conflict.js";
 import type { ReflogEntry } from "../git/parsers/reflog.js";
+import type { FilledCredential } from "../git/parsers/credential.js";
 import type { Submodule, Worktree } from "../domain/models/submodule.js";
 import type { GitCommand } from "../git/commands/types.js";
 import type { DiffOptions, LogOptions, RefsFilter, StatusOptions } from "../git/commands/index.js";
+import type { InteractiveHooks } from "../interfaces/git-runner.js";
 
 /**
  * A feature an engine may fully, partly, or not at all support (architect §4.5). The UI reads
@@ -110,7 +112,9 @@ export interface GitRepository {
   getSubmodules(): Promise<readonly Submodule[]>;
   getWorktrees(): Promise<readonly Worktree[]>;
   getMergeBase(revisions: readonly string[]): Promise<ObjectId | undefined>;
+  /** Resolves a credential for `url` via git's credential subsystem (helper, then `GIT_ASKPASS` through `interactive`) — convention §7.6. */
+  fillCredential(url: string, interactive?: InteractiveHooks): Promise<FilledCredential>;
 
-  /** Runs any `GitCommand` — the general escape hatch mutating services use via `OperationService`. */
-  execute(command: GitCommand, sink?: OperationSink, signal?: AbortSignal): Promise<OperationResult>;
+  /** Runs any `GitCommand` — the general escape hatch mutating services use via `OperationService`. `interactive` answers askpass/credential prompts the command may raise (fetch/pull/push/clone). */
+  execute(command: GitCommand, sink?: OperationSink, signal?: AbortSignal, interactive?: InteractiveHooks): Promise<OperationResult>;
 }

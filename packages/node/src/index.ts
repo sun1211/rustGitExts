@@ -1,3 +1,4 @@
+export * from "./askpass-bridge.js";
 export * from "./git-discovery.js";
 export * from "./iconv-text-codec.js";
 export * from "./node-clock-and-log.js";

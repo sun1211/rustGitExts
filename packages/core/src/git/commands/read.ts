@@ -145,6 +145,15 @@ export function sparseCheckoutList(): GitCommand {
   return readCommand(["sparse-checkout", "list"]);
 }
 
+/**
+ * `git credential fill` — resolves a credential for a URL the same way fetch/pull/push/clone do
+ * internally: through any configured credential helper, falling back to `GIT_ASKPASS` (convention
+ * §7.6). Never writes anything; a read despite the name suggesting a mutation.
+ */
+export function credentialFill(): GitCommand {
+  return readCommand(["credential", "fill"]);
+}
+
 /** `git blame --porcelain` for one file at a revision. */
 export function blame(path: string, revision?: string): GitCommand {
   const builder = new ArgumentBuilder();

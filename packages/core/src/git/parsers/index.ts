@@ -9,3 +9,4 @@ export * from "./submodule.js";
 export * from "./config.js";
 export * from "./reflog.js";
 export * from "./progress.js";
+export * from "./credential.js";

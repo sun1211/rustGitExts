@@ -11,11 +11,13 @@ import type { RepoState } from "../domain/models/repo-state.js";
 import type { BlameLine } from "../domain/models/blame.js";
 import type { Conflict } from "../domain/models/conflict.js";
 import type { ReflogEntry } from "../git/parsers/reflog.js";
+import type { FilledCredential } from "../git/parsers/credential.js";
 import type { Submodule, Worktree } from "../domain/models/submodule.js";
 import type { GitCommand } from "../git/commands/types.js";
 import type { DiffOptions, LogOptions, RefsFilter, StatusOptions } from "../git/commands/index.js";
 import { GitModule, type GitModuleDeps } from "../git/module.js";
 import type { BlameRequest, DiffRequest, DiffResult, EngineCapabilities, GitRepository, OperationResult, OperationSink } from "./git-repository.js";
+import type { InteractiveHooks } from "../interfaces/git-runner.js";
 
 /** The cli engine supports every feature — it is the system `git` binary itself (architect §4.5). */
 const FULL_CAPABILITIES: EngineCapabilities = {
@@ -137,9 +139,13 @@ export class CliGitRepository implements GitRepository {
     return this.module.getMergeBase(revisions);
   }
 
-  async execute(command: GitCommand, sink?: OperationSink, signal?: AbortSignal): Promise<OperationResult> {
+  fillCredential(url: string, interactive?: InteractiveHooks): Promise<FilledCredential> {
+    return this.module.fillCredential(url, interactive);
+  }
+
+  async execute(command: GitCommand, sink?: OperationSink, signal?: AbortSignal, interactive?: InteractiveHooks): Promise<OperationResult> {
     try {
-      const result = await this.module.execute(command, { signal });
+      const result = await this.module.execute(command, { signal, interactive });
       sink?.onOutput?.(result.stdout);
       return { kind: "succeeded", stdout: result.stdout, stderr: result.stderr, exitCode: result.exitCode };
     } catch (error) {

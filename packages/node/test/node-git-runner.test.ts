@@ -46,6 +46,60 @@ describe("NodeGitRunner (integration: spawns the real system git)", () => {
   });
 });
 
+describe("NodeGitRunner askpass bridge (integration: real git credential fill)", () => {
+  it("answers a credential prompt through GIT_ASKPASS and returns it as the fill result", async () => {
+    const discovered = await discoverGit();
+    const runner = new NodeGitRunner({ gitPath: discovered!.path, platform: "linux", gitVersion: discovered!.version });
+    const dir = mkdtempSync(join(tmpdir(), "gitext-askpass-it-"));
+    // A fresh HOME with no ~/.gitconfig means no credential helper is configured, so with
+    // GIT_TERMINAL_PROMPT=0 the only way `credential fill` can produce a username/password is via
+    // GIT_ASKPASS — a real end-to-end exercise of the bridge, deterministic and offline (nothing
+    // here reaches the network).
+    const prompts: string[] = [];
+    const process = runner.run({
+      argv: ["credential", "fill"],
+      cwd: dir,
+      env: { HOME: dir },
+      stdin: new TextEncoder().encode("url=https://example.com/repo.git\n\n"),
+      interactive: {
+        onCredentialPrompt: async (prompt) => {
+          prompts.push(prompt);
+          return prompt.toLowerCase().includes("username") ? "alice" : "s3cret";
+        },
+      },
+    });
+
+    const stdout = await readAll(process.stdout);
+    const exit = await process.exit;
+
+    expect(exit.code).toBe(0);
+    expect(stdout).toContain("username=alice");
+    expect(stdout).toContain("password=s3cret");
+    expect(prompts.length).toBeGreaterThanOrEqual(1);
+  }, 15_000);
+
+  it("makes git report a normal auth failure (not a hang) when the prompt callback declines", async () => {
+    const discovered = await discoverGit();
+    const runner = new NodeGitRunner({ gitPath: discovered!.path, platform: "linux", gitVersion: discovered!.version });
+    const dir = mkdtempSync(join(tmpdir(), "gitext-askpass-cancel-"));
+
+    const process = runner.run({
+      argv: ["credential", "fill"],
+      cwd: dir,
+      env: { HOME: dir },
+      stdin: new TextEncoder().encode("url=https://example.com/repo.git\n\n"),
+      interactive: { onCredentialPrompt: async () => undefined },
+    });
+
+    const exit = await process.exit;
+    // The declined askpass helper exits non-zero, so `credential fill` itself fails loudly
+    // ("could not read Username...") instead of silently returning an empty/garbage credential.
+    const stdout = await readAll(process.stdout);
+    expect(exit.code).not.toBe(0);
+    expect(stdout).not.toContain("password=");
+  }, 15_000);
+});
+
 describe("discoverGit", () => {
   it("finds a working git binary in this environment", async () => {
     const discovered = await discoverGit();
