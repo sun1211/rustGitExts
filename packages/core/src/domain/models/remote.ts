@@ -4,6 +4,8 @@ export interface Remote {
   readonly fetchUrl: string;
   /** `undefined` when the remote has no distinct push URL (fetch URL is used for both). */
   readonly pushUrl: string | undefined;
+  /** The color the user gave this remote's branch labels (`remote.<name>.color`, as `#rrggbb`); `undefined` uses the theme's remote color. */
+  readonly color?: string | undefined;
 }
 
 /** How many commits the current branch is ahead/behind its upstream (Original: `AheadBehind`). */

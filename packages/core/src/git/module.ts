@@ -331,11 +331,26 @@ export class GitModule {
       }
       byName.set(name, entry);
     }
+    const colors = await this.getRemoteColors();
     return [...byName.entries()].map(([name, urls]) => ({
       name,
       fetchUrl: urls.fetchUrl ?? urls.pushUrl ?? "",
       pushUrl: urls.pushUrl === urls.fetchUrl ? undefined : urls.pushUrl,
+      color: colors.get(name),
     }));
+  }
+
+  /** `remote.<name>.color` of every remote that has one (the original's `GetRemoteColors`). */
+  private async getRemoteColors(): Promise<ReadonlyMap<string, string>> {
+    const result = await this.execute(commands.configList("local"), { acceptExitCodes: [1] });
+    const colors = new Map<string, string>();
+    for (const entry of parseConfigListOutput(result.stdout)) {
+      const match = /^remote\.(.+)\.color$/i.exec(entry.key);
+      if (match?.[1] !== undefined && entry.value.trim().length > 0) {
+        colors.set(match[1], entry.value.trim());
+      }
+    }
+    return colors;
   }
 
   /** Ahead/behind counts vs the branch's upstream, or `undefined` when it has none. */

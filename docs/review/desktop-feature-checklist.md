@@ -182,6 +182,12 @@ the same commands live in the native menu bar, regrouped: see §28.1.
 - [ ] Graph lanes/merges render (canvas); diagonals/straightening per Detailed settings
 - [ ] Active branch highlighted: the checked-out commit, its ancestors and everything merged or rebased into it keep lane colors; other branches' lines, dots and row text are dimmed (`Colors ▸ Draw non relatives graph/text gray`, both on by default) `E2E:graph-highlight`
 - [ ] Highlight follows checkout (switching branch flips which commits are dimmed); a shared base commit stays highlighted `E2E:graph-highlight`
+- [ ] Every branch line has its own color from the original's seven `GraphBranch` slots (`GraphBranch8` is unused); neighboring lanes never share a color; the colors come from the active theme `E2E:graph-highlight` (see [`../color-schema.md`](../color-schema.md))
+- [ ] Nodes: a commit with a branch or tag is a square, others circles; the checked-out commit has the 2px outline `E2E:graph-highlight`
+- [ ] Ref labels: local branch / remote branch / tag / other in the theme's Branch / RemoteBranch / Tag / OtherTag colors; "Fill git ref labels" tints them; the checked-out branch is bold with a filled arrow `E2E:graph-highlight`
+- [ ] Per-remote label color (Remotes dialog ▸ Color / Reset, stored as `remote.<name>.color`) `E2E:remote`
+- [ ] Row backgrounds: alternate rows, authored-by-me rows (`user.email`), inactive selection `E2E:graph-highlight`
+- [ ] Colors page: themes System / Light / Light+ / Dark / Dark+ and the Colorblind variation change the palette live `E2E:settings-dashboard`
 - [ ] Ref labels: local (green), remote (red), tag (blue), current bold; “Fill git ref labels” setting
 - [ ] Artificial rows: “Current working directory (n files)” and “Commit index” with file counts
 - [ ] Virtual scrolling stays smooth on a large history; “limit commits” setting honored

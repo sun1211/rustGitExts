@@ -779,7 +779,8 @@
   color: var(--gitext-accent-foreground, #fff);
 }
 .ui-grid:not(:focus-within) .ui-grid-row-selected {
-  background: var(--gitext-border, #cfd8e3);
+  /* The original's InactiveSelectionHighlight; the mac skin defines --c-selection-inactive and wins */
+  background: var(--c-selection-inactive, var(--gitext-accent-inactive, #e6e6e6));
   color: var(--gitext-foreground, #1a1a1a);
 }
 .ui-grid-cell {

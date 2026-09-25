@@ -2,9 +2,13 @@
  * Revision graph lane layout (architect §4.3 `features/graph`). Assigns each revision a lane
  * (column) and connects it to its parents' lanes, so any renderer (canvas, Skia, ...) can draw the
  * same graph from `GraphRow[]`. Original: `RevisionGrid/Graph/*` (a simplified, from-scratch port —
- * the original's lane-sharing/color-slot algorithm is considerably more elaborate; this covers the
- * common case: a revision's first parent continues in its lane, later parents (merges) get their
- * own lane, and freed lanes are reused by the next revision that needs one).
+ * the original's lane-sharing algorithm is considerably more elaborate; this covers the common
+ * case: a revision's first parent continues in its lane, later parents (merges) get their own
+ * lane, and freed lanes are reused by the next revision that needs one).
+ *
+ * Colors follow the original's `LaneInfo`: every branch gets its own color slot, taken from a seed
+ * derived from the commit ids and moved on until it differs from the lanes on both sides (and, for
+ * a merge, from the lane the merge comes from), so neighboring lines are always told apart.
  */
 import type { ObjectId } from "../../domain/primitives.js";
 import type { GitRevision } from "../../domain/models/revision.js";
@@ -21,22 +25,39 @@ export interface GraphRow {
   readonly isBranchTip: boolean;
   /** Other lanes with a pending edge passing straight through this row (draw a plain vertical line, no dot). */
   readonly passThroughLanes: readonly number[];
+  /** Color slot (0-based, below the layout's color count) of this revision's lane: its dot and the line coming into it. */
+  readonly nodeColor: number;
+  /** Color slot of each edge to a parent, in `parentIds` order (the first parent continues the node's own color). */
+  readonly parentColors: readonly number[];
+  /** Color slot of each `passThroughLanes` line. */
+  readonly passThroughColors: readonly number[];
 }
+
+/** The original's palette has 7 usable `GraphBranch` colors (the 8th slot is left empty). */
+export const DEFAULT_GRAPH_COLOR_COUNT = 7;
 
 /**
  * Lays out `revisions` (must already be in the order `git log` produced — children before
  * parents) into lanes. Pure and incremental-friendly: callers append new batches by re-running
  * with the previous batch's tail (Original: "incremental append", architect §4.3).
  */
-export function layoutRevisionGraph(revisions: readonly GitRevision[]): readonly GraphRow[] {
+export function layoutRevisionGraph(revisions: readonly GitRevision[], colorCount: number = DEFAULT_GRAPH_COLOR_COUNT): readonly GraphRow[] {
   // `lanes[i]` holds the id this lane is waiting to see next (its next expected commit), or
   // `undefined` for a free lane a later revision may reuse.
   const lanes: (ObjectId | undefined)[] = [];
+  // Color slot of each lane, kept in step with `lanes`
+  const laneColors: (number | undefined)[] = [];
   const rows: GraphRow[] = [];
 
   for (const revision of revisions) {
     const isBranchTip = lanes.indexOf(revision.objectId) === -1;
     const ownLane = findOrAllocateLane(lanes, revision.objectId);
+    const parentIds = revision.parentIds ?? [];
+    // A branch tip starts a new colored line; anything else continues the color of the line above
+    if (isBranchTip) {
+      laneColors[ownLane] = pickLaneColor(seedOf(revision.objectId) ^ seedOf(parentIds[0] ?? ""), colorCount, neighborColors(lanes, laneColors, ownLane), undefined);
+    }
+    const nodeColor = laneColors[ownLane] ?? 0;
     // Snapshot which other lanes are occupied *before* this row's own parent-connection mutates
     // them, so the renderer knows which columns need a plain pass-through line at this row.
     const passThroughLanes = lanes.reduce<number[]>((acc, id, index) => {
@@ -46,15 +67,16 @@ export function layoutRevisionGraph(revisions: readonly GitRevision[]): readonly
       return acc;
     }, []);
 
-    const parentIds = revision.parentIds ?? [];
-    const parentLanes = connectParents(lanes, ownLane, parentIds);
+    const passThroughColors = passThroughLanes.map((lane) => laneColors[lane] ?? 0);
+    const { parentLanes, parentColors } = connectParents(lanes, laneColors, ownLane, nodeColor, parentIds, colorCount);
 
     // A root commit (no parents) frees its lane immediately; nothing will ever arrive in it.
     if (parentIds.length === 0) {
       lanes[ownLane] = undefined;
+      laneColors[ownLane] = undefined;
     }
 
-    rows.push({ objectId: revision.objectId, lane: ownLane, parentLanes, laneCount: lanes.length, isBranchTip, passThroughLanes });
+    rows.push({ objectId: revision.objectId, lane: ownLane, parentLanes, laneCount: lanes.length, isBranchTip, passThroughLanes, nodeColor, parentColors, passThroughColors });
   }
   return rows;
 }
@@ -80,19 +102,72 @@ function allocateLane(lanes: (ObjectId | undefined)[]): number {
 
 /**
  * The first parent continues straight down in the revision's own lane (a normal, non-merge edge
- * never bends). Every other parent (a merge) gets its own lane, so the merge fans out visibly.
+ * never bends) and keeps its color. Every other parent (a merge) gets its own lane, so the merge
+ * fans out visibly: a lane that is new for it gets a new color (different from its neighbors and
+ * from the branch it merges into), one already waiting for that parent keeps the color it has.
  */
-function connectParents(lanes: (ObjectId | undefined)[], ownLane: number, parentIds: readonly ObjectId[]): readonly number[] {
+function connectParents(
+  lanes: (ObjectId | undefined)[],
+  laneColors: (number | undefined)[],
+  ownLane: number,
+  nodeColor: number,
+  parentIds: readonly ObjectId[],
+  colorCount: number,
+): { readonly parentLanes: readonly number[]; readonly parentColors: readonly number[] } {
   const parentLanes: number[] = [];
+  const parentColors: number[] = [];
   parentIds.forEach((parentId, index) => {
     if (index === 0) {
       lanes[ownLane] = parentId;
       parentLanes.push(ownLane);
+      parentColors.push(nodeColor);
       return;
     }
+    const isWaiting = lanes.indexOf(parentId) !== -1;
     const lane = findOrAllocateLane(lanes, parentId);
     lanes[lane] = parentId;
+    if (!isWaiting) {
+      laneColors[lane] = pickLaneColor(seedOf(parentId), colorCount, neighborColors(lanes, laneColors, lane), nodeColor);
+    }
     parentLanes.push(lane);
+    parentColors.push(laneColors[lane] ?? 0);
   });
-  return parentLanes;
+  return { parentLanes, parentColors };
+}
+
+/** Colors of the nearest occupied lanes on the left and on the right of `lane`. */
+function neighborColors(lanes: readonly (ObjectId | undefined)[], laneColors: readonly (number | undefined)[], lane: number): readonly (number | undefined)[] {
+  return [nearestColor(lanes, laneColors, lane, -1), nearestColor(lanes, laneColors, lane, 1)];
+}
+
+function nearestColor(lanes: readonly (ObjectId | undefined)[], laneColors: readonly (number | undefined)[], from: number, step: -1 | 1): number | undefined {
+  for (let index = from + step; index >= 0 && index < lanes.length; index += step) {
+    if (lanes[index] !== undefined) {
+      return laneColors[index];
+    }
+  }
+  return undefined;
+}
+
+/**
+ * The original's `LaneInfo.GetColor`: start at the seed's slot and move on until the color differs
+ * from both neighbors (and the lane this one branches off, for a merge). At least four colors
+ * exist, so at most three are excluded and the loop always ends.
+ */
+function pickLaneColor(seed: number, colorCount: number, neighbors: readonly (number | undefined)[], derivedFrom: number | undefined): number {
+  for (let candidate = seed; ; candidate += 1) {
+    const color = Math.abs(candidate) % colorCount;
+    if (!neighbors.includes(color) && color !== derivedFrom) {
+      return color;
+    }
+  }
+}
+
+/** A stable 32-bit hash (FNV-1a) of an id: the original seeds from `ObjectId.GetHashCode()`, which is not stable across runs; this one is, so a repository always looks the same. */
+function seedOf(text: string): number {
+  let hash = 0x811c9dc5;
+  for (let index = 0; index < text.length; index += 1) {
+    hash = Math.imul(hash ^ text.charCodeAt(index), 0x01000193);
+  }
+  return hash | 0;
 }

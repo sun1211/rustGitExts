@@ -94,3 +94,49 @@ describe("layoutRevisionGraph", () => {
     });
   });
 });
+
+describe("layoutRevisionGraph lane colors (original LaneInfo)", () => {
+  const rev = (objectId: string, ...parents: string[]) => ({ objectId, parentIds: parents, subject: objectId }) as unknown as Parameters<typeof layoutRevisionGraph>[0][number];
+
+  it("keeps one color along a line of first parents", () => {
+    const rows = layoutRevisionGraph([rev("c3", "c2"), rev("c2", "c1"), rev("c1")]);
+    expect(new Set(rows.map((row) => row.nodeColor)).size).toBe(1);
+    expect(rows[0]?.parentColors).toEqual([rows[0]?.nodeColor]);
+  });
+
+  it("gives a merged-in branch a color different from the branch it merges into", () => {
+    const rows = layoutRevisionGraph([rev("m", "a", "f"), rev("f", "r"), rev("a", "r"), rev("r")]);
+    const [merge] = rows;
+    expect(merge?.parentColors[1]).not.toBe(merge?.nodeColor);
+    // The feature commit sits in the merge lane and carries that color
+    expect(rows[1]?.nodeColor).toBe(merge?.parentColors[1]);
+  });
+
+  it("never gives two neighboring lanes the same color, however many branches run side by side", () => {
+    const tips = Array.from({ length: 12 }, (_, index) => rev(`tip${index}`, "base"));
+    const rows = layoutRevisionGraph([...tips, rev("base")]);
+    tips.forEach((_, index) => {
+      if (index > 0) {
+        expect(rows[index]?.nodeColor).not.toBe(rows[index - 1]?.nodeColor);
+      }
+    });
+    for (const row of rows) {
+      expect(row.nodeColor).toBeGreaterThanOrEqual(0);
+      expect(row.nodeColor).toBeLessThan(7);
+    }
+  });
+
+  it("colors pass-through lines with the color of the lane they belong to", () => {
+    const rows = layoutRevisionGraph([rev("x", "r"), rev("y", "r"), rev("r")]);
+    // While y is drawn, x's line to r passes through in x's color
+    expect(rows[1]?.passThroughColors).toEqual([rows[0]?.nodeColor]);
+  });
+
+  it("is deterministic and honors a smaller color count", () => {
+    const revisions = [rev("a", "b"), rev("c", "b"), rev("d", "b"), rev("b")];
+    expect(layoutRevisionGraph(revisions)).toEqual(layoutRevisionGraph(revisions));
+    for (const row of layoutRevisionGraph(revisions, 4)) {
+      expect(row.nodeColor).toBeLessThan(4);
+    }
+  });
+});

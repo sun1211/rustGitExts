@@ -10,8 +10,23 @@ import { z } from "zod";
 export const PULL_ACTIONS = ["merge", "rebase", "fetch"] as const;
 export type PullAction = (typeof PULL_ACTIONS)[number];
 
-export const THEME_NAMES = ["system", "light", "dark"] as const;
+/**
+ * The original's themes: `light` is its invariant theme, `light+` and `dark+` its variants with
+ * slightly different panels, `dark` its dark theme; `system` follows the OS.
+ */
+export const THEME_NAMES = ["system", "light", "light+", "dark", "dark+"] as const;
 export type ThemeName = (typeof THEME_NAMES)[number];
+
+/** Whether a theme is a light or dark one (what the OS-level appearance is set to); `system` stays `system`. */
+export function themeAppearanceOf(theme: ThemeName): "system" | "light" | "dark" {
+  if (theme === "system") {
+    return "system";
+  }
+  if (theme.startsWith("dark")) {
+    return "dark";
+  }
+  return "light";
+}
 
 export const WHITESPACE_MODES = ["show", "ignore-eol", "ignore-all"] as const;
 export type WhitespaceMode = (typeof WHITESPACE_MODES)[number];

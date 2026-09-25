@@ -34,19 +34,7 @@
   --dur-sheet: 200ms;
   --dur-sidebar: 180ms;
 
-  /* Git-domain colors tuned for this skin (system colors do not define them) */
-  --gitext-branch-local: #1d7f31;
-  --gitext-branch-remote: #c4281c;
-  --gitext-tag: #0a5bd8;
-  --gitext-diff-added-background: rgba(52, 199, 89, 0.16);
-  --gitext-diff-added-foreground: #1d6f2b;
-  --gitext-diff-removed-background: rgba(255, 59, 48, 0.14);
-  --gitext-diff-removed-foreground: #b3261e;
-  --gitext-diff-hunk-header-background: rgba(0, 122, 255, 0.08);
-  --gitext-graph-branch1: #e5306f;
-  --gitext-graph-branch2: #0a6cd8;
-  --gitext-graph-branch3: #248a3d;
-  --gitext-graph-branch4: #8944ab;
+  /* Git-domain colors (branches, tags, diff, graph) are deliberately not overridden here: they come from the original's palette (@gitext/tokens) in every skin */
 }
 
 :root[data-skin="mac"][data-appearance="dark"] {
@@ -69,18 +57,6 @@
   --c-warning: #ff9f0a;
   --c-overlay: rgba(0, 0, 0, 0.4);
   --c-shadow: rgba(0, 0, 0, 0.55);
-  --gitext-branch-local: #43d564;
-  --gitext-branch-remote: #ff6b61;
-  --gitext-tag: #64a8ff;
-  --gitext-diff-added-background: rgba(48, 209, 88, 0.18);
-  --gitext-diff-added-foreground: #7ee787;
-  --gitext-diff-removed-background: rgba(255, 69, 58, 0.2);
-  --gitext-diff-removed-foreground: #ff9c94;
-  --gitext-diff-hunk-header-background: rgba(10, 132, 255, 0.16);
-  --gitext-graph-branch1: #ff5f8f;
-  --gitext-graph-branch2: #64a8ff;
-  --gitext-graph-branch3: #43d564;
-  --gitext-graph-branch4: #c07af5;
 }
 
 /* Everything the classic CSS colors through `--gitext-*` follows the system colors */

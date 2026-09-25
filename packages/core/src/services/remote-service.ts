@@ -57,6 +57,14 @@ export class RemoteService {
   setUrl(name: string, url: string, options: { readonly push?: boolean } = {}, signal?: AbortSignal): Promise<OperationResult> {
     return this.operations.execute(commands.setRemoteUrl(name, url, options), undefined, signal);
   }
+  /** Sets (`#rrggbb`) or clears (`undefined`) the color of a remote's branch labels: `remote.<name>.color` in the local config. */
+  setColor(name: string, color: string | undefined, signal?: AbortSignal): Promise<OperationResult> {
+    const key = `remote.${name}.color`;
+    if (color === undefined) {
+      return this.operations.execute(commands.unsetSetting(key), undefined, signal);
+    }
+    return this.operations.execute(commands.setSetting(key, color), undefined, signal);
+  }
   /** `git remote prune <name>`: drops remote-tracking refs whose branch no longer exists on the remote. */
   prune(name: string, signal?: AbortSignal, interactive?: InteractiveHooks): Promise<OperationResult> {
     return this.operations.execute(commands.pruneRemote(name), undefined, signal, interactiveOptions(interactive));
