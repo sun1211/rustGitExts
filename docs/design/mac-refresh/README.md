@@ -13,6 +13,11 @@ Open `index.html` for a linked index of every screen.
   picks the change up on reload.
 - `main-*.html`, `window-*.html`, `diff-*.html`, `dialogs-*.html` — the four "real" screens (overview,
   main window, diff + file tree, sheets/warnings), each in a `-light` and `-dark` variant.
+- `flow-gaps-*.html` — audited against the shipped app, not just the other screens: for each flow that's
+  missing or structured differently from this refresh (a dialog layout, a badge that isn't shown, a
+  popover's field styling), a side-by-side "current app" vs. "proposed" mock, built only from
+  `theme.css` tokens/classes. The note under each names what's safe to restyle vs. what needs a data
+  change first (e.g. per-file diff stats). This is the implementation punch list.
 - `components-*.html`, `templates-*.html`, `icons-*.html` — reference sheets: every control in every
   state, the reusable shell each sheet/popover/menu/row is built from, and the full SVG icon set.
 - `colors.html` — every `--token` in `theme.css`, light and dark side by side, swatch-driven from the
