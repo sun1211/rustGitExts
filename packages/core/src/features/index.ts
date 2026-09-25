@@ -6,3 +6,4 @@ export * from "./repo-history/index.js";
 export * from "./settings/index.js";
 export * from "./scripts/index.js";
 export * from "./hotkeys/index.js";
+export * from "./cli-verbs/index.js";
