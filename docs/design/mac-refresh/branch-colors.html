@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>GitExt — branch-family colors</title>
+<link rel="stylesheet" href="theme.css">
+<style>
+body { margin: 0; background: #e8e8ea; }
+
+body{margin:0;}
+.fam-card{padding:13px 15px;}
+.fam-prefix{font-family:var(--font-mono);font-size:10px;color:var(--label-3);margin:2px 0 10px;}
+.fam-prev{flex:1;border-radius:8px;padding:9px 10px;}
+.fam-badge{display:inline-flex;align-items:center;gap:4px;height:19px;padding:0 8px;border-radius:10px;font-size:10.5px;font-weight:700;}
+.fam-line{display:flex;align-items:center;gap:6px;margin-top:9px;}
+.fam-line-swatch{width:20px;height:3px;border-radius:2px;}
+
+.export-banner { font-family: -apple-system, BlinkMacSystemFont, sans-serif; font-size: 12px; color: #5a5a5e;
+  padding: 10px 16px; display: flex; align-items: center; gap: 10px; }
+.export-banner a { color: #0670e0; text-decoration: none; }
+</style>
+</head>
+<body>
+<div class="export-banner">Static export &middot; GitExt — branch-family colors</div>
+
+
+
+<div style="width:1280px;height:950px;overflow:hidden;background:#e8e8ea;display:flex;flex-direction:column;">
+
+  <div style="padding:24px 30px 4px;">
+    <div class="t-title-lg" style="color:#141416;">Branch-family colors</div>
+    <div class="t-sec" style="margin-top:2px;color:#5a5a5e;max-width:1000px;">A Material-Design-derived palette, keyed to the branch name's prefix — proposed for ref badges (sidebar, grid, details) and, optionally, for the graph line of that branch's own lane. Adapted to the app's tokens: <span class="t-mono" style="color:#141416;">light 100</span> → badge background, <span class="t-mono" style="color:#141416;">text 900</span> → badge label, <span class="t-mono" style="color:#141416;">dark 800</span> → graph line in light mode; the dark-appearance columns substitute a brighter <span class="t-mono" style="color:#141416;">300</span> step so the same line reads on a near-black window background, tinted at 16% for the dark badge fill — the same tint formula every other badge in this system already uses.</div>
+  </div>
+
+  <div style="padding:8px 30px 0;display:grid;grid-template-columns:repeat(3,1fr);gap:14px;">
+
+    <div class="card fam-card">
+      <div style="display:flex;align-items:baseline;gap:8px;"><span class="t-body-md">main / master</span><span class="t-cap">green</span></div>
+      <div class="fam-prefix">^(main|master)$</div>
+      <div style="display:flex;gap:10px;">
+        <div class="fam-prev" style="background:#f4f4f6;">
+          <div class="t-cap" style="margin-bottom:6px;color:#5a5a5e;">Light</div>
+          <span class="fam-badge" style="background:#C8E6C9;color:#1B5E20;">main</span>
+          <div class="fam-line"><div class="fam-line-swatch" style="background:#2E7D32;"></div><span class="t-cap" style="color:#5a5a5e;">#2E7D32</span></div>
+        </div>
+        <div class="fam-prev" style="background:#1e1e21;">
+          <div class="t-cap" style="margin-bottom:6px;color:rgba(245,245,248,.55);">Dark</div>
+          <span class="fam-badge" style="background:rgba(129,199,132,.16);color:#81C784;">main</span>
+          <div class="fam-line"><div class="fam-line-swatch" style="background:#81C784;"></div><span class="t-cap" style="color:rgba(245,245,248,.5);">#81C784</span></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card fam-card">
+      <div style="display:flex;align-items:baseline;gap:8px;"><span class="t-body-md">develop / dev</span><span class="t-cap">blue</span></div>
+      <div class="fam-prefix">^(develop|dev)$</div>
+      <div style="display:flex;gap:10px;">
+        <div class="fam-prev" style="background:#f4f4f6;">
+          <div class="t-cap" style="margin-bottom:6px;color:#5a5a5e;">Light</div>
+          <span class="fam-badge" style="background:#BBDEFB;color:#0D47A1;">develop</span>
+          <div class="fam-line"><div class="fam-line-swatch" style="background:#1565C0;"></div><span class="t-cap" style="color:#5a5a5e;">#1565C0</span></div>
+        </div>
+        <div class="fam-prev" style="background:#1e1e21;">
+          <div class="t-cap" style="margin-bottom:6px;color:rgba(245,245,248,.55);">Dark</div>
+          <span class="fam-badge" style="background:rgba(100,181,246,.16);color:#64B5F6;">develop</span>
+          <div class="fam-line"><div class="fam-line-swatch" style="background:#64B5F6;"></div><span class="t-cap" style="color:rgba(245,245,248,.5);">#64B5F6</span></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card fam-card">
+      <div style="display:flex;align-items:baseline;gap:8px;"><span class="t-body-md">feature/*</span><span class="t-cap">purple</span></div>
+      <div class="fam-prefix">^feature/</div>
+      <div style="display:flex;gap:10px;">
+        <div class="fam-prev" style="background:#f4f4f6;">
+          <div class="t-cap" style="margin-bottom:6px;color:#5a5a5e;">Light</div>
+          <span class="fam-badge" style="background:#E1BEE7;color:#4A148C;">feature/login</span>
+          <div class="fam-line"><div class="fam-line-swatch" style="background:#6A1B9A;"></div><span class="t-cap" style="color:#5a5a5e;">#6A1B9A</span></div>
+        </div>
+        <div class="fam-prev" style="background:#1e1e21;">
+          <div class="t-cap" style="margin-bottom:6px;color:rgba(245,245,248,.55);">Dark</div>
+          <span class="fam-badge" style="background:rgba(186,104,200,.16);color:#BA68C8;">feature/login</span>
+          <div class="fam-line"><div class="fam-line-swatch" style="background:#BA68C8;"></div><span class="t-cap" style="color:rgba(245,245,248,.5);">#BA68C8</span></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card fam-card">
+      <div style="display:flex;align-items:baseline;gap:8px;"><span class="t-body-md">release/*</span><span class="t-cap">teal</span></div>
+      <div class="fam-prefix">^release/</div>
+      <div style="display:flex;gap:10px;">
+        <div class="fam-prev" style="background:#f4f4f6;">
+          <div class="t-cap" style="margin-bottom:6px;color:#5a5a5e;">Light</div>
+          <span class="fam-badge" style="background:#B2DFDB;color:#004D40;">release/v2.1</span>
+          <div class="fam-line"><div class="fam-line-swatch" style="background:#00695C;"></div><span class="t-cap" style="color:#5a5a5e;">#00695C</span></div>
+        </div>
+        <div class="fam-prev" style="background:#1e1e21;">
+          <div class="t-cap" style="margin-bottom:6px;color:rgba(245,245,248,.55);">Dark</div>
+          <span class="fam-badge" style="background:rgba(77,182,172,.16);color:#4DB6AC;">release/v2.1</span>
+          <div class="fam-line"><div class="fam-line-swatch" style="background:#4DB6AC;"></div><span class="t-cap" style="color:rgba(245,245,248,.5);">#4DB6AC</span></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card fam-card">
+      <div style="display:flex;align-items:baseline;gap:8px;"><span class="t-body-md">hotfix/*</span><span class="t-cap">red</span></div>
+      <div class="fam-prefix">^hotfix/</div>
+      <div style="display:flex;gap:10px;">
+        <div class="fam-prev" style="background:#f4f4f6;">
+          <div class="t-cap" style="margin-bottom:6px;color:#5a5a5e;">Light</div>
+          <span class="fam-badge" style="background:#FFCDD2;color:#B71C1C;">hotfix/auth</span>
+          <div class="fam-line"><div class="fam-line-swatch" style="background:#C62828;"></div><span class="t-cap" style="color:#5a5a5e;">#C62828</span></div>
+        </div>
+        <div class="fam-prev" style="background:#1e1e21;">
+          <div class="t-cap" style="margin-bottom:6px;color:rgba(245,245,248,.55);">Dark</div>
+          <span class="fam-badge" style="background:rgba(229,115,115,.16);color:#E57373;">hotfix/auth</span>
+          <div class="fam-line"><div class="fam-line-swatch" style="background:#E57373;"></div><span class="t-cap" style="color:rgba(245,245,248,.5);">#E57373</span></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card fam-card">
+      <div style="display:flex;align-items:baseline;gap:8px;"><span class="t-body-md">bugfix/* · fix/*</span><span class="t-cap">orange</span></div>
+      <div class="fam-prefix">^(bugfix|fix)/</div>
+      <div style="display:flex;gap:10px;">
+        <div class="fam-prev" style="background:#f4f4f6;">
+          <div class="t-cap" style="margin-bottom:6px;color:#5a5a5e;">Light</div>
+          <span class="fam-badge" style="background:#FFE0B2;color:#E65100;">fix/crash</span>
+          <div class="fam-line"><div class="fam-line-swatch" style="background:#EF6C00;"></div><span class="t-cap" style="color:#5a5a5e;">#EF6C00</span></div>
+        </div>
+        <div class="fam-prev" style="background:#1e1e21;">
+          <div class="t-cap" style="margin-bottom:6px;color:rgba(245,245,248,.55);">Dark</div>
+          <span class="fam-badge" style="background:rgba(255,183,77,.16);color:#FFB74D;">fix/crash</span>
+          <div class="fam-line"><div class="fam-line-swatch" style="background:#FFB74D;"></div><span class="t-cap" style="color:rgba(245,245,248,.5);">#FFB74D</span></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card fam-card">
+      <div style="display:flex;align-items:baseline;gap:8px;"><span class="t-body-md">chore/*</span><span class="t-cap">amber</span></div>
+      <div class="fam-prefix">^chore/</div>
+      <div style="display:flex;gap:10px;">
+        <div class="fam-prev" style="background:#f4f4f6;">
+          <div class="t-cap" style="margin-bottom:6px;color:#5a5a5e;">Light</div>
+          <span class="fam-badge" style="background:#FFECB3;color:#FF6F00;">chore/deps</span>
+          <div class="fam-line"><div class="fam-line-swatch" style="background:#FF8F00;"></div><span class="t-cap" style="color:#5a5a5e;">#FF8F00</span></div>
+        </div>
+        <div class="fam-prev" style="background:#1e1e21;">
+          <div class="t-cap" style="margin-bottom:6px;color:rgba(245,245,248,.55);">Dark</div>
+          <span class="fam-badge" style="background:rgba(255,213,79,.16);color:#FFD54F;">chore/deps</span>
+          <div class="fam-line"><div class="fam-line-swatch" style="background:#FFD54F;"></div><span class="t-cap" style="color:rgba(245,245,248,.5);">#FFD54F</span></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card fam-card">
+      <div style="display:flex;align-items:baseline;gap:8px;"><span class="t-body-md">refactor/*</span><span class="t-cap">indigo</span></div>
+      <div class="fam-prefix">^refactor/</div>
+      <div style="display:flex;gap:10px;">
+        <div class="fam-prev" style="background:#f4f4f6;">
+          <div class="t-cap" style="margin-bottom:6px;color:#5a5a5e;">Light</div>
+          <span class="fam-badge" style="background:#C5CAE9;color:#1A237E;">refactor/api</span>
+          <div class="fam-line"><div class="fam-line-swatch" style="background:#283593;"></div><span class="t-cap" style="color:#5a5a5e;">#283593</span></div>
+        </div>
+        <div class="fam-prev" style="background:#1e1e21;">
+          <div class="t-cap" style="margin-bottom:6px;color:rgba(245,245,248,.55);">Dark</div>
+          <span class="fam-badge" style="background:rgba(121,134,203,.16);color:#7986CB;">refactor/api</span>
+          <div class="fam-line"><div class="fam-line-swatch" style="background:#7986CB;"></div><span class="t-cap" style="color:rgba(245,245,248,.5);">#7986CB</span></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card fam-card">
+      <div style="display:flex;align-items:baseline;gap:8px;"><span class="t-body-md">docs/*</span><span class="t-cap">cyan</span></div>
+      <div class="fam-prefix">^docs/</div>
+      <div style="display:flex;gap:10px;">
+        <div class="fam-prev" style="background:#f4f4f6;">
+          <div class="t-cap" style="margin-bottom:6px;color:#5a5a5e;">Light</div>
+          <span class="fam-badge" style="background:#B2EBF2;color:#006064;">docs/setup</span>
+          <div class="fam-line"><div class="fam-line-swatch" style="background:#00838F;"></div><span class="t-cap" style="color:#5a5a5e;">#00838F</span></div>
+        </div>
+        <div class="fam-prev" style="background:#1e1e21;">
+          <div class="t-cap" style="margin-bottom:6px;color:rgba(245,245,248,.55);">Dark</div>
+          <span class="fam-badge" style="background:rgba(77,208,225,.16);color:#4DD0E1;">docs/setup</span>
+          <div class="fam-line"><div class="fam-line-swatch" style="background:#4DD0E1;"></div><span class="t-cap" style="color:rgba(245,245,248,.5);">#4DD0E1</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div style="padding:14px 30px 24px;">
+    <div class="banner banner-warning" style="max-width:1220px;">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 9v4M12 17h.01"></path><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"></path></svg>
+      <div><b>Open question, not decided here:</b> the app's revision graph currently colors each lane with a distinct hash-derived color so neighboring lines are always tellable apart (ported from the original's <span class="t-mono">LaneInfo</span>) — two sibling <span class="t-mono">feature/*</span> branches would share this same purple and become harder to tell apart <i>in the graph itself</i>. Recommended: use family colors for <b>ref badges only</b> (sidebar rows, grid pills, details pane — always paired with the branch's name, so same-color badges stay unambiguous) and keep the existing distinct-per-lane algorithm for graph <b>lines</b>; unmatched branch names fall back to that same lane palette. Applying family colors to lines too is possible but trades away that guarantee.</div>
+    </div>
+  </div>
+</div>
+
+</body>
+</html>

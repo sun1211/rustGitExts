@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>GitExt — macOS design refresh, overview (dark)</title>
+<link rel="stylesheet" href="theme.css">
+<style>
+body { margin: 0; background: #e8e8ea; }
+
+.export-banner { font-family: -apple-system, BlinkMacSystemFont, sans-serif; font-size: 12px; color: #5a5a5e;
+  padding: 10px 16px; display: flex; align-items: center; gap: 10px; }
+.export-banner a { color: #0670e0; text-decoration: none; }
+</style>
+</head>
+<body>
+<div class="export-banner">Static export &middot; GitExt — macOS design refresh, overview &middot; <b>dark</b> theme &middot; edit alongside <code>theme.css</code></div>
+
+<helmet>
+<style>
+  body { margin: 0; }
+</style>
+</helmet>
+
+<div class="app dark" style="width: 1280px; height: 980px; padding: 40px; display: flex; flex-direction: column; gap: 18px; overflow: hidden;">
+
+  <!-- Header -->
+  <div style="display: flex; align-items: center; gap: 14px;">
+    <div style="width: 40px; height: 40px; border-radius: 10px; background: var(--accent); display: flex; align-items: center; justify-content: center; box-shadow: var(--shadow-2); flex: none;">
+      <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="width: 22px; height: 22px;">
+        <circle cx="6" cy="6" r="2.3"></circle><circle cx="6" cy="18" r="2.3"></circle><circle cx="18" cy="9" r="2.3"></circle>
+        <path d="M6 8.3V15.7"></path><path d="M6 8.3C6 12 9 12.5 15.7 9.9"></path>
+      </svg>
+    </div>
+    <div style="flex-grow: 1;">
+      <div class="t-title-lg" style="color: var(--label);">GitExt for Mac — design refresh</div>
+      <div class="t-sec" style="margin-top: 2px;">A calmer, more confident visual language for the native macOS app — reviewed here as static screens, not yet implemented.</div>
+    </div>
+    <div class="badge" style="height: 20px; padding: 0 9px; border-radius: 10px; font-size: 10.5px;">STATIC MOCKUP · FOR REVIEW</div>
+    </div>
+
+  <!-- Principles -->
+  <div style="display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 14px;">
+    <div class="card" style="padding: 14px 16px;">
+      <div style="display:flex; align-items:center; gap:8px;">
+        <svg viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="width:16px;height:16px;"><path d="M12 3a9 9 0 1 0 9 9"></path><path d="M12 3v9l6 3"></path></svg>
+        <div class="t-body-md">Ask the OS, don't fake it</div>
+      </div>
+      <div class="t-sec" style="margin-top: 6px; line-height: 1.5;">System label/accent colors, vibrancy and live dark-mode switching. Fallbacks shown here match the real macOS palette, not a generic web theme.</div>
+    </div>
+    <div class="card" style="padding: 14px 16px;">
+      <div style="display:flex; align-items:center; gap:8px;">
+        <svg viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="width:16px;height:16px;"><rect x="3" y="3" width="18" height="18" rx="4"></rect><path d="M3 9h18"></path></svg>
+        <div class="t-body-md">Calm surfaces, confident accents</div>
+      </div>
+      <div class="t-sec" style="margin-top: 6px; line-height: 1.5;">Flat panels give way to gentle depth: 1px hairlines, soft shadows, restrained accent fills reserved for the one actionable thing per view.</div>
+    </div>
+    <div class="card" style="padding: 14px 16px;">
+      <div style="display:flex; align-items:center; gap:8px;">
+        <svg viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="width:16px;height:16px;"><circle cx="6" cy="6" r="2"></circle><circle cx="6" cy="18" r="2"></circle><circle cx="18" cy="12" r="2"></circle><path d="M6 8v8M6 10c0 4 4 4 10 2"></path></svg>
+        <div class="t-body-md">Legible git, at a glance</div>
+      </div>
+      <div class="t-sec" style="margin-top: 6px; line-height: 1.5;">The graph, tree and diff get the most design attention: colored lanes, real merges, word-level diff highlights, status-aware icons everywhere.</div>
+    </div>
+  </div>
+
+  <!-- What's inside -->
+  <div class="t-header" style="margin-top: 4px;">What's on this canvas</div>
+  <div style="display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 12px;">
+    <div class="card" style="padding: 12px 14px; display:flex; gap:10px; align-items:flex-start;">
+      <svg viewBox="0 0 24 24" fill="none" stroke="var(--label-2)" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" style="width:18px;height:18px; flex:none; margin-top:1px;"><rect x="3" y="4" width="18" height="16" rx="2"></rect><path d="M3 9h18M8 9v11"></path></svg>
+      <div><div class="t-body-md">Main window</div><div class="t-cap">Toolbar, sidebar, revision graph</div></div>
+    </div>
+    <div class="card" style="padding: 12px 14px; display:flex; gap:10px; align-items:flex-start;">
+      <svg viewBox="0 0 24 24" fill="none" stroke="var(--label-2)" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" style="width:18px;height:18px; flex:none; margin-top:1px;"><rect x="3" y="3" width="18" height="18" rx="3"></rect><path d="M8 12h8"></path></svg>
+      <div><div class="t-body-md">Diff &amp; file tree</div><div class="t-cap">Unified + split diff, changed-file tree</div></div>
+    </div>
+    <div class="card" style="padding: 12px 14px; display:flex; gap:10px; align-items:flex-start;">
+      <svg viewBox="0 0 24 24" fill="none" stroke="var(--label-2)" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" style="width:18px;height:18px; flex:none; margin-top:1px;"><path d="M12 2 3 6v6c0 5 4 8.5 9 10 5-1.5 9-5 9-10V6z"></path><path d="M9.5 12l1.8 1.8L15 10"></path></svg>
+      <div><div class="t-body-md">Sheets &amp; warnings</div><div class="t-cap">Commit, create branch, destructive confirm</div></div>
+    </div>
+    <div class="card" style="padding: 12px 14px; display:flex; gap:10px; align-items:flex-start;">
+      <svg viewBox="0 0 24 24" fill="none" stroke="var(--label-2)" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" style="width:18px;height:18px; flex:none; margin-top:1px;"><rect x="3" y="3" width="7" height="7" rx="1.5"></rect><rect x="14" y="3" width="7" height="7" rx="1.5"></rect><rect x="3" y="14" width="7" height="7" rx="1.5"></rect><rect x="14" y="14" width="7" height="7" rx="1.5"></rect></svg>
+      <div><div class="t-body-md">Component gallery</div><div class="t-cap">Buttons, inputs, badges, menus, banners</div></div>
+    </div>
+    <div class="card" style="padding: 12px 14px; display:flex; gap:10px; align-items:flex-start;">
+      <svg viewBox="0 0 24 24" fill="none" stroke="var(--label-2)" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" style="width:18px;height:18px; flex:none; margin-top:1px;"><circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3.5 2"></path></svg>
+      <div><div class="t-body-md">Icon set</div><div class="t-cap">Stroke-based SVG, currentColor, 2 sizes</div></div>
+    </div>
+    <div class="card" style="padding: 12px 14px; display:flex; gap:10px; align-items:flex-start; background: var(--accent-tint); border-color: transparent;">
+      <svg viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" style="width:18px;height:18px; flex:none; margin-top:1px;"><path d="M20 6 9 17l-5-5"></path></svg>
+      <div><div class="t-body-md" style="color:var(--accent);">You are here</div><div class="t-cap" style="color:var(--accent); opacity:0.85;">Toggle light/dark, top right, on every screen</div></div>
+    </div>
+  </div>
+
+  <!-- Tokens -->
+  <div class="t-header" style="margin-top: 4px;">Color tokens — live, this theme</div>
+  <div style="display:flex; gap: 10px; flex-wrap: wrap;">
+    <div class="card" style="padding:8px 10px; display:flex; align-items:center; gap:7px;"><div class="dot" style="width:14px;height:14px;border-radius:4px;background:var(--window); border:1px solid var(--separator-strong);"></div><span class="t-cap">Window</span></div>
+    <div class="card" style="padding:8px 10px; display:flex; align-items:center; gap:7px;"><div class="dot" style="width:14px;height:14px;border-radius:4px;background:var(--content); border:1px solid var(--separator-strong);"></div><span class="t-cap">Content</span></div>
+    <div class="card" style="padding:8px 10px; display:flex; align-items:center; gap:7px;"><div class="dot" style="width:14px;height:14px;border-radius:4px;background:var(--label);"></div><span class="t-cap">Label</span></div>
+    <div class="card" style="padding:8px 10px; display:flex; align-items:center; gap:7px;"><div class="dot" style="width:14px;height:14px;border-radius:4px;background:var(--label-2);"></div><span class="t-cap">Label secondary</span></div>
+    <div class="card" style="padding:8px 10px; display:flex; align-items:center; gap:7px;"><div class="dot" style="width:14px;height:14px;border-radius:4px;background:var(--accent);"></div><span class="t-cap">Accent</span></div>
+    <div class="card" style="padding:8px 10px; display:flex; align-items:center; gap:7px;"><div class="dot" style="width:14px;height:14px;border-radius:4px;background:var(--success);"></div><span class="t-cap">Success</span></div>
+    <div class="card" style="padding:8px 10px; display:flex; align-items:center; gap:7px;"><div class="dot" style="width:14px;height:14px;border-radius:4px;background:var(--warning);"></div><span class="t-cap">Warning</span></div>
+    <div class="card" style="padding:8px 10px; display:flex; align-items:center; gap:7px;"><div class="dot" style="width:14px;height:14px;border-radius:4px;background:var(--danger);"></div><span class="t-cap">Danger</span></div>
+    <div class="card" style="padding:8px 10px 8px 10px; display:flex; align-items:center; gap:5px;">
+      <div class="dot" style="width:11px;height:11px;background:var(--lane-1);"></div><div class="dot" style="width:11px;height:11px;background:var(--lane-2);"></div><div class="dot" style="width:11px;height:11px;background:var(--lane-3);"></div><div class="dot" style="width:11px;height:11px;background:var(--lane-4);"></div><div class="dot" style="width:11px;height:11px;background:var(--lane-5);"></div><div class="dot" style="width:11px;height:11px;background:var(--lane-6);"></div><div class="dot" style="width:11px;height:11px;background:var(--lane-7);"></div><div class="dot" style="width:11px;height:11px;background:var(--lane-8);"></div>
+      <span class="t-cap" style="margin-left:4px;">Graph lanes ×8</span>
+    </div>
+  </div>
+
+  <!-- Typography -->
+  <div class="t-header" style="margin-top: 4px;">Typography — system font, 13px base</div>
+  <div class="card" style="padding: 14px 18px; display:flex; align-items: baseline; gap: 26px;">
+    <span class="t-title-lg">Title 20/650</span>
+    <span class="t-title">Section 15/600</span>
+    <span class="t-body-md">Body strong 13/600</span>
+    <span class="t-body">Body 13/400</span>
+    <span class="t-sec">Secondary 12</span>
+    <span class="t-cap">Caption 11</span>
+    <span class="t-mono">Mono 12 · a1b2c3d</span>
+  </div>
+
+</div>
+
+</body>
+</html>
