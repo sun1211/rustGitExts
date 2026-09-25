@@ -141,8 +141,19 @@
     color: rgba(255, 255, 255, 0.7);
     background: color-mix(in srgb, var(--c-accent) 45%, var(--c-control));
   }
+  /*
+   * Solid-filled like primary, not just red text (docs/design/mac-refresh/ theme.css `.btn-danger`):
+   * `danger` is the same single-variant slot as `primary` (ButtonVariant), always the one destructive
+   * action a dialog offers in place of a primary one, so it gets the same weight, just recolored.
+   */
   .ui-button-danger {
-    color: var(--c-danger);
+    color: #ffffff;
+    background: var(--c-danger);
+    border-color: transparent;
+  }
+  .ui-button-danger:disabled {
+    color: rgba(255, 255, 255, 0.7);
+    background: color-mix(in srgb, var(--c-danger) 45%, var(--c-control));
   }
   .ui-button-flat {
     background: transparent;
@@ -394,9 +405,23 @@
     background: var(--c-label-quaternary);
     border-color: transparent;
   }
+  /*
+   * A small rounded pill, not plain colored text — matches docs/design/mac-refresh/ (theme.css
+   * `.badge`). The specific "primary action" toolbar button (desktop's Commit) recolors its own
+   * badge to sit on an accent background (apps/desktop mac.css).
+   */
   .ui-toolstrip-badge {
-    font-size: 11px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 14px;
+    min-width: 14px;
+    padding: 0 5px;
+    font-size: 10px;
+    font-weight: 700;
     color: var(--c-label-secondary);
+    background: var(--c-label-quaternary);
+    border-radius: 7px;
   }
   .ui-toolstrip-separator {
     background: var(--c-separator);
