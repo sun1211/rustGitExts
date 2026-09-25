@@ -469,6 +469,24 @@ export function worktreePrune(): GitCommand {
   return mutateCommand(["worktree", "prune"]);
 }
 
+// ---------------------------------------------------------------------------
+// Sparse checkout
+// ---------------------------------------------------------------------------
+
+/** `git sparse-checkout init [--cone]` — cone mode (directory patterns) is git's recommended default. */
+export function sparseCheckoutInit(cone = true): GitCommand {
+  const builder = new ArgumentBuilder();
+  builder.add("sparse-checkout").add("init").addWhen(cone, "--cone");
+  return mutateCommand(builder.toArgv());
+}
+/** `git sparse-checkout set <patterns...>` — replaces the whole pattern set. */
+export function sparseCheckoutSet(patterns: readonly string[]): GitCommand {
+  return mutateCommand(["sparse-checkout", "set", ...patterns]);
+}
+export function sparseCheckoutDisable(): GitCommand {
+  return mutateCommand(["sparse-checkout", "disable"]);
+}
+
 /** `git apply --check` first, then `--cached` (line-staging safety rule, convention §11.4). */
 export function applyPatchCheck(patchFile: string, options: { readonly reverse?: boolean; readonly cached?: boolean } = {}): GitCommand {
   const builder = new ArgumentBuilder();

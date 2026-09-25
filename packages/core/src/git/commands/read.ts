@@ -140,6 +140,11 @@ export function bisectLog(): GitCommand {
   return readCommand(["bisect", "log"]);
 }
 
+/** `git sparse-checkout list` — the current cone-mode patterns, one per line. */
+export function sparseCheckoutList(): GitCommand {
+  return readCommand(["sparse-checkout", "list"]);
+}
+
 /** `git blame --porcelain` for one file at a revision. */
 export function blame(path: string, revision?: string): GitCommand {
   const builder = new ArgumentBuilder();

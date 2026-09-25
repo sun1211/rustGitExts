@@ -18,6 +18,7 @@ import { StashService } from "./stash-service.js";
 import { ResetService, CleanService } from "./reset-clean-service.js";
 import { RemoteService } from "./remote-service.js";
 import { MergeService, RebaseService, CherryPickService, RevertService, ConflictService, ApplyMailboxService, BisectService } from "./merge-rebase-service.js";
+import { SubmoduleService, WorktreeService, SparseCheckoutService, ArchiveService, PatchService, MaintenanceService } from "./repo-tools-service.js";
 import type { RepoHistoryService } from "./repo-history-service.js";
 import { EventBus, type Unsubscribe } from "./event-bus.js";
 
@@ -46,6 +47,12 @@ export interface RepositorySession {
   readonly conflicts: ConflictService;
   readonly applyMailbox: ApplyMailboxService;
   readonly bisect: BisectService;
+  readonly submodules: SubmoduleService;
+  readonly worktrees: WorktreeService;
+  readonly sparseCheckout: SparseCheckoutService;
+  readonly archive: ArchiveService;
+  readonly patches: PatchService;
+  readonly maintenance: MaintenanceService;
 }
 
 export type RepositoryFactory = (workingDir: string) => GitRepository;
@@ -84,6 +91,12 @@ function buildSession(workingDir: string, repository: GitRepository, clock: Cloc
     conflicts: new ConflictService(repository, operations),
     applyMailbox: new ApplyMailboxService(operations),
     bisect: new BisectService(operations),
+    submodules: new SubmoduleService(repository, operations),
+    worktrees: new WorktreeService(repository, operations),
+    sparseCheckout: new SparseCheckoutService(operations),
+    archive: new ArchiveService(operations),
+    patches: new PatchService(operations),
+    maintenance: new MaintenanceService(operations),
   };
 }
 
