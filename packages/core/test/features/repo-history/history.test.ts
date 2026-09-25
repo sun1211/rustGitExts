@@ -58,3 +58,18 @@ describe("decodeRepoHistory / encodeRepoHistory", () => {
     expect(decodeRepoHistory("[1,2,3]")).toEqual([]);
   });
 });
+
+describe("repo categories", () => {
+  it("sets, renames and clears a category without touching other fields", async () => {
+    const { setRepoCategory, renameRepoCategory } = await import("../../../src/features/repo-history/history.js");
+    const base = [
+      { path: "/a", isFavorite: true, lastOpenedAt: 1 },
+      { path: "/b", isFavorite: false, lastOpenedAt: 2 },
+    ];
+    const withCategory = setRepoCategory(base, "/a", "Work");
+    expect(withCategory[0]).toEqual({ path: "/a", isFavorite: true, lastOpenedAt: 1, category: "Work" });
+    expect(renameRepoCategory(withCategory, "Work", "Job")[0]?.category).toBe("Job");
+    expect(renameRepoCategory(withCategory, "Work", "")[0]).toEqual(base[0]);
+    expect(setRepoCategory(withCategory, "/a", undefined)[0]).toEqual(base[0]);
+  });
+});

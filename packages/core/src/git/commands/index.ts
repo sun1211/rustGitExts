@@ -3,9 +3,9 @@ import * as read from "./read.js";
 import * as remote from "./remote.js";
 
 export type { GitCommand, GitCommandKind } from "./types.js";
-export type { CheckoutBranchOptions, CommitOptions, CreateTagOptions, LocalChangesAction, MergeOptions, RebaseOptions, ResetMode, StashSaveOptions, TagOperation, CleanMode } from "./local-mutations.js";
-export type { DiffOptions, LogOptions, RefsFilter, StatusOptions } from "./read.js";
-export type { CloneOptions, FetchOptions, ForcePushMode, PullOptions, PullStrategy, PushOptions, PushRef } from "./remote.js";
+export type { FsckOptions, CheckoutBranchOptions, CommitOptions, CreateTagOptions, LocalChangesAction, MergeOptions, RebaseOptions, ResetMode, StashSaveOptions, TagOperation, CleanMode } from "./local-mutations.js";
+export type { DiffOptions, DiffWhitespaceMode, LogOptions, RefsFilter, StatusOptions } from "./read.js";
+export type { CloneOptions, FetchOptions, ForcePushMode, PullOptions, PullStrategy, PushOptions, PushRef, TagOption } from "./remote.js";
 
 /**
  * The full command catalog (architect §4.3 `git/commands`, Appendix B), called as

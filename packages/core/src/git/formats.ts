@@ -31,5 +31,9 @@ export const STASH_RECORD_FORMAT = "%gd%n" + LOG_RECORD_FORMAT;
 /** `git status --porcelain=2 -z` (convention §11.2): the only status format core parses. */
 export const STATUS_PORCELAIN_VERSION = "2";
 
-/** `for-each-ref`/`show-ref` field order used to build a `GitRef` without extra parsing. */
-export const REF_FORMAT = ["%(objectname)", "%(refname)"].join("%09");
+/**
+ * `for-each-ref`/`show-ref` field order used to build a `GitRef` without extra parsing. An
+ * annotated tag's `%(objectname)` is the tag object, not the commit it marks, so the peeled
+ * `%(*objectname)` is preferred — that is the id a history grid decorates.
+ */
+export const REF_FORMAT = ["%(if)%(*objectname)%(then)%(*objectname)%(else)%(objectname)%(end)", "%(refname)"].join("%09");

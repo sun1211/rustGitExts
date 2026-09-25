@@ -8,7 +8,7 @@ import { parseObjectId, tryParseObjectId, type ObjectId } from "../domain/primit
 import type { GitRevision } from "../domain/models/revision.js";
 import type { GitRef } from "../domain/models/refs.js";
 import type { GitItemStatus } from "../domain/models/status.js";
-import type { Remote, AheadBehind } from "../domain/models/remote.js";
+import type { Remote, AheadBehind, BranchTracking } from "../domain/models/remote.js";
 import type { Stash } from "../domain/models/stash.js";
 import type { Submodule, Worktree } from "../domain/models/submodule.js";
 import type { BlameLine } from "../domain/models/blame.js";
@@ -19,6 +19,7 @@ import { commands, type DiffOptions, type GitCommand, type LogOptions, type Refs
 import { CommandCache, runGit } from "./execution.js";
 import {
   parseBlamePorcelain,
+  parseBranchTracking,
   parseConfigListOutput,
   parseDiffNameStatus,
   parseForEachRefOutput,
@@ -32,6 +33,7 @@ import {
   parseSubmoduleStatusOutput,
   parseWorktreeListOutput,
   getLastConfigValue,
+  type GitConfigEntry,
   buildCredentialInput,
   parseCredentialOutput,
   type FilledCredential,
@@ -214,8 +216,10 @@ export class GitModule {
   // ---------------------------------------------------------------------
 
   async getRefs(filter: RefsFilter = "all"): Promise<readonly GitRef[]> {
-    const stdout = await this.runCached(commands.getRefs(filter));
-    return parseForEachRefOutput(stdout);
+    // Not cached: refs also change through git run outside this app (a terminal commit, another
+    // GUI), and a stale ref list would decorate the wrong commits until the next in-app command.
+    const result = await this.execute(commands.getRefs(filter));
+    return parseForEachRefOutput(result.stdout);
   }
 
   /** Not yet streaming/batched — `RevisionService` (Phase 1 services) wraps this for the UI. */
@@ -238,6 +242,23 @@ export class GitModule {
     const result = await this.execute(commands.describe(revision, options), { acceptExitCodes: [128] });
     const text = result.stdout.trim();
     return text.length === 0 ? undefined : text;
+  }
+
+  /** Every local branch with its upstream and ahead/behind counts, in one `for-each-ref` call. */
+  async getBranchTracking(): Promise<readonly BranchTracking[]> {
+    const result = await this.execute(commands.branchTracking());
+    return parseBranchTracking(result.stdout);
+  }
+
+  /** Branch ref names containing `objectId` (`refs/heads/x`, and `refs/remotes/...` when `includeRemote`). */
+  async getBranchesContaining(objectId: string, includeRemote: boolean): Promise<readonly string[]> {
+    const result = await this.execute(commands.branchesContaining(objectId, { remote: includeRemote }), { acceptExitCodes: [128] });
+    return result.stdout.split("\n").filter((line) => line.length > 0);
+  }
+
+  async getTagsContaining(objectId: string): Promise<readonly string[]> {
+    const result = await this.execute(commands.tagsContaining(objectId), { acceptExitCodes: [128] });
+    return result.stdout.split("\n").filter((line) => line.length > 0);
   }
 
   async getStashes(): Promise<readonly Stash[]> {
@@ -332,6 +353,11 @@ export class GitModule {
   // ---------------------------------------------------------------------
   // Config
   // ---------------------------------------------------------------------
+
+  async getConfigEntries(scope?: "local" | "global" | "system" | "worktree"): Promise<readonly GitConfigEntry[]> {
+    const result = await this.execute(commands.configList(scope), { acceptExitCodes: [1] });
+    return parseConfigListOutput(result.stdout);
+  }
 
   async getSetting(key: string): Promise<string | undefined> {
     const result = await this.execute(commands.configList(), {});

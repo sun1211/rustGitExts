@@ -13,6 +13,9 @@ import type { Conflict } from "../domain/models/conflict.js";
 import type { ReflogEntry } from "../git/parsers/reflog.js";
 import type { FilledCredential } from "../git/parsers/credential.js";
 import type { Submodule, Worktree } from "../domain/models/submodule.js";
+import type { AheadBehind, BranchTracking, Remote } from "../domain/models/remote.js";
+import type { Stash } from "../domain/models/stash.js";
+import type { GitConfigEntry, TreeEntry } from "../git/parsers/index.js";
 import type { GitCommand } from "../git/commands/types.js";
 import type { DiffOptions, LogOptions, RefsFilter, StatusOptions } from "../git/commands/index.js";
 import { GitModule, type GitModuleDeps } from "../git/module.js";
@@ -137,6 +140,50 @@ export class CliGitRepository implements GitRepository {
 
   getMergeBase(revisions: readonly string[]): Promise<ObjectId | undefined> {
     return this.module.getMergeBase(revisions);
+  }
+
+  getCurrentBranch(): Promise<string | undefined> {
+    return this.module.getCurrentBranch();
+  }
+
+  getRevision(objectId: ObjectId): Promise<GitRevision | undefined> {
+    return this.module.getRevision(objectId);
+  }
+
+  getRemotes(): Promise<readonly Remote[]> {
+    return this.module.getRemotes();
+  }
+
+  getStashes(): Promise<readonly Stash[]> {
+    return this.module.getStashes();
+  }
+
+  getBranchTracking(): Promise<readonly BranchTracking[]> {
+    return this.module.getBranchTracking();
+  }
+
+  getAheadBehind(branch: string, upstream: string): Promise<AheadBehind | undefined> {
+    return this.module.getAheadBehind(branch, upstream);
+  }
+
+  getBranchesContaining(objectId: string, includeRemote: boolean): Promise<readonly string[]> {
+    return this.module.getBranchesContaining(objectId, includeRemote);
+  }
+
+  getTagsContaining(objectId: string): Promise<readonly string[]> {
+    return this.module.getTagsContaining(objectId);
+  }
+
+  getDescribe(revision: string, options?: { readonly tags?: boolean; readonly always?: boolean }): Promise<string | undefined> {
+    return this.module.getDescribe(revision, options);
+  }
+
+  getTree(revision: string, options?: { readonly recursive?: boolean; readonly path?: string }): Promise<readonly TreeEntry[]> {
+    return this.module.getTree(revision, options);
+  }
+
+  getConfigEntries(scope?: "local" | "global" | "system" | "worktree"): Promise<readonly GitConfigEntry[]> {
+    return this.module.getConfigEntries(scope);
   }
 
   fillCredential(url: string, interactive?: InteractiveHooks): Promise<FilledCredential> {

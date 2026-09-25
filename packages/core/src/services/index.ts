@@ -3,6 +3,8 @@ export * from "./repo-changed-bus.js";
 export * from "./operation-service.js";
 export * from "./revision-service.js";
 export * from "./refs-service.js";
+export * from "./repository-info-service.js";
+export * from "./repo-config-service.js";
 export * from "./status-monitor-service.js";
 export * from "./commit-service.js";
 export * from "./staging-service.js";

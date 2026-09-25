@@ -1,0 +1,34 @@
+import { describe, expect, it } from "vitest";
+import { getDefaultAppSettings } from "../../../src/features/settings/schema.js";
+import { SETTINGS_PAGES, buildSettingPatch, getAllSettingDefs, readSetting } from "../../../src/features/settings/registry.js";
+
+describe("settings registry", () => {
+  it("has unique keys and resolvable page parents", () => {
+    const keys = getAllSettingDefs().map((def) => def.key);
+    expect(new Set(keys).size).toBe(keys.length);
+    const ids = new Set(SETTINGS_PAGES.map((page) => page.id));
+    for (const page of SETTINGS_PAGES) {
+      expect(page.parent === undefined || ids.has(page.parent)).toBe(true);
+    }
+  });
+
+  it("covers a broad surface of the original's settings", () => {
+    expect(getAllSettingDefs().length).toBeGreaterThan(150);
+  });
+
+  it("reads typed and generic settings, falling back to registry defaults", () => {
+    const settings = getDefaultAppSettings();
+    const context = getAllSettingDefs().find((def) => def.key === "diff.contextLines");
+    const generic = getAllSettingDefs().find((def) => def.key === "general.maxCommits");
+    expect(readSetting(settings, context!)).toBe(3);
+    expect(readSetting(settings, generic!)).toBe(100000);
+  });
+
+  it("patches a typed field within its section and a generic one within values", () => {
+    const settings = getDefaultAppSettings();
+    const context = getAllSettingDefs().find((def) => def.key === "diff.contextLines")!;
+    const generic = getAllSettingDefs().find((def) => def.key === "general.maxCommits")!;
+    expect(buildSettingPatch(settings, context, 9)).toEqual({ diff: { ...settings.diff, contextLines: 9 } });
+    expect(buildSettingPatch(settings, generic, 500)).toEqual({ values: { "general.maxCommits": 500 } });
+  });
+});

@@ -7,3 +7,5 @@ export * from "./settings/index.js";
 export * from "./scripts/index.js";
 export * from "./hotkeys/index.js";
 export * from "./cli-verbs/index.js";
+export * from "./rebase-todo/index.js";
+export * from "./external-links/index.js";

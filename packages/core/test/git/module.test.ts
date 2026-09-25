@@ -68,31 +68,16 @@ describe("GitModule.getRemotes", () => {
   });
 });
 
-describe("GitModule cache", () => {
-  it("caches a read helper's output: calling getRefs twice only runs git once", async () => {
+describe("GitModule refs freshness", () => {
+  it("re-reads refs on every call, so a commit made outside the app decorates the right revision", async () => {
     const h = "a".repeat(40);
-    const runner = new FakeGitRunner([ok(`${h}\trefs/heads/main\n`)]);
-    const module = makeModule(runner);
-    const first = await module.getRefs();
-    const second = await module.getRefs();
-    expect(first).toEqual(second);
-    expect(runner.calls).toHaveLength(1);
-  });
-
-  it("invalidates the cache after a changesRepoState command, so the next read re-runs git", async () => {
-    const h = "a".repeat(40);
-    const runner = new FakeGitRunner([
-      ok(`${h}\trefs/heads/main\n`),
-      ok(""), // the mutate command itself
-      ok(`${h}\trefs/heads/develop\n`),
-    ]);
+    const runner = new FakeGitRunner([ok(`${h}\trefs/heads/main\n`), ok(`${h}\trefs/heads/develop\n`)]);
     const module = makeModule(runner);
     const before = await module.getRefs();
-    await module.execute({ argv: ["commit"], accessesRemote: false, changesRepoState: true, kind: "mutate" });
     const after = await module.getRefs();
     expect(before[0]?.name).toBe("main");
     expect(after[0]?.name).toBe("develop");
-    expect(runner.calls).toHaveLength(3);
+    expect(runner.calls).toHaveLength(2);
   });
 });
 

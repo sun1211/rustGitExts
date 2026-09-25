@@ -48,6 +48,11 @@ export class NodeGitRunner implements GitRunner {
       LC_ALL: "C",
       LANGUAGE: "",
       GIT_TERMINAL_PROMPT: "0",
+      // No terminal exists to run an editor in: `true` accepts git's default message for merge,
+      // revert, cherry-pick --edit and reword prompts instead of hanging on `vi`. A caller that
+      // really wants an editor passes its own GIT_EDITOR via `request.env`... which is listed
+      // *before* this line only for keys the caller may legitimately override, so re-apply it.
+      GIT_EDITOR: request.env?.["GIT_EDITOR"] ?? "true",
     };
 
     let spawnedChild: ChildProcess | undefined;

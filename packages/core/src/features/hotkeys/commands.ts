@@ -3,7 +3,24 @@
 export const HOTKEY_SCOPES = ["Browse", "RevisionGrid", "Commit", "FileViewer"] as const;
 export type HotkeyScope = (typeof HOTKEY_SCOPES)[number];
 
-export const BROWSE_COMMANDS = ["fetch", "pull", "push", "stash", "popStash", "commit", "openTools", "openSettings"] as const;
+export const BROWSE_COMMANDS = [
+  "refresh",
+  "fetch",
+  "pull",
+  "push",
+  "stash",
+  "popStash",
+  "commit",
+  "openTools",
+  "openSettings",
+  "checkoutBranch",
+  "goToCommit",
+  "goToCurrentRevision",
+  "findInList",
+  "commandLog",
+  "openRepository",
+  "fileExplorer",
+] as const;
 export const REVISION_GRID_COMMANDS = ["cherryPick", "revertCommit", "checkoutRevision"] as const;
 export const COMMIT_COMMANDS = ["commitCurrent", "amendCommit"] as const;
 export const FILE_VIEWER_COMMANDS = ["nextHunk", "previousHunk"] as const;

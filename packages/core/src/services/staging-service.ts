@@ -26,6 +26,24 @@ export class StagingService {
     return this.operations.execute(commands.checkoutFiles(paths), undefined, signal);
   }
 
+  assumeUnchanged(paths: readonly string[], assumeUnchanged: boolean, signal?: AbortSignal): Promise<OperationResult> {
+    return this.operations.execute(commands.assumeUnchangedFiles(paths, assumeUnchanged), undefined, signal);
+  }
+
+  skipWorktree(paths: readonly string[], skip: boolean, signal?: AbortSignal): Promise<OperationResult> {
+    return this.operations.execute(commands.skipWorktreeFiles(paths, skip), undefined, signal);
+  }
+
+  /** `git add` by pathspec (`.` = everything), optionally forcing ignored files or only listing what would be added. */
+  addFiles(pattern: string, options: { readonly force?: boolean; readonly dryRun?: boolean } = {}, signal?: AbortSignal): Promise<OperationResult> {
+    return this.operations.execute(commands.addFiles(pattern, options), undefined, signal);
+  }
+
+  /** Applies a plain (`git diff` style) patch file to the working tree; a mailbox patch goes through `git am` instead. */
+  applyDiffPatch(patchFile: string, signal?: AbortSignal): Promise<OperationResult> {
+    return this.operations.execute(commands.applyPatch(patchFile), undefined, signal);
+  }
+
   stopTrackingFile(path: string, signal?: AbortSignal): Promise<OperationResult> {
     return this.operations.execute(commands.stopTrackingFile(path), undefined, signal);
   }

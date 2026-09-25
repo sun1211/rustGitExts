@@ -9,6 +9,18 @@ before starting web/mobile/server. See [`PROGRESS.md`](PROGRESS.md) for what act
 tested and verified against real git — it's organized differently from these cards (several are
 merged, reduced, or restructured), so rows below are left `todo` except where a card's scope was
 met essentially as written. Read `PROGRESS.md` before picking up work here to avoid redoing it.
+For a per-dialog/per-control ✅/🟡/❌ mapping of every original Windows UI surface against the
+current `apps/desktop` renderer, see
+[`phase-6-ui-migration-gap-analysis.md`](phase-6-ui-migration-gap-analysis.md). For the exact
+original layout (containers, docking, sizes, menus/toolbars, grid columns, every settings-page
+control) behind each of those, see
+[`original-ui-layout-reference.md`](original-ui-layout-reference.md).
+
+**Later on 2026-09-25:** the renderer was rebuilt to follow the original WinForms layout (new
+`packages/ui-dom`, ~60 dialogs, settings dialog, dashboard) with 64 E2E tests. That covers most of
+P2-04..17, P3-03..13, P3-16, P4-01..09, P5-01..14 and P6-01, P6-02, P6-06, P6-07, P6-11 in
+substance, but rows stay `todo` for the reason above. The live ✅/🟡/❌ state is in the gap
+analysis. Not built: P6-05, P6-09 (catalog), P6-10 (real providers), P6-12..19, P6-20..25, P5-03.
 
 Regenerate after adding/editing cards: `python3 docs/plan/tools/gen_status.py` (keeps Status/Owner/PR/Notes).
 

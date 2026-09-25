@@ -25,8 +25,8 @@ describe("matchesBinding", () => {
 });
 
 describe("resolveHotkey", () => {
-  it("resolves F5 to fetch in the Browse scope using the default keymap", () => {
-    expect(resolveHotkey(key({ key: "F5" }), "Browse", "other")).toBe("fetch");
+  it("resolves F5 to refresh in the Browse scope using the default keymap", () => {
+    expect(resolveHotkey(key({ key: "F5" }), "Browse", "other")).toBe("refresh");
   });
 
   it("returns undefined for a scope the key isn't bound in", () => {
@@ -34,8 +34,8 @@ describe("resolveHotkey", () => {
   });
 
   it("respects a user-overridden keymap", () => {
-    const overridden = setHotkeyBinding(DEFAULT_HOTKEYS, "Browse", "fetch", { key: "F9" });
-    expect(resolveHotkey(key({ key: "F9" }), "Browse", "other", overridden)).toBe("fetch");
+    const overridden = setHotkeyBinding(DEFAULT_HOTKEYS, "Browse", "refresh", { key: "F9" });
+    expect(resolveHotkey(key({ key: "F9" }), "Browse", "other", overridden)).toBe("refresh");
     expect(resolveHotkey(key({ key: "F5" }), "Browse", "other", overridden)).toBeUndefined();
   });
 });
@@ -48,7 +48,7 @@ describe("findKeymapConflicts", () => {
   it("flags two commands in the same scope bound to the same keys", () => {
     const withConflict = setHotkeyBinding(DEFAULT_HOTKEYS, "Browse", "pull", { key: "F5" });
     const conflicts = findKeymapConflicts(withConflict);
-    expect(conflicts.map((c) => c.command).sort()).toEqual(["fetch", "pull"]);
+    expect(conflicts.map((c) => c.command).sort()).toEqual(["pull", "refresh"]);
   });
 
   it("does not flag the same binding reused in a different scope", () => {

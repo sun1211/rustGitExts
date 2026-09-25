@@ -11,3 +11,18 @@ export interface AheadBehind {
   readonly ahead: number;
   readonly behind: number;
 }
+
+/**
+ * A local branch's upstream and how far it has diverged (`git for-each-ref` `%(upstream)` /
+ * `%(upstream:track)`). Feeds the left-panel ahead/behind badges and the toolbar Push button.
+ */
+export interface BranchTracking {
+  /** Short local branch name, e.g. `feature/x`. */
+  readonly name: string;
+  /** Short upstream name (`origin/main`), or `undefined` when the branch tracks nothing. */
+  readonly upstream: string | undefined;
+  readonly ahead: number;
+  readonly behind: number;
+  /** The configured upstream no longer exists on the remote. */
+  readonly isUpstreamGone: boolean;
+}

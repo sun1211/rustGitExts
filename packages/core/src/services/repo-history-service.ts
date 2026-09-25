@@ -6,6 +6,8 @@ import {
   getRecentRepos,
   recordRepoOpened,
   removeRepoFromHistory,
+  setRepoCategory,
+  renameRepoCategory,
   setRepoFavorite,
   type RepoHistoryEntry,
 } from "../features/repo-history/index.js";
@@ -40,6 +42,26 @@ export class RepoHistoryService {
   setFavorite(path: string, isFavorite: boolean): void {
     this.entries = setRepoFavorite(this.entries, path, isFavorite);
     this.persist();
+  }
+
+  setCategory(path: string, category: string | undefined): void {
+    this.entries = setRepoCategory(this.entries, path, category);
+    this.persist();
+  }
+
+  renameCategory(from: string, to: string): void {
+    this.entries = renameRepoCategory(this.entries, from, to);
+    this.persist();
+  }
+
+  /** Forgets the history entries for which `predicate` holds (a category, or "everything not pinned"). */
+  removeWhere(predicate: (entry: RepoHistoryEntry) => boolean): void {
+    this.entries = this.entries.filter((entry) => !predicate(entry));
+    this.persist();
+  }
+
+  getAll(): readonly RepoHistoryEntry[] {
+    return getRecentRepos(this.entries, Number.MAX_SAFE_INTEGER);
   }
 
   getRecent(limit = 20): readonly RepoHistoryEntry[] {

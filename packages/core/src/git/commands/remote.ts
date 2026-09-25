@@ -6,12 +6,20 @@ import { ArgumentBuilder } from "../args/argument-builder.js";
 import { toPosixPath } from "../args/path-utils.js";
 import { mutateCommand, remoteCommand, type GitCommand } from "./types.js";
 
+/** Tag handling for fetch/pull: git's default (tags reachable from fetched commits), none, or all. */
+export type TagOption = "default" | "none" | "all";
+
 export interface FetchOptions {
   readonly remote?: string;
   readonly branch?: string;
   readonly prune?: boolean;
+  /** Also prune local tags that no longer exist on the remote (`--prune-tags`). */
+  readonly pruneTags?: boolean;
   readonly fetchTags?: boolean;
+  readonly tagOption?: TagOption;
   readonly all?: boolean;
+  /** `--unshallow`: turn a shallow clone into a full one. */
+  readonly unshallow?: boolean;
 }
 
 /** `git fetch [--all] [--prune] [--tags] [<remote> [<branch>]] --progress`. */
@@ -21,7 +29,10 @@ export function fetch(options: FetchOptions = {}): GitCommand {
     .add("fetch")
     .addWhen(options.all === true, "--all")
     .addWhen(options.prune === true, "--prune")
-    .addWhen(options.fetchTags === true, "--tags")
+    .addWhen(options.pruneTags === true, "--prune-tags")
+    .addWhen(options.fetchTags === true || options.tagOption === "all", "--tags")
+    .addWhen(options.tagOption === "none", "--no-tags")
+    .addWhen(options.unshallow === true, "--unshallow")
     .add("--progress")
     .addWhen(options.remote !== undefined, options.remote ?? "")
     .addWhen(options.branch !== undefined, options.branch ?? "");
@@ -35,20 +46,34 @@ export interface PullOptions {
   readonly branch?: string;
   readonly strategy: PullStrategy;
   readonly autoStash?: boolean;
+  readonly prune?: boolean;
+  readonly pruneTags?: boolean;
+  readonly tagOption?: TagOption;
+  readonly unshallow?: boolean;
 }
 
 /** `git pull [--rebase|--no-rebase|--ff-only] [--autostash] <remote> [<branch>] --progress`. */
 export function pull(options: PullOptions): GitCommand {
   if (options.strategy === "fetch-only") {
-    return options.branch === undefined
-      ? fetch({ remote: options.remote })
-      : fetch({ remote: options.remote, branch: options.branch });
+    const fetchOptions = {
+      remote: options.remote,
+      ...(options.prune === undefined ? {} : { prune: options.prune }),
+      ...(options.pruneTags === undefined ? {} : { pruneTags: options.pruneTags }),
+      ...(options.tagOption === undefined ? {} : { tagOption: options.tagOption }),
+      ...(options.unshallow === undefined ? {} : { unshallow: options.unshallow }),
+    };
+    return options.branch === undefined ? fetch(fetchOptions) : fetch({ ...fetchOptions, branch: options.branch });
   }
   const builder = new ArgumentBuilder();
   builder
     .add("pull")
     .addOneOf(options.strategy === "rebase", "--rebase", "--no-rebase")
     .addWhen(options.autoStash === true, "--autostash")
+    .addWhen(options.prune === true, "--prune")
+    .addWhen(options.pruneTags === true, "--prune-tags")
+    .addWhen(options.tagOption === "all", "--tags")
+    .addWhen(options.tagOption === "none", "--no-tags")
+    .addWhen(options.unshallow === true, "--unshallow")
     .add("--progress")
     .add(options.remote)
     .addWhen(options.branch !== undefined, options.branch ?? "");

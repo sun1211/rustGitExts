@@ -26,6 +26,11 @@ export class CommitService {
     this.operations = operations;
   }
 
+  /** Creates a fixup/squash/amend commit targeting `revision` from the staged changes. */
+  fixup(revision: string, kind: "fixup" | "squash" | "amend", signal?: AbortSignal): Promise<OperationResult> {
+    return this.operations.execute(commands.commitFixup(revision, kind), undefined, signal);
+  }
+
   /** Commits the staged changes with `options`; the counterpart of `FormCommit.DoCommit`. */
   async commit(options: CommitOptions, signal?: AbortSignal): Promise<OperationResult> {
     // 1. Guard: git refuses to commit during unresolved conflicts; fail fast with a clear error.

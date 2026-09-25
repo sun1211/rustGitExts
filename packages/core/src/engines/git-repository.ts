@@ -13,6 +13,9 @@ import type { Conflict } from "../domain/models/conflict.js";
 import type { ReflogEntry } from "../git/parsers/reflog.js";
 import type { FilledCredential } from "../git/parsers/credential.js";
 import type { Submodule, Worktree } from "../domain/models/submodule.js";
+import type { AheadBehind, BranchTracking, Remote } from "../domain/models/remote.js";
+import type { Stash } from "../domain/models/stash.js";
+import type { GitConfigEntry, TreeEntry } from "../git/parsers/index.js";
 import type { GitCommand } from "../git/commands/types.js";
 import type { DiffOptions, LogOptions, RefsFilter, StatusOptions } from "../git/commands/index.js";
 import type { InteractiveHooks } from "../interfaces/git-runner.js";
@@ -112,6 +115,21 @@ export interface GitRepository {
   getSubmodules(): Promise<readonly Submodule[]>;
   getWorktrees(): Promise<readonly Worktree[]>;
   getMergeBase(revisions: readonly string[]): Promise<ObjectId | undefined>;
+  /** The checked-out branch's short name, or `undefined` on a detached HEAD. */
+  getCurrentBranch(): Promise<string | undefined>;
+  /** One commit with its full body and notes (the commit-info panel), or `undefined` if it doesn't exist. */
+  getRevision(objectId: ObjectId): Promise<GitRevision | undefined>;
+  getRemotes(): Promise<readonly Remote[]>;
+  getStashes(): Promise<readonly Stash[]>;
+  getBranchTracking(): Promise<readonly BranchTracking[]>;
+  getAheadBehind(branch: string, upstream: string): Promise<AheadBehind | undefined>;
+  getBranchesContaining(objectId: string, includeRemote: boolean): Promise<readonly string[]>;
+  getTagsContaining(objectId: string): Promise<readonly string[]>;
+  getDescribe(revision: string, options?: { readonly tags?: boolean; readonly always?: boolean }): Promise<string | undefined>;
+  /** Files and folders at `revision` (one level, or the whole tree when `recursive`). */
+  getTree(revision: string, options?: { readonly recursive?: boolean; readonly path?: string }): Promise<readonly TreeEntry[]>;
+  /** Layered `git config --list` entries, optionally restricted to one scope. */
+  getConfigEntries(scope?: "local" | "global" | "system" | "worktree"): Promise<readonly GitConfigEntry[]>;
   /** Resolves a credential for `url` via git's credential subsystem (helper, then `GIT_ASKPASS` through `interactive`) — convention §7.6. */
   fillCredential(url: string, interactive?: InteractiveHooks): Promise<FilledCredential>;
 

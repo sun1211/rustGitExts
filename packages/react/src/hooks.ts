@@ -18,7 +18,7 @@ export interface AsyncState<T> {
  * arrives (architect §7.2-§7.3: stores invalidate on repoChanged). "Latest request wins": a
  * response from a superseded call is dropped (convention §11.3).
  */
-function useRepoQuery<T>(load: () => Promise<T>, deps: readonly unknown[]): AsyncState<T> & { readonly refetch: () => void } {
+export function useRepoQuery<T>(load: () => Promise<T>, deps: readonly unknown[]): AsyncState<T> & { readonly refetch: () => void } {
   const client = useGitExtClient();
   const [state, setState] = useState<AsyncState<T>>({ data: undefined, isLoading: true, error: undefined });
   const requestId = useRef(0);
@@ -92,6 +92,15 @@ export interface UseSettingsResult {
 export function useSettings(): UseSettingsResult {
   const client = useGitExtClient();
   const state = useRepoQuery(() => client.services.getSettings(), [client]);
+  const { refetch } = state;
+  // Settings saved elsewhere (the settings dialog, another window) arrive as a pushed event.
+  useEffect(() => {
+    return client.subscribeToEvents((name) => {
+      if (name === "settingsChanged") {
+        refetch();
+      }
+    });
+  }, [client, refetch]);
   const update = useCallback(
     async (patch: Partial<AppSettings>) => {
       await client.services.updateSettings(patch);

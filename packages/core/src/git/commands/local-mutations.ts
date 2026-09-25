@@ -88,6 +88,15 @@ export function commit(options: CommitOptions): GitCommand {
   return mutateCommand(builder.toArgv());
 }
 
+/**
+ * `git commit --fixup|--squash=<rev>` (or `--fixup=amend:<rev>` to also reword): a commit made to
+ * be folded into `revision` by a later `rebase --autosquash`. Staged changes are what gets committed.
+ */
+export function commitFixup(revision: string, kind: "fixup" | "squash" | "amend"): GitCommand {
+  const flag = kind === "squash" ? `--squash=${revision}` : kind === "amend" ? `--fixup=amend:${revision}` : `--fixup=${revision}`;
+  return mutateCommand(["commit", flag, "--no-edit"]);
+}
+
 // ---------------------------------------------------------------------------
 // Branches, checkout, tags
 // ---------------------------------------------------------------------------
@@ -124,13 +133,17 @@ export function checkoutRevision(revision: string, localChanges: LocalChangesAct
   return mutateCommand(builder.toArgv());
 }
 
-/** `git branch <name> <startPoint>`, or `git checkout -b <name> <startPoint>` to create and switch in one step. */
-export function createBranch(name: string, startPoint: string, checkout = false): GitCommand {
+/**
+ * `git branch <name> <startPoint>`, or `git checkout -b <name> <startPoint>` to create and switch in
+ * one step. `force` (`git branch -f`) moves an existing branch to `startPoint` — the "reset another
+ * branch to here" action; it cannot be combined with `checkout`.
+ */
+export function createBranch(name: string, startPoint: string, checkout = false, force = false): GitCommand {
   const builder = new ArgumentBuilder();
   if (checkout) {
     builder.add("checkout").add("-b").add(name).add(startPoint);
   } else {
-    builder.add("branch").add(name).add(startPoint);
+    builder.add("branch").addWhen(force, "-f").add(name).add(startPoint);
   }
   return mutateCommand(builder.toArgv());
 }
@@ -218,12 +231,19 @@ export function reset(mode: ResetMode, options: { readonly commit?: string; read
 export type CleanMode = "only-non-ignored" | "only-ignored" | "all";
 
 /** `git clean [-d] [-n|-f] [-x|-X] -- [<paths>]` (Original: Commands.Clean; a dry-run preview comes first per convention §11.4). */
-export function clean(mode: CleanMode, options: { readonly dryRun?: boolean; readonly directories?: boolean; readonly paths?: readonly string[] } = {}): GitCommand {
+export function clean(
+  mode: CleanMode,
+  options: { readonly dryRun?: boolean; readonly directories?: boolean; readonly paths?: readonly string[]; readonly exclude?: readonly string[] } = {},
+): GitCommand {
   const builder = new ArgumentBuilder();
   builder.add("clean");
   builder.addOneOf(mode === "only-ignored", "-X", mode === "all" ? "-x" : "");
   builder.addWhen(options.directories === true, "-d");
   builder.addOneOf(options.dryRun !== false, "--dry-run", "-f");
+  for (const pattern of options.exclude ?? []) {
+    // `-e <pattern>` keeps matching files even though `clean` would otherwise remove them.
+    builder.add("-e").add(pattern);
+  }
   if (options.paths !== undefined && options.paths.length > 0) {
     builder.addPaths(options.paths);
   }
@@ -274,12 +294,13 @@ export function stashDrop(name?: string): GitCommand {
 // Cherry-pick, revert, merge, rebase — local part (no network)
 // ---------------------------------------------------------------------------
 
-/** `git cherry-pick [--no-commit] <objectId>`. */
-export function cherryPick(objectId: string, options: { readonly commit?: boolean; readonly mainlineParent?: number } = {}): GitCommand {
+/** `git cherry-pick [--no-commit] [-x] <objectId>`; `addReference` appends "(cherry picked from commit …)" to the message. */
+export function cherryPick(objectId: string, options: { readonly commit?: boolean; readonly mainlineParent?: number; readonly addReference?: boolean } = {}): GitCommand {
   const builder = new ArgumentBuilder();
   builder
     .add("cherry-pick")
     .addWhen(options.commit === false, "--no-commit")
+    .addWhen(options.addReference === true, "-x")
     .addWhen(options.mainlineParent !== undefined, "-m")
     .addWhen(options.mainlineParent !== undefined, String(options.mainlineParent ?? ""))
     .add(objectId);
@@ -305,6 +326,8 @@ export interface MergeOptions {
   readonly strategy?: string;
   readonly allowUnrelatedHistories?: boolean;
   readonly messageFile?: string;
+  /** `--log=<n>`: append up to n one-line summaries of the merged commits to the merge message. */
+  readonly logCount?: number;
 }
 
 /** `git merge [--ff-only|--no-ff] [--squash] [--no-commit] [-s <strategy>] <branch>` (local merge — the branch is already fetched). */
@@ -318,6 +341,7 @@ export function mergeBranch(branch: string, options: MergeOptions = {}): GitComm
     .addWhen(options.strategy !== undefined, "-s")
     .addWhen(options.strategy !== undefined, options.strategy ?? "")
     .addWhen(options.allowUnrelatedHistories === true, "--allow-unrelated-histories")
+    .addWhen(options.logCount !== undefined, `--log=${options.logCount ?? 0}`)
     .addWhen(options.messageFile !== undefined, "-F")
     .addWhen(options.messageFile !== undefined, options.messageFile ?? "")
     .add(branch);
@@ -334,6 +358,11 @@ export interface RebaseOptions {
   readonly autoStash?: boolean;
   readonly ignoreDate?: boolean;
   readonly updateRefs?: boolean;
+  /**
+   * A finished todo list (written by the built-in interactive-rebase editor). Git is told to use
+   * `cp <todoFile>` as its sequence editor, so the list the user arranged replaces git's own.
+   */
+  readonly todoFile?: string;
 }
 
 /** `git rebase [-i] [--onto X] [<from>] <branchName>` (Original: Commands.Rebase, simplified). */
@@ -341,8 +370,11 @@ export function rebase(options: RebaseOptions): GitCommand {
   if ((options.from === undefined) !== (options.onto === undefined)) {
     throw new Error('"from" and "onto" must either both be set or both be omitted.');
   }
-  const builder = new ArgumentBuilder();
-  builder.add("rebase");
+  const builder = new GitArgumentBuilder("rebase");
+  if (options.todoFile !== undefined) {
+    // Single-quoted so a path with spaces survives git's shell word-splitting of the editor command.
+    builder.addConfig({ key: "sequence.editor", value: `cp '${options.todoFile.replaceAll("\\", "/").replaceAll("'", "'\\''")}'` });
+  }
   builder.addWhen(options.ignoreDate === true, "--ignore-date");
   builder.addWhen(options.interactive === true, "-i");
   builder.addWhen(options.interactive === true, options.autoSquash === false ? "--no-autosquash" : "--autosquash");
@@ -390,6 +422,16 @@ export function skipApplyMailbox(): GitCommand {
   return mutateCommand(["am", "--skip"]);
 }
 /** Marks a conflicted path as resolved (`git add`) so the operation can continue. */
+/** `git mergetool --no-prompt [-- <path>]`: hands the conflict to the user's configured external merge tool. */
+export function mergetool(path?: string): GitCommand {
+  const builder = new ArgumentBuilder();
+  builder.add("mergetool").add("--no-prompt");
+  if (path !== undefined) {
+    builder.addPaths([path]);
+  }
+  return mutateCommand(builder.toArgv());
+}
+
 export function resolveConflict(path: string): GitCommand {
   return mutateCommand(["add", "--", path]);
 }
@@ -445,19 +487,35 @@ export function addSubmodule(remotePath: string, localPath: string, branch?: str
   builder.add("submodule").add("add").addWhen(force, "-f").addWhen(branch !== undefined, "-b").addWhen(branch !== undefined, branch ?? "").add(remotePath).add(localPath);
   return mutateCommand(builder.toArgv());
 }
-export function submoduleUpdate(paths: readonly string[] = []): GitCommand {
+export function submoduleUpdate(paths: readonly string[] = [], options: { readonly remote?: boolean } = {}): GitCommand {
   const builder = new ArgumentBuilder();
-  builder.add("submodule").add("update").add("--init").add("--recursive");
+  builder.add("submodule").add("update").add("--init").add("--recursive").addWhen(options.remote === true, "--remote");
   if (paths.length > 0) {
     builder.addPaths(paths);
   }
+  return mutateCommand(builder.toArgv());
+}
+/** `git submodule deinit -f -- <path>`: unregisters a submodule and empties its working tree (first half of "remove"). */
+export function submoduleDeinit(path: string): GitCommand {
+  const builder = new ArgumentBuilder();
+  builder.add("submodule").add("deinit").add("-f").addPaths([path]);
+  return mutateCommand(builder.toArgv());
+}
+/** `git rm -f -- <path>`: drops the submodule's gitlink and its `.gitmodules` entry (second half of "remove"). */
+export function removeFromIndex(path: string): GitCommand {
+  const builder = new ArgumentBuilder();
+  builder.add("rm").add("-f").addPaths([path]);
   return mutateCommand(builder.toArgv());
 }
 export function submoduleSync(name?: string): GitCommand {
   return mutateCommand(["submodule", "sync", ...(name !== undefined ? [name] : [])]);
 }
 
-export function worktreeAdd(path: string, branch: string): GitCommand {
+/** `git worktree add [-b <newBranch>] <path> [<branch>]`: checks out an existing branch, or creates `newBranch` from HEAD. */
+export function worktreeAdd(path: string, branch: string, options: { readonly newBranch?: string } = {}): GitCommand {
+  if (options.newBranch !== undefined) {
+    return mutateCommand(["worktree", "add", "-b", options.newBranch, path]);
+  }
   return mutateCommand(["worktree", "add", path, branch]);
 }
 export function worktreeRemove(path: string, force = false): GitCommand {
@@ -505,14 +563,35 @@ export function applyMailboxPatch(patchFile: string, options: { readonly signOff
 }
 // format-patch/archive/fsck write only files outside refs/index (or nothing at all), so they
 // don't invalidate CommandCache or fire repoChanged — classified as reads despite being "actions".
-export function formatPatch(revisionRange: string, outputDir: string): GitCommand {
-  return readCommand(["format-patch", "-o", outputDir, revisionRange]);
+/** `git format-patch -o <dir> <range>`, or (`single`) just the one commit `<range>` names (`-1`). */
+export function formatPatch(revisionRange: string, outputDir: string, options: { readonly single?: boolean } = {}): GitCommand {
+  const builder = new ArgumentBuilder();
+  builder.add("format-patch").addWhen(options.single === true, "-1").add("-o").add(outputDir).add(revisionRange);
+  return readCommand(builder.toArgv());
 }
-export function archive(revision: string, outputFile: string, format: "zip" | "tar" = "zip", subpath?: string): GitCommand {
+/** `git archive --format=<f> -o <file> <revision> [-- <paths…>]`; `paths` limits the archive to those paths. */
+export function archive(revision: string, outputFile: string, format: "zip" | "tar" = "zip", paths?: string | readonly string[]): GitCommand {
   const builder = new ArgumentBuilder();
   builder.add("archive").add(`--format=${format}`).add("-o").add(outputFile).add(revision);
-  builder.addWhen(subpath !== undefined, subpath ?? "");
+  const list = paths === undefined ? [] : typeof paths === "string" ? [paths] : paths;
+  if (list.length > 0) {
+    builder.addPaths(list);
+  }
   return readCommand(builder.toArgv());
+}
+
+/** `git add [-n] [-f] -- <pattern>`: stages untracked/changed files matching a pathspec (the "Add files" dialog). */
+export function addFiles(pattern: string, options: { readonly force?: boolean; readonly dryRun?: boolean } = {}): GitCommand {
+  const builder = new ArgumentBuilder();
+  builder.add("add").addWhen(options.dryRun === true, "-n").addWhen(options.force === true, "-f").addPaths([pattern]);
+  return options.dryRun === true ? readCommand(builder.toArgv()) : mutateCommand(builder.toArgv());
+}
+
+/** `git init [--bare --shared=all] <directory>`; a "central" repository is bare and group-shared. */
+export function initRepository(directory: string, options: { readonly bare?: boolean } = {}): GitCommand {
+  const builder = new ArgumentBuilder();
+  builder.add("init").addWhen(options.bare === true, "--bare").addWhen(options.bare === true, "--shared=all").add(directory);
+  return mutateCommand(builder.toArgv());
 }
 
 export function gc(aggressive = false): GitCommand {
@@ -520,6 +599,31 @@ export function gc(aggressive = false): GitCommand {
   builder.add("gc").addWhen(aggressive, "--aggressive");
   return mutateCommand(builder.toArgv());
 }
-export function fsck(): GitCommand {
-  return readCommand(["fsck", "--full"]);
+export interface FsckOptions {
+  /** `--lost-found`: also write dangling objects into `.git/lost-found/`. */
+  readonly lostFound?: boolean;
+  readonly unreachable?: boolean;
+  /** `--no-reflogs`: don't treat reflog-only commits as reachable. */
+  readonly noReflogs?: boolean;
+  readonly full?: boolean;
+}
+
+/** `git fsck [--full] [--unreachable] [--no-reflogs] [--lost-found]`. Without options: the plain full check. */
+export function fsck(options: FsckOptions | undefined = undefined): GitCommand {
+  if (options === undefined) {
+    return readCommand(["fsck", "--full"]);
+  }
+  const builder = new ArgumentBuilder();
+  builder
+    .add("fsck")
+    .addWhen(options.full === true, "--full")
+    .addWhen(options.unreachable === true, "--unreachable")
+    .addWhen(options.noReflogs === true, "--no-reflogs")
+    .addWhen(options.lostFound === true, "--lost-found");
+  return options.lostFound === true ? mutateCommand(builder.toArgv()) : readCommand(builder.toArgv());
+}
+
+/** `git prune`: permanently deletes unreachable loose objects ("Remove all dangling objects"). */
+export function prune(): GitCommand {
+  return mutateCommand(["prune"]);
 }

@@ -54,4 +54,18 @@ export class RemoteService {
   renameRemote(name: string, newName: string, signal?: AbortSignal): Promise<OperationResult> {
     return this.operations.execute(commands.renameRemote(name, newName), undefined, signal);
   }
+  setUrl(name: string, url: string, options: { readonly push?: boolean } = {}, signal?: AbortSignal): Promise<OperationResult> {
+    return this.operations.execute(commands.setRemoteUrl(name, url, options), undefined, signal);
+  }
+  /** `git remote prune <name>`: drops remote-tracking refs whose branch no longer exists on the remote. */
+  prune(name: string, signal?: AbortSignal, interactive?: InteractiveHooks): Promise<OperationResult> {
+    return this.operations.execute(commands.pruneRemote(name), undefined, signal, interactiveOptions(interactive));
+  }
+  /** Pushes one tag (`tag` set) or every tag (`all`) to `remote`. */
+  pushTags(remote: string, options: { readonly tag?: string; readonly all?: boolean; readonly force?: ForcePushMode } = {}, signal?: AbortSignal, interactive?: InteractiveHooks): Promise<OperationResult> {
+    return this.operations.execute(commands.pushTag(remote, options), undefined, signal, interactiveOptions(interactive));
+  }
+  deleteRemoteBranches(remote: string, branchNames: readonly string[], signal?: AbortSignal, interactive?: InteractiveHooks): Promise<OperationResult> {
+    return this.operations.execute(commands.deleteRemoteBranches(remote, branchNames), undefined, signal, interactiveOptions(interactive));
+  }
 }

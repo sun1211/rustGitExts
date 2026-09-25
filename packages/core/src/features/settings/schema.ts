@@ -66,6 +66,12 @@ export const appSettingsSchema = z.object({
   git: gitBehaviorSchema.default({}),
   confirmations: confirmationsSchema.default({}),
   recentRepositoriesLimit: z.number().int().min(1).max(100).default(20),
+  /**
+   * Every setting the registry (`registry.ts`) describes that has no dedicated typed field above,
+   * keyed by its registry key. Keeps the ~300-key surface of the original as data rather than as
+   * hundreds of schema fields; unknown keys round-trip untouched.
+   */
+  values: z.record(z.string(), z.union([z.boolean(), z.number(), z.string()])).default({}),
   /** Telemetry is opt-in and off by default (architect §11, convention §13). */
   telemetryEnabled: z.boolean().default(false),
 });

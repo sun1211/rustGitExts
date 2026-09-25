@@ -1,0 +1,518 @@
+/**
+ * Form controls in the original's WinForms vocabulary: Button, CheckBox, RadioGroup, TextBox,
+ * NumberBox, Select, ComboBox, GroupBox, FormRow, Spinner, Banner. Each takes value-shaped
+ * callbacks (`onValueChange(next)`) rather than DOM events so callers stay UI-framework-agnostic.
+ */
+import { useId, type ChangeEvent, type KeyboardEvent, type ReactElement, type ReactNode } from "react";
+import { Icon } from "./icon.js";
+import { stripMnemonic } from "./menu-model.js";
+
+export type ButtonVariant = "default" | "primary" | "danger" | "flat";
+
+export interface ButtonProps {
+  readonly children?: ReactNode;
+  readonly label?: string | undefined;
+  readonly icon?: string | undefined;
+  readonly variant?: ButtonVariant | undefined;
+  readonly type?: "button" | "submit" | undefined;
+  readonly disabled?: boolean | undefined;
+  readonly title?: string | undefined;
+  readonly testId?: string | undefined;
+  readonly onClick?: (() => void) | undefined;
+}
+
+export function Button(props: ButtonProps): ReactElement {
+  return (
+    <button
+      type={getButtonType(props.type)}
+      className={`ui-button ui-button-${getVariant(props.variant)}`}
+      disabled={props.disabled}
+      title={props.title}
+      data-testid={props.testId}
+      onClick={props.onClick}
+    >
+      {renderButtonIcon(props.icon)}
+      {renderButtonLabel(props)}
+    </button>
+  );
+}
+
+function getButtonType(type: "button" | "submit" | undefined): "button" | "submit" {
+  if (type === undefined) {
+    return "button";
+  }
+  return type;
+}
+
+function getVariant(variant: ButtonVariant | undefined): ButtonVariant {
+  if (variant === undefined) {
+    return "default";
+  }
+  return variant;
+}
+
+function renderButtonIcon(icon: string | undefined): ReactElement | undefined {
+  if (icon === undefined) {
+    return undefined;
+  }
+  return <Icon name={icon} />;
+}
+
+function renderButtonLabel(props: ButtonProps): ReactNode {
+  if (props.label !== undefined) {
+    return stripMnemonic(props.label);
+  }
+  return props.children;
+}
+
+export interface LinkButtonProps {
+  readonly children: ReactNode;
+  readonly onClick: () => void;
+  readonly title?: string | undefined;
+  readonly testId?: string | undefined;
+}
+
+/** A button styled as a hyperlink (the original's `LinkLabel`). */
+export function LinkButton(props: LinkButtonProps): ReactElement {
+  return (
+    <button type="button" className="ui-link" title={props.title} data-testid={props.testId} onClick={props.onClick}>
+      {props.children}
+    </button>
+  );
+}
+
+export interface CheckBoxProps {
+  readonly label: string;
+  readonly checked: boolean;
+  readonly onValueChange: (checked: boolean) => void;
+  readonly disabled?: boolean | undefined;
+  readonly title?: string | undefined;
+  readonly testId?: string | undefined;
+}
+
+export function CheckBox(props: CheckBoxProps): ReactElement {
+  return (
+    <label className="ui-checkbox" title={props.title}>
+      <input
+        type="checkbox"
+        checked={props.checked}
+        disabled={props.disabled}
+        data-testid={props.testId}
+        onChange={(event) => props.onValueChange(event.target.checked)}
+      />
+      <span>{stripMnemonic(props.label)}</span>
+    </label>
+  );
+}
+
+export interface RadioOption<T extends string> {
+  readonly value: T;
+  readonly label: string;
+  readonly disabled?: boolean | undefined;
+}
+
+export interface RadioGroupProps<T extends string> {
+  readonly value: T;
+  readonly options: readonly RadioOption<T>[];
+  readonly onValueChange: (value: T) => void;
+  readonly direction?: "row" | "column" | undefined;
+  readonly name?: string | undefined;
+}
+
+export function RadioGroup<T extends string>(props: RadioGroupProps<T>): ReactElement {
+  const generatedName = useId();
+  const name = getRadioName(props.name, generatedName);
+  return (
+    <div className={`ui-radio-group ui-radio-group-${getDirection(props.direction)}`} role="radiogroup">
+      {props.options.map((option) => renderRadio(option, name, props))}
+    </div>
+  );
+}
+
+function getRadioName(name: string | undefined, generated: string): string {
+  if (name === undefined) {
+    return generated;
+  }
+  return name;
+}
+
+function getDirection(direction: "row" | "column" | undefined): "row" | "column" {
+  if (direction === undefined) {
+    return "column";
+  }
+  return direction;
+}
+
+function renderRadio<T extends string>(option: RadioOption<T>, name: string, props: RadioGroupProps<T>): ReactElement {
+  return (
+    <label key={option.value} className="ui-radio">
+      <input
+        type="radio"
+        name={name}
+        value={option.value}
+        checked={props.value === option.value}
+        disabled={option.disabled}
+        onChange={() => props.onValueChange(option.value)}
+      />
+      <span>{stripMnemonic(option.label)}</span>
+    </label>
+  );
+}
+
+export interface TextBoxProps {
+  readonly value: string;
+  readonly onValueChange?: ((value: string) => void) | undefined;
+  readonly placeholder?: string | undefined;
+  readonly disabled?: boolean | undefined;
+  readonly readOnly?: boolean | undefined;
+  readonly password?: boolean | undefined;
+  readonly autoFocus?: boolean | undefined;
+  readonly width?: number | string | undefined;
+  readonly testId?: string | undefined;
+  readonly ariaLabel?: string | undefined;
+  readonly list?: string | undefined;
+  readonly onEnter?: (() => void) | undefined;
+}
+
+export function TextBox(props: TextBoxProps): ReactElement {
+  return (
+    <input
+      type={getTextBoxType(props.password)}
+      className="ui-textbox"
+      value={props.value}
+      placeholder={props.placeholder}
+      disabled={props.disabled}
+      readOnly={props.readOnly}
+      autoFocus={props.autoFocus}
+      list={props.list}
+      aria-label={props.ariaLabel}
+      style={getWidthStyle(props.width)}
+      data-testid={props.testId}
+      onChange={(event: ChangeEvent<HTMLInputElement>) => props.onValueChange?.(event.target.value)}
+      onKeyDown={(event) => handleEnterKey(event, props.onEnter)}
+    />
+  );
+}
+
+function handleEnterKey(event: KeyboardEvent<HTMLInputElement>, onEnter: (() => void) | undefined): void {
+  if (event.key === "Enter" && onEnter !== undefined) {
+    event.preventDefault();
+    onEnter();
+  }
+}
+
+function getTextBoxType(password: boolean | undefined): "password" | "text" {
+  if (password === true) {
+    return "password";
+  }
+  return "text";
+}
+
+function getWidthStyle(width: number | string | undefined): { readonly width: number | string } | undefined {
+  if (width === undefined) {
+    return undefined;
+  }
+  return { width };
+}
+
+export interface TextAreaProps {
+  readonly value: string;
+  readonly onValueChange?: ((value: string) => void) | undefined;
+  readonly rows?: number | undefined;
+  readonly placeholder?: string | undefined;
+  readonly readOnly?: boolean | undefined;
+  readonly monospace?: boolean | undefined;
+  readonly testId?: string | undefined;
+  readonly ariaLabel?: string | undefined;
+  readonly disabled?: boolean | undefined;
+}
+
+export function TextArea(props: TextAreaProps): ReactElement {
+  return (
+    <textarea
+      className={getTextAreaClassName(props.monospace)}
+      value={props.value}
+      rows={props.rows}
+      placeholder={props.placeholder}
+      readOnly={props.readOnly}
+      disabled={props.disabled}
+      aria-label={props.ariaLabel}
+      data-testid={props.testId}
+      onChange={(event) => props.onValueChange?.(event.target.value)}
+    />
+  );
+}
+
+function getTextAreaClassName(monospace: boolean | undefined): string {
+  if (monospace === true) {
+    return "ui-textbox ui-textarea ui-mono";
+  }
+  return "ui-textbox ui-textarea";
+}
+
+export interface NumberBoxProps {
+  readonly value: number;
+  readonly onValueChange: (value: number) => void;
+  readonly min?: number | undefined;
+  readonly max?: number | undefined;
+  readonly step?: number | undefined;
+  readonly width?: number | undefined;
+  readonly disabled?: boolean | undefined;
+  readonly testId?: string | undefined;
+  readonly ariaLabel?: string | undefined;
+}
+
+export function NumberBox(props: NumberBoxProps): ReactElement {
+  return (
+    <input
+      type="number"
+      className="ui-textbox ui-numberbox"
+      value={props.value}
+      min={props.min}
+      max={props.max}
+      step={props.step}
+      disabled={props.disabled}
+      aria-label={props.ariaLabel}
+      style={getWidthStyle(props.width)}
+      data-testid={props.testId}
+      onChange={(event) => {
+        const next = Number(event.target.value);
+        if (Number.isFinite(next)) {
+          props.onValueChange(next);
+        }
+      }}
+    />
+  );
+}
+
+export interface SelectOption<T extends string> {
+  readonly value: T;
+  readonly label: string;
+  readonly disabled?: boolean | undefined;
+}
+
+export interface SelectProps<T extends string> {
+  readonly value: T;
+  readonly options: readonly SelectOption<T>[];
+  readonly onValueChange: (value: T) => void;
+  readonly disabled?: boolean | undefined;
+  readonly width?: number | string | undefined;
+  readonly testId?: string | undefined;
+  readonly ariaLabel?: string | undefined;
+}
+
+export function Select<T extends string>(props: SelectProps<T>): ReactElement {
+  return (
+    <select
+      className="ui-select"
+      value={props.value}
+      disabled={props.disabled}
+      aria-label={props.ariaLabel}
+      style={getWidthStyle(props.width)}
+      data-testid={props.testId}
+      onChange={(event) => props.onValueChange(event.target.value as T)}
+    >
+      {props.options.map(renderSelectOption)}
+    </select>
+  );
+}
+
+function renderSelectOption<T extends string>(option: SelectOption<T>): ReactElement {
+  return (
+    <option key={option.value} value={option.value} disabled={option.disabled}>
+      {option.label}
+    </option>
+  );
+}
+
+export interface ComboBoxProps {
+  readonly value: string;
+  readonly options: readonly string[];
+  readonly onValueChange: (value: string) => void;
+  readonly placeholder?: string | undefined;
+  readonly disabled?: boolean | undefined;
+  readonly width?: number | string | undefined;
+  readonly testId?: string | undefined;
+  readonly ariaLabel?: string | undefined;
+}
+
+/** Editable combo box: free text with suggestions from `options` (the original's `DropDown` ComboBox). */
+export function ComboBox(props: ComboBoxProps): ReactElement {
+  const listId = useId();
+  return (
+    <>
+      <input
+        type="text"
+        className="ui-textbox ui-combobox"
+        list={listId}
+        value={props.value}
+        placeholder={props.placeholder}
+        disabled={props.disabled}
+        aria-label={props.ariaLabel}
+        style={getWidthStyle(props.width)}
+        data-testid={props.testId}
+        onChange={(event) => props.onValueChange(event.target.value)}
+      />
+      <datalist id={listId}>{props.options.map(renderDatalistOption)}</datalist>
+    </>
+  );
+}
+
+function renderDatalistOption(option: string): ReactElement {
+  return <option key={option} value={option} />;
+}
+
+export interface GroupBoxProps {
+  readonly title?: string | undefined;
+  readonly children: ReactNode;
+  readonly className?: string | undefined;
+}
+
+export function GroupBox(props: GroupBoxProps): ReactElement {
+  return (
+    <fieldset className={getGroupBoxClassName(props.className)}>
+      {renderLegend(props.title)}
+      {props.children}
+    </fieldset>
+  );
+}
+
+function getGroupBoxClassName(className: string | undefined): string {
+  if (className === undefined) {
+    return "ui-groupbox";
+  }
+  return `ui-groupbox ${className}`;
+}
+
+function renderLegend(title: string | undefined): ReactElement | undefined {
+  if (title === undefined) {
+    return undefined;
+  }
+  return <legend>{stripMnemonic(title)}</legend>;
+}
+
+export interface FormRowProps {
+  readonly label?: string | undefined;
+  readonly children: ReactNode;
+  readonly hint?: string | undefined;
+}
+
+/** One label + control row of a two-column form (the original's `TableLayoutPanel` label/field pair). */
+export function FormRow(props: FormRowProps): ReactElement {
+  return (
+    <div className="ui-form-row">
+      <span className="ui-form-label">{renderRowLabel(props.label)}</span>
+      <span className="ui-form-field">
+        {props.children}
+        {renderHint(props.hint)}
+      </span>
+    </div>
+  );
+}
+
+function renderRowLabel(label: string | undefined): string | undefined {
+  if (label === undefined) {
+    return undefined;
+  }
+  return stripMnemonic(label);
+}
+
+function renderHint(hint: string | undefined): ReactElement | undefined {
+  if (hint === undefined) {
+    return undefined;
+  }
+  return <span className="ui-hint">{hint}</span>;
+}
+
+export interface SpinnerProps {
+  readonly size?: number | undefined;
+  readonly label?: string | undefined;
+}
+
+export function Spinner(props: SpinnerProps): ReactElement {
+  const size = getSpinnerSize(props.size);
+  return (
+    <span className="ui-spinner" role="status" aria-label={props.label} style={{ width: size, height: size }}>
+      <span className="ui-spinner-ring" />
+    </span>
+  );
+}
+
+function getSpinnerSize(size: number | undefined): number {
+  if (size === undefined) {
+    return 16;
+  }
+  return size;
+}
+
+export type BannerTone = "info" | "warning" | "error" | "success";
+
+export interface BannerAction {
+  readonly id: string;
+  readonly label: string;
+  readonly onClick: () => void;
+  readonly disabled?: boolean | undefined;
+}
+
+export interface BannerProps {
+  readonly tone?: BannerTone | undefined;
+  readonly icon?: string | undefined;
+  readonly message: ReactNode;
+  readonly actions?: readonly BannerAction[] | undefined;
+  readonly testId?: string | undefined;
+}
+
+/** A full-width notification strip with buttons (the original's `InteractiveGitActionControl`). */
+export function Banner(props: BannerProps): ReactElement {
+  return (
+    <div className={`ui-banner ui-banner-${getBannerTone(props.tone)}`} role="status" data-testid={props.testId}>
+      {renderBannerIcon(props.icon)}
+      <span className="ui-banner-text">{props.message}</span>
+      <span className="ui-banner-actions">{getBannerActions(props.actions).map(renderBannerAction)}</span>
+    </div>
+  );
+}
+
+const EMPTY_ACTIONS: readonly BannerAction[] = [];
+
+function getBannerActions(actions: readonly BannerAction[] | undefined): readonly BannerAction[] {
+  if (actions === undefined) {
+    return EMPTY_ACTIONS;
+  }
+  return actions;
+}
+
+function getBannerTone(tone: BannerTone | undefined): BannerTone {
+  if (tone === undefined) {
+    return "info";
+  }
+  return tone;
+}
+
+function renderBannerIcon(icon: string | undefined): ReactElement | undefined {
+  if (icon === undefined) {
+    return undefined;
+  }
+  return <Icon name={icon} />;
+}
+
+function renderBannerAction(action: BannerAction): ReactElement {
+  return <Button key={action.id} label={action.label} disabled={action.disabled} testId={`banner-${action.id}`} onClick={action.onClick} />;
+}
+
+export interface ProgressBarProps {
+  /** 0..1; omit for an indeterminate bar. */
+  readonly value?: number | undefined;
+}
+
+export function ProgressBar(props: ProgressBarProps): ReactElement {
+  if (props.value === undefined) {
+    return <div className="ui-progress ui-progress-indeterminate" role="progressbar" />;
+  }
+  const percent = Math.round(Math.min(1, Math.max(0, props.value)) * 100);
+  return (
+    <div className="ui-progress" role="progressbar" aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100}>
+      <div className="ui-progress-fill" style={{ width: `${percent}%` }} />
+    </div>
+  );
+}

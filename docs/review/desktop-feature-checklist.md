@@ -1,0 +1,540 @@
+# Desktop feature checklist (trace · test · verify)
+
+Use this to review `apps/desktop` (and the shared code behind it) without missing anything. It is
+built from the code as of 2026-09-25, not from memory: menus from `browse/menus.ts`, toolbars from
+`browse/toolbars.tsx`, context menus from `revision-grid/grid-context-menu.ts`,
+`left-panel/repo-objects-tree.tsx`, `file-status/`, `diff/diff-tab.tsx`, dialogs from
+`renderer/dialogs/*`, settings from `packages/core/src/features/settings/registry.ts`, hotkeys from
+`features/hotkeys/keymap.ts`.
+
+Related: [`../plan/phase-6-ui-migration-gap-analysis.md`](../plan/phase-6-ui-migration-gap-analysis.md)
+(per-surface status vs the original), [`../plan/original-ui-layout-reference.md`](../plan/original-ui-layout-reference.md)
+(expected layout), [`../convention.md`](../convention.md) (rules).
+
+## How to use
+
+1. Copy this file to a dated review, e.g. `docs/review/2026-10-02-review.md`, and tick boxes there.
+   Keep this file as the clean template; **update it in the same PR that adds or removes a feature**.
+2. Run the automated gates first (§0). Then walk the manual sections against a real repo (§26).
+3. Tags on an item:
+   - **`E2E:name`**: driven by `apps/desktop/e2e/name.test.ts` (a green run covers it; still eyeball it once).
+   - **`UNIT`**: covered by unit tests in `packages/*/test`.
+   - **`GAP`**: known missing or partial; do not expect it to work (see the gap analysis).
+   - No tag: manual only. These are the ones most likely to be missed.
+4. For each dialog use the **dialog rules** in §1 (they apply to every dialog, so they are not repeated).
+5. Any bug found: add a test in the matching e2e/unit suite, then tick the box.
+
+Legend: `[ ]` not checked · `[x]` verified · `[~]` partly · `[-]` not applicable.
+
+---
+
+## 0. Automated gates (run first)
+
+- [ ] `pnpm i` succeeds (Node 22 per `.nvmrc`; Node 24 warns but works)
+- [ ] `pnpm check`: boundaries + typecheck + lint + tests, all 24 tasks green
+- [ ] `pnpm lint:render`: no inline conditions in JSX (`?:`, `&&`, `||`, `??`, IIFE) anywhere in `*.tsx`
+- [ ] `pnpm boundaries`: no dependency violations, no cycles (`core ← protocol/react ← ui-dom ← apps/*`)
+- [ ] `pnpm --filter @gitext/core test`: 380+ tests
+- [ ] `pnpm --filter @gitext/ui-dom test`: menu-model, tree-view, dialog
+- [ ] `pnpm --filter @gitext/desktop build` then e2e (needs a display; `xvfb-run` on Linux):
+      `npx vitest run --config vitest.e2e.config.ts` in `apps/desktop`: 8 files, 64 tests
+- [ ] Failures leave `apps/desktop/test-results/*.png`: open them before debugging
+- [ ] Rules spot check (CLAUDE.md): no git argv built in apps; `undefined` not `null`; no default
+      exports; `.js` import extensions; comments on non-trivial logic; no credentials in logs
+
+## 1. Rules that apply to every dialog
+
+- [ ] Opens centered, modal (dims and blocks the window behind), title and icon match the original
+- [ ] Escape closes it; with two dialogs stacked, only the topmost closes `UNIT`
+- [ ] Enter submits when the dialog has a primary action; focus starts in the first field
+- [ ] OK is disabled while required input is missing or data (branches, remotes) has not loaded
+- [ ] While running: buttons disabled, spinner shown; no double submit
+- [ ] Failure keeps the dialog open with the git error inline (`dialog-error`), input preserved
+- [ ] A merge/rebase/cherry-pick that stops on conflicts closes the dialog, shows the banner and
+      a notice (not an error box) `E2E:history-operations`
+- [ ] Success closes it and the main window refreshes (grid, left panel, badges, status)
+- [ ] Resizable dialogs keep a sensible minimum; persisted sizes/splitters restore (§25)
+- [ ] Every input has an accessible name (`aria-label`/label); tab order is logical
+- [ ] Mnemonics (`&`) are stripped from captions; `&&` shows a literal `&`  `UNIT`
+- [ ] Works in light and dark theme; no clipped text at 1280×720
+- [ ] Destructive actions (delete, discard, drop, force, abort) ask for confirmation, and the
+      confirmation can be disabled only via Settings → Confirmations
+
+## 2. App shell
+
+- [ ] Launch with no repo shows the Dashboard (§20); launch with a repo argument opens it
+- [ ] `open last working directory on startup` setting honored
+- [ ] CLI verbs parse: `browse commit push pull fetch clone settings` + path `UNIT`
+- [ ] Single-instance lock: a second launch forwards its verb/path to the running window
+- [ ] Native menu (main) and in-window menu strip both work; macOS app-menu variant
+- [ ] Window title reflects the repo path and current branch
+- [ ] Reload of the renderer restores the open repository (bridge state)
+- [ ] Security baseline: contextIsolation on, sandboxed preload, only `send`/`onMessage` exposed;
+      CSP forbids inline/remote scripts and `data:` images; `openExternal` only allows
+      `http(s)`/`mailto` (a crafted commit message must not launch a file)
+- [ ] Toast notifications appear, stack, auto-dismiss; error toasts stay readable
+- [ ] Repo-changed events refresh views (edit a file outside the app, watcher updates the badge)
+- [ ] Window focus refreshes status
+
+## 3. Menu strip (browse window)
+
+Check each entry: label, icon, shortcut text, enabled/disabled state, action, and that the
+in-progress-operation gating disables it when it must (`canStartNewOperation`).
+
+### 3.1 Start
+- [ ] Create new repository… (§16 init) · Open… `Ctrl+O` · Favorite repositories (or “(none)”)
+- [ ] Recent repositories (or “(none)”) + Clear list · Clone repository… · Exit `Ctrl+Q`
+
+### 3.2 Dashboard
+- [ ] Goes back to the Dashboard without closing the app
+
+### 3.3 Repository
+- [ ] Refresh `F5` · File Explorer `Ctrl+Shift+O`
+- [ ] Remote repositories… (§8.4) · Manage submodules… · Update all submodules · Synchronize all submodules
+- [ ] Manage worktrees… · Edit .gitignore · Edit .git/info/exclude · Edit .gitattributes · Edit .mailmap
+- [ ] Sparse Working Copy
+- [ ] Git maintenance ▸ Compress git database · Recover lost objects… · Delete index.lock · Edit local .git/config
+- [ ] Repository settings… (opens Settings on the repository scope)
+- [ ] Close (go to Dashboard)
+
+### 3.4 Commands
+- [ ] Commit… `Ctrl+Space` · Undo last commit… (soft reset, confirms) · Pull/Fetch… `Ctrl+Down` · Push… `Ctrl+Up`
+- [ ] Manage stashes… · Reset changes… · Clean working directory… · Add files…
+- [ ] Create branch… · Delete branch… · Checkout branch… `Ctrl+.` · Merge branches… · Rebase… · Solve merge conflicts…
+- [ ] Create tag… · Delete tag…
+- [ ] Cherry pick… · Archive revision… · Checkout revision… · Bisect… · Show reflog…
+- [ ] Format patch… · Apply patch… · View patch file…
+- [ ] Items that take a revision pre-fill the selected commit
+
+### 3.5 Navigate
+- [ ] Go to current revision `Ctrl+Shift+C` · Go to commit… `Ctrl+G` · parent · child
+- [ ] Go to merge base (enabled only with exactly 2 commits selected)
+- [ ] Find in list… `Ctrl+F` opens the find bar
+
+### 3.6 View
+- [ ] Show all branches / current branch only / filtered branches (radio behavior, checked state)
+- [ ] Show reflog · Show only first parent
+- [ ] Column toggles: author name, date, commit ID, author avatars (persist after restart)
+- [ ] Show left panel · Show lower pane · Commit info position (below / left / right)
+- [ ] Git command log `F12`
+
+### 3.7 Plugins
+- [ ] Menu present but empty `GAP` (P6-12)
+
+### 3.8 Tools
+- [ ] Git bash (opens the system terminal `GAP`: no embedded console) · Git command log · Settings…
+
+### 3.9 Help
+- [ ] User manual · Changelog · Translate · Donate · Report an issue · Check for updates · About
+
+## 4. Toolbars
+
+### 4.1 Main toolbar
+- [ ] Refresh `F5` · toggle left panel · toggle split view layout · commit-info position menu
+- [ ] Working directory / repo button: shows repo name; menu (Open…, Close…, recent list, Configure this menu…)
+- [ ] Current branch button + Checkout branch… / Create branch… menu
+- [ ] Pull split button: default action, Pull… (dialog), Pull – merge, Pull – rebase, Fetch,
+      Fetch all, Fetch and prune all `E2E:remote` (Fetch)
+- [ ] Push button (badge ↑ahead / ↓behind counts) `E2E:remote`
+- [ ] Commit button (changed-file count in parentheses) opens the commit dialog
+- [ ] Stash split button: Stash changes, Stash staged, Stash pop, Manage stashes…, Create a stash…
+- [ ] File Explorer · Git bash · Settings
+- [ ] Disabled states while an operation is in progress
+
+### 4.2 Filter toolbar
+- [ ] Branch filter text box + Filter text box with “what to filter by” (message / committer / author / diff contains)
+- [ ] Which branches to show (all / current / filtered) · Show reflog · Show only first parent
+- [ ] Advanced filter… (§9.1) · Reset path filter · Reset revision filters
+
+### 4.3 Scripts toolbar
+- [ ] Appears when scripts with a toolbar entry exist; clicking runs the script
+
+## 5. Left panel (repo objects tree)
+
+- [ ] Roots: Branches, Remotes, Worktrees, Tags, Submodules, Stashes; Branches and Remotes start expanded
+- [ ] Twisty toggles without selecting; “Collapse all” button; search box filters
+- [ ] Branch names containing `/` group into folders (start collapsed)
+- [ ] Current branch is bold; ahead/behind shown
+- [ ] Double-click a local branch checks it out `E2E:branches-tags`
+- [ ] **Branch menu**: Checkout · Merge into current… · Rebase current on… · Reset current to here… ·
+      Create branch… · Rename… `E2E:branches-tags` · Delete… · Push… · Filter for selected · Copy to clipboard
+- [ ] **Remote menu**: Fetch all branches · Prune all branches · Open remote URL in browser · Manage remotes…
+- [ ] **Remote branch menu**: Fetch & checkout… · Merge into current… · Delete remote branch… `E2E:remote` · Filter · Copy
+- [ ] **Tag menu**: Checkout (detached HEAD)… · Create branch… · Delete tag… · Copy
+- [ ] **Stash menu**: Apply · Pop · Drop… (confirms)
+- [ ] **Stashes root menu**: Stash changes · Stash staged changes · Manage stashes…
+- [ ] **Submodule menu**: Open this repository · Update · Synchronize · Manage submodules… ; root: Update all / Synchronize all
+- [ ] **Worktree menu**: Open this worktree · Show in folder · Copy path · Manage worktrees…
+- [ ] **Branches root**: Delete branches…
+- [ ] Data refreshes after any ref change (refs are read uncached, no stale branches)
+
+## 6. Revision grid
+
+- [ ] Columns: graph, Message, Avatar (optional), Author Name, Date, Commit ID; resizable, hideable, widths persist
+- [ ] Graph lanes/merges render (canvas); diagonals/straightening per Detailed settings
+- [ ] Ref labels: local (green), remote (red), tag (blue), current bold; “Fill git ref labels” setting
+- [ ] Artificial rows: “Current working directory (n files)” and “Commit index” with file counts
+- [ ] Virtual scrolling stays smooth on a large history; “limit commits” setting honored
+- [ ] Single, ctrl/cmd, and shift multi-select; selection drives the lower pane
+- [ ] Quick search (type in grid / find bar) with timeout setting
+- [ ] Double-click a commit → Diff tab; double-click the artificial row → commit dialog
+- [ ] Filters apply live (branches, text, path, advanced) `E2E:browse`
+- [ ] Alternate background, multicolor, non-relatives gray, highlight authored revisions
+- [ ] Relative/absolute date format setting
+- [ ] Bisect in progress: rows show good/bad markers, banner appears
+
+### 6.1 Grid context menu
+- [ ] Copy to clipboard ▸ hash, short hash, message (first line / full), author, date
+- [ ] Push branch… · Merge into current branch… · Reset current branch to here… · Reset another branch to here…
+- [ ] Create new branch here… · Create new tag here… · Checkout this commit…
+- [ ] Revert this commit… `E2E:history-operations` · Cherry pick this commit… · Archive this commit…
+- [ ] Advanced ▸ fixup / squash / amend commit · Rebase current branch on this commit…
+- [ ] Navigate ▸ parent / child / current revision / go to commit… · Select in left panel
+- [ ] View ▸ File history of selected path… · Find in this commit's files…
+- [ ] Compare ▸ selected commits (2 selected) / to branch… / with current branch / to working directory
+- [ ] Bisect items appear only while bisecting: good / bad / skip / stop `E2E:history-operations`
+- [ ] Artificial rows: Reset changes… and Commit…
+- [ ] Items hidden when they do not apply (detached HEAD, multiple selection, no branch on row)
+
+## 7. Lower pane
+
+### 7.1 Commit tab (commit info)
+- [ ] Avatar, Author (mail link), Date / Author date + Committer + Commit date when different
+- [ ] Commit hash, Children and Parents as links that jump the grid
+- [ ] Full message; refs block: contained in branches / tags (capped at 10 with “show all”), describe
+- [ ] Revision links from Settings → Revision links (message + branch names), open in browser `E2E:settings-dashboard`
+- [ ] Context menu: Copy commit info · Copy link · Show all branches/tags · Add notes… (§14)
+- [ ] Artificial rows show a summary with the file count
+
+### 7.2 Diff tab
+- [ ] File list (§7.4) + diff viewer (§7.5) for the selected commit / range / working tree / index
+- [ ] Two commits selected → diff A→B `E2E:browse`
+- [ ] Merge commit: per-parent diffs setting (“show file differences for all parents”)
+- [ ] Context menu on files: Stage selected · Unstage selected · Reset file(s)… · Copy path(s) ·
+      Show in folder · Open working directory file · File history · Blame · Add file to .gitignore ·
+      Assume unchanged · Skip worktree · Stop tracking this file (each hidden when it does not apply)
+
+### 7.3 File tree tab
+- [ ] Lazy tree of the commit's files; expand/collapse; “…” loading; Copy path · File history · Blame
+- [ ] Selecting a file shows its content; binary and large files handled
+
+### 7.4 File status list (used by Diff, commit dialog, stash, compare)
+- [ ] Flat and tree modes; “Group files” and “Dense tree” toggles
+- [ ] Status icons (added/modified/deleted/renamed/copied/conflict/untracked/submodule)
+- [ ] Filter box; counts; multi-select; keyboard navigation; context menu
+- [ ] Renames show old → new; submodule entries labeled
+
+### 7.5 Diff / file viewer
+- [ ] Unified diff colors, hunk headers, line numbers, word wrap, whitespace handling, context lines
+- [ ] Context-lines choice persists when “Remember” settings are on `E2E:settings-dashboard`
+- [ ] Show entire file · syntax highlighting · nonprinting characters · diff appearance options
+- [ ] Next/previous hunk (`Alt+↓/↑`) · Stage/unstage hunk and selected lines (partial staging)
+- [ ] Image files preview `GAP` (verify) · submodule diff · large-file guard
+- [ ] Go to line `GAP`
+
+### 7.6 Banners
+- [ ] Merge / rebase / interactive rebase / cherry-pick / revert / am banner with correct text and
+      step counters; unresolved conflicts add the warning tone
+- [ ] Buttons per state: Resolve… · Continue (disabled while conflicts remain) · Skip · Abort (confirms) `E2E:history-operations`
+- [ ] Bisect banner: Good · Bad · Skip · Stop bisect `E2E:history-operations`
+- [ ] Banner disappears when the operation finishes or is aborted; other commands gated meanwhile
+
+## 8. Remote operations
+
+### 8.1 Pull dialog
+- [ ] Remote select (default remote preselected) or URL · Branch · merge / rebase / fetch-only radio
+- [ ] Auto stash · Tag options (follow tagopt / no tags / all tags) · Prune (and tags)
+- [ ] Manage remotes… · Progress in the process window `E2E:remote`
+- [ ] Merge conflict during pull hands over to the banner
+
+### 8.2 Fetch (toolbar / left panel / Pull split menu)
+- [ ] Fetch, fetch all, fetch and prune all `E2E:remote` (fetch)
+
+### 8.3 Push dialog
+- [ ] Push to remote or URL · Branch to push → remote branch · options: track, force-with-lease, force
+- [ ] Push tags tab: single tag or all, force `E2E:remote`
+- [ ] Push multiple branches tab: per-row push / force / delete; Select all / tracked / none
+- [ ] New-branch confirmation, tracking-reference prompt, force-push confirmation (per Confirmations settings)
+- [ ] Rejected push (non-fast-forward) shows git's message; nothing is lost
+
+### 8.4 Remotes dialog
+- [ ] Add (name + URL), edit URL, rename, separate push URL, delete (confirms), prune `E2E:remote`
+- [ ] A second save after add updates instead of re-adding
+- [ ] “Default pull behavior (fetch && merge)” tab: per-branch remote and merge-with; saves to config
+
+### 8.5 Clone dialog
+- [ ] From URL/path · To directory · Subdirectory (target preview) · repository type (personal / bare)
+- [ ] Initialize all submodules · Download full history (unchecked = shallow) · Browse
+- [ ] Opens the new clone when done `E2E:remote`
+
+### 8.6 Delete remote branch
+- [ ] Multi-select remote branches · delete from remote · optionally delete local tracking branch `E2E:remote`
+- [ ] OK stays disabled until remotes load
+
+### 8.7 Credentials (askpass)
+- [ ] Username prompt (plain) then password prompt (masked); answers reach git `E2E:credentials`
+- [ ] Cancel aborts the operation and leaves refs untouched `E2E:credentials`
+- [ ] “Remember” checkbox; nothing logged or shown in the command log
+- [ ] SSH passphrase prompt uses the same dialog · PuTTY/Pageant `GAP`
+
+## 9. Branch, tag, merge, reset dialogs
+
+### 9.1 Advanced filter (revision filter)
+- [ ] Since / until · author · committer · message · diff contains · limit · path · branches · current-only · hide merges
+
+### 9.2 Create branch
+- [ ] Name (normalized: spaces → `_` when auto-normalize is on) · start point picker + commit summary
+- [ ] Checkout after create · “Create local branch with custom name” variants `E2E:branches-tags`
+
+### 9.3 Checkout branch
+- [ ] Local / remote source · remote branch → local tracking (custom name / detached)
+- [ ] Local changes: don't change / merge / stash / reset (with confirmation) `E2E:branches-tags`
+
+### 9.4 Rename / Delete branch
+- [ ] Rename validates the name `E2E:branches-tags` · Delete lists multiple; unmerged warning; force
+
+### 9.5 Create / Delete tag
+- [ ] Lightweight / annotated · message · sign with default or specific GPG · force
+- [ ] Delete tag also from selected remotes `E2E:branches-tags`
+
+### 9.6 Checkout revision
+- [ ] Commit picker; Force (reset local changes); detached HEAD notice
+
+### 9.7 Merge
+- [ ] Branch selector (local/remote) · fast-forward vs always create merge commit · Do not commit
+- [ ] Advanced: strategy · squash · allow unrelated histories · message · add log messages (count)
+- [ ] Conflicts → banner; **Continue** commits the merge; **Abort** restores `E2E:history-operations`
+
+### 9.8 Reset
+- [ ] Reset current branch: soft / mixed / hard with warnings `E2E:branches-tags`
+- [ ] Reset another branch to a commit · Reset changes (paths, optionally delete new files) `E2E:branches-tags`
+
+### 9.9 Go to commit / quick selectors / pickers
+- [ ] Go to commit: expression, tag, branch tabs · Compare to branch · Choose a commit list · quick select filter
+
+## 10. Commit dialog
+
+- [ ] Unstaged and staged lists (tree/flat), counts, filter, multi-select `E2E:commit`
+- [ ] Stage / Unstage selected and all; stage by drag or button; “Stage all” respects filter
+- [ ] Line/hunk staging in the embedded diff viewer `E2E:commit`
+- [ ] Message editor: history menu of earlier messages `E2E:commit` · templates (+ Edit templates…) · second-line-empty rule
+- [ ] Amend commit (loads the previous message; confirmation setting) `E2E:commit`
+- [ ] Commit · Commit && push · Stash staged changes · Reset all changes · Reset author · Reset soft
+- [ ] Options: close after each commit · close when all committed · sign-off · no verify
+- [ ] GPG: default / none / default key / specific key id
+- [ ] Set author… (name/email override) and the resulting author on the commit
+- [ ] Merge in progress: “Solve merge conflicts” shortcut and default merge message
+- [ ] Ignore / assume-unchanged / add to .gitignore from the file context menu
+- [ ] Empty commit and “no staged changes” guards; pre-commit hook output shown on failure
+- [ ] Commit button count in the main toolbar updates afterwards
+- [ ] Splitter positions persist (`commit.*` keys)
+
+## 11. Stash
+
+- [ ] Stashes tab: choose stash, per-file list, diff preview, message `E2E:history-operations`
+- [ ] Apply selected (keeps stash) · Pop · Drop (confirms)
+- [ ] Stash changes tab: message, keep index, include untracked, stash all or selected files `E2E:history-operations`
+- [ ] Toolbar / menu quick actions: Stash, Stash staged, Stash pop, Manage stashes
+- [ ] Conflicts on apply/pop handled (banner or notice)
+
+## 12. Rebase, cherry-pick, revert, conflicts
+
+- [ ] Rebase dialog: current branch, onto (local/remote), Show options
+- [ ] Options: interactive · preserve merges · autosquash · auto stash · ignore date · update dependent refs
+- [ ] Interactive todo editor: pick / reword / edit / squash / fixup / drop, reorder ↑↓, reword text `E2E:history-operations` (drop)
+- [ ] Reword produces the new message; edit stops for amend; squash/fixup fold correctly
+- [ ] Rebase in progress: Continue / Skip / Abort from the banner; Edit todo `GAP`
+- [ ] Cherry pick: commit picker, auto-commit, add reference, merge-commit parent picker `E2E:history-operations`
+- [ ] Revert: auto-commit, parent picker `E2E:history-operations`
+- [ ] Resolve conflicts dialog: list, ours / theirs / mark solved / delete file / edit manually / mergetool / rescan `E2E:history-operations`
+- [ ] Manual edit saves and marks resolved; finishing all conflicts enables Continue
+- [ ] Built-in 3-way merge view `GAP`
+- [ ] Create fixup / squash / amend commits from the grid, then autosquash rebase
+
+## 13. Bisect, reflog, history, blame, compare, grep
+
+- [ ] Bisect dialog: Start · Mark good / bad · Skip · Stop; reaches the culprit commit `E2E:history-operations`
+- [ ] Reflog dialog: ref select, grid of entries, context menu (copy, revert, cherry-pick, create branch, reset) `E2E:history-operations`
+- [ ] File history: commits touching a file, detect/follow renames, Commit / Diff / View / Blame tabs `GAP`(no e2e)
+- [ ] Blame: per-line commit, previous-revision navigation, show author/date/line numbers/original path `GAP`(no e2e)
+- [ ] Compare dialog: two revisions, swap, compare to merge base, file list + diff `E2E:browse`
+- [ ] Grep dialog: pattern, ignore case, results by file/line, jump to file `GAP`(no e2e)
+
+## 14. Patches, notes, archive, verify
+
+- [ ] Format patch: directory, commit list, output files `GAP`(no e2e)
+- [ ] Apply patch: file, ignore whitespace, sign-off; conflicts/`am` banner (Continue / Skip / Abort)
+- [ ] View patch file: file list + diff without applying
+- [ ] Edit notes (`git notes`) saved and shown in commit info
+- [ ] Archive revision: revision, zip/tar, paths-only, changed-files-between mode
+- [ ] Recover lost objects: list dangling commits/blobs, options (unreachable, full check…), recover as branch/tag, remove dangling
+
+## 15. Repository tools
+
+- [ ] Submodules dialog: list with status, add (remote, local path, branch), sync, update, pull, remove `GAP`(no e2e)
+- [ ] Worktrees: list, create (existing branch or new branch, directory), open, delete, prune `E2E:repo-tools`
+- [ ] Sparse working copy: enable, cone mode, rules, disable `E2E:repo-tools`
+- [ ] Cleanup: modes (all / non-ignored / ignored), directories, include/exclude paths, Preview then Cleanup with confirmation `E2E:repo-tools`
+- [ ] Add files: filter, force, dry-run preview, add `E2E:repo-tools`
+- [ ] Edit .gitignore / exclude / .gitattributes / .mailmap / .git/config: load, save, “Add default ignores”, help pane `E2E:repo-tools`
+- [ ] Add to .gitignore dialog: pattern, live preview of matching files
+- [ ] Compress database (gc) · Delete index.lock · Undo last commit
+
+## 16. Init / open / recent
+
+- [ ] Create new repository: directory, personal vs central (bare, shared) `GAP`(no e2e)
+- [ ] Open repository dialog: browse directories, go up, parent, opens on Enter
+- [ ] Recent repositories settings: shortening strategy, hide/sort top, anchors, remove
+- [ ] Opening a non-repository path shows a clear error
+
+## 17. Process window and command log
+
+- [ ] Process window shows live output, status “Running / Done / Failed”, closes on OK `E2E:remote`
+- [ ] “Close Process dialog when process succeeds” setting honored
+- [ ] Command log (`F12`): every git command in order, word wrap, copy, clear; **no credentials** in entries
+- [ ] Long-running operation can be cancelled where supported
+
+## 18. Settings dialog
+
+- [ ] Opens from Tools → Settings and repository settings; page tree with search `E2E:settings-dashboard`
+- [ ] Twisties collapse/expand parent pages `E2E:settings-dashboard`; search auto-expands all
+- [ ] OK saves and closes · Apply saves and stays · Cancel discards edits `E2E:settings-dashboard`
+- [ ] Instant-save pages show the note that Cancel does not revert them
+- [ ] Git pages show the settings-source strip: effective / local / global / system; system is read-only
+- [ ] Clearing a git value unsets the key; unsetting an absent key is not an error
+- [ ] Persistence across app restart for every app setting below (spot-check at least one per page)
+- [ ] Disabled-by-dependency controls (`enabledBy`) enable/disable correctly
+
+Pages (each: renders, every control edits and persists, defaults match the original):
+
+- [ ] **Git Extensions** (root/intro)
+- [ ] **General**: Performance (changed-file counts, submodule/stash/ahead-behind status, commit limit,
+      close process dialog, histogram diff, autostash untracked, follow renames…) · Behaviour (open last
+      working dir, update submodules, default Pull action, quick-search timeout) · Telemetry
+- [ ] **Appearance**: General (date format, dashboard branch names, DPI, truncate, font size) ·
+      Author images (grid/info avatars, cache days, provider, fallback style; providers `GAP`) · Language `GAP`(no catalog)
+- [ ] **Sorting** · **Colors** (graph options + theme select system/light/dark, applied live `E2E:settings-dashboard`) ·
+      **Fonts** · **Console style**
+- [ ] **Revision links**: list, name, category, enabled, search in, search/nested patterns, URL template, templates menu
+- [ ] **Build server integration** (settings only; adapters `GAP`)
+- [ ] **Scripts**: add / edit / delete / run, event, enabled, confirm, background `E2E:settings-dashboard`
+- [ ] **Hotkeys**: scope list, command list, record, apply, reset (§19)
+- [ ] **Shell extension** (Windows only; hidden elsewhere)
+- [ ] **Advanced**: Checkout · General · Commit · Updates
+      → **Confirmations** (20 toggles: commits, branches, stash, rebase/conflicts, submodules, worktrees)
+      → **Detailed**: Revision graph · Push window · Merge window
+        → **Browse repository window** · **Commit dialog** (behaviour + extra buttons) ·
+          **Diff viewer** (context lines `E2E:settings-dashboard`, whitespace, wrap, remember-*, coloring) · **Blame viewer**
+- [ ] **SSH** (client, Pageant)
+- [ ] **Git**: Paths · Config (user name/email, editors, merge/diff tools, line endings…) · Advanced
+- [ ] **Plugins** (intro only `GAP`)
+- [ ] **Checklist page** (git, user, credential helper, ssh checks); “show at startup” persists; first-run wizard `GAP`
+- [ ] Import from Git Extensions settings XML `GAP`
+
+## 19. Hotkeys
+
+Default map (`mod` = Cmd on macOS, Ctrl elsewhere). Verify each fires, and that it does **not** fire
+while typing in a text field unless it is a non-character key (e.g. `F5`).
+
+- [ ] **Browse**: `F5` refresh · `mod+Shift+F` fetch · `mod+↓` pull · `mod+↑` push · `mod+.` checkout branch ·
+      `mod+G` go to commit · `mod+Shift+C` go to current revision · `mod+F` find · `F12` command log ·
+      `mod+O` open · `mod+Shift+O` file explorer · `mod+Shift+S` stash · `mod+Enter` commit ·
+      `mod+Shift+T` tools · `mod+,` settings
+- [ ] **RevisionGrid**: `mod+Shift+C` cherry pick · `mod+Shift+R` revert · `mod+Shift+O` checkout revision
+- [ ] **Commit**: `mod+Enter` commit · `mod+Shift+Enter` amend
+- [ ] **FileViewer**: `Alt+↓` next hunk · `Alt+↑` previous hunk
+- [ ] Rebinding in Settings → Hotkeys takes effect immediately and persists; Reset restores defaults
+- [ ] Conflicting bindings within a scope are flagged; scopes dispatch only in their window `GAP`(browse only)
+- [ ] Shortcut text in menus matches the current binding
+
+## 20. Dashboard
+
+- [ ] Shown when no repo is open; menu strip (Start / Tools / Help) and side links (Create, Open, Clone, Contribute…)
+- [ ] Recent repositories grouped: Pinned, user categories (alphabetical), Recent `E2E:settings-dashboard`
+- [ ] Search box filters `E2E:settings-dashboard` · click opens the repo `E2E:settings-dashboard`
+- [ ] Repo card: name, path, current branch (when the setting is on)
+- [ ] Context menu: Open · Show in folder · pin/unpin `E2E:settings-dashboard` · set/remove category · Remove from list
+- [ ] Categories: Add new…, rename, delete; collapse/expand a group
+- [ ] Clear all recent repositories (confirms)
+- [ ] Missing repo path shows an error (`dashboard-error`) instead of crashing
+- [ ] Help: Changelog · Donate · About dialogs
+
+## 21. Misc dialogs
+
+- [ ] About (version, links) · Changelog · Donate · Check for updates (respects RC setting)
+- [ ] Contributors `GAP` · Command-line help `GAP` · Encodings picker `GAP` · Go to line `GAP`
+- [ ] Prompt / Alert / Confirm primitives: keyboard, danger styling
+
+## 22. Core (`@gitext/core`) behavior to re-verify when touching it
+
+- [ ] All git runs through `core/git/commands` + a runner; none in apps
+- [ ] Parsers with fixtures: refs, branch tracking, status, log, reflog, tree, config, submodule, worktree, grep, fsck, progress, credential `UNIT`
+- [ ] Services: repository-info, staging, commit, branch, checkout, stash, remote, merge-rebase, reset-clean,
+      repo-tools, repo-config, repo-history, revision, scripts, settings, hotkey, workspace, status-monitor `UNIT`
+- [ ] Never lose work: auto-stash, force-with-lease (never bare `--force` by default), confirmations, abort paths
+- [ ] Commands cache never serves stale refs after a ref change
+- [ ] Settings schema: defaults, migration, unknown keys preserved in `values`
+- [ ] Interactive rebase uses `sequence.editor` with a todo file; `GIT_EDITOR=true` in the runner env
+- [ ] Repo history: pin, categories, rename category, anchors `UNIT`
+- [ ] External links (revision links): invalid regex skipped, `{0}` and capture groups `UNIT`
+- [ ] Cross-platform: paths, line endings, no Node/DOM/Electron imports in core
+
+## 23. Main process / IPC
+
+- [ ] `service-map.ts` implements every `DesktopServices` method; unknown method returns an error, not a hang
+- [ ] Logging runner wrapper records commands with credentials redacted
+- [ ] Listener fan-out in preload: no leak after many reloads
+- [ ] `openExternal`, `openPath`, `pickDirectory`, `quitApplication`, clipboard work
+- [ ] Watcher (repo-changed) debounces and stops on repo close
+
+## 24. Theming and visuals
+
+- [ ] Light, dark, system theme; `body[data-theme]` set; contrast readable
+- [ ] Icons load for every menu/toolbar/tree entry (no missing image; CSP-safe `assetsInlineLimit: 0`)
+- [ ] Colorblind option; fonts and size settings applied
+- [ ] Layout at 1280×720 and small windows: no overlap (e.g. checkboxes each on their own line, hints under fields)
+- [ ] HiDPI rendering of graph and icons
+
+## 25. Persistence (survive restart)
+
+- [ ] Layout: left panel visible / width, lower pane height, split view, info width/position, selected tab
+- [ ] Grid column visibility and widths · commit dialog splitters · stash/compare/view-patch splitters
+- [ ] Blame/command-log/format-patch preferences · checklist-at-startup
+- [ ] Recent/favorites/categories · settings (app values + typed fields) · scripts · hotkeys · revision-link rules
+
+## 26. Manual pass against a real repository
+
+Do this once per release with a repo that has: many commits and merges, several branches and tags,
+a remote, submodules, a worktree, large and binary files, renames, stashes, and untracked files.
+
+- [ ] Open, browse, filter, search; check graph correctness against `git log --graph`
+- [ ] Commit a change end to end (stage lines, message, sign-off), then amend it
+- [ ] Branch → commit → merge (fast-forward and no-ff) → push → delete branch (local and remote)
+- [ ] Force a conflict in merge, rebase, cherry-pick and stash pop; resolve each; continue and abort each
+- [ ] Interactive rebase: reorder, squash, reword, drop
+- [ ] Clone, fetch, pull (merge and rebase), push with credentials over HTTPS and SSH
+- [ ] Compare two commits, file history and blame on a renamed file
+- [ ] Submodule add / update / sync; worktree create / open / delete
+- [ ] Cleanup preview vs real; reset hard with the confirmation cancelled and then confirmed
+- [ ] Restart the app: everything in §25 restored
+- [ ] Repeat the core flows on Windows, macOS and Linux (paths with spaces, non-ASCII, long paths)
+
+## 27. Not built (do not report as bugs; track in the gap analysis)
+
+Embedded console (xterm.js + node-pty) · plugins and plugin API · GitHub forge / pull requests ·
+CI build-status adapters · built-in plugins (statistics, impact, Gource…) · external tools menu ·
+Gravatar/custom avatar providers · i18n catalog and language switch · first-run wizard ·
+`GitExtensions.settings` import · built-in 3-way merge view · go-to-line · encodings picker ·
+contributors and command-line-help dialogs · PuTTY error dialog · Windows shell extension ·
+signed installers and auto-update · web / agent / mobile apps.
+
+## Review sign-off
+
+| Field | Value |
+|---|---|
+| Reviewer | |
+| Date | |
+| Commit / build | |
+| Platforms tested | |
+| Sections skipped and why | |
+| Bugs filed (with links) | |

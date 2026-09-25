@@ -4,11 +4,15 @@
  * per submodule — convention §11.3's "one working dir, one module" rule extended to sessions).
  */
 import type { Clock } from "../interfaces/platform.js";
-import type { GitRepository } from "../engines/git-repository.js";
+import type { GitRepository, OperationResult } from "../engines/git-repository.js";
+import { commands, type CloneOptions } from "../git/commands/index.js";
+import type { InteractiveHooks } from "../interfaces/git-runner.js";
 import { RepoChangedBus } from "./repo-changed-bus.js";
 import { OperationService } from "./operation-service.js";
 import { RevisionService } from "./revision-service.js";
 import { RefsService } from "./refs-service.js";
+import { RepositoryInfoService } from "./repository-info-service.js";
+import { ConfigService, NotesService } from "./repo-config-service.js";
 import { StatusMonitorService } from "./status-monitor-service.js";
 import { CommitService } from "./commit-service.js";
 import { StagingService } from "./staging-service.js";
@@ -31,6 +35,9 @@ export interface RepositorySession {
   readonly operations: OperationService;
   readonly revisions: RevisionService;
   readonly refs: RefsService;
+  readonly info: RepositoryInfoService;
+  readonly config: ConfigService;
+  readonly notes: NotesService;
   readonly status: StatusMonitorService;
   readonly commit: CommitService;
   readonly staging: StagingService;
@@ -76,6 +83,9 @@ function buildSession(workingDir: string, repository: GitRepository, clock: Cloc
     operations,
     revisions: new RevisionService(repository),
     refs: new RefsService(repository),
+    info: new RepositoryInfoService(repository),
+    config: new ConfigService(operations),
+    notes: new NotesService(operations),
     status: new StatusMonitorService(repository, clock),
     commit: new CommitService(repository, operations),
     staging: new StagingService(operations),
@@ -127,6 +137,29 @@ export class WorkspaceService {
     }
     this.setCurrent(workingDir);
     return session;
+  }
+
+  /**
+   * Clones `fromPath` into `toPath`. There is no repository yet, so the command runs with the
+   * target's parent directory as its working directory through a throwaway engine; the caller
+   * then opens `toPath` like any other repository.
+   */
+  clone(fromPath: string, toPath: string, options: CloneOptions = {}, interactive?: InteractiveHooks): Promise<OperationResult> {
+    const separatorIndex = Math.max(toPath.lastIndexOf("/"), toPath.lastIndexOf("\\"));
+    const parent = separatorIndex > 0 ? toPath.slice(0, separatorIndex) : toPath;
+    return this.createRepository(parent).execute(commands.clone(fromPath, toPath, options), undefined, undefined, interactive);
+  }
+
+  /** `git init` at `directory` (created if missing) through a throwaway engine, like {@link clone}. */
+  init(directory: string, options: { readonly bare?: boolean } = {}): Promise<OperationResult> {
+    const separatorIndex = Math.max(directory.lastIndexOf("/"), directory.lastIndexOf("\\"));
+    const parent = separatorIndex > 0 ? directory.slice(0, separatorIndex) : directory;
+    return this.createRepository(parent).execute(commands.initRepository(directory, options));
+  }
+
+  /** A throwaway engine on `workingDir` for read-only peeks (the dashboard's branch labels) that must not open a session. */
+  probe(workingDir: string): GitRepository {
+    return this.createRepository(workingDir);
   }
 
   closeRepository(workingDir: string): void {

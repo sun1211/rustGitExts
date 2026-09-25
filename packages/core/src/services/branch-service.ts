@@ -15,8 +15,8 @@ export class BranchService {
     this.operations = operations;
   }
 
-  createBranch(name: string, startPoint: string, checkout = false, signal?: AbortSignal): Promise<OperationResult> {
-    return this.operations.execute(commands.createBranch(name, startPoint, checkout), undefined, signal);
+  createBranch(name: string, startPoint: string, checkout = false, signal?: AbortSignal, force = false): Promise<OperationResult> {
+    return this.operations.execute(commands.createBranch(name, startPoint, checkout, force), undefined, signal);
   }
 
   renameBranch(name: string, newName: string, signal?: AbortSignal): Promise<OperationResult> {

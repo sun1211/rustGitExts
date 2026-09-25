@@ -81,30 +81,41 @@ renderer, a native app menu (File/Edit/Repository/View/Window, with a macOS app-
 single-instance locking with CLI-verb dispatch on a second launch, and an `electron-builder`
 config (AppImage/nsis/dmg).
 
+**Renderer rebuild (2026-09-25, second pass).** The first renderer was a tab-based MVP. It was
+replaced by a UI that follows the original WinForms layout ([`original-ui-layout-reference.md`](original-ui-layout-reference.md)):
+menu strip, standard and filter toolbars, left panel (repo objects tree), revision grid with graph,
+lower pane (Commit / Diff / File tree), banners for in-progress operations, ~60 dialogs, a settings
+dialog with a page tree, and a dashboard. Reusable controls live in `packages/ui-dom`
+(`MenuStrip`, `ToolStrip`, `SplitContainer`, `TabControl`, `TreeView`, `VirtualGrid`, `ListBox`,
+`Dialog`, form controls, icons). Per-surface status: [`phase-6-ui-migration-gap-analysis.md`](phase-6-ui-migration-gap-analysis.md).
+Core additions made for it: branch tracking (ahead/behind), config entries, grep and fsck parsers,
+interactive-rebase todo files, revision links, settings registry, hotkey scopes, repo-history
+categories, plus a command log (a logging runner wrapper in main).
+
 **Verified end to end with Playwright driving the real built app against real temporary git
-repositories and real local remotes** (`apps/desktop/e2e/*.test.ts` — 12 files, 33 tests):
+repositories and real local remotes** (`apps/desktop/e2e/*.test.ts`: 8 files, 64 tests; run
+`pnpm --filter @gitext/desktop test:e2e`, which needs a display, e.g. `xvfb-run` on Linux). These
+replace the first pass's 12 files, which drove the old UI:
 
-- `smoke.test.ts` — open a repo, browse a flat commit list, stage/unstage, commit.
-- `remote-ops.test.ts` — fetch/pull/push, branch create/checkout, stash save/pop.
-- `askpass-credential-bridge.test.ts` — a real `git fetch` against a local Basic-Auth smart-HTTP
-  remote, driven entirely through the credential-prompt modal (username, then password).
-- `diff-viewer.test.ts` — unified diff rendering for a selected file/commit.
-- `graph.test.ts` — revision graph canvas rendering alongside the commit list.
-- `line-staging.test.ts` — stage only the checked lines of a hunk, leaving the rest unstaged.
-- `merge-conflict.test.ts` — merge banner, conflict list, resolve-and-continue to a completed merge.
-- `bisect-reflog-history.test.ts` — bisect start/mark-good/mark-bad to the culprit commit, plus
-  reflog/file-history/blame panels.
-- `tools-panel.test.ts` — worktree add/remove, sparse checkout, `.gitignore` editing, gc/fsck.
-- `danger-zone.test.ts` — reset --hard, clean, and drop-stash, each behind a confirmation dialog
-  that can be cancelled without effect or confirmed to actually run.
-- `settings-theme.test.ts` — the settings panel, live theme switching, and settings persisting
-  across a reload.
-- `scripts-hotkeys.test.ts` — a user-defined script that runs and writes a file, and the default
-  F5-fetches hotkey firing without the toolbar button.
+- `browse.test.ts` (13): open a repo, revision grid and graph, selection, commit info, diff and
+  file tree, compare two commits, filters and quick search, left-panel tree.
+- `commit.test.ts` (7): commit dialog: stage/unstage, amend, message history, commit and push.
+- `branches-tags.test.ts` (9): create/rename/delete branch, checkout, tags, merge, reset, discard.
+- `remote.test.ts` (7): remotes manager, fetch (Pull split button), pull dialog, push dialog
+  (branch and tags), delete remote branch, clone from the Start menu.
+- `history-operations.test.ts` (8): stash, cherry-pick, revert, merge conflict resolution from the
+  banner, abort merge, interactive rebase (drop), bisect, reflog.
+- `repo-tools.test.ts` (5): `.gitignore` editor, add files, cleanup, worktrees, sparse checkout.
+- `settings-dashboard.test.ts` (13): settings tree/search/persistence/cancel, theme, scripts,
+  hotkeys page, revision links in commit info, dashboard recent/filter/pin/reopen.
+- `credentials.test.ts` (2): a real `git fetch` against a local Basic-Auth smart-HTTP remote,
+  driven through the credential prompt (username, masked password) and its cancel path.
 
-Cherry-pick/revert/rebase, submodule add/update/sync, archive/format-patch export, and the native
-menu/CLI-verb/second-instance paths are wired through the same service layer these tests exercise
-but don't each have their own dedicated E2E test — see "Suggested next steps" below.
+Unit tests: `packages/core` 380, `packages/ui-dom` 15, plus protocol/node/react. `pnpm check`,
+`pnpm lint:render` and `pnpm boundaries` are clean.
+
+Submodule, archive, verify, patches, grep, file history, blame and init dialogs are wired through
+the same services but do not yet have their own E2E tests.
 
 ---
 
@@ -122,7 +133,8 @@ These are scope cuts, not oversights. Each is a real, sizeable piece of future w
 | Agent (`apps/server`), web, mobile | P7/P8/P9 | Explicitly sequenced after desktop parity in architect.md §16 — this is the next work |
 | Submodule as a git submodule (`P0-01`), GitHub branch protection (`P0-02`) | P0 | Both need the owner's GitHub account/decisions, not code |
 | Full `@gitext/core/testing` contract-suite + fixture-export pipeline from the original's C# tests | P0-11, P1-26 | Tests here were written directly against expected git output instead; faithful but not literally fixture-ported |
-| Dedicated E2E coverage for cherry-pick/revert/rebase, submodule add/update/sync, archive export, native-menu clicks, and the CLI-verb/second-instance launch path | P5/P6 | These run through the same services `merge-conflict.test.ts`/`tools-panel.test.ts` exercise (and, for CLI verbs, `packages/core`'s `parseCliArgs` unit tests) but aren't each independently driven through the UI yet |
+| Dedicated E2E coverage for submodules, archive, verify, patches, grep, file history/blame, init, native-menu clicks, and the CLI-verb/second-instance launch path | P5/P6 | These run through services that are unit-tested (for CLI verbs, `parseCliArgs`) but aren't each independently driven through the UI yet |
+| Embedded console (xterm.js + node-pty), plugins, forge, CI, avatars beyond initials, i18n catalog extraction, first-run wizard, built-in 3-way merge view | P6 | See the "Not part of renderer scope" and next-steps sections of the gap analysis |
 
 ---
 

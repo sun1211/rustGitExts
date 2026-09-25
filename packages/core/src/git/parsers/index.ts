@@ -10,3 +10,6 @@ export * from "./config.js";
 export * from "./reflog.js";
 export * from "./progress.js";
 export * from "./credential.js";
+export * from "./branch-tracking.js";
+export * from "./grep.js";
+export * from "./fsck.js";

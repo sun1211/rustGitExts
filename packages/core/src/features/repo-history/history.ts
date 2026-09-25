@@ -9,6 +9,8 @@ export interface RepoHistoryEntry {
   readonly path: string;
   readonly isFavorite: boolean;
   readonly lastOpenedAt: number;
+  /** A user-defined dashboard group ("Work", "OSS"…); absent = ungrouped. */
+  readonly category?: string;
 }
 
 export function decodeRepoHistory(json: string | undefined): readonly RepoHistoryEntry[] {
@@ -32,7 +34,8 @@ function isRepoHistoryEntry(value: unknown): value is RepoHistoryEntry {
     return false;
   }
   const candidate = value as Record<string, unknown>;
-  return typeof candidate["path"] === "string" && typeof candidate["isFavorite"] === "boolean" && typeof candidate["lastOpenedAt"] === "number";
+  const hasValidCategory = candidate["category"] === undefined || typeof candidate["category"] === "string";
+  return typeof candidate["path"] === "string" && typeof candidate["isFavorite"] === "boolean" && typeof candidate["lastOpenedAt"] === "number" && hasValidCategory;
 }
 
 export function encodeRepoHistory(entries: readonly RepoHistoryEntry[]): string {
@@ -48,6 +51,33 @@ export function recordRepoOpened(entries: readonly RepoHistoryEntry[], path: str
 
 export function removeRepoFromHistory(entries: readonly RepoHistoryEntry[], path: string): readonly RepoHistoryEntry[] {
   return entries.filter((e) => e.path !== path);
+}
+
+/** Copy of `entry` with no category (the field must be absent, not `undefined`, under exactOptionalPropertyTypes). */
+function withoutCategory(entry: RepoHistoryEntry): RepoHistoryEntry {
+  return { path: entry.path, isFavorite: entry.isFavorite, lastOpenedAt: entry.lastOpenedAt };
+}
+
+/** Puts `path` in `category` (or, with `undefined`, back to ungrouped). */
+export function setRepoCategory(entries: readonly RepoHistoryEntry[], path: string, category: string | undefined): readonly RepoHistoryEntry[] {
+  return entries.map((entry) => {
+    if (entry.path !== path) {
+      return entry;
+    }
+    const rest = withoutCategory(entry);
+    return category === undefined || category.length === 0 ? rest : { ...rest, category };
+  });
+}
+
+/** Renames a category; entries in it move to `to`. Renaming to an empty name ungroups them. */
+export function renameRepoCategory(entries: readonly RepoHistoryEntry[], from: string, to: string): readonly RepoHistoryEntry[] {
+  return entries.map((entry) => {
+    if (entry.category !== from) {
+      return entry;
+    }
+    const rest = withoutCategory(entry);
+    return to.length === 0 ? rest : { ...rest, category: to };
+  });
 }
 
 export function setRepoFavorite(entries: readonly RepoHistoryEntry[], path: string, isFavorite: boolean): readonly RepoHistoryEntry[] {

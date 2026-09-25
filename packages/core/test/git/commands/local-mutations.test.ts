@@ -90,3 +90,12 @@ describe("stashSave", () => {
     expect(cmd.argv).toEqual(["stash", "push", "-u", "-m", "wip"]);
   });
 });
+
+describe("rebase with a prepared todo list", () => {
+  it("routes git's sequence editor to cp of the todo file", async () => {
+    const { rebase } = await import("../../../src/git/commands/local-mutations.js");
+    const argv = rebase({ branchName: "feature", interactive: true, todoFile: "C:\\tmp\\todo" }).argv;
+    expect(argv.slice(0, 2)).toEqual(["-c", "sequence.editor=cp 'C:/tmp/todo'"]);
+    expect(argv).toContain("-i");
+  });
+});

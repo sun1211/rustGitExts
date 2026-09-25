@@ -62,11 +62,28 @@ export function status(options: StatusOptions = {}): GitCommand {
   return readCommand(builder.toArgv());
 }
 
+/** How `git diff` treats whitespace: `eol` = `--ignore-space-at-eol`, `change` = `-b`, `all` = `-w`. */
+export type DiffWhitespaceMode = "eol" | "change" | "all";
+
 export interface DiffOptions {
   readonly fromRevision?: string;
   readonly toRevision?: string;
   readonly staged?: boolean;
   readonly paths?: readonly string[];
+  readonly whitespace?: DiffWhitespaceMode;
+}
+
+function whitespaceFlag(mode: DiffWhitespaceMode | undefined): string | undefined {
+  switch (mode) {
+    case "eol":
+      return "--ignore-space-at-eol";
+    case "change":
+      return "-b";
+    case "all":
+      return "-w";
+    default:
+      return undefined;
+  }
 }
 
 /** `git diff --name-status -z` between two revisions, or `--cached` for the index. */
@@ -94,7 +111,8 @@ export function diffFile(path: string, options: DiffOptions & { readonly context
   builder
     .add("diff")
     .addWhen(options.staged === true, "--cached")
-    .addWhen(options.contextLines !== undefined, `-U${options.contextLines}`);
+    .addWhen(options.contextLines !== undefined, `-U${options.contextLines}`)
+    .addWhen(whitespaceFlag(options.whitespace) !== undefined, whitespaceFlag(options.whitespace) ?? "");
   builder.addAll(options.fromRevision, options.toRevision);
   builder.addPaths([path]);
   return readCommand(builder.toArgv());
@@ -113,6 +131,26 @@ export function getRefs(filter: RefsFilter = "all"): GitCommand {
   const builder = new ArgumentBuilder();
   builder.add("for-each-ref").add(`--format=${REF_FORMAT}`).addRange(patterns[filter]);
   return readCommand(builder.toArgv());
+}
+
+/** Tab-separated `<refname>\t<upstream>\t<track>` per local branch (see `parseBranchTracking`). */
+const BRANCH_TRACKING_FORMAT = "%(refname)%09%(upstream)%09%(upstream:track,nobracket)";
+
+/** `for-each-ref` over local branches with each one's upstream and ahead/behind text. */
+export function branchTracking(): GitCommand {
+  return readCommand(["for-each-ref", `--format=${BRANCH_TRACKING_FORMAT}`, "refs/heads/"]);
+}
+
+/** Full ref names of branches (local, and remote too when `remote` is set) that contain `objectId`. */
+export function branchesContaining(objectId: string, options: { readonly remote?: boolean } = {}): GitCommand {
+  const builder = new ArgumentBuilder();
+  builder.add("branch").addWhen(options.remote === true, "-a").add("--contains").add(objectId).add("--format=%(refname)");
+  return readCommand(builder.toArgv());
+}
+
+/** Names of the tags that contain `objectId`. */
+export function tagsContaining(objectId: string): GitCommand {
+  return readCommand(["tag", "--contains", objectId]);
 }
 
 /** `git ls-tree -z` — the file/directory listing at a revision. */

@@ -13,6 +13,9 @@ import type { Conflict } from "../domain/models/conflict.js";
 import type { ReflogEntry } from "../git/parsers/reflog.js";
 import type { FilledCredential } from "../git/parsers/credential.js";
 import type { Submodule, Worktree } from "../domain/models/submodule.js";
+import type { AheadBehind, BranchTracking, Remote } from "../domain/models/remote.js";
+import type { Stash } from "../domain/models/stash.js";
+import type { GitConfigEntry, TreeEntry } from "../git/parsers/index.js";
 import type {
   BlameRequest,
   DiffRequest,
@@ -195,6 +198,61 @@ export class FakeGitRepository implements GitRepository {
 
   getMergeBase(_revisions: readonly string[]): Promise<ObjectId | undefined> {
     return Promise.resolve(this.mergeBaseResult);
+  }
+
+  currentBranch: string | undefined = "main";
+  revisionById = new Map<ObjectId, GitRevision>();
+  remotes: readonly Remote[] = [];
+  stashes: readonly Stash[] = [];
+  branchTracking: readonly BranchTracking[] = [];
+  branchesContaining: readonly string[] = [];
+  tagsContaining: readonly string[] = [];
+  describeResult: string | undefined;
+  treeEntries: readonly TreeEntry[] = [];
+  configEntries: readonly GitConfigEntry[] = [];
+
+  getCurrentBranch(): Promise<string | undefined> {
+    return Promise.resolve(this.currentBranch);
+  }
+
+  getRevision(objectId: ObjectId): Promise<GitRevision | undefined> {
+    return Promise.resolve(this.revisionById.get(objectId));
+  }
+
+  getRemotes(): Promise<readonly Remote[]> {
+    return Promise.resolve(this.remotes);
+  }
+
+  getStashes(): Promise<readonly Stash[]> {
+    return Promise.resolve(this.stashes);
+  }
+
+  getBranchTracking(): Promise<readonly BranchTracking[]> {
+    return Promise.resolve(this.branchTracking);
+  }
+
+  getAheadBehind(_branch: string, _upstream: string): Promise<AheadBehind | undefined> {
+    return Promise.resolve(undefined);
+  }
+
+  getBranchesContaining(_objectId: string, _includeRemote: boolean): Promise<readonly string[]> {
+    return Promise.resolve(this.branchesContaining);
+  }
+
+  getTagsContaining(_objectId: string): Promise<readonly string[]> {
+    return Promise.resolve(this.tagsContaining);
+  }
+
+  getDescribe(_revision: string): Promise<string | undefined> {
+    return Promise.resolve(this.describeResult);
+  }
+
+  getTree(_revision: string): Promise<readonly TreeEntry[]> {
+    return Promise.resolve(this.treeEntries);
+  }
+
+  getConfigEntries(_scope?: "local" | "global" | "system" | "worktree"): Promise<readonly GitConfigEntry[]> {
+    return Promise.resolve(this.configEntries);
   }
 
   fillCredential(_url: string, interactive?: InteractiveHooks): Promise<FilledCredential> {

@@ -25,11 +25,23 @@ export interface KeyInput {
 
 export type HotkeyPlatform = "mac" | "other";
 
-/** The default keymap: F5 fetch, Ctrl/Cmd+Shift+F pull, Ctrl/Cmd+Shift+P push, Ctrl/Cmd+Enter commit — same bindings on every platform except `mod`. */
+/**
+ * The default keymap, following the original's browse-window bindings where they are portable:
+ * F5 refresh, Ctrl/Cmd+Down pull, Ctrl/Cmd+Up push, Ctrl/Cmd+G go to commit, F12 command log, …
+ * `mod` is Cmd on macOS and Ctrl elsewhere.
+ */
 export const DEFAULT_HOTKEYS: readonly HotkeyDefinition[] = [
-  { scope: "Browse", command: "fetch", binding: { key: "F5" } },
-  { scope: "Browse", command: "pull", binding: { key: "F", mod: true, shift: true } },
-  { scope: "Browse", command: "push", binding: { key: "P", mod: true, shift: true } },
+  { scope: "Browse", command: "refresh", binding: { key: "F5" } },
+  { scope: "Browse", command: "fetch", binding: { key: "F", mod: true, shift: true } },
+  { scope: "Browse", command: "pull", binding: { key: "ArrowDown", mod: true } },
+  { scope: "Browse", command: "push", binding: { key: "ArrowUp", mod: true } },
+  { scope: "Browse", command: "checkoutBranch", binding: { key: ".", mod: true } },
+  { scope: "Browse", command: "goToCommit", binding: { key: "G", mod: true } },
+  { scope: "Browse", command: "goToCurrentRevision", binding: { key: "C", mod: true, shift: true } },
+  { scope: "Browse", command: "findInList", binding: { key: "F", mod: true } },
+  { scope: "Browse", command: "commandLog", binding: { key: "F12" } },
+  { scope: "Browse", command: "openRepository", binding: { key: "O", mod: true } },
+  { scope: "Browse", command: "fileExplorer", binding: { key: "O", mod: true, shift: true } },
   { scope: "Browse", command: "stash", binding: { key: "S", mod: true, shift: true } },
   { scope: "Browse", command: "commit", binding: { key: "Enter", mod: true } },
   { scope: "Browse", command: "openTools", binding: { key: "T", mod: true, shift: true } },

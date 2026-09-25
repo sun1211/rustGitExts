@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { diffNameStatus, getRefs, log, reflog, status, version } from "../../../src/git/commands/read.js";
+import { diffFile, diffNameStatus, getRefs, log, reflog, status, version } from "../../../src/git/commands/read.js";
 
 describe("read commands are read-only", () => {
   it("version/log/status/diff/getRefs never access the remote or change repo state", () => {
@@ -58,5 +58,13 @@ describe("reflog", () => {
   });
   it("takes an explicit ref", () => {
     expect(reflog("refs/heads/main").argv).toContain("refs/heads/main");
+  });
+});
+
+describe("diffFile whitespace and context options", () => {
+  it("adds -w / -b / --ignore-space-at-eol and -U<n>", () => {
+    expect(diffFile("a.txt", { whitespace: "all", contextLines: 9 }).argv).toEqual(["diff", "-U9", "-w", "--", "a.txt"]);
+    expect(diffFile("a.txt", { whitespace: "change" }).argv).toContain("-b");
+    expect(diffFile("a.txt", { whitespace: "eol" }).argv).toContain("--ignore-space-at-eol");
   });
 });

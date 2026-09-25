@@ -55,7 +55,7 @@ export class CherryPickService {
   constructor(operations: OperationService) {
     this.operations = operations;
   }
-  cherryPick(objectId: string, options: { readonly commit?: boolean; readonly mainlineParent?: number } = {}, signal?: AbortSignal): Promise<OperationResult> {
+  cherryPick(objectId: string, options: { readonly commit?: boolean; readonly mainlineParent?: number; readonly addReference?: boolean } = {}, signal?: AbortSignal): Promise<OperationResult> {
     return this.operations.execute(commands.cherryPick(objectId, options), undefined, signal, { notifyOnFailure: true });
   }
   abort(signal?: AbortSignal): Promise<OperationResult> {
@@ -136,6 +136,10 @@ export class ConflictService {
   }
   list(): Promise<readonly Conflict[]> {
     return this.repository.getConflicts();
+  }
+  /** Opens the user's configured mergetool for `path` (or every conflict when omitted). */
+  startMergetool(path?: string, signal?: AbortSignal): Promise<OperationResult> {
+    return this.operations.execute(commands.mergetool(path), undefined, signal, { notifyOnFailure: true });
   }
   /**
    * Resolves one conflicted path. "ours"/"theirs" checks out that side's content into the
