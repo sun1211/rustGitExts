@@ -2,12 +2,13 @@
 
 One row per task card. Change **only your row** (AGENT_PROTOCOL §6). Status values: `todo`, `in-progress`, `blocked`, `in-review`, `done`, `dropped`.
 
-**2026-09-24:** a single-session, direct-to-`main` pass (commits `b89c68a`..`f6ced23`) implemented a
-working slice of Phases 0-4 without following the claim/PR/handoff process below, per an explicit
-request to commit directly. See [`PROGRESS.md`](PROGRESS.md) for what actually exists, tested and
-verified against real git — it's organized differently from these cards (several are merged,
-reduced, or restructured), so rows below are left `todo` except where a card's scope was met
-essentially as written. Read `PROGRESS.md` before picking up work here to avoid redoing it.
+**2026-09-25:** a single-session, direct-to-`main` pass (commits `b89c68a`..`d6d0f7a`) implemented
+most of desktop parity (Phases 0-6's desktop-relevant scope) without following the claim/PR/
+handoff process below, per an explicit request to commit directly and to complete the desktop app
+before starting web/mobile/server. See [`PROGRESS.md`](PROGRESS.md) for what actually exists,
+tested and verified against real git — it's organized differently from these cards (several are
+merged, reduced, or restructured), so rows below are left `todo` except where a card's scope was
+met essentially as written. Read `PROGRESS.md` before picking up work here to avoid redoing it.
 
 Regenerate after adding/editing cards: `python3 docs/plan/tools/gen_status.py` (keeps Status/Owner/PR/Notes).
 
