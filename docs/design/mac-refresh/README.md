@@ -17,7 +17,12 @@ Open `index.html` for a linked index of every screen.
   missing or structured differently from this refresh (a dialog layout, a badge that isn't shown, a
   popover's field styling), a side-by-side "current app" vs. "proposed" mock, built only from
   `theme.css` tokens/classes. The note under each names what's safe to restyle vs. what needs a data
-  change first (e.g. per-file diff stats). This is the implementation punch list.
+  change first (e.g. per-file diff stats). Tagged `Done` once shipped, so this stays the historical
+  record of the full audit rather than only a to-do list.
+- `missing-flows-*.html` — the same 4 outstanding items from `flow-gaps-*.html`, pulled out on their
+  own (destructive confirm dialog, progress-bar sheet, changed-file-tree stats, revision-picker
+  summary card) with a "Where" note naming the exact file/component each one touches. This is the
+  current implementation punch list; check it before `flow-gaps-*.html` when picking up work.
 - `components-*.html`, `templates-*.html`, `icons-*.html` — reference sheets: every control in every
   state, the reusable shell each sheet/popover/menu/row is built from, and the full SVG icon set.
 - `colors.html` — every `--token` in `theme.css`, light and dark side by side, swatch-driven from the
