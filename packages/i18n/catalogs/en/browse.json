@@ -9,7 +9,7 @@
   "browse.history": "History",
   "browse.reflog": "Reflog",
   "browse.backToHistory": "Back to history",
-  "browse.branchesAndTags": "Branches & tags",
+  "browse.branches": "Branches",
   "browse.changes": "Changes",
   "browse.commit": "Commit",
   "browse.noChanges": "No changes.",
