@@ -119,4 +119,4 @@
 ### P7-10 · Phase-7 docs + migration map
 - **Lane:** DOCS · **Size:** S · **Agent fit:** any
 - **Depends on:** P7-08
-- **Creates / modifies:** architect §13 (the web column), `docs/plan/handoffs/PHASE-7-SUMMARY.md`.
+- **Creates / modifies:** architect §13 (the web column), `docs/plan/01-master-parity/handoffs/PHASE-7-SUMMARY.md`.

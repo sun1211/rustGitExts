@@ -139,6 +139,6 @@
 ### P4-11 · Phase-4 E2E + test remotes infrastructure
 - **Lane:** QA · **Size:** M · **Agent fit:** local-mac and local-win
 - **Depends on:** P4-03..09
-- **Creates / modifies:** `apps/desktop/e2e/support/{http-git-server.ts (git http-backend + basic auth),bare-remote.ts,ssh-server.md}`, `apps/desktop/e2e/{fetch-pull.spec.ts,push.spec.ts,clone.spec.ts,remotes.spec.ts,credentials.spec.ts}`, `docs/plan/handoffs/PHASE-4-SUMMARY.md`, architect §13 rows.
+- **Creates / modifies:** `apps/desktop/e2e/support/{http-git-server.ts (git http-backend + basic auth),bare-remote.ts,ssh-server.md}`, `apps/desktop/e2e/{fetch-pull.spec.ts,push.spec.ts,clone.spec.ts,remotes.spec.ts,credentials.spec.ts}`, `docs/plan/01-master-parity/handoffs/PHASE-4-SUMMARY.md`, architect §13 rows.
 - **Acceptance:**
   - [ ] The gate scenarios are green on macOS + Windows CI (the SSH scenario runs locally and is documented).

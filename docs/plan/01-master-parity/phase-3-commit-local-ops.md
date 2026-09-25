@@ -246,4 +246,4 @@
 ### P3-18 · Phase-3 docs + migration map
 - **Lane:** DOCS · **Size:** S · **Agent fit:** any
 - **Depends on:** P3-17
-- **Creates / modifies:** `docs/architect.md` §13 rows, `docs/plan/handoffs/PHASE-3-SUMMARY.md`.
+- **Creates / modifies:** `docs/architect.md` §13 rows, `docs/plan/01-master-parity/handoffs/PHASE-3-SUMMARY.md`.

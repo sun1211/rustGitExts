@@ -8,7 +8,7 @@ the original's layout** (see [`original-ui-layout-reference.md`](original-ui-lay
 and this document was re-baselined against that rebuild.
 
 For a tick-box review list of every menu, dialog, setting and hotkey, see
-[`../review/desktop-feature-checklist.md`](../review/desktop-feature-checklist.md).
+[`../review/desktop-feature-checklist.md`](../../review/desktop-feature-checklist.md).
 
 Legend: ✅ done (equivalent behavior exists and is driven by an E2E test in `apps/desktop/e2e/`
 unless the notes say otherwise) · 🟡 partial (works, notable original functionality missing) ·

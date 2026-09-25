@@ -33,10 +33,10 @@ Read **only** these, in order. Don't load the whole repo.
 
 1. `CLAUDE.md` (repo root; Copilot reads `AGENTS.md`, which has the same content).
 2. `docs/convention.md`: §0, §7, §7.1, §8, and the sections the card names.
-3. `docs/plan/README.md` §5–§7 (card format, hot files, shared rules).
+3. `docs/plan/01-master-parity/README.md` §5–§7 (card format, hot files, shared rules).
 4. **Your task card**, in its phase file.
 5. The card's **Read first** list: original sources under `$ORIG` = `docs/researchs/gitextension_origin_windows`, and architect/convention sections.
-6. The handoff notes of the tasks listed in **Depends on** (`docs/plan/handoffs/<ID>.md`), if they exist.
+6. The handoff notes of the tasks listed in **Depends on** (`docs/plan/01-master-parity/handoffs/<ID>.md`), if they exist.
 
 Cloud agents: run `git submodule update --init --recursive` first. Without it, `$ORIG` is empty.
 
@@ -52,7 +52,7 @@ todo ──claim──► in-progress (draft PR open) ──ready──► in-re
 
 ### 4.1 Pick
 
-1. Open `docs/plan/STATUS.md`. Choose a row with **Status `todo`** whose **Depends on** tasks are all `done`. Prefer your lane and the current wave.
+1. Open `docs/plan/01-master-parity/STATUS.md`. Choose a row with **Status `todo`** whose **Depends on** tasks are all `done`. Prefer your lane and the current wave.
 2. Check the task isn't already claimed: `gh pr list --state open --search "[P1-12]"`. An open PR with that ID means it's taken.
 
 ### 4.2 Claim (within the first 10 minutes)
@@ -87,7 +87,7 @@ Never silently change the architecture. A deviation needs an ADR draft in the sa
 ### 4.5 Finish
 
 1. Every **Acceptance** box is checked in the PR description, each with evidence (test name, command output, screenshot for UI).
-2. Write the handoff note `docs/plan/handoffs/<ID>.md` (§5).
+2. Write the handoff note `docs/plan/01-master-parity/handoffs/<ID>.md` (§5).
 3. Update your `STATUS.md` row: Status → `in-review`, PR → `#123`.
 4. If you learned something the card didn't say, update the phase file or later cards (for example "P1-21 must also expose X"). Mark such edits in the PR as "Plan updates".
 5. Mark the PR **ready for review**. The owner merges, and on merge the row becomes `done`. The owner, or the next task's first commit, flips it.
@@ -104,7 +104,7 @@ The next agent continues **on the same branch**.
 
 ---
 
-## 5. Handoff note (`docs/plan/handoffs/<ID>.md`)
+## 5. Handoff note (`docs/plan/01-master-parity/handoffs/<ID>.md`)
 
 Keep it short. It is the memory between agents.
 
@@ -137,7 +137,7 @@ Keep it short. It is the memory between agents.
 ```md
 ## [<ID>] <title>
 
-**Card:** docs/plan/phase-N-*.md#<anchor> · **Lane:** … · **Agent:** …
+**Card:** docs/plan/01-master-parity/phase-N-*.md#<anchor> · **Lane:** … · **Agent:** …
 
 ### What changed
 - …

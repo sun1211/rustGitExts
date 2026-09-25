@@ -268,6 +268,6 @@
 - **Lane:** QA + DOCS · **Size:** M · **Agent fit:** any + human sign-off
 - **Depends on:** everything in Phases 2–6
 - **Read first:** research §6 (the complete inventory), architect §13, research Appendix C (the `Start*Dialog` list) and §6.12 (the CLI verbs).
-- **Creates / modifies:** `docs/plan/PARITY_AUDIT.md`, a table with every inventory item → status (`done`/`out-of-scope D9`/`gap → card`) → evidence (E2E spec / screenshot); all `availableInPhase` flags removed; `CHANGELOG.md`; the tag `v1.0.0`.
+- **Creates / modifies:** `docs/plan/01-master-parity/PARITY_AUDIT.md`, a table with every inventory item → status (`done`/`out-of-scope D9`/`gap → card`) → evidence (E2E spec / screenshot); all `availableInPhase` flags removed; `CHANGELOG.md`; the tag `v1.0.0`.
 - **Acceptance:**
   - [ ] 0 gaps, or the owner has approved deferring each remaining gap with a card in Phase 7+.

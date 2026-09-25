@@ -656,6 +656,6 @@ Common rules:
 ### P1-42 · Core API docs + migration-map update
 - **Lane:** DOCS · **Size:** S · **Agent fit:** any
 - **Depends on:** P1-41
-- **Creates / modifies:** `packages/core/README.md` (module map and "how to add a command/parser/service" pointing to convention §19), `packages/protocol/README.md`, `packages/react/README.md`, `docs/architect.md` §13 (mark the core rows done), `docs/plan/handoffs/PHASE-1-SUMMARY.md`.
+- **Creates / modifies:** `packages/core/README.md` (module map and "how to add a command/parser/service" pointing to convention §19), `packages/protocol/README.md`, `packages/react/README.md`, `docs/architect.md` §13 (mark the core rows done), `docs/plan/01-master-parity/handoffs/PHASE-1-SUMMARY.md`.
 - **Acceptance:**
   - [ ] The READMEs match the real exports (checked by a script listing the `exports` subpaths).

@@ -22,7 +22,7 @@ P2-04..17, P3-03..13, P3-16, P4-01..09, P5-01..14 and P6-01, P6-02, P6-06, P6-07
 substance, but rows stay `todo` for the reason above. The live ✅/🟡/❌ state is in the gap
 analysis. Not built: P6-05, P6-09 (catalog), P6-10 (real providers), P6-12..19, P6-20..25, P5-03.
 
-Regenerate after adding/editing cards: `python3 docs/plan/tools/gen_status.py` (keeps Status/Owner/PR/Notes).
+Regenerate after adding/editing cards: `python3 docs/plan/01-master-parity/tools/gen_status.py` (keeps Status/Owner/PR/Notes).
 
 | Phase | Tasks |
 |---|---|

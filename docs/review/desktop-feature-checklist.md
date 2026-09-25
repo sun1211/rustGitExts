@@ -7,8 +7,8 @@ built from the code as of 2026-09-25, not from memory: menus from `browse/menus.
 `renderer/dialogs/*`, settings from `packages/core/src/features/settings/registry.ts`, hotkeys from
 `features/hotkeys/keymap.ts`.
 
-Related: [`../plan/phase-6-ui-migration-gap-analysis.md`](../plan/phase-6-ui-migration-gap-analysis.md)
-(per-surface status vs the original), [`../plan/original-ui-layout-reference.md`](../plan/original-ui-layout-reference.md)
+Related: [`../plan/01-master-parity/phase-6-ui-migration-gap-analysis.md`](../plan/01-master-parity/phase-6-ui-migration-gap-analysis.md)
+(per-surface status vs the original), [`../plan/01-master-parity/original-ui-layout-reference.md`](../plan/01-master-parity/original-ui-layout-reference.md)
 (expected layout), [`../convention.md`](../convention.md) (rules).
 
 ## How to use

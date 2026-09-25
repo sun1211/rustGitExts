@@ -2,7 +2,7 @@
 
 Rebuilding Git Extensions (WinForms/.NET, Windows-only) as **GitExt**: one shared `@gitext/core`
 plus separate desktop (Electron), web, agent, and mobile apps. Full design: `docs/architect.md`.
-Rules: `docs/convention.md`. Plan and task cards: `docs/plan/`.
+Rules: `docs/convention.md`. Plans and task cards: `docs/plan/` (`01-master-parity/` = the main plan, `02-mac-native/` = the macOS-native refinement).
 
 ## Non-negotiable rules
 
@@ -41,5 +41,5 @@ Rules: `docs/convention.md`. Plan and task cards: `docs/plan/`.
 
 ## Before any task
 
-Read `docs/plan/AGENT_PROTOCOL.md`. Original app reference: `docs/researchs/gitextension_origin_windows/`
+Read `docs/plan/01-master-parity/AGENT_PROTOCOL.md` (it applies to both plans). Original app reference: `docs/researchs/gitextension_origin_windows/`
 (cited as `$ORIG`), HEAD `a4d51838f5`, and `docs/researchs/gitextensions-electron-migration-research.md`.

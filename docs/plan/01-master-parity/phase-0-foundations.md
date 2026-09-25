@@ -192,7 +192,7 @@
   - `docs/adr/0015-node-adapters-package.md` and `docs/adr/0016-per-feature-i18n-catalogs.md` (from plan §1.1)
   - `docs/adr/0014-mobile-toolchain.md` (status `Pending`)
   - `docs/roadmap.md` (phases + gates from plan README §2)
-  - `CLAUDE.md` (≤ 120 lines: the repo map, the non-negotiable rules, §7.1 + §8 with a one-line example each, the commands, "read docs/plan/AGENT_PROTOCOL.md before any task")
+  - `CLAUDE.md` (≤ 120 lines: the repo map, the non-negotiable rules, §7.1 + §8 with a one-line example each, the commands, "read docs/plan/01-master-parity/AGENT_PROTOCOL.md before any task")
   - `AGENTS.md` (the same content, for Copilot and other agents)
   - `.github/copilot-instructions.md` (points to AGENTS.md)
   - edits to `docs/architect.md` (§4.1 add `@gitext/node`; §12 layout; §14 add ADR 0015/0016) and `docs/convention.md` (§3 layout adds `packages/node`; §6 matrix adds `node`; §15 notes the test-only Node runner exception; §16 per-feature catalogs)

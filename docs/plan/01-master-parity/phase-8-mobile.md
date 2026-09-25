@@ -119,4 +119,4 @@ It covers the v1 mobile scope: browse, diff, stage, commit, branch, checkout, st
 ### P8-12 · Phase-8 docs + migration map
 - **Lane:** DOCS · **Size:** S · **Agent fit:** any
 - **Depends on:** P8-11
-- **Creates / modifies:** architect §13 (the mobile column), `docs/plan/handoffs/PHASE-8-SUMMARY.md`.
+- **Creates / modifies:** architect §13 (the mobile column), `docs/plan/01-master-parity/handoffs/PHASE-8-SUMMARY.md`.

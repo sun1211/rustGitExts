@@ -229,4 +229,4 @@
 ### P5-20 · Phase-5 docs + migration map
 - **Lane:** DOCS · **Size:** S · **Agent fit:** any
 - **Depends on:** P5-19
-- **Creates / modifies:** architect §13 rows, `docs/plan/handoffs/PHASE-5-SUMMARY.md`.
+- **Creates / modifies:** architect §13 rows, `docs/plan/01-master-parity/handoffs/PHASE-5-SUMMARY.md`.

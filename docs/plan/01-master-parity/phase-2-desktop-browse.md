@@ -314,4 +314,4 @@
 ### P2-21 · Phase-2 docs + migration map update
 - **Lane:** DOCS · **Size:** S · **Agent fit:** any
 - **Depends on:** P2-19
-- **Creates / modifies:** `docs/desktop/README.md` (how to run/debug), `docs/architect.md` §13 rows (browse, grid, left panel, commit info, diff read), `docs/plan/handoffs/PHASE-2-SUMMARY.md`.
+- **Creates / modifies:** `docs/desktop/README.md` (how to run/debug), `docs/architect.md` §13 rows (browse, grid, left panel, commit info, diff read), `docs/plan/01-master-parity/handoffs/PHASE-2-SUMMARY.md`.
