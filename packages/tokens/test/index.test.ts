@@ -15,7 +15,7 @@ describe("built-in themes", () => {
 describe("toCssCustomProperties", () => {
   it("emits one --gitext-<kebab-key> declaration per color, in kebab-case", () => {
     const css = toCssCustomProperties(BUILT_IN_THEMES.dark);
-    expect(css).toContain("--gitext-background: #1e1e1e;");
+    expect(css).toContain(`--gitext-background: ${BUILT_IN_THEMES.dark.background};`);
     expect(css).toContain("--gitext-diff-added-background:");
     expect(css.split("\n")).toHaveLength(APP_COLOR_KEYS.length);
   });
