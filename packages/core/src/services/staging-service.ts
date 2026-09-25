@@ -1,6 +1,7 @@
 /**
- * `StagingService` (architect §4.6): stage/unstage by file. Line/hunk-level staging
- * (`features/patches`) is future work — see the migration-map gap noted in the plan.
+ * `StagingService` (architect §4.6): stage/unstage by file, and by line/hunk via a pre-built patch
+ * (`features/patches`). The caller (an app with `FileSystem`) writes the patch text to a temp file
+ * and passes its path — core services never touch `FileSystem` directly (convention §5.1).
  */
 import { commands } from "../git/commands/index.js";
 import type { OperationResult } from "../engines/git-repository.js";
@@ -27,5 +28,31 @@ export class StagingService {
 
   stopTrackingFile(path: string, signal?: AbortSignal): Promise<OperationResult> {
     return this.operations.execute(commands.stopTrackingFile(path), undefined, signal);
+  }
+
+  /**
+   * Stages only the lines already baked into `patchFile` (built by `features/patches`'
+   * `buildPartialPatch` from the worktree-vs-index diff). `git apply --check` runs first
+   * (convention §11.4: "on failure, nothing is changed") — a failed check returns that failure
+   * without ever calling the real apply.
+   */
+  async stageLines(patchFile: string, signal?: AbortSignal): Promise<OperationResult> {
+    const check = await this.operations.execute(commands.applyPatchCheck(patchFile, { cached: true }), undefined, signal);
+    if (check.kind !== "succeeded") {
+      return check;
+    }
+    return this.operations.execute(commands.applyPatch(patchFile, { cached: true }), undefined, signal);
+  }
+
+  /**
+   * Unstages only the lines baked into `patchFile` (built from the index-vs-HEAD diff), via a
+   * reverse `git apply --cached`. Same check-then-apply safety rule as {@link stageLines}.
+   */
+  async unstageLines(patchFile: string, signal?: AbortSignal): Promise<OperationResult> {
+    const check = await this.operations.execute(commands.applyPatchCheck(patchFile, { cached: true, reverse: true }), undefined, signal);
+    if (check.kind !== "succeeded") {
+      return check;
+    }
+    return this.operations.execute(commands.applyPatch(patchFile, { cached: true, reverse: true }), undefined, signal);
   }
 }
