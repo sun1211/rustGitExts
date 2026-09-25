@@ -15,6 +15,7 @@ body{margin:0;}
 .legend span.ldot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; position: relative; top: 1px; }
 .ldot-missing { background: var(--danger); }
 .ldot-partial { background: var(--warning); }
+.ldot-done { background: var(--success); }
 
 .flow { display: grid; grid-template-columns: 230px 1fr; gap: 22px; padding: 22px 0; border-bottom: 1px solid var(--separator); }
 .flow:last-child { border-bottom: none; }
@@ -23,6 +24,7 @@ body{margin:0;}
   letter-spacing: 0.4px; text-transform: uppercase; padding: 3px 8px 3px 7px; border-radius: 6px; }
 .tag-missing { background: var(--danger-tint); color: var(--danger); }
 .tag-partial { background: var(--warning-tint); color: var(--warning); }
+.tag-done { background: var(--success-tint); color: var(--success); }
 .flow-title { font-size: 15px; font-weight: 650; color: var(--label); }
 .flow-used { font-size: 11.5px; color: var(--label-2); line-height: 1.5; }
 .flow-body { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
@@ -49,10 +51,11 @@ body{margin:0;}
 <div class="app " style="width:1280px;overflow:visible;background:var(--window);">
   <div style="padding:26px 30px 0;">
     <div class="t-title-lg">Flow gaps — current app vs. this design refresh</div>
-    <div class="t-sec" style="margin-top:4px;max-width:760px;line-height:1.6;">Every flow below was checked against the shipped code (not just other design screens). "Current" is how the real app behaves today; "Proposed" is the fix, built only from tokens and classes already in <a href="theme.css">theme.css</a>. Nothing here is wired up yet — see <code>README.md</code> for status.</div>
+    <div class="t-sec" style="margin-top:4px;max-width:760px;line-height:1.6;">Every flow below was checked against the shipped code (not just other design screens). "Current" is how the real app behaved when this was written; "Proposed" is the fix, built only from tokens and classes already in <a href="theme.css">theme.css</a>. Items marked <b style="color:var(--success);">Done</b> have since shipped — kept here as the record of what changed and why, not as an open item.</div>
     <div class="legend" style="margin-top:14px;">
       <span><span class="ldot ldot-missing"></span>Missing entirely</span>
       <span><span class="ldot ldot-partial"></span>Present, structured differently</span>
+      <span><span class="ldot ldot-done"></span>Done — shipped</span>
     </div>
   </div>
 
@@ -151,7 +154,7 @@ body{margin:0;}
     <!-- 3 -->
     <div class="flow">
       <div class="flow-meta">
-        <span class="flow-tag tag-missing">Missing</span>
+        <span class="flow-tag tag-done">Done</span>
         <div class="flow-title">Current-branch indicator in the sidebar</div>
         <div class="flow-used">Used by: the branches section of the left sidebar.</div>
       </div>
@@ -179,7 +182,7 @@ body{margin:0;}
     <!-- 4 -->
     <div class="flow">
       <div class="flow-meta">
-        <span class="flow-tag tag-missing">Missing</span>
+        <span class="flow-tag tag-done">Done</span>
         <div class="flow-title">HEAD badge &amp; ahead-count on the branch pill</div>
         <div class="flow-used">Used by: revision grid rows, main toolbar's branch switcher.</div>
       </div>
@@ -207,7 +210,7 @@ body{margin:0;}
     <!-- 5 -->
     <div class="flow">
       <div class="flow-meta">
-        <span class="flow-tag tag-partial">Partial</span>
+        <span class="flow-tag tag-done">Done</span>
         <div class="flow-title">Branch-switch popover</div>
         <div class="flow-used">Used by: the toolbar's branch switcher (already has search + "New Branch…" — this is a restyle only).</div>
       </div>
