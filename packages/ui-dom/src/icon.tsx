@@ -5,7 +5,13 @@
  */
 import { createContext, useContext, type ReactElement, type ReactNode } from "react";
 
-export type IconResolver = (name: string) => string | undefined;
+/**
+ * A plain URL is a full-color bitmap drawn as an `<img>`. `{ mono }` is a single-color template
+ * image drawn as a CSS mask filled with the text color, so it follows selection, disabled and dark
+ * mode (the macOS skin's icon set).
+ */
+export type IconSource = string | { readonly mono: string };
+export type IconResolver = (name: string) => IconSource | undefined;
 
 const IconContext = createContext<IconResolver>(() => undefined);
 
@@ -40,7 +46,7 @@ function getIconSize(size: number | undefined): number {
   return size;
 }
 
-function getIconUrl(resolve: IconResolver, name: string | undefined): string | undefined {
+function getIconUrl(resolve: IconResolver, name: string | undefined): IconSource | undefined {
   if (name === undefined) {
     return undefined;
   }
@@ -54,9 +60,13 @@ function getIconClassName(className: string | undefined): string {
   return `ui-icon ${className}`;
 }
 
-function renderIconElement(url: string | undefined, size: number, className: string): ReactElement {
+function renderIconElement(url: IconSource | undefined, size: number, className: string): ReactElement {
   if (url === undefined) {
     return <span className={`${className} ui-icon-blank`} style={{ width: size, height: size }} aria-hidden="true" />;
+  }
+  if (typeof url !== "string") {
+    const mask = `url("${url.mono}")`;
+    return <span className={`${className} ui-icon-mono`} style={{ width: size, height: size, maskImage: mask, WebkitMaskImage: mask }} aria-hidden="true" />;
   }
   return <img className={className} src={url} width={size} height={size} alt="" draggable={false} />;
 }

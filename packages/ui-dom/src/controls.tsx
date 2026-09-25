@@ -185,6 +185,10 @@ export function TextBox(props: TextBoxProps): ReactElement {
       readOnly={props.readOnly}
       autoFocus={props.autoFocus}
       list={props.list}
+      // Names, paths, refs and URLs: no spell check, autocorrect or capitalization
+      spellCheck={false}
+      autoCorrect="off"
+      autoCapitalize="off"
       aria-label={props.ariaLabel}
       style={getWidthStyle(props.width)}
       data-testid={props.testId}
@@ -222,6 +226,8 @@ export interface TextAreaProps {
   readonly placeholder?: string | undefined;
   readonly readOnly?: boolean | undefined;
   readonly monospace?: boolean | undefined;
+  /** Prose (commit message, notes): native spell check and sentence capitalization. */
+  readonly spellCheck?: boolean | undefined;
   readonly testId?: string | undefined;
   readonly ariaLabel?: string | undefined;
   readonly disabled?: boolean | undefined;
@@ -236,11 +242,22 @@ export function TextArea(props: TextAreaProps): ReactElement {
       placeholder={props.placeholder}
       readOnly={props.readOnly}
       disabled={props.disabled}
+      // Prose fields (commit message, notes) opt in to spell check; everything else is code-like text
+      spellCheck={props.spellCheck === true}
+      autoCorrect="off"
+      autoCapitalize={getAutoCapitalize(props.spellCheck)}
       aria-label={props.ariaLabel}
       data-testid={props.testId}
       onChange={(event) => props.onValueChange?.(event.target.value)}
     />
   );
+}
+
+function getAutoCapitalize(isProse: boolean | undefined): "sentences" | "off" {
+  if (isProse === true) {
+    return "sentences";
+  }
+  return "off";
 }
 
 function getTextAreaClassName(monospace: boolean | undefined): string {

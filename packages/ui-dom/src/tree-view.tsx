@@ -4,7 +4,7 @@
  * activation callbacks. Node content is data (`TreeNodeSpec`) so the left panel, file tree and
  * changed-files list share one implementation.
  */
-import { useMemo, useRef, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactElement, type ReactNode } from "react";
+import { useMemo, useRef, type DragEvent as ReactDragEvent, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactElement, type ReactNode } from "react";
 import { Icon } from "./icon.js";
 
 export interface TreeNodeSpec {
@@ -30,6 +30,8 @@ export interface TreeViewProps {
   readonly onSelect: (ids: readonly string[], node: TreeNodeSpec) => void;
   readonly multiSelect?: boolean | undefined;
   readonly onActivate?: ((node: TreeNodeSpec) => void) | undefined;
+  /** Rows become draggable and this runs when one is dragged (the app starts an OS drag of the file). */
+  readonly onDragStartNode?: ((node: TreeNodeSpec, event: ReactDragEvent) => void) | undefined;
   readonly onContextMenu?: ((node: TreeNodeSpec | undefined, event: ReactMouseEvent) => void) | undefined;
   readonly showRootLines?: boolean | undefined;
   readonly className?: string | undefined;
@@ -102,6 +104,9 @@ export function TreeView(props: TreeViewProps): ReactElement {
         aria-level={item.depth + 1}
         title={item.node.tooltip}
         data-node-id={item.node.id}
+        data-depth={item.depth}
+        draggable={props.onDragStartNode !== undefined}
+        onDragStart={(event) => props.onDragStartNode?.(item.node, event)}
         style={{ paddingLeft: 4 + item.depth * indent }}
         onClick={(event) => selectFromClick(event, item)}
         onDoubleClick={() => activate(item)}

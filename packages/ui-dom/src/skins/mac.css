@@ -1,0 +1,508 @@
+/*
+ * The macOS skin of @gitext/ui-dom (docs/plan/02-mac-native/design-language.md). Everything is
+ * scoped to `:root[data-skin="mac"]`, set by the host app when it runs on macOS with the Native
+ * interface style, so the classic (Windows-style) look is untouched. Colors come from the OS: the
+ * main process reads `NSColor`s and injects them as `--c-*` custom properties (see
+ * apps/desktop/src/renderer/platform.ts); the values below are only fallbacks for when they are
+ * missing (tests, screenshots). Component APIs do not change: this file only restyles them.
+ */
+
+:root[data-skin="mac"] {
+  /* ---- Fallback system colors: light appearance ---- */
+  --c-label: rgba(0, 0, 0, 0.85);
+  --c-label-secondary: rgba(0, 0, 0, 0.5);
+  --c-label-tertiary: rgba(0, 0, 0, 0.25);
+  --c-label-quaternary: rgba(0, 0, 0, 0.1);
+  --c-window: #ececec;
+  --c-content: #ffffff;
+  --c-separator: rgba(0, 0, 0, 0.1);
+  --c-control: #ffffff;
+  --c-control-text: rgba(0, 0, 0, 0.85);
+  --c-accent: #007aff;
+  --c-selection: #0064e1;
+  --c-selection-text: #ffffff;
+  --c-selection-inactive: #dcdcdc;
+  --c-link: #0068da;
+  --c-focus: rgba(0, 122, 255, 0.5);
+  --c-find-highlight: #ffff00;
+  --c-placeholder: rgba(0, 0, 0, 0.25);
+  --c-danger: #d70015;
+  --c-success: #248a3d;
+  --c-warning: #b25000;
+  --c-overlay: rgba(0, 0, 0, 0.2);
+  --c-shadow: rgba(0, 0, 0, 0.28);
+  --dur-sheet: 200ms;
+  --dur-sidebar: 180ms;
+
+  /* Git-domain colors tuned for this skin (system colors do not define them) */
+  --gitext-branch-local: #1d7f31;
+  --gitext-branch-remote: #c4281c;
+  --gitext-tag: #0a5bd8;
+  --gitext-diff-added-background: rgba(52, 199, 89, 0.16);
+  --gitext-diff-added-foreground: #1d6f2b;
+  --gitext-diff-removed-background: rgba(255, 59, 48, 0.14);
+  --gitext-diff-removed-foreground: #b3261e;
+  --gitext-diff-hunk-header-background: rgba(0, 122, 255, 0.08);
+  --gitext-graph-branch1: #e5306f;
+  --gitext-graph-branch2: #0a6cd8;
+  --gitext-graph-branch3: #248a3d;
+  --gitext-graph-branch4: #8944ab;
+}
+
+:root[data-skin="mac"][data-appearance="dark"] {
+  --c-label: rgba(255, 255, 255, 0.85);
+  --c-label-secondary: rgba(255, 255, 255, 0.55);
+  --c-label-tertiary: rgba(255, 255, 255, 0.25);
+  --c-label-quaternary: rgba(255, 255, 255, 0.1);
+  --c-window: #323232;
+  --c-content: #1e1e1e;
+  --c-separator: rgba(255, 255, 255, 0.1);
+  --c-control: #4a4a4a;
+  --c-control-text: rgba(255, 255, 255, 0.85);
+  --c-accent: #0a84ff;
+  --c-selection-inactive: #464646;
+  --c-link: #419cff;
+  --c-focus: rgba(10, 132, 255, 0.5);
+  --c-placeholder: rgba(255, 255, 255, 0.25);
+  --c-danger: #ff453a;
+  --c-success: #32d74b;
+  --c-warning: #ff9f0a;
+  --c-overlay: rgba(0, 0, 0, 0.4);
+  --c-shadow: rgba(0, 0, 0, 0.55);
+  --gitext-branch-local: #43d564;
+  --gitext-branch-remote: #ff6b61;
+  --gitext-tag: #64a8ff;
+  --gitext-diff-added-background: rgba(48, 209, 88, 0.18);
+  --gitext-diff-added-foreground: #7ee787;
+  --gitext-diff-removed-background: rgba(255, 69, 58, 0.2);
+  --gitext-diff-removed-foreground: #ff9c94;
+  --gitext-diff-hunk-header-background: rgba(10, 132, 255, 0.16);
+  --gitext-graph-branch1: #ff5f8f;
+  --gitext-graph-branch2: #64a8ff;
+  --gitext-graph-branch3: #43d564;
+  --gitext-graph-branch4: #c07af5;
+}
+
+/* Everything the classic CSS colors through `--gitext-*` follows the system colors */
+:root[data-skin="mac"] {
+  --gitext-background: var(--c-content);
+  --gitext-background-alt: var(--c-window);
+  --gitext-background-raised: var(--c-content);
+  --gitext-foreground: var(--c-label);
+  --gitext-foreground-muted: var(--c-label-secondary);
+  --gitext-border: var(--c-separator);
+  --gitext-border-subtle: var(--c-separator);
+  --gitext-accent: var(--c-accent);
+  --gitext-accent-foreground: #ffffff;
+  --gitext-accent-subtle: color-mix(in srgb, var(--c-accent) 16%, transparent);
+  --gitext-link: var(--c-link);
+  --gitext-overlay: var(--c-overlay);
+  --gitext-danger: var(--c-danger);
+  --gitext-danger-subtle: color-mix(in srgb, var(--c-danger) 14%, transparent);
+  --gitext-danger-border: color-mix(in srgb, var(--c-danger) 40%, transparent);
+  --gitext-warning: var(--c-warning);
+  --gitext-success: var(--c-success);
+  --gitext-diff-context-foreground: var(--c-label);
+  --gitext-diff-hunk-header-foreground: var(--c-label-secondary);
+}
+
+:root[data-skin="mac"] {
+  /* ---- Web-view behavior resets: this should not feel like a web page ---- */
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  overscroll-behavior: none;
+  cursor: default;
+
+  .ui-textarea,
+  .ui-textbox,
+  .ui-numberbox,
+  input,
+  textarea,
+  pre,
+  code,
+  .selectable {
+    cursor: text;
+    user-select: text;
+  }
+
+  :focus-visible {
+    outline: 3px solid var(--c-focus);
+    outline-offset: 0;
+  }
+
+  /* ---- Buttons ---- */
+  .ui-button {
+    height: 22px;
+    padding: 0 12px;
+    font-size: 13px;
+    color: var(--c-control-text);
+    background: var(--c-control);
+    border: 1px solid var(--c-separator);
+    border-radius: 6px;
+    box-shadow: 0 0.5px 1px rgba(0, 0, 0, 0.14);
+  }
+  .ui-button:hover:not(:disabled) {
+    filter: brightness(0.98);
+  }
+  .ui-button:active:not(:disabled) {
+    filter: brightness(0.92);
+  }
+  .ui-button:disabled {
+    color: var(--c-label-tertiary);
+    box-shadow: none;
+  }
+  .ui-button-primary {
+    color: #ffffff;
+    background: var(--c-accent);
+    border-color: transparent;
+  }
+  .ui-button-primary:disabled {
+    color: rgba(255, 255, 255, 0.7);
+    background: color-mix(in srgb, var(--c-accent) 45%, var(--c-control));
+  }
+  .ui-button-danger {
+    color: var(--c-danger);
+  }
+  .ui-button-flat {
+    background: transparent;
+    border-color: transparent;
+    box-shadow: none;
+  }
+  .ui-button-flat:hover:not(:disabled) {
+    background: var(--c-label-quaternary);
+  }
+  .ui-link {
+    color: var(--c-link);
+  }
+
+  /* ---- Text entry ---- */
+  .ui-textbox,
+  .ui-numberbox,
+  .ui-textarea,
+  .ui-select {
+    font-size: 13px;
+    color: var(--c-label);
+    background: var(--c-content);
+    border: 1px solid var(--c-separator);
+    border-radius: 5px;
+    box-shadow: inset 0 0.5px 1px rgba(0, 0, 0, 0.12);
+  }
+  .ui-textbox,
+  .ui-numberbox,
+  .ui-select {
+    height: 22px;
+  }
+  .ui-textbox:focus,
+  .ui-numberbox:focus,
+  .ui-textarea:focus,
+  .ui-select:focus {
+    border-color: var(--c-accent);
+    outline: 3px solid var(--c-focus);
+  }
+  .ui-textbox::placeholder,
+  .ui-textarea::placeholder {
+    color: var(--c-placeholder);
+  }
+  .ui-checkbox,
+  .ui-radio {
+    font-size: 13px;
+  }
+  .ui-checkbox input,
+  .ui-radio input {
+    accent-color: var(--c-accent);
+  }
+
+  /* ---- Grouping and forms: no boxes; a bold header and a separator instead ---- */
+  .ui-groupbox {
+    padding: 8px 0 0;
+    margin: 10px 0 4px;
+    border: none;
+    border-top: 1px solid var(--c-separator);
+    border-radius: 0;
+  }
+  .ui-groupbox > legend {
+    float: left;
+    width: 100%;
+    padding: 0 0 6px;
+    font-size: 13px;
+    font-weight: 600;
+  }
+  .ui-groupbox > legend + * {
+    clear: both;
+  }
+  .ui-form-row {
+    grid-template-columns: minmax(90px, 32%) minmax(0, 1fr);
+    gap: 6px 10px;
+  }
+  .ui-form-label {
+    text-align: right;
+  }
+  .ui-hint {
+    font-size: 11px;
+    color: var(--c-label-secondary);
+  }
+
+  /* ---- Tabs: a segmented look ---- */
+  .ui-tabs-strip {
+    gap: 2px;
+    padding: 6px 8px;
+    background: transparent;
+    border-bottom: 1px solid var(--c-separator);
+  }
+  .ui-tab {
+    height: 22px;
+    padding: 0 12px;
+    font-size: 13px;
+    color: var(--c-label-secondary);
+    border: 1px solid transparent;
+    border-radius: 6px;
+  }
+  .ui-tab:hover {
+    background: var(--c-label-quaternary);
+  }
+  .ui-tab-selected {
+    top: 0;
+    height: 22px;
+    color: var(--c-label);
+    background: var(--c-control);
+    border-color: var(--c-separator);
+    box-shadow: 0 0.5px 1px rgba(0, 0, 0, 0.14);
+  }
+
+  /* ---- Splits: a hairline, with a generous grab area ---- */
+  .ui-splitter {
+    background: var(--c-separator);
+  }
+  .ui-splitter-row {
+    width: 1px !important;
+    position: relative;
+  }
+  .ui-splitter-column {
+    height: 1px !important;
+    position: relative;
+  }
+  .ui-splitter-row::after,
+  .ui-splitter-column::after {
+    content: "";
+    position: absolute;
+  }
+  .ui-splitter-row::after {
+    inset: 0 -4px;
+  }
+  .ui-splitter-column::after {
+    inset: -4px 0;
+  }
+  .ui-splitter:hover,
+  .ui-splitter:focus-visible {
+    background: var(--c-accent);
+  }
+
+  /* ---- Lists, trees, grids ---- */
+  .ui-list,
+  .ui-tree,
+  .ui-grid {
+    background: var(--c-content);
+    color: var(--c-label);
+  }
+  .ui-list-item-selected,
+  .ui-tree-row-selected,
+  .ui-grid-row-selected {
+    color: var(--c-selection-text);
+    background: var(--c-selection);
+  }
+  .ui-tree-row-selected .ui-tree-badge,
+  .ui-tree-row-selected .ui-tree-row-muted {
+    color: inherit;
+  }
+  &[data-window-state="inactive"] {
+    .ui-list-item-selected,
+    .ui-tree-row-selected,
+    .ui-grid-row-selected {
+      color: var(--c-label);
+      background: var(--c-selection-inactive);
+    }
+  }
+  .ui-grid-header {
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--c-label-secondary);
+    background: var(--c-content);
+    border-bottom: 1px solid var(--c-separator);
+  }
+  .ui-grid-header-cell {
+    border-right: 1px solid var(--c-separator);
+  }
+  .ui-grid-row {
+    border-bottom: none;
+  }
+  .ui-tree-twisty {
+    color: var(--c-label-secondary);
+  }
+
+  /* ---- Banners: inline notices ---- */
+  .ui-banner {
+    font-size: 13px;
+    border-radius: 0;
+    border-width: 0 0 1px;
+    border-bottom: 1px solid var(--c-separator);
+  }
+
+  /* ---- Menus drawn in the page (popovers, split-button menus; context menus are native) ---- */
+  .ui-menu-popup {
+    padding: 4px;
+    font-size: 13px;
+    color: var(--c-label);
+    background: color-mix(in srgb, var(--c-content) 92%, transparent);
+    -webkit-backdrop-filter: blur(24px) saturate(1.8);
+    backdrop-filter: blur(24px) saturate(1.8);
+    border: 1px solid var(--c-separator);
+    border-radius: 8px;
+    box-shadow: 0 8px 24px var(--c-shadow);
+    -webkit-app-region: no-drag;
+  }
+  .ui-menu-row {
+    border-radius: 5px;
+  }
+  .ui-menu-row-active {
+    color: var(--c-selection-text);
+    background: var(--c-selection);
+  }
+  .ui-menu-separator {
+    background: var(--c-separator);
+  }
+
+  /* ---- Toolbar buttons ---- */
+  .ui-toolstrip {
+    background: transparent;
+    gap: 4px;
+  }
+  .ui-toolstrip-button {
+    height: 26px;
+    padding: 0 8px;
+    font-size: 13px;
+    color: var(--c-label);
+    border-radius: 6px;
+  }
+  .ui-toolstrip-button:hover:not(:disabled) {
+    background: var(--c-label-quaternary);
+    border-color: transparent;
+  }
+  .ui-toolstrip-button:active:not(:disabled) {
+    background: var(--c-label-tertiary);
+  }
+  .ui-toolstrip-button-checked {
+    background: var(--c-label-quaternary);
+    border-color: transparent;
+  }
+  .ui-toolstrip-badge {
+    font-size: 11px;
+    color: var(--c-label-secondary);
+  }
+  .ui-toolstrip-separator {
+    background: var(--c-separator);
+  }
+  .ui-toolstrip-label {
+    font-size: 13px;
+    color: var(--c-label-secondary);
+  }
+  .ui-toolstrip-input {
+    height: 22px;
+    font-size: 13px;
+    color: var(--c-label);
+    background: var(--c-content);
+    border: 1px solid var(--c-separator);
+    border-radius: 5px;
+  }
+
+  /* ---- Dialogs: sheets and panels ---- */
+  .ui-dialog-overlay-sheet {
+    align-items: flex-start;
+    background: var(--c-overlay);
+  }
+  .ui-dialog-overlay-panel {
+    background: var(--c-overlay);
+  }
+  .ui-dialog {
+    font-size: 13px;
+    color: var(--c-label);
+    background: var(--c-window);
+    border: 1px solid var(--c-separator);
+    box-shadow: 0 12px 36px var(--c-shadow);
+  }
+  .ui-dialog-sheet {
+    border-top: none;
+    border-radius: 0 0 12px 12px;
+    animation: ui-sheet-in var(--dur-sheet) cubic-bezier(0.2, 0.9, 0.3, 1);
+  }
+  .ui-dialog-panel {
+    border-radius: 10px;
+  }
+  .ui-dialog-titlebar {
+    background: transparent;
+    border-bottom: none;
+  }
+  .ui-dialog-sheet .ui-dialog-titlebar {
+    height: auto;
+    padding: 18px 20px 4px;
+  }
+  .ui-dialog-sheet .ui-dialog-title {
+    font-size: 15px;
+  }
+  .ui-dialog-panel .ui-dialog-titlebar {
+    justify-content: center;
+    height: 36px;
+    border-bottom: 1px solid var(--c-separator);
+  }
+  .ui-dialog-panel .ui-dialog-title {
+    flex: none;
+    font-size: 13px;
+  }
+  /* The window's own controls dismiss sheets and panels (Cancel/Esc/⌘.); no ×, like macOS */
+  .ui-dialog-sheet .ui-dialog-close,
+  .ui-dialog-panel .ui-dialog-close {
+    display: none;
+  }
+  .ui-dialog-sheet .ui-dialog-body {
+    padding: 8px 20px;
+  }
+  .ui-dialog-footer {
+    border-top: none;
+    padding: 8px 20px 16px;
+  }
+  .ui-dialog-panel .ui-dialog-footer {
+    border-top: 1px solid var(--c-separator);
+    padding: 10px 20px;
+  }
+  /* Cancel left of the default button, default rightmost; extras and the leading slot stay on the left */
+  .ui-dialog-footer [data-testid="dialog-cancel"] {
+    order: 1;
+  }
+  .ui-dialog-footer [data-testid="dialog-ok"] {
+    order: 2;
+  }
+  .ui-dialog-footer-leading {
+    order: -1;
+  }
+
+  /* Native scrollbars are used as they are: no restyling */
+}
+
+@keyframes ui-sheet-in {
+  from {
+    transform: translateY(-100%);
+    opacity: 0.6;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root[data-skin="mac"] .ui-dialog-sheet {
+    animation: none;
+  }
+}
+:root[data-skin="mac"][data-reduced-motion="true"] .ui-dialog-sheet {
+  animation: none;
+}

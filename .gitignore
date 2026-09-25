@@ -2,6 +2,8 @@ node_modules/
 dist/
 out/
 build/
+# The desktop app's packaging resources (icon, entitlements) are source, not build output
+!apps/desktop/build/
 .turbo/
 coverage/
 *.log

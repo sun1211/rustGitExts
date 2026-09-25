@@ -20,6 +20,19 @@ export const BROWSE_COMMANDS = [
   "commandLog",
   "openRepository",
   "fileExplorer",
+  // Menu-bar commands (macOS accelerators live here so rebinding updates the native menu).
+  "newRepository",
+  "cloneRepository",
+  "closeRepository",
+  "showDashboard",
+  "filterCommits",
+  "toggleSidebar",
+  "toggleDetails",
+  "openTerminal",
+  "newBranch",
+  "mergeBranch",
+  "goToParent",
+  "goToChild",
 ] as const;
 export const REVISION_GRID_COMMANDS = ["cherryPick", "revertCommit", "checkoutRevision"] as const;
 export const COMMIT_COMMANDS = ["commitCurrent", "amendCommit"] as const;

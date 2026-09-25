@@ -3,7 +3,7 @@
  * body, and a footer button row. The dialog is a `<form>`, so Enter in a text field submits it
  * (the original's `AcceptButton`) and Escape cancels it (`CancelButton`).
  */
-import { useEffect, useRef, useState, type FormEvent, type PointerEvent as ReactPointerEvent, type ReactElement, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useRef, useState, type FormEvent, type PointerEvent as ReactPointerEvent, type ReactElement, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Icon } from "./icon.js";
 import { Button } from "./controls.js";
@@ -25,6 +25,35 @@ export interface DialogProps {
   readonly onSubmit?: (() => void) | undefined;
   readonly testId?: string | undefined;
   readonly bodyClassName?: string | undefined;
+  /** Overrides the presentation the skin would pick. */
+  readonly presentation?: DialogPresentation | undefined;
+}
+
+/**
+ * How dialogs are presented. `window` is the classic floating, draggable dialog with a title bar.
+ * The mac skin presents small forms as **sheets** (attached to the top of the window, no title bar
+ * or close button) and large tools as **panels** (centered, titled, resizable). The app provides
+ * the skin; components never sniff the platform.
+ */
+export type DialogStyle = "window" | "mac";
+export type DialogPresentation = "window" | "sheet" | "panel";
+
+const DialogStyleContext = createContext<DialogStyle>("window");
+export const DialogStyleProvider = DialogStyleContext.Provider;
+
+/** Panels are the big tools: resizable dialogs and anything 700 px or wider. Everything else is a sheet. */
+export function resolvePresentation(style: DialogStyle, props: { readonly presentation?: DialogPresentation | undefined; readonly resizable?: boolean | undefined; readonly width?: number | undefined; readonly modal?: boolean | undefined }): DialogPresentation {
+  if (props.presentation !== undefined) {
+    return props.presentation;
+  }
+  if (style === "window") {
+    return "window";
+  }
+  // Non-modal tool windows (the command log) stay real windows/panels, never sheets
+  if (props.resizable === true || (props.width ?? 0) >= 700 || props.modal === false) {
+    return "panel";
+  }
+  return "sheet";
 }
 
 let dialogCounter = 0;
@@ -32,6 +61,8 @@ let dialogCounter = 0;
 const openDialogs: number[] = [];
 
 export function Dialog(props: DialogProps): ReactElement {
+  const style = useContext(DialogStyleContext);
+  const presentation = resolvePresentation(style, props);
   const rootRef = useRef<HTMLDivElement>(null);
   const [offset, setOffset] = useState<{ readonly x: number; readonly y: number }>({ x: 0, y: 0 });
   const dragState = useRef<{ readonly startX: number; readonly startY: number; readonly origin: { readonly x: number; readonly y: number } } | undefined>(undefined);
@@ -48,7 +79,9 @@ export function Dialog(props: DialogProps): ReactElement {
     // page body, not inside the dialog); an open menu keeps Escape for itself.
     const onKeyDown = (event: globalThis.KeyboardEvent): void => {
       const isTopmost = openDialogs[openDialogs.length - 1] === id;
-      if (event.key === "Escape" && isTopmost && !event.defaultPrevented && document.querySelector("[data-menu-popup='true']") === null) {
+      // Escape and ⌘. (the macOS "Cancel" key) both dismiss the topmost dialog
+      const isCancelKey = event.key === "Escape" || (event.key === "." && event.metaKey);
+      if (isCancelKey && isTopmost && !event.defaultPrevented && document.querySelector("[data-menu-popup='true']") === null) {
         event.stopPropagation();
         onCloseRef.current();
       }
@@ -69,7 +102,8 @@ export function Dialog(props: DialogProps): ReactElement {
   }
 
   function startDrag(event: ReactPointerEvent<HTMLDivElement>): void {
-    if (isInteractiveTarget(event.target)) {
+    // Only classic windows are draggable; sheets and panels stay where the window puts them
+    if (presentation !== "window" || isInteractiveTarget(event.target)) {
       return;
     }
     event.currentTarget.setPointerCapture(event.pointerId);
@@ -89,10 +123,10 @@ export function Dialog(props: DialogProps): ReactElement {
   }
 
   return createPortal(
-    <div className={getOverlayClassName(props.modal)} style={{ zIndex }}>
+    <div className={getOverlayClassName(props.modal, presentation)} style={{ zIndex }} data-presentation={presentation}>
       <div
         ref={rootRef}
-        className={getDialogClassName(props.resizable)}
+        className={getDialogClassName(props.resizable, presentation)}
         role="dialog"
         aria-label={props.title}
         aria-modal={props.modal !== false}
@@ -116,18 +150,14 @@ export function Dialog(props: DialogProps): ReactElement {
   );
 }
 
-function getOverlayClassName(modal: boolean | undefined): string {
-  if (modal === false) {
-    return "ui-dialog-overlay ui-dialog-overlay-modeless";
-  }
-  return "ui-dialog-overlay";
+function getOverlayClassName(modal: boolean | undefined, presentation: DialogPresentation): string {
+  const base = modal === false ? "ui-dialog-overlay ui-dialog-overlay-modeless" : "ui-dialog-overlay";
+  return `${base} ui-dialog-overlay-${presentation}`;
 }
 
-function getDialogClassName(resizable: boolean | undefined): string {
-  if (resizable === true) {
-    return "ui-dialog ui-dialog-resizable";
-  }
-  return "ui-dialog";
+function getDialogClassName(resizable: boolean | undefined, presentation: DialogPresentation): string {
+  const base = resizable === true ? "ui-dialog ui-dialog-resizable" : "ui-dialog";
+  return `${base} ui-dialog-${presentation}`;
 }
 
 function getBodyClassName(extra: string | undefined): string {

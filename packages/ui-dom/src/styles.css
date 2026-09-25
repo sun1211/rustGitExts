@@ -1,3 +1,4 @@
+@import "./skins/mac.css";
 /*
  * @gitext/ui-dom primitives. Dense, desktop-classic metrics from the original WinForms UI (9pt =
  * 12px text, 23px text boxes, 75x23 buttons, 22px menu/tool strips). Every color is a
@@ -8,6 +9,16 @@
   flex: none;
   image-rendering: -webkit-optimize-contrast;
   vertical-align: middle;
+}
+.ui-icon-mono {
+  display: inline-block;
+  background-color: currentColor;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  -webkit-mask-position: center;
+  mask-position: center;
+  -webkit-mask-size: contain;
+  mask-size: contain;
 }
 .ui-icon-blank {
   display: inline-block;
@@ -780,4 +791,32 @@
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
+}
+
+/* ---- Popover ---------------------------------------------------------------------------- */
+
+.ui-popover {
+  position: fixed;
+  z-index: 4000;
+  display: flex;
+  flex-direction: column;
+  max-height: min(420px, calc(100vh - 16px));
+  padding: 6px;
+  color: var(--gitext-foreground, #1a1a1a);
+  background: var(--gitext-background-raised, #fff);
+  border: 1px solid var(--gitext-border, #d4d4d4);
+  border-radius: 4px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.25);
+  font-size: 12px;
+  -webkit-app-region: no-drag;
+}
+:root[data-skin="mac"] .ui-popover {
+  padding: 8px;
+  font-size: 13px;
+  background: color-mix(in srgb, var(--c-content) 94%, transparent);
+  -webkit-backdrop-filter: blur(24px) saturate(1.8);
+  backdrop-filter: blur(24px) saturate(1.8);
+  border: 1px solid var(--c-separator);
+  border-radius: 10px;
+  box-shadow: 0 10px 30px var(--c-shadow);
 }

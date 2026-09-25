@@ -32,3 +32,19 @@ describe("settings registry", () => {
     expect(buildSettingPatch(settings, generic, 500)).toEqual({ values: { "general.maxCommits": 500 } });
   });
 });
+
+describe("macOS-related settings", () => {
+  it("reads interface style, dock badge, notifications and terminal with safe defaults", async () => {
+    const { interfaceStyleOf, dockBadgeModeOf, notificationModeOf, terminalAppOf } = await import("../../../src/features/settings/registry.js");
+    const base = getDefaultAppSettings();
+    expect(interfaceStyleOf(base)).toBe("native");
+    expect(dockBadgeModeOf(base)).toBe("off");
+    expect(notificationModeOf(base)).toBe("inactive");
+    expect(terminalAppOf(base)).toBe("Terminal");
+    const custom = { ...base, values: { "appearance.interfaceStyle": "classic", "appearance.dockBadge": "changes", "appearance.notifications": "never", "browse.terminalApp": " iTerm " } };
+    expect(interfaceStyleOf(custom)).toBe("classic");
+    expect(dockBadgeModeOf(custom)).toBe("changes");
+    expect(notificationModeOf(custom)).toBe("never");
+    expect(terminalAppOf(custom)).toBe("iTerm");
+  });
+});

@@ -1,0 +1,72 @@
+# How the automation works
+
+## Layers
+
+| Layer | Tool | Where | Needs a display? | Tests |
+|---|---|---|---|---|
+| Pure logic (git parsers, services, menu model, keymaps, rules) | Vitest | `packages/core/test` | no | ~480 |
+| Shared UI components | Vitest + Testing Library (jsdom) | `packages/ui-dom/test` | no | ~28 |
+| Desktop-only logic (icon coverage, packaging config) | Vitest | `apps/desktop/test` | no | ~10 |
+| The app end to end | Vitest + Playwright (`_electron`) | `apps/desktop/e2e` | **yes** | ~115 |
+| Screenshot baselines (macOS skin) | Vitest + pixelmatch | `apps/desktop/e2e/visual` | **yes** | 4 |
+| Architecture and style rules | tsc, ESLint, dependency-cruiser | whole repo | no | n/a |
+
+Counts are as of the last full run; the exact numbers are printed by each command.
+
+## How an end-to-end test works
+
+```
+vitest (Node)  ──launch──►  Electron  (dist/main/index.mjs, the BUILT app)
+     │                          │  main process: git, files, native menu, Dock, updater
+     │  Playwright drives       │
+     ├────────────────────────► renderer page (React UI): click, type, read text
+     │                          │
+     └── app.evaluate(...) ───► runs a function INSIDE the main process (native menu, dialogs, window)
+```
+
+- **`launchApp()`** starts a fresh app with an empty, temporary `--user-data-dir`, so every suite
+  begins from a clean state (no recent repositories, default settings).
+- **Real repositories.** `makeRepo()` creates a temp folder with `git init`; `commitFile()` and `git()`
+  build history with real git. Remotes are real bare repositories on disk, or a local smart-HTTP
+  server (`support/git-http-server.ts`) that demands a password.
+- **The app is driven through the UI** (clicks by `data-testid`), and the outcome is **checked with git
+  itself** (`git log`, `git status`…) or with what the page shows. That is why the tests catch real
+  breakage instead of only checking that a button exists.
+- **`callBridge()`** calls the app's own service methods directly (for setup that has no UI worth
+  testing, e.g. `openRepository`, `updateSettings`).
+- **Native things** (the macOS menu bar, native context menus, message sheets, Dock badge) cannot be
+  clicked by Playwright. The tests read them from the main process with `app.evaluate` and stub the
+  ones that would block (`stubContextMenus`, `stubMessageSheets`).
+
+## Two interface styles
+
+The app has a **Classic** layout (Windows-style: in-window menu strip, DOM dialogs; used on Windows and
+Linux and by macOS users who choose it) and a **Native** macOS layout.
+
+- `launchApp()` starts in **Classic** by default on every OS (`GITEXT_INTERFACE_STYLE=classic`), so
+  the bulk of the suites test the same UI everywhere.
+- A suite that tests the native layout starts with `launchApp({ GITEXT_INTERFACE_STYLE: "native" })`
+  and is wrapped in `describe.skipIf(process.platform !== "darwin")`.
+
+## Environment variables the app understands (for tests)
+
+| Variable | Effect |
+|---|---|
+| `GITEXT_INTERFACE_STYLE=classic\|native` | Forces the interface style regardless of the setting |
+| `GITEXT_NO_QUIT_PROMPT=1` | Quitting never asks "an operation is still running" (the harness sets it so `app.close()` cannot hang) |
+| `GITEXT_UPDATE_FEED=<url>` | Points the auto-updater at a generic feed (used by the packaged-app test) |
+| `GITEXT_DEV_SERVER_URL` | Loads the renderer from the Vite dev server (`pnpm dev`) instead of the built files |
+
+The harness also passes `--use-mock-keychain` so tests never touch your real Keychain.
+
+## What the tests deliberately do not cover
+
+- Anything that needs a person's eyes on **native chrome**: the real rendered menu bar, traffic-light
+  position, vibrancy, Dock, real notifications, and real key presses that go through a native menu
+  accelerator (Playwright key events do not trigger native accelerators; the tests assert the
+  accelerator strings instead).
+- Signing, notarization and installing an update on a signed build.
+- Windows/Linux-specific behavior beyond what the Classic suites exercise (CI runs Linux; Windows is
+  not in the matrix yet).
+
+Those are the manual items in [`release-verification.md`](release-verification.md).

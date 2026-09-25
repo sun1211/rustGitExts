@@ -1,5 +1,7 @@
 # Desktop feature checklist (trace · test · verify)
 
+How to run and write the automated tests: [`../testing/`](../testing/README.md).
+
 Use this to review `apps/desktop` (and the shared code behind it) without missing anything. It is
 built from the code as of 2026-09-25, not from memory: menus from `browse/menus.ts`, toolbars from
 `browse/toolbars.tsx`, context menus from `revision-grid/grid-context-menu.ts`,
@@ -35,9 +37,13 @@ Legend: `[ ]` not checked · `[x]` verified · `[~]` partly · `[-]` not applica
 - [ ] `pnpm lint:render`: no inline conditions in JSX (`?:`, `&&`, `||`, `??`, IIFE) anywhere in `*.tsx`
 - [ ] `pnpm boundaries`: no dependency violations, no cycles (`core ← protocol/react ← ui-dom ← apps/*`)
 - [ ] `pnpm --filter @gitext/core test`: 380+ tests
-- [ ] `pnpm --filter @gitext/ui-dom test`: menu-model, tree-view, dialog
+- [ ] `pnpm --filter @gitext/ui-dom test`: menu-model, tree-view, dialog, popover, native-menu-host, tool-strip
+- [ ] `pnpm --filter @gitext/desktop test`: icon coverage, text filter, packaging config
 - [ ] `pnpm --filter @gitext/desktop build` then e2e (needs a display; `xvfb-run` on Linux):
-      `npx vitest run --config vitest.e2e.config.ts` in `apps/desktop`: 8 files, 64 tests
+      `pnpm --filter @gitext/desktop test:e2e` (or `npx vitest run --config vitest.e2e.config.ts` in
+      `apps/desktop`): 15 files, 115 tests on macOS (the macOS-only files skip elsewhere)
+- [ ] macOS extras: `pnpm --filter @gitext/desktop test:visual` (screenshot baselines, run alone) and, after
+      `pnpm --filter @gitext/desktop dist:mac:dir`, `e2e/packaged-app.test.ts` (packaged app)
 - [ ] Failures leave `apps/desktop/test-results/*.png`: open them before debugging
 - [ ] Rules spot check (CLAUDE.md): no git argv built in apps; `undefined` not `null`; no default
       exports; `.js` import extensions; comments on non-trivial logic; no credentials in logs
@@ -79,7 +85,9 @@ Legend: `[ ]` not checked · `[x]` verified · `[~]` partly · `[-]` not applica
 ## 3. Menu strip (browse window)
 
 Check each entry: label, icon, shortcut text, enabled/disabled state, action, and that the
-in-progress-operation gating disables it when it must (`canStartNewOperation`).
+in-progress-operation gating disables it when it must (`canStartNewOperation`). This section
+describes the **classic** menu strip (Windows, Linux, macOS Classic); on macOS with the Native style
+the same commands live in the native menu bar, regrouped: see §28.1.
 
 ### 3.1 Start
 - [ ] Create new repository… (§16 init) · Open… `Ctrl+O` · Favorite repositories (or “(none)”)
@@ -114,7 +122,7 @@ in-progress-operation gating disables it when it must (`canStartNewOperation`).
 ### 3.6 View
 - [ ] Show all branches / current branch only / filtered branches (radio behavior, checked state)
 - [ ] Show reflog · Show only first parent
-- [ ] Column toggles: author name, date, commit ID, author avatars (persist after restart)
+- [ ] Column toggles: revision graph (on by default), author name, date, commit ID, author avatars (persist after restart) `E2E:browse`
 - [ ] Show left panel · Show lower pane · Commit info position (below / left / right)
 - [ ] Git command log `F12`
 
@@ -434,7 +442,10 @@ Pages (each: renders, every control edits and persists, defaults match the origi
 ## 19. Hotkeys
 
 Default map (`mod` = Cmd on macOS, Ctrl elsewhere). Verify each fires, and that it does **not** fire
-while typing in a text field unless it is a non-character key (e.g. `F5`).
+while typing in a text field unless it is a function key or explicitly allowed (Commit's ⌘⏎). The
+macOS defaults differ (⌥⌘↓/↑ for Pull/Push, ⌘R Refresh, ⇧⌘G Go to commit …): see
+`docs/plan/02-mac-native/menu-spec.md` §5. Go to current revision (Ctrl+Shift+H) and Checkout
+revision (Ctrl+Shift+K) moved off Ctrl+Shift+C / Ctrl+Shift+O, which Cherry pick / File Explorer use `E2E:hotkeys`.
 
 - [ ] **Browse**: `F5` refresh · `mod+Shift+F` fetch · `mod+↓` pull · `mod+↑` push · `mod+.` checkout branch ·
       `mod+G` go to commit · `mod+Shift+C` go to current revision · `mod+F` find · `F12` command log ·
@@ -527,6 +538,80 @@ Gravatar/custom avatar providers · i18n catalog and language switch · first-ru
 `GitExtensions.settings` import · built-in 3-way merge view · go-to-line · encodings picker ·
 contributors and command-line-help dialogs · PuTTY error dialog · Windows shell extension ·
 signed installers and auto-update · web / agent / mobile apps.
+
+## 28. macOS (native skin): the Mac application
+
+Run this section on a Mac, on the packaged build for the items marked 📦, in light **and** dark,
+and once with **Interface style = Classic** (Settings ▸ Appearance ▸ General, restart) to confirm the
+old layout still works. Tags as above (`E2E:native-menu`, `E2E:native-ui`, …).
+
+### 28.1 Menu bar (native) `E2E:native-menu`
+- [ ] Top level: GitExt · File · Edit · View · Repository · Changes · Branch · Remote · History · Window · Help, and **no** menu strip inside the window (browse window and Dashboard)
+- [ ] GitExt: About GitExt (panel shows name, version, credits), Check for Updates… (📦 only when a feed is configured), **Settings… ⌘,**, Services, Hide ⌘H, Hide Others ⌥⌘H, Quit ⌘Q
+- [ ] File: New Repository… ⌘N · Open Repository… ⌘O (sheet folder picker) · Open Recent (lists repositories, Clear Menu) · Favorites · Clone… ⌥⌘N · Close Repository ⌘W
+- [ ] Edit: Undo/Redo/Cut/Copy/Paste/Select All work in text fields; Find in List… ⌘F; Filter Commits… ⌥⌘F; Copy ▸ hash/short/message/author/date; the system adds Start Dictation and Emoji & Symbols
+- [ ] View: branch modes (radio), Reflog, First Parent, Columns ▸ (check marks), Show/Hide Sidebar ⌥⌘S and Details ⌥⌘J (label flips), Details Position, zoom ⌘0 ⌘+ ⌘-, Enter Full Screen ⌃⌘F; Reload and Developer Tools **only in dev builds** 📦
+- [ ] Repository: Refresh ⌘R, Remote Repositories…, Submodules ▸, Worktrees…, Sparse Checkout…, Edit ▸ files, Maintenance ▸, Show in Finder ⌥⌘R, Open in Terminal ⌥⌘T, Show Command Log ⌥⌘L, Repository Settings…
+- [ ] Changes: Commit… ⌥⌘C, Undo Last Commit…, Stash ▸ (⇧⌘S), Reset Changes…, Clean…, Add Files…, Patches ▸, Resolve Conflicts…
+- [ ] Branch: New Branch… ⇧⌘B, Checkout Branch… ⌥⌘B, Delete…, Merge into Current… ⌥⌘M, Rebase…, Cherry Pick… ⇧⌘C, Revert… ⇧⌘R, Tags, Checkout Revision… ⇧⌘K, Archive…, **In Progress ▸** Resolve / Continue / Skip / Abort (labels name the operation)
+- [ ] Remote: Fetch ⇧⌘F, Fetch All, Fetch and Prune All, Pull… ⌥⌘↓, Pull (Merge/Rebase), Push… ⌥⌘↑, Manage Remotes…
+- [ ] History: Go to Current Revision ⇧⌘H, Go to Commit… ⇧⌘G, Parent ⌘[ / Child ⌘], Merge Base, Compare ▸, File History…, Blame…, Find in Commit Files…, Reflog…, Bisect ▸, Advanced Filter…, Reset Filters
+- [ ] Window: Minimize ⌘M, Zoom, Show Dashboard ⇧⌘D, Bring All to Front, window list; Help: search field, User Manual, Keyboard Shortcuts…, Changelog, Translate, Donate, Report an Issue…
+- [ ] Repository items are **disabled** (not hidden) on the Dashboard; File ▸ Open/New/Clone stay enabled
+- [ ] State: Undo Last Commit off during a merge/rebase; In Progress items enabled only in the matching state; Bisect items by state; Compare/Go to Merge Base by selection count `E2E:native-menu`
+- [ ] Accelerators follow the keymap: rebinding in Settings ▸ Hotkeys updates the menu without restart `E2E:native-menu`
+- [ ] Real key presses: every shortcut above fires exactly once (also with focus in the sidebar and the grid); none steals ⌘C/⌘V/⌘Z/⌘A or ⌘↑/↓ in text fields
+- [ ] ⌘. cancels a sheet or panel; Esc too `E2E:native-ui`
+- [ ] Menu bar behaves in full screen (auto-hide) and with VoiceOver / ⌃F2
+
+### 28.2 Window and layout
+- [ ] Traffic lights sit in the toolbar, aligned; the window drags by the empty toolbar area, every toolbar control still clicks `E2E:native-ui` (computed regions)
+- [ ] Toolbar (52 px): sidebar toggle, repository ▾, branch popover, refresh, pull ▾, push (↑↓ badge), commit (count), stash ▾, Show in Finder, Open in Terminal
+- [ ] Full screen removes the traffic-light inset; inactive window shows gray selection
+- [ ] Sidebar is a translucent source list with section headers (BRANCHES, REMOTES…), selection follows window focus 📦
+- [ ] Reduced transparency → solid sidebar; Reduced motion → no sheet animation; Increase contrast readable
+- [ ] Window position, size and full-screen state come back after a restart `E2E:session-restore`
+- [ ] Window title reads `repo — branch` (Window menu, Mission Control); edited dot while there are changes; Dashboard title `GitExt` `E2E:native-ui`
+- [ ] Dashboard: welcome layout, repository list with sections, drag a folder onto it
+- [ ] Details pane tabs look segmented; splitters are hairlines with a wider grab area
+
+### 28.3 Look
+- [ ] Colors follow light/dark and the accent color live (System Settings ▸ Appearance) `E2E:native-ui` (theme)
+- [ ] Theme setting Dark/Light forces the appearance for menus, scrollbars and the window; System follows macOS
+- [ ] Icons are monochrome template icons that follow text color, selection and dark mode; nothing renders blank
+- [ ] System font 13 px, SF Mono for diff/blame/log; sentence-case labels; no `&` mnemonics anywhere
+- [ ] Buttons, text fields, checkboxes, tabs, tables, banners, tooltips look native; the default button is accent-filled
+- [ ] Screenshot baselines match (`test:visual`): browse light/dark, sheet, diff
+
+### 28.4 Native menus, sheets and pickers
+- [ ] Every right-click menu (grid, sidebar, file lists, commit info, dashboard, toolbar drop-downs) is a native menu with the same items, ✓ marks and submenus `E2E:native-ui`
+- [ ] Confirm and alert are native sheets: destructive ones default to Cancel, Cancel is left of the action; “Undo Last Commit…” asks `E2E:native-ui`
+- [ ] Small forms are sheets under the toolbar (Cancel left of the default button, no ×); big tools (Settings, Commit, Rebase, Stash, History…) are titled panels `E2E:native-ui`
+- [ ] Folder pickers are sheets, can create folders, start in `~/Developer` when it exists
+- [ ] Branch popover (toolbar): search, current branch checked, New Branch…, Checkout… `E2E:native-ui`
+- [ ] Space on a selected file opens Quick Look (working tree and committed files); “Quick Look” in the file menu `E2E:native-ui`
+- [ ] Drag a changed file out of the list to the Desktop copies it; drag a folder onto the window/Dashboard opens it `E2E:native-ui`
+
+### 28.5 macOS integration
+- [ ] Dock: menu lists recent repositories + New/Open/Clone; badge shows changed files when Settings ▸ Appearance ▸ Dock badge is on `E2E:native-ui`; bounce and notification when a fetch/push/clone finishes in the background (Notifications setting)
+- [ ] Quit (⌘Q) during a running operation asks first
+- [ ] Open Recent and the Dock menu match the app's recent list; Clear Menu clears both
+- [ ] Finder ▸ Open With ▸ GitExt, dropping a folder on the Dock icon, `open -a GitExt <dir>`, `open "gitext://open?path=<dir>"` (cold start and running) 📦; bad input is refused with a notice `E2E:native-ui`
+- [ ] Open in Terminal uses Settings ▸ Browse ▸ Terminal application (Terminal, iTerm, Warp…); paths with spaces work
+- [ ] Credentials: first fetch asks, `osxkeychain` stores, no second prompt, a rejected password is erased; secret never in the command log `E2E:credential-helper`
+- [ ] Optional Finder Quick Action ([`docs/release/finder-quick-action.md`](../release/finder-quick-action.md))
+
+### 28.6 Packaged app 📦
+- [ ] Name, icon and About panel say GitExt; `Info.plist` has document types, `gitext` scheme, minimum macOS 12 `E2E:packaged-app`
+- [ ] No Reload/Developer Tools in the menu `E2E:packaged-app`
+- [ ] Universal (arm64 + x64) DMG opens and runs on both architectures
+- [ ] Signed and notarized: `codesign --verify --deep --strict`, `spctl --assess`, `xcrun stapler validate` pass on a clean Mac ([`docs/release/mac-signing.md`](../release/mac-signing.md))
+- [ ] Update check against a feed finds a newer version `E2E:packaged-app`; download → restart → new version on a signed build; hidden when no feed is configured
+
+### 28.7 Accessibility
+- [ ] VoiceOver: [`macos-accessibility-script.md`](macos-accessibility-script.md) completed with no blockers
+- [ ] Full Keyboard Access reaches every toolbar, sidebar, grid and dialog control
+- [ ] Icon-only toolbar buttons have accessible names `UNIT` (tool-strip)
 
 ## Review sign-off
 

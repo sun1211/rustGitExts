@@ -6,7 +6,7 @@ shared working protocol.
 | Folder | Plan | State |
 |---|---|---|
 | [`01-master-parity/`](01-master-parity/README.md) | **Master plan.** Rebuild Git Extensions as GitExt: shared `@gitext/core`, desktop (Electron) at full parity, then agent + web, mobile, browser mode. Phases 0–9, 182 cards. Includes the reference of the original UI layout and the UI gap analysis. | Desktop parity implemented (see its [`PROGRESS.md`](01-master-parity/PROGRESS.md) and [gap analysis](01-master-parity/phase-6-ui-migration-gap-analysis.md)); web, mobile and agent not started |
-| [`02-mac-native/`](02-mac-native/README.md) | **macOS-native refinement.** Make the desktop app look and behave like a real Mac application (native menu bar, unified title bar and sidebar, system colors, native context menus and sheets, Dock/Finder/Keychain integration, signed and notarized universal build) while Windows and Linux keep the current classic UI. Phases M0–M6. | Planned (study done, no code yet) |
+| [`02-mac-native/`](02-mac-native/README.md) | **macOS-native refinement.** Make the desktop app look and behave like a real Mac application (native menu bar, unified title bar and sidebar, system colors, native context menus and sheets, Dock/Finder/Keychain integration, signed and notarized universal build) while Windows and Linux keep the current classic UI. Phases M0–M6, 48 cards. | Implemented (44 done, 2 in review, 2 waiting on a human): see [`IMPLEMENTATION.md`](02-mac-native/IMPLEMENTATION.md) |
 
 ## How to work with the plans
 

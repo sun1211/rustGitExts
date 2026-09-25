@@ -123,6 +123,12 @@ export const SETTINGS_PAGES: readonly SettingsPageDef[] = [
           bool("appearance.autoScale", "Auto scale user interface when high DPI is used", true),
           choice("appearance.truncatePath", "Truncate long filenames", "compact", [c("none", "None"), c("compact", "Compact"), c("trimStart", "TrimStart"), c("fileNameOnly", "FileNameOnly")]),
           num("appearance.fontSizePx", "Interface font size (px)", 13, { min: 10, max: 24, path: "appearance.fontSizePx" }),
+          choice("appearance.interfaceStyle", "Interface style (macOS)", "native", [c("native", "Native (macOS look and menu bar)"), c("classic", "Classic (Windows-style layout)")], {
+            restartRequired: true,
+            hint: "Only affects macOS. Native uses the system menu bar, title bar and colors; Classic keeps the original Git Extensions layout.",
+          }),
+          choice("appearance.dockBadge", "Dock badge (macOS)", "off", [c("off", "Off"), c("changes", "Number of changed files"), c("aheadBehind", "Commits to push")]),
+          choice("appearance.notifications", "Notify when a background operation finishes (macOS)", "inactive", [c("never", "Never"), c("inactive", "Only when GitExt is not the active app"), c("always", "Always")]),
         ],
       },
       {
@@ -338,6 +344,7 @@ export const SETTINGS_PAGES: readonly SettingsPageDef[] = [
         title: "General",
         settings: [
           choice("browse.defaultShell", "Default shell", "default", [c("default", "System default")]),
+          str("browse.terminalApp", "Terminal application (macOS)", "Terminal", { hint: "Name of the app used by Open in Terminal, e.g. Terminal, iTerm, Warp, Ghostty." }),
           bool("browse.fileHistoryInMain", "Show file history in the main window", false),
           bool("browse.blameInDiffViewer", "Show blame in diff viewer", false),
           bool("browse.showGitGrep", "Show 'Find in commit files using git-grep'", false),
@@ -573,4 +580,29 @@ function readPath(settings: AppSettings, path: string): SettingValue | undefined
     return cursor;
   }
   return undefined;
+}
+
+export type InterfaceStyle = "native" | "classic";
+
+/** The user's interface-style choice (macOS only ever looks at it). */
+export function interfaceStyleOf(settings: AppSettings): InterfaceStyle {
+  return settings.values["appearance.interfaceStyle"] === "classic" ? "classic" : "native";
+}
+
+export type DockBadgeMode = "off" | "changes" | "aheadBehind";
+export type NotificationMode = "never" | "inactive" | "always";
+
+export function dockBadgeModeOf(settings: AppSettings): DockBadgeMode {
+  const value = settings.values["appearance.dockBadge"];
+  return value === "changes" || value === "aheadBehind" ? value : "off";
+}
+
+export function notificationModeOf(settings: AppSettings): NotificationMode {
+  const value = settings.values["appearance.notifications"];
+  return value === "never" || value === "always" ? value : "inactive";
+}
+
+export function terminalAppOf(settings: AppSettings): string {
+  const value = settings.values["browse.terminalApp"];
+  return typeof value === "string" && value.trim().length > 0 ? value.trim() : "Terminal";
 }

@@ -7,6 +7,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactElement } from "react";
 import { createPortal } from "react-dom";
 import { Icon } from "./icon.js";
+import { toNativeMenu, useNativeMenuHost } from "./native-menu-host.js";
 import { isSeparator, normalizeMenu, resolveMenuSource, stripMnemonic, type MenuEntry, type MenuItemSpec, type MenuSource } from "./menu-model.js";
 
 const SUBMENU_OPEN_DELAY_MS = 120;
@@ -437,15 +438,29 @@ export interface ContextMenuController {
 
 export function useContextMenu(): ContextMenuController {
   const [state, setState] = useState<{ readonly x: number; readonly y: number; readonly entries: readonly MenuEntry[] } | undefined>(undefined);
+  const host = useNativeMenuHost();
   const close = useCallback(() => setState(undefined), []);
-  const show = useCallback((event: { readonly clientX: number; readonly clientY: number; readonly preventDefault: () => void }, source: MenuSource) => {
-    event.preventDefault();
-    const entries = resolveMenuSource(source);
-    if (entries.length === 0) {
-      return;
-    }
-    setState({ x: event.clientX, y: event.clientY, entries });
-  }, []);
+  const show = useCallback(
+    (event: { readonly clientX: number; readonly clientY: number; readonly preventDefault: () => void }, source: MenuSource) => {
+      event.preventDefault();
+      const entries = resolveMenuSource(source);
+      if (entries.length === 0) {
+        return;
+      }
+      // A shell that can pop real OS menus (macOS) draws the menu; the page keeps the callbacks
+      if (host !== undefined) {
+        const plan = toNativeMenu(entries);
+        void host.show(plan.items, { x: event.clientX, y: event.clientY }).then((id) => {
+          if (id !== undefined) {
+            plan.run(id);
+          }
+        });
+        return;
+      }
+      setState({ x: event.clientX, y: event.clientY, entries });
+    },
+    [host],
+  );
   return { show, close, element: renderContextMenu(state, close) };
 }
 

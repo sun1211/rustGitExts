@@ -6,6 +6,7 @@
 import { useState, type ReactElement, type ReactNode } from "react";
 import { Icon } from "./icon.js";
 import { MenuPopup } from "./menu.js";
+import { toNativeMenu, useNativeMenuHost } from "./native-menu-host.js";
 import { resolveMenuSource, stripMnemonic, type MenuSource } from "./menu-model.js";
 
 export type ToolStripDisplay = "icon" | "text" | "both";
@@ -83,6 +84,7 @@ export interface ToolStripProps {
 export function ToolStrip(props: ToolStripProps): ReactElement {
   const [openMenu, setOpenMenu] = useState<{ readonly id: string; readonly rect: DOMRect; readonly source: MenuSource } | undefined>(undefined);
   const items = removeRedundantSeparators(props.items.filter(isVisibleItem));
+  const nativeHost = useNativeMenuHost();
 
   function renderItem(item: ToolStripItem, index: number): ReactElement {
     switch (item.kind) {
@@ -118,6 +120,7 @@ export function ToolStrip(props: ToolStripProps): ReactElement {
         type="button"
         className={getButtonClassName(item)}
         title={item.tooltip}
+        aria-label={getAccessibleName(item)}
         disabled={item.disabled}
         aria-pressed={item.checked}
         data-testid={`toolbar-${item.id}`}
@@ -129,7 +132,18 @@ export function ToolStrip(props: ToolStripProps): ReactElement {
   }
 
   function openDropdown(id: string, source: MenuSource, element: HTMLElement): void {
-    setOpenMenu({ id, source, rect: element.getBoundingClientRect() });
+    const rect = element.getBoundingClientRect();
+    // On macOS the drop-down is a native menu popped just under the button
+    if (nativeHost !== undefined) {
+      const plan = toNativeMenu(resolveMenuSource(source));
+      void nativeHost.show(plan.items, { x: rect.left, y: rect.bottom }).then((chosen) => {
+        if (chosen !== undefined) {
+          plan.run(chosen);
+        }
+      });
+      return;
+    }
+    setOpenMenu({ id, source, rect });
   }
 
   function renderSplit(item: ToolStripSplitItem): ReactElement {
@@ -139,6 +153,7 @@ export function ToolStrip(props: ToolStripProps): ReactElement {
           type="button"
           className={getButtonClassName(item)}
           title={item.tooltip}
+          aria-label={getAccessibleName(item)}
           disabled={item.disabled}
           aria-pressed={item.checked}
           data-testid={`toolbar-${item.id}`}
@@ -166,6 +181,7 @@ export function ToolStrip(props: ToolStripProps): ReactElement {
         type="button"
         className={getButtonClassName(item)}
         title={item.tooltip}
+        aria-label={getAccessibleName(item)}
         disabled={item.disabled}
         data-testid={`toolbar-${item.id}`}
         onClick={(event) => openDropdown(item.id, item.menu, event.currentTarget)}
@@ -242,6 +258,12 @@ function isVisibleItem(item: ToolStripItem): boolean {
     return true;
   }
   return item.hidden !== true;
+}
+
+/** A button with only an icon is named by its tooltip (VoiceOver would otherwise read nothing). */
+function getAccessibleName(item: { readonly label?: string | undefined; readonly tooltip?: string | undefined; readonly display?: ToolStripDisplay | undefined }): string | undefined {
+  const showsText = item.label !== undefined && item.display !== "icon";
+  return showsText ? undefined : item.tooltip;
 }
 
 function removeRedundantSeparators(items: readonly ToolStripItem[]): readonly ToolStripItem[] {

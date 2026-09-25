@@ -441,6 +441,14 @@ flowchart LR
   - Windows: `%ProgramFiles%\Git\cmd\git.exe`, the registry `GitForWindows` key, then PATH
 - **Windows** (Electron `BrowserWindow`): the browse window per repo; separate windows for File History, Blame, Settings, and optionally Commit (matching the original's independent forms). All other dialogs are in-window modals.
 
+#### Platform skins (macOS)
+
+The renderer is one React app with two skins, chosen by `data-skin` on `<html>` (`mac` on macOS with
+the Native interface style, `classic` everywhere else). Menus are one declarative spec rendered
+natively on macOS and in the window elsewhere; the macOS look is CSS plus a few injected behaviors
+(sheets, native context menus, template icons). Windows and Linux are unchanged. Design and decisions:
+[ADR 0017](adr/0017-platform-skins-and-native-menu.md); plan: [`plan/02-mac-native`](plan/02-mac-native/README.md).
+
 ### 6.2 Agent (`apps/server`): the headless full engine
 
 - It is a Node process that runs **the same composition as desktop main**, minus OS integration. It serves `@gitext/protocol` over **WebSocket (JSON-RPC 2.0 + binary stream frames)**.

@@ -9,3 +9,5 @@ export * from "./tab-control.js";
 export * from "./tree-view.js";
 export * from "./virtual-grid.js";
 export * from "./list-box.js";
+export * from "./native-menu-host.js";
+export * from "./popover.js";
