@@ -13,6 +13,8 @@ export * from "./reset-clean-service.js";
 export * from "./remote-service.js";
 export * from "./merge-rebase-service.js";
 export * from "./repo-tools-service.js";
+export * from "./scripts-service.js";
+export * from "./hotkey-service.js";
 export * from "./settings-service.js";
 export * from "./repo-history-service.js";
 export * from "./workspace-service.js";

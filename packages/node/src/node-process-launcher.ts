@@ -8,11 +8,23 @@
 import { spawn } from "node:child_process";
 import type { LaunchKind, LaunchRequest, LaunchResult, ProcessLauncher } from "@gitext/core/interfaces";
 
-const SUPPORTED_KINDS: readonly LaunchKind[] = ["difftool", "mergetool", "editor", "gitk", "git-gui", "terminal"];
+const SUPPORTED_KINDS: readonly LaunchKind[] = ["difftool", "mergetool", "editor", "gitk", "git-gui", "terminal", "script"];
+
+/** A user script needs its real exit code (`Before*` events cancel on non-zero) and finishes on its own, so it's run attached rather than detached like the long-lived tools below. */
+function launchScript(request: LaunchRequest): Promise<LaunchResult> {
+  return new Promise((resolve) => {
+    const child = spawn(request.command, [...request.args], { cwd: request.cwd, stdio: "ignore" });
+    child.on("error", () => resolve({ exitCode: undefined }));
+    child.on("exit", (code) => resolve({ exitCode: code ?? undefined }));
+  });
+}
 
 export const nodeProcessLauncher: ProcessLauncher = {
   supports: new Set(SUPPORTED_KINDS),
   launch(request: LaunchRequest): Promise<LaunchResult> {
+    if (request.kind === "script") {
+      return launchScript(request);
+    }
     return new Promise((resolve) => {
       const child = spawn(request.command, [...request.args], {
         cwd: request.cwd,

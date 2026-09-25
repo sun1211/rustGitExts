@@ -60,7 +60,7 @@ export interface HttpClient {
   request<T>(request: HttpRequest, signal?: AbortSignal): Promise<HttpResponse<T>>;
 }
 
-export type LaunchKind = "difftool" | "mergetool" | "editor" | "gitk" | "git-gui" | "terminal" | "file-manager" | "browser";
+export type LaunchKind = "difftool" | "mergetool" | "editor" | "gitk" | "git-gui" | "terminal" | "file-manager" | "browser" | "script";
 export interface LaunchRequest {
   readonly kind: LaunchKind;
   readonly command: string;
