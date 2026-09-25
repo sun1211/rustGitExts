@@ -320,12 +320,31 @@
     color: var(--c-label-secondary);
   }
 
-  /* ---- Banners: inline notices ---- */
+  /*
+   * ---- Banners: inline notices ----
+   * Per docs/design/mac-refresh/ (theme.css `.banner-*`): a tint of the tone's color instead of the
+   * classic skin's flat, non-themed background, so the banner reads as accent/warning/danger/success
+   * rather than always "informational blue". `.ui-banner` (no tone suffix) is the info/default tone.
+   */
   .ui-banner {
     font-size: 13px;
+    color: var(--c-accent);
+    background: color-mix(in srgb, var(--c-accent) 12%, transparent);
     border-radius: 0;
     border-width: 0 0 1px;
     border-bottom: 1px solid var(--c-separator);
+  }
+  .ui-banner-warning {
+    color: var(--c-warning);
+    background: color-mix(in srgb, var(--c-warning) 14%, transparent);
+  }
+  .ui-banner-error {
+    color: var(--c-danger);
+    background: color-mix(in srgb, var(--c-danger) 12%, transparent);
+  }
+  .ui-banner-success {
+    color: var(--c-success);
+    background: color-mix(in srgb, var(--c-success) 13%, transparent);
   }
 
   /* ---- Menus drawn in the page (popovers, split-button menus; context menus are native) ---- */
