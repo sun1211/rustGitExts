@@ -8,29 +8,34 @@
  */
 
 :root[data-skin="mac"] {
-  /* ---- Fallback system colors: light appearance ---- */
-  --c-label: rgba(0, 0, 0, 0.85);
-  --c-label-secondary: rgba(0, 0, 0, 0.5);
-  --c-label-tertiary: rgba(0, 0, 0, 0.25);
-  --c-label-quaternary: rgba(0, 0, 0, 0.1);
-  --c-window: #ececec;
+  /*
+   * ---- Fallback system colors: light appearance ----
+   * Refined per docs/design/mac-refresh/ (theme.css): a softer near-black label scale (20,20,22
+   * instead of pure black) and slightly deeper, less saturated accent/danger/success/warning than the
+   * stock system blue/red/green/orange, for a calmer look when the real NSColor is unavailable.
+   */
+  --c-label: rgba(20, 20, 22, 0.9);
+  --c-label-secondary: rgba(20, 20, 22, 0.58);
+  --c-label-tertiary: rgba(20, 20, 22, 0.32);
+  --c-label-quaternary: rgba(20, 20, 22, 0.1);
+  --c-window: #f4f4f6;
   --c-content: #ffffff;
-  --c-separator: rgba(0, 0, 0, 0.1);
+  --c-separator: rgba(20, 20, 22, 0.09);
   --c-control: #ffffff;
-  --c-control-text: rgba(0, 0, 0, 0.85);
-  --c-accent: #007aff;
-  --c-selection: #0064e1;
+  --c-control-text: rgba(20, 20, 22, 0.9);
+  --c-accent: #0670e0;
+  --c-selection: #0670e0;
   --c-selection-text: #ffffff;
-  --c-selection-inactive: #dcdcdc;
+  --c-selection-inactive: #e2e2e6;
   --c-link: #0068da;
-  --c-focus: rgba(0, 122, 255, 0.5);
+  --c-focus: rgba(6, 112, 224, 0.45);
   --c-find-highlight: #ffff00;
-  --c-placeholder: rgba(0, 0, 0, 0.25);
-  --c-danger: #d70015;
-  --c-success: #248a3d;
-  --c-warning: #b25000;
-  --c-overlay: rgba(0, 0, 0, 0.2);
-  --c-shadow: rgba(0, 0, 0, 0.28);
+  --c-placeholder: rgba(20, 20, 22, 0.32);
+  --c-danger: #d1293d;
+  --c-success: #1a8a53;
+  --c-warning: #b06400;
+  --c-overlay: rgba(20, 20, 22, 0.32);
+  --c-shadow: rgba(20, 20, 22, 0.28);
   --dur-sheet: 200ms;
   --dur-sidebar: 180ms;
 
@@ -38,24 +43,24 @@
 }
 
 :root[data-skin="mac"][data-appearance="dark"] {
-  --c-label: rgba(255, 255, 255, 0.85);
-  --c-label-secondary: rgba(255, 255, 255, 0.55);
-  --c-label-tertiary: rgba(255, 255, 255, 0.25);
-  --c-label-quaternary: rgba(255, 255, 255, 0.1);
-  --c-window: #323232;
-  --c-content: #1e1e1e;
-  --c-separator: rgba(255, 255, 255, 0.1);
-  --c-control: #4a4a4a;
-  --c-control-text: rgba(255, 255, 255, 0.85);
-  --c-accent: #0a84ff;
-  --c-selection-inactive: #464646;
+  --c-label: rgba(245, 245, 248, 0.92);
+  --c-label-secondary: rgba(245, 245, 248, 0.6);
+  --c-label-tertiary: rgba(245, 245, 248, 0.34);
+  --c-label-quaternary: rgba(245, 245, 248, 0.1);
+  --c-window: #1e1e21;
+  --c-content: #26262a;
+  --c-separator: rgba(245, 245, 248, 0.09);
+  --c-control: #323236;
+  --c-control-text: rgba(245, 245, 248, 0.92);
+  --c-accent: #3d99ff;
+  --c-selection-inactive: #3a3a3f;
   --c-link: #419cff;
-  --c-focus: rgba(10, 132, 255, 0.5);
-  --c-placeholder: rgba(255, 255, 255, 0.25);
-  --c-danger: #ff453a;
-  --c-success: #32d74b;
-  --c-warning: #ff9f0a;
-  --c-overlay: rgba(0, 0, 0, 0.4);
+  --c-focus: rgba(61, 153, 255, 0.5);
+  --c-placeholder: rgba(245, 245, 248, 0.34);
+  --c-danger: #ff6b6b;
+  --c-success: #4cd08a;
+  --c-warning: #ffb454;
+  --c-overlay: rgba(0, 0, 0, 0.5);
   --c-shadow: rgba(0, 0, 0, 0.55);
 }
 
