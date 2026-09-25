@@ -371,23 +371,23 @@ the same commands live in the native menu bar, regrouped: see §28.1.
 
 - [ ] Bisect dialog: Start · Mark good / bad · Skip · Stop; reaches the culprit commit `E2E:history-operations`
 - [ ] Reflog dialog: ref select, grid of entries, context menu (copy, revert, cherry-pick, create branch, reset) `E2E:history-operations`
-- [ ] File history: commits touching a file, detect/follow renames, Commit / Diff / View / Blame tabs `GAP`(no e2e)
-- [ ] Blame: per-line commit, previous-revision navigation, show author/date/line numbers/original path `GAP`(no e2e)
+- [ ] File history: commits touching a file, detect/follow renames, Commit / Diff / View / Blame tabs `E2E:file-history-blame`
+- [ ] Blame: per-line commit, previous-revision navigation, show author/date/line numbers/original path `E2E:file-history-blame`
 - [ ] Compare dialog: two revisions, swap, compare to merge base, file list + diff `E2E:browse`
-- [ ] Grep dialog: pattern, ignore case, results by file/line, jump to file `GAP`(no e2e)
+- [ ] Grep dialog: pattern, ignore case, results by file/line, jump to file `E2E:grep`
 
 ## 14. Patches, notes, archive, verify
 
-- [ ] Format patch: directory, commit list, output files `GAP`(no e2e)
-- [ ] Apply patch: file, ignore whitespace, sign-off; conflicts/`am` banner (Continue / Skip / Abort)
-- [ ] View patch file: file list + diff without applying
+- [ ] Format patch: directory, commit list, output files `E2E:patches`
+- [ ] Apply patch: file, ignore whitespace, sign-off; conflicts/`am` banner (Continue / Skip / Abort) `E2E:patches` (successful apply only — the mid-`am` conflict/banner path is still a gap)
+- [ ] View patch file: file list + diff without applying `E2E:patches`
 - [ ] Edit notes (`git notes`) saved and shown in commit info
 - [ ] Archive revision: revision, zip/tar, paths-only, changed-files-between mode
 - [ ] Recover lost objects: list dangling commits/blobs, options (unreachable, full check…), recover as branch/tag, remove dangling
 
 ## 15. Repository tools
 
-- [ ] Submodules dialog: list with status, add (remote, local path, branch), sync, update, pull, remove `GAP`(no e2e)
+- [ ] Submodules dialog: list with status, add (remote, local path, branch), sync, update, pull, remove `E2E:submodules` (Pull specifically is still a gap — its button has no test id)
 - [ ] Worktrees: list, create (existing branch or new branch, directory), open, delete, prune `E2E:repo-tools`
 - [ ] Sparse working copy: enable, cone mode, rules, disable `E2E:repo-tools`
 - [ ] Cleanup: modes (all / non-ignored / ignored), directories, include/exclude paths, Preview then Cleanup with confirmation `E2E:repo-tools`
