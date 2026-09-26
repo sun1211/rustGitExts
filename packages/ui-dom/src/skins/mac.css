@@ -1094,10 +1094,46 @@
   .ui-dialog-sheet.ui-dialog-titleless .ui-dialog-titlebar {
     display: none;
   }
-  /* The window's own controls dismiss sheets and panels (Cancel/Esc/⌘.); no ×, like macOS */
+  /*
+   * Every titled sheet and panel keeps a close button in its title bar, so a dialog whose footer has
+   * no Cancel (the Commit window, Settings, tool panels) can still be dismissed by mouse; Esc and ⌘.
+   * work as well. A titleless sheet hides its whole title bar and always carries its own Cancel.
+   */
   .ui-dialog-sheet .ui-dialog-close,
   .ui-dialog-panel .ui-dialog-close {
-    display: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    width: 22px;
+    height: 22px;
+    margin-left: auto;
+    padding: 0;
+    font-size: 15px;
+    line-height: 1;
+    color: var(--c-label-secondary);
+    background: transparent;
+    border-radius: 50%;
+  }
+  .ui-dialog-sheet .ui-dialog-close:hover,
+  .ui-dialog-panel .ui-dialog-close:hover {
+    color: var(--c-label);
+    background: var(--c-control-hover);
+  }
+  .ui-dialog-sheet .ui-dialog-close:active,
+  .ui-dialog-panel .ui-dialog-close:active {
+    background: var(--c-control-active);
+  }
+  /* The panel's title stays centered; the close button sits over its right edge */
+  .ui-dialog-panel .ui-dialog-titlebar {
+    position: relative;
+  }
+  .ui-dialog-panel .ui-dialog-close {
+    position: absolute;
+    right: 10px;
+    top: 50%;
+    margin-left: 0;
+    transform: translateY(-50%);
   }
   .ui-dialog-sheet .ui-dialog-body {
     display: flex;
