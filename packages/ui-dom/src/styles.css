@@ -164,6 +164,9 @@
   font-size: 11px;
   color: var(--gitext-foreground-muted, #5a5a5a);
 }
+.ui-toolstrip-caption {
+  color: var(--gitext-foreground-muted, #5a5a5a);
+}
 .ui-toolstrip-separator {
   align-self: stretch;
   width: 1px;
@@ -294,6 +297,42 @@
 .ui-textbox:disabled,
 .ui-select:disabled {
   opacity: 0.6;
+}
+/* A search field: in the classic skin just a bordered text box (the magnifier is a mac-skin detail) */
+.ui-search {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 5px;
+  background: var(--gitext-background, #fff);
+  border: 1px solid var(--gitext-border, #c8c8c8);
+  border-radius: 2px;
+}
+.ui-search-icon {
+  display: none;
+}
+.ui-search-input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  border: none;
+  outline: none;
+}
+.ui-search:focus-within {
+  outline: 1px solid var(--gitext-accent, #0078d4);
+  outline-offset: -1px;
+}
+.ui-search-invalid {
+  border-color: var(--gitext-danger, #d3000b);
+  background: var(--gitext-danger-subtle, #ffe5e5);
+}
+.ui-textbox-invalid {
+  border-color: var(--gitext-danger, #d3000b);
 }
 .ui-textarea {
   height: auto;
@@ -566,6 +605,34 @@
 .ui-splitter:focus-visible {
   background: var(--gitext-accent-subtle, #c3c3ff);
   outline: none;
+}
+
+/* A segmented control: in the classic skin, a row of ordinary toggle buttons */
+.ui-segmented {
+  display: inline-flex;
+  gap: 1px;
+}
+.ui-segmented-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 8px;
+  font: inherit;
+  font-size: 12px;
+  color: var(--gitext-foreground, #1a1a1a);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 2px;
+  cursor: default;
+}
+.ui-segmented-item:hover {
+  background: var(--gitext-accent-subtle, #c3c3ff);
+  border-color: var(--gitext-border, #d4d4d4);
+}
+.ui-segmented-item-on {
+  background: var(--gitext-accent-subtle, #c3c3ff);
+  border-color: var(--gitext-accent, #0078d4);
 }
 
 .ui-tabs {

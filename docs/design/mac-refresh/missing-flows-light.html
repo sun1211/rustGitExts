@@ -18,6 +18,7 @@ body{margin:0;}
   letter-spacing: 0.4px; text-transform: uppercase; padding: 3px 8px 3px 7px; border-radius: 6px; }
 .tag-missing { background: var(--danger-tint); color: var(--danger); }
 .tag-partial { background: var(--warning-tint); color: var(--warning); }
+.tag-done { background: var(--success-tint); color: var(--success); }
 .flow-title { font-size: 15px; font-weight: 650; color: var(--label); }
 .flow-used { font-size: 11.5px; color: var(--label-2); line-height: 1.5; }
 .flow-body { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
@@ -39,7 +40,7 @@ body{margin:0;}
 <div class="app " style="width:1280px;overflow:visible;background:var(--window);">
   <div style="padding:26px 30px 0;">
     <div class="t-title-lg">Still missing — implementation punch list</div>
-    <div class="t-sec" style="margin-top:4px;max-width:760px;line-height:1.6;">The four flows from <a href="flow-gaps-light.html">flow-gaps-light.html</a> that haven't shipped yet, pulled out on their own so this stays a short, current to-do list instead of mixed in with what's already done. "Current" is how the real app behaves as of this export; "Proposed" is the target, built only from tokens and classes already in <a href="theme.css">theme.css</a>.</div>
+    <div class="t-sec" style="margin-top:4px;max-width:760px;line-height:1.6;">The four flows from <a href="flow-gaps-light.html">flow-gaps-light.html</a> that were still open. <b style="color:var(--success);">All four have shipped</b> (see <code>COVERAGE.md</code>); kept as the record of what changed. "Current" is how the real app behaves as of this export; "Proposed" is the target, built only from tokens and classes already in <a href="theme.css">theme.css</a>.</div>
   </div>
 
   <div style="padding:6px 30px 30px;">
@@ -47,7 +48,7 @@ body{margin:0;}
     <!-- Destructive confirm dialog -->
     <div class="flow">
       <div class="flow-meta">
-        <span class="flow-tag tag-partial">Partial</span>
+        <span class="flow-tag tag-done">Done</span>
         <div class="flow-title">Destructive confirm dialog</div>
         <div class="flow-used">Used by: delete branch/tag/stash, discard changes, force push, abort rebase.</div>
       </div>
@@ -95,7 +96,7 @@ body{margin:0;}
     <!-- Progress dialog -->
     <div class="flow">
       <div class="flow-meta">
-        <span class="flow-tag tag-partial">Partial</span>
+        <span class="flow-tag tag-done">Done</span>
         <div class="flow-title">Push / pull / fetch / clone / rebase progress</div>
         <div class="flow-used">Used by: any long-running git command.</div>
       </div>
@@ -139,7 +140,7 @@ body{margin:0;}
     <!-- Changed-file tree stats -->
     <div class="flow">
       <div class="flow-meta">
-        <span class="flow-tag tag-missing">Missing</span>
+        <span class="flow-tag tag-done">Done</span>
         <div class="flow-title">Changed-file tree: per-file stats &amp; summary</div>
         <div class="flow-used">Used by: the Diff tab's file tree and the Commit dialog's staged/unstaged lists (same shared file list component).</div>
       </div>
@@ -174,7 +175,7 @@ body{margin:0;}
     <!-- Revision picker summary card -->
     <div class="flow">
       <div class="flow-meta">
-        <span class="flow-tag tag-partial">Partial</span>
+        <span class="flow-tag tag-done">Done</span>
         <div class="flow-title">Revision picker summary</div>
         <div class="flow-used">Used by: every "pick a base revision" field (create branch/tag, checkout, worktree add).</div>
       </div>

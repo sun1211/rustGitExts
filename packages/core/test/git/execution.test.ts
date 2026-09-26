@@ -26,6 +26,14 @@ describe("runGit", () => {
     expect(result.exitCode).toBe(1);
   });
 
+  it("reports stderr text to onStderr while running, and still returns the complete stderr", async () => {
+    const runner = new FakeGitRunner([{ stdout: new Uint8Array(), stderr: utf8("Writing objects:  62% (186/300)\r"), exitCode: 0 }]);
+    const seen: string[] = [];
+    const result = await runGit(runner, identityTextCodec, readCommand(["push", "--progress"]), { cwd: "/repo", onStderr: (text) => seen.push(text) });
+    expect(seen.join("")).toBe("Writing objects:  62% (186/300)\r");
+    expect(result.stderr).toBe("Writing objects:  62% (186/300)\r");
+  });
+
   it("passes the built argv straight to the runner", async () => {
     const runner = new FakeGitRunner([{ stdout: new Uint8Array(), stderr: new Uint8Array(), exitCode: 0 }]);
     await runGit(runner, identityTextCodec, readCommand(["log", "-z"]), { cwd: "/repo" });

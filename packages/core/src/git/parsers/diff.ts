@@ -77,24 +77,38 @@ export interface DiffNumstatEntry {
   readonly removed: number | undefined;
 }
 
-/** `--numstat -z`: `<added>\t<removed>\t<path>` per file, NUL-terminated; binary files use `-`. */
+/**
+ * `--numstat -z`: `<added>\t<removed>\t<path>` per file, NUL-terminated; binary files use `-`.
+ * A rename or copy (`-M`/`-C`) is the same record with an *empty* path, followed by the old and the
+ * new path as two more NUL-terminated tokens.
+ */
 export function parseDiffNumstat(text: string): readonly DiffNumstatEntry[] {
   const tokens = splitTokens(text);
   const results: DiffNumstatEntry[] = [];
-  for (const token of tokens) {
+  for (let index = 0; index < tokens.length; index += 1) {
+    const token = tokens[index] ?? "";
     const [added, removed, ...pathParts] = token.split("\t");
-    const path = pathParts.join("\t");
-    if (path.length === 0) {
+    // Not a numstat record at all (a stray token): nothing to read from it
+    if (removed === undefined) {
       continue;
     }
-    // A renamed path reads "old => new" or, with -z, may split into two NUL tokens upstream of
-    // us; the plain "path" case (no rename) is the common one we handle precisely here.
-    results.push({
-      path,
-      oldPath: undefined,
+    const counts = {
       added: added === "-" ? undefined : Number.parseInt(added ?? "0", 10),
-      removed: removed === "-" ? undefined : Number.parseInt(removed ?? "0", 10),
-    });
+      removed: removed === "-" ? undefined : Number.parseInt(removed, 10),
+    };
+    const path = pathParts.join("\t");
+    if (path.length === 0) {
+      // Rename/copy: the next two tokens are "old path" and "new path"; the entry is keyed by the new one
+      const oldPath = tokens[index + 1];
+      const newPath = tokens[index + 2];
+      index += 2;
+      if (newPath === undefined) {
+        break;
+      }
+      results.push({ path: newPath, oldPath, ...counts });
+      continue;
+    }
+    results.push({ path, oldPath: undefined, ...counts });
   }
   return results;
 }

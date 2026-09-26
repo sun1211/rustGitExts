@@ -15,7 +15,7 @@ import type { FilledCredential } from "../git/parsers/credential.js";
 import type { Submodule, Worktree } from "../domain/models/submodule.js";
 import type { AheadBehind, BranchTracking, Remote } from "../domain/models/remote.js";
 import type { Stash } from "../domain/models/stash.js";
-import type { GitConfigEntry, TreeEntry } from "../git/parsers/index.js";
+import type { DiffNumstatEntry, GitConfigEntry, TreeEntry } from "../git/parsers/index.js";
 import type {
   BlameRequest,
   DiffRequest,
@@ -136,6 +136,10 @@ export class FakeGitRepository implements GitRepository {
   /** The result `execute()` returns for every call, unless `executeResults` has more entries queued. */
   defaultExecuteResult: OperationResult = { kind: "succeeded", stdout: "", stderr: "", exitCode: 0 };
   executeResults: OperationResult[] = [];
+  /** Stderr text `execute()` reports to the sink's `onProgress` before it settles (git's live progress). */
+  progressChunks: string[] = [];
+  /** When set, `execute()` waits on it, and settles as `cancelled` if its signal aborts first (a command that takes a while). */
+  executeGate: Promise<void> | undefined;
 
   constructor(workingDir = "/repo") {
     this.workingDir = workingDir;
@@ -162,6 +166,10 @@ export class FakeGitRepository implements GitRepository {
 
   getChangedFiles(_request?: DiffOptions): Promise<readonly GitItemStatus[]> {
     return Promise.resolve(this.status);
+  }
+
+  getDiffStat(_request?: DiffOptions): Promise<readonly DiffNumstatEntry[]> {
+    return Promise.resolve([]);
   }
 
   getDiff(_request: DiffRequest): Promise<DiffResult> {
@@ -260,9 +268,19 @@ export class FakeGitRepository implements GitRepository {
     return Promise.resolve(this.filledCredential);
   }
 
-  execute(command: GitCommand, _sink?: OperationSink, _signal?: AbortSignal, interactive?: InteractiveHooks): Promise<OperationResult> {
+  async execute(command: GitCommand, sink?: OperationSink, signal?: AbortSignal, interactive?: InteractiveHooks): Promise<OperationResult> {
     this.executedCommands.push(command);
     this.interactiveHooks.push(interactive);
-    return Promise.resolve(this.executeResults.shift() ?? this.defaultExecuteResult);
+    for (const chunk of this.progressChunks) {
+      sink?.onProgress?.(chunk);
+    }
+    if (this.executeGate !== undefined) {
+      const aborted = new Promise<"aborted">((resolve) => signal?.addEventListener("abort", () => resolve("aborted")));
+      const outcome = await Promise.race([this.executeGate.then(() => "done" as const), aborted]);
+      if (outcome === "aborted") {
+        return { kind: "cancelled", stdout: "", stderr: "", exitCode: -1 };
+      }
+    }
+    return this.executeResults.shift() ?? this.defaultExecuteResult;
   }
 }

@@ -24,7 +24,8 @@ where covered items carry an `E2E:<suite>` tag.
 | `interface-style.test.ts` | 4 | classic | Classic layout on macOS: menu strip, minimal native menu, floating dialogs |
 | `session-restore.test.ts` | 3 | classic | Reopen last repository (setting), Dashboard when off, window size/position restored |
 | `native-menu.test.ts` | 15 | macOS | Native menu bar structure, accelerators, enabled/checked state per app state, clicks run commands, recents |
-| `native-ui.test.ts` | 18 | macOS | Skin attributes, system colors, theme, toolbar as title bar, window title/edited, Dock badge, native context menus, sheets and panels, message sheets, branch popover, Quick Look, open-file, drop, drag-out |
+| `mac-design.test.ts` | 11 | macOS | The design refresh: Fetch split button and Commit count, filter bar, circles-only graph, per-file `+/−` counts and status pills with the summary, diff header and “unchanged lines” gaps, header checkbox and Stage all, discard hunk (asks first, Cancel focused), delete branch (merged offers “don't ask again”, unmerged never), push progress sheet with Stop, revision card with Choose…, dark tooltip |
+| `native-ui.test.ts` | 18 | macOS | Skin attributes, system colors, theme, toolbar as title bar, window title/edited, Dock badge, native context menus, sheets and panels, the confirmation sheet, branch popover, Quick Look, open-file, drop, drag-out |
 | `packaged-app.test.ts` | 4 | macOS, needs `dist:mac:dir` | Packaged app identity, no developer menu items, update check against a local feed |
 | `visual/mac-visual.test.ts` | 4 | macOS, own command | Screenshot baselines: browse light/dark, sheet, diff |
 

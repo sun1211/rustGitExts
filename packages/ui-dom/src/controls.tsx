@@ -8,16 +8,21 @@ import { Icon } from "./icon.js";
 import { stripMnemonic } from "./menu-model.js";
 
 export type ButtonVariant = "default" | "primary" | "danger" | "flat";
+/** `small` is the compact 22px button (docs/design/mac-refresh `.btn-sm`): banner actions, "Choose…", per-hunk actions. */
+export type ButtonSize = "default" | "small";
 
 export interface ButtonProps {
   readonly children?: ReactNode;
   readonly label?: string | undefined;
   readonly icon?: string | undefined;
   readonly variant?: ButtonVariant | undefined;
+  readonly size?: ButtonSize | undefined;
   readonly type?: "button" | "submit" | undefined;
   readonly disabled?: boolean | undefined;
   readonly title?: string | undefined;
   readonly testId?: string | undefined;
+  /** Takes focus when its dialog opens (read by `Dialog`'s first-field logic). */
+  readonly autoFocus?: boolean | undefined;
   readonly onClick?: (() => void) | undefined;
 }
 
@@ -25,9 +30,11 @@ export function Button(props: ButtonProps): ReactElement {
   return (
     <button
       type={getButtonType(props.type)}
-      className={`ui-button ui-button-${getVariant(props.variant)}`}
+      className={getButtonClassName(props)}
       disabled={props.disabled}
       title={props.title}
+      aria-label={getIconButtonName(props)}
+      data-autofocus={getAutoFocusAttribute(props.autoFocus)}
       data-testid={props.testId}
       onClick={props.onClick}
     >
@@ -35,6 +42,38 @@ export function Button(props: ButtonProps): ReactElement {
       {renderButtonLabel(props)}
     </button>
   );
+}
+
+function getButtonClassName(props: ButtonProps): string {
+  const classes = ["ui-button", `ui-button-${getVariant(props.variant)}`];
+  if (props.size === "small") {
+    classes.push("ui-button-sm");
+  }
+  if (isIconOnly(props)) {
+    classes.push("ui-button-icon");
+  }
+  return classes.join(" ");
+}
+
+/** `data-autofocus="true"` only when asked: the attribute's mere presence marks the focus target. */
+function getAutoFocusAttribute(autoFocus: boolean | undefined): "true" | undefined {
+  if (autoFocus === true) {
+    return "true";
+  }
+  return undefined;
+}
+
+/** An icon with no text: drawn as a square icon button (docs/design/mac-refresh `.btn-icon`). */
+function isIconOnly(props: ButtonProps): boolean {
+  return props.icon !== undefined && props.label === undefined && props.children === undefined;
+}
+
+/** Nothing else names an icon-only button, so its tooltip does (VoiceOver would read nothing). */
+function getIconButtonName(props: ButtonProps): string | undefined {
+  if (isIconOnly(props)) {
+    return props.title;
+  }
+  return undefined;
 }
 
 function getButtonType(type: "button" | "submit" | undefined): "button" | "submit" {
@@ -172,13 +211,16 @@ export interface TextBoxProps {
   readonly ariaLabel?: string | undefined;
   readonly list?: string | undefined;
   readonly onEnter?: (() => void) | undefined;
+  /** The value failed validation: a red border and ring (docs/design/mac-refresh components "Error"). */
+  readonly invalid?: boolean | undefined;
 }
 
 export function TextBox(props: TextBoxProps): ReactElement {
   return (
     <input
       type={getTextBoxType(props.password)}
-      className="ui-textbox"
+      className={getTextBoxClassName(props.invalid)}
+      aria-invalid={props.invalid}
       value={props.value}
       placeholder={props.placeholder}
       disabled={props.disabled}
@@ -196,6 +238,13 @@ export function TextBox(props: TextBoxProps): ReactElement {
       onKeyDown={(event) => handleEnterKey(event, props.onEnter)}
     />
   );
+}
+
+function getTextBoxClassName(invalid: boolean | undefined): string {
+  if (invalid === true) {
+    return "ui-textbox ui-textbox-invalid";
+  }
+  return "ui-textbox";
 }
 
 function handleEnterKey(event: KeyboardEvent<HTMLInputElement>, onEnter: (() => void) | undefined): void {
@@ -441,6 +490,75 @@ function renderHint(hint: string | undefined): ReactElement | undefined {
   return <span className="ui-hint">{hint}</span>;
 }
 
+export interface SearchFieldProps {
+  readonly value: string;
+  readonly onValueChange: (value: string) => void;
+  readonly placeholder?: string | undefined;
+  readonly ariaLabel?: string | undefined;
+  readonly testId?: string | undefined;
+  readonly width?: number | string | undefined;
+  readonly autoFocus?: boolean | undefined;
+  /** Extra class on the wrapper (a screen sizes or spaces its own field). */
+  readonly className?: string | undefined;
+  /** Class of the `<input>` itself, for callers whose tests or styles address it directly. */
+  readonly inputClassName?: string | undefined;
+  readonly invalid?: boolean | undefined;
+}
+
+/**
+ * A text field with a magnifier in front (docs/design/mac-refresh `.input-search`): the filter box of
+ * the sidebar, the file list, the toolbar. Only the wrapper is bordered; the input inside is bare.
+ */
+export function SearchField(props: SearchFieldProps): ReactElement {
+  return (
+    <label className={getSearchFieldClassName(props)} style={getSearchFieldStyle(props.width)}>
+      <svg className="ui-search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+        <circle cx="11" cy="11" r="7" />
+        <path d="m21 21-4.3-4.3" />
+      </svg>
+      <input
+        type="text"
+        className={getSearchInputClassName(props.inputClassName)}
+        value={props.value}
+        placeholder={props.placeholder}
+        autoFocus={props.autoFocus}
+        spellCheck={false}
+        autoCorrect="off"
+        autoCapitalize="off"
+        aria-label={props.ariaLabel}
+        aria-invalid={props.invalid}
+        data-testid={props.testId}
+        onChange={(event) => props.onValueChange(event.target.value)}
+      />
+    </label>
+  );
+}
+
+function getSearchFieldClassName(props: SearchFieldProps): string {
+  const classes = ["ui-search"];
+  if (props.invalid === true) {
+    classes.push("ui-search-invalid");
+  }
+  if (props.className !== undefined) {
+    classes.push(props.className);
+  }
+  return classes.join(" ");
+}
+
+function getSearchInputClassName(extra: string | undefined): string {
+  if (extra === undefined) {
+    return "ui-search-input";
+  }
+  return `ui-search-input ${extra}`;
+}
+
+function getSearchFieldStyle(width: number | string | undefined): { readonly width: number | string } | undefined {
+  if (width === undefined) {
+    return undefined;
+  }
+  return { width };
+}
+
 export interface SpinnerProps {
   readonly size?: number | undefined;
   readonly label?: string | undefined;
@@ -514,7 +632,7 @@ function renderBannerIcon(icon: string | undefined): ReactElement | undefined {
 }
 
 function renderBannerAction(action: BannerAction): ReactElement {
-  return <Button key={action.id} label={action.label} disabled={action.disabled} testId={`banner-${action.id}`} onClick={action.onClick} />;
+  return <Button key={action.id} label={action.label} size="small" disabled={action.disabled} testId={`banner-${action.id}`} onClick={action.onClick} />;
 }
 
 export interface ProgressBarProps {

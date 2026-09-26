@@ -15,7 +15,7 @@ import type { FilledCredential } from "../git/parsers/credential.js";
 import type { Submodule, Worktree } from "../domain/models/submodule.js";
 import type { AheadBehind, BranchTracking, Remote } from "../domain/models/remote.js";
 import type { Stash } from "../domain/models/stash.js";
-import type { GitConfigEntry, TreeEntry } from "../git/parsers/index.js";
+import type { DiffNumstatEntry, GitConfigEntry, TreeEntry } from "../git/parsers/index.js";
 import type { GitCommand } from "../git/commands/types.js";
 import type { DiffOptions, LogOptions, RefsFilter, StatusOptions } from "../git/commands/index.js";
 import type { InteractiveHooks } from "../interfaces/git-runner.js";
@@ -85,6 +85,8 @@ export interface BlameRequest {
 
 export interface OperationSink {
   onOutput?(chunk: string): void;
+  /** Live stderr text while the command runs: git's transfer progress ("Writing objects:  62% (186/300)"). */
+  onProgress?(text: string): void;
 }
 export type OperationResultKind = "succeeded" | "failed" | "cancelled";
 export interface OperationResult {
@@ -106,6 +108,8 @@ export interface GitRepository {
   getStatus(query?: StatusOptions): Promise<readonly GitItemStatus[]>;
   /** The changed-file list between two revisions (or index/worktree when they're omitted) — the file picker for a diff/commit view. */
   getChangedFiles(request?: DiffOptions): Promise<readonly GitItemStatus[]>;
+  /** Added/removed line counts per changed file for the same selection `getChangedFiles` lists (untracked files have no diff, so none). */
+  getDiffStat(request?: DiffOptions): Promise<readonly DiffNumstatEntry[]>;
   getDiff(request: DiffRequest): Promise<DiffResult>;
   getBlame(request: BlameRequest, signal?: AbortSignal): Promise<readonly BlameLine[]>;
   getFileContent(revision: string, path: string): Promise<string>;

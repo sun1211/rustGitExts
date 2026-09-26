@@ -32,3 +32,31 @@ export function parseGitProgressLine(line: string): GitProgress | undefined {
     total: totalText === undefined ? undefined : Number.parseInt(totalText, 10),
   };
 }
+
+/**
+ * Git redraws one progress line in place by ending it with `\r` instead of `\n`
+ * ("Writing objects:  10% (1/10)\rWriting objects:  20% (2/10)\r…"). Kept as raw text, that reads as
+ * hundreds of near-identical lines; this keeps only the last redraw of each line, which is what a
+ * terminal would show. A trailing `\r` (line still being redrawn) keeps its last complete segment.
+ */
+export function condenseProgressOutput(text: string): string {
+  return text
+    .split("\n")
+    .map((line) => {
+      const segments = line.split("\r").filter((segment) => segment.length > 0);
+      return segments[segments.length - 1] ?? "";
+    })
+    .join("\n");
+}
+
+/** The most recent progress line in `text` (already-redrawn or not), or `undefined` when git has not printed one yet. */
+export function findLatestProgress(text: string): GitProgress | undefined {
+  const lines = condenseProgressOutput(text).split("\n");
+  for (let index = lines.length - 1; index >= 0; index -= 1) {
+    const progress = parseGitProgressLine(lines[index] ?? "");
+    if (progress !== undefined) {
+      return progress;
+    }
+  }
+  return undefined;
+}

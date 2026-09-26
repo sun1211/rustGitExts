@@ -8,12 +8,13 @@ import { redactArgv } from "../log/redact.js";
 import type { GitRunner, InteractiveHooks, TextCodec } from "../interfaces/git-runner.js";
 import type { GitCommand } from "./commands/types.js";
 
-async function readAllBytes(stream: AsyncIterable<Uint8Array>): Promise<Uint8Array> {
+async function readAllBytes(stream: AsyncIterable<Uint8Array>, onChunk?: (chunk: Uint8Array) => void): Promise<Uint8Array> {
   const chunks: Uint8Array[] = [];
   let total = 0;
   for await (const chunk of stream) {
     chunks.push(chunk);
     total += chunk.length;
+    onChunk?.(chunk);
   }
   const result = new Uint8Array(total);
   let offset = 0;
@@ -35,6 +36,12 @@ export interface RunGitOptions {
   readonly stdin?: Uint8Array | undefined;
   /** Askpass/credential callbacks for a command that may prompt (`git credential fill`, fetch/pull/push/clone) — convention §7.6. */
   readonly interactive?: InteractiveHooks | undefined;
+  /**
+   * Called with each piece of stderr text as git writes it, while the command is still running (git
+   * prints its transfer progress there). The complete stderr is still returned in the result; this is
+   * only for showing progress live.
+   */
+  readonly onStderr?: ((text: string) => void) | undefined;
 }
 
 export interface RunGitResult {
@@ -52,9 +59,11 @@ export async function runGit(runner: GitRunner, codec: TextCodec, command: GitCo
     { argv: command.argv, cwd: options.cwd, env: options.env, stdin: options.stdin, interactive: options.interactive },
     options.signal,
   );
-  const [stdoutBytes, stderrBytes] = await Promise.all([readAllBytes(process.stdout), readAllBytes(process.stderr)]);
-  const exit = await process.exit;
   const encoding = options.encoding ?? "utf-8";
+  // Progress text is ASCII, so decoding each piece on its own is safe; the final stderr below is decoded whole
+  const onStderrChunk = options.onStderr === undefined ? undefined : (chunk: Uint8Array): void => options.onStderr?.(codec.decode(chunk, encoding));
+  const [stdoutBytes, stderrBytes] = await Promise.all([readAllBytes(process.stdout), readAllBytes(process.stderr, onStderrChunk)]);
+  const exit = await process.exit;
   const stdout = codec.decode(stdoutBytes, encoding);
   const stderr = codec.decode(stderrBytes, encoding);
 

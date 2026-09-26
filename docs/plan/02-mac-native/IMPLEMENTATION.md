@@ -34,6 +34,32 @@ is left. Status per card: [`STATUS.md`](STATUS.md). Decisions: [ADR 0017](../../
 | M6-04 | Green macOS CI | Workflow written | Not run on GitHub yet |
 | M6-05 | VoiceOver pass | Script written, toolbar names fixed | A person has to run it |
 
+## Design refresh (docs/design/mac-refresh)
+
+Built on 2026-09-26 after the plan above; the design folder's `COVERAGE.md` maps every screen and
+component to its code and lists what has no design. What it changed in the plan's decisions:
+
+| Area | Change | Where |
+|---|---|---|
+| Confirmations | On macOS a confirmation is the design's sheet in the page (was a native `NSAlert`, M4-02). Destructive: Cancel focused, "don't ask again" only for a merged branch. Alerts stay native | `dialogs/basic-dialogs.tsx`, `app/app-context.tsx`, ADR 0017 amendment |
+| Progress | The process window streams git's stderr live (`OperationSink.onProgress` → `operationProgress` event) and offers **Stop** (`OperationService.cancelRunning`); on macOS it is a sheet with a bar driven by `findLatestProgress` | `core/services/operation-service.ts`, `core/git/execution.ts`, `core/git/parsers/progress.ts`, `main/index.ts`, `ProgressSheet` |
+| Diff stats | `getDiffStat` (`git diff --numstat -M -z`, rename-aware parser) feeds `+7 −2` per file and the summary | `core/git/parsers/diff.ts`, `main/service-map.ts`, `file-status-list.tsx` |
+| Discard hunk | `StagingService.discardLines` reverse-applies a hunk to the working tree (check first); the UI asks before | `core/services/staging-service.ts`, `diff-tab.tsx` |
+| Toolbar | Fetch is the split button's action (was the Pull dialog); Push and Commit badges are plain counts; a filter field; the filter row became the design's filter bar | `browse/toolbars.tsx` |
+| Graph | Circles only on macOS, 18 px lanes, dashed uncommitted node, 28 px rows | `graph-cell.tsx`, `revision-grid.tsx` |
+| Icons | Design SVGs generated over the Lucide stand-ins | `scripts/mac-design-icons.mjs` |
+| Tooltips | A dark tooltip host replaces the OS tooltip (`title` moves to `data-tooltip`) | `ui-dom/src/tooltip.tsx` |
+
+Bugs found on the way: a dialog opened from inside another one (the commit chooser inside Create
+branch) submitted its parent too, because React bubbles `submit` through portals (`Dialog` now stops
+it); four e2e expectations still held the pre-refresh palette (graph lanes, ref-label colors, dark+
+theme) or read a hex token as rgb.
+
+Two failures that predate the refresh, found by the full e2e run: `e2e/submodules.test.ts` needed
+`protocol.file.allow=always` on a git that blocks the `file` transport for submodules (the suite now
+sets it for its own app instance), and its "shows the selected submodule's details" test still fails
+because `parseSubmodules` leaves `url` undefined, so the Submodules dialog's "Remote path" is empty.
+
 ## Bugs found and fixed on the way
 
 - Modified hotkeys fired inside text fields (⌘↓ in the commit message ran Pull): bindings now opt in (`allowInTextFields`).

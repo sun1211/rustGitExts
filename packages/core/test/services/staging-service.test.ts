@@ -39,3 +39,26 @@ describe("StagingService.unstageLines", () => {
     expect(repository.executedCommands[1]?.argv).toEqual(expect.arrayContaining(["--cached", "--reverse"]));
   });
 });
+
+describe("StagingService.discardLines", () => {
+  it("reverse-applies to the working tree only: --check --reverse, then apply --reverse without --cached", async () => {
+    const repository = new FakeGitRepository();
+    const service = makeStagingService(repository);
+    await service.discardLines("/tmp/patch.diff");
+    expect(repository.executedCommands).toHaveLength(2);
+    expect(repository.executedCommands[0]?.argv).toEqual(expect.arrayContaining(["--check", "--reverse"]));
+    expect(repository.executedCommands[1]?.argv).toEqual(expect.arrayContaining(["--reverse"]));
+    // Discarding touches the working tree, never the index
+    expect(repository.executedCommands[0]?.argv).not.toContain("--cached");
+    expect(repository.executedCommands[1]?.argv).not.toContain("--cached");
+  });
+
+  it("never runs the real apply when --check fails, so the working tree is left untouched (convention §11.4)", async () => {
+    const repository = new FakeGitRepository();
+    repository.executeResults = [{ kind: "failed", stdout: "", stderr: "patch does not apply", exitCode: 1 }];
+    const service = makeStagingService(repository);
+    const result = await service.discardLines("/tmp/patch.diff");
+    expect(result.kind).toBe("failed");
+    expect(repository.executedCommands).toHaveLength(1);
+  });
+});

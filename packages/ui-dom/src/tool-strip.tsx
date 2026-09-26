@@ -11,6 +11,13 @@ import { resolveMenuSource, stripMnemonic, type MenuSource } from "./menu-model.
 
 export type ToolStripDisplay = "icon" | "text" | "both";
 
+/**
+ * How a button is drawn in the mac skin (docs/design/mac-refresh): `pill` is the borderless
+ * repository/branch switcher, `primary` the one accent action of the bar, `plain` (default) the
+ * bordered `.btn`. The classic skin ignores it.
+ */
+export type ToolStripTone = "plain" | "pill" | "primary" | "filter";
+
 interface ToolStripItemBase {
   readonly id: string;
   readonly hidden?: boolean | undefined;
@@ -27,6 +34,9 @@ export interface ToolStripButtonItem extends ToolStripItemBase {
   readonly checked?: boolean | undefined;
   /** Short text shown after the label (ahead/behind counts, dirty-file count). */
   readonly badge?: string | undefined;
+  readonly tone?: ToolStripTone | undefined;
+  /** A quiet word before the label ("Branches" in "Branches All ▾"). */
+  readonly caption?: string | undefined;
 }
 
 export interface ToolStripSplitItem extends Omit<ToolStripButtonItem, "kind"> {
@@ -148,7 +158,7 @@ export function ToolStrip(props: ToolStripProps): ReactElement {
 
   function renderSplit(item: ToolStripSplitItem): ReactElement {
     return (
-      <span key={item.id} className="ui-toolstrip-split">
+      <span key={item.id} className={getSplitClassName(item)}>
         <button
           type="button"
           className={getButtonClassName(item)}
@@ -283,11 +293,30 @@ function removeRedundantSeparators(items: readonly ToolStripItem[]): readonly To
 }
 
 function getButtonClassName(item: ToolStripButtonItem | ToolStripSplitItem | ToolStripDropdownItem): string {
-  const classes = ["ui-toolstrip-button"];
+  const classes = ["ui-toolstrip-button", ...getToneClasses(item.tone)];
   if (item.checked === true) {
     classes.push("ui-toolstrip-button-checked");
   }
+  if (isIconOnlyItem(item)) {
+    classes.push("ui-toolstrip-button-icon");
+  }
   return classes.join(" ");
+}
+
+function getSplitClassName(item: ToolStripSplitItem): string {
+  return ["ui-toolstrip-split", ...getToneClasses(item.tone)].join(" ");
+}
+
+function getToneClasses(tone: ToolStripTone | undefined): readonly string[] {
+  if (tone === undefined || tone === "plain") {
+    return [];
+  }
+  return [`ui-toolstrip-${tone}`];
+}
+
+/** No visible text: the mac skin draws it as a 26px square, like an icon `.btn`. */
+function isIconOnlyItem(item: ToolStripButtonItem | ToolStripSplitItem | ToolStripDropdownItem): boolean {
+  return getDisplay(item) === "icon";
 }
 
 function getDisplay(item: ToolStripButtonItem | ToolStripSplitItem | ToolStripDropdownItem): ToolStripDisplay {
@@ -308,10 +337,18 @@ function renderButtonContent(item: ToolStripButtonItem | ToolStripSplitItem | To
   return (
     <>
       {renderButtonIcon(item, display)}
+      {renderCaption(item.caption)}
       {renderButtonText(item, display)}
       {renderBadge(item.badge)}
     </>
   );
+}
+
+function renderCaption(caption: string | undefined): ReactElement | undefined {
+  if (caption === undefined) {
+    return undefined;
+  }
+  return <span className="ui-toolstrip-caption">{caption}</span>;
 }
 
 function renderButtonIcon(item: { readonly icon?: string | undefined }, display: ToolStripDisplay): ReactElement | undefined {
