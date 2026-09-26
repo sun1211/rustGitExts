@@ -62,9 +62,16 @@ export function computeGraphHighlight(revisions: readonly GitRevision[], rows: r
     const passThroughRelative = row.passThroughLanes.map((lane) => laneRelative.get(lane) ?? false);
     // The commit's edges continue into its parents' lanes carrying this commit's relativity
     row.parentLanes.forEach((lane, parentIndex) => {
-      const previous = parentIndex === 0 ? undefined : laneRelative.get(lane);
+      // The first parent normally continues in this row's own lane, so nothing was there to keep; when it
+      // joins another lane (the parent was already expected there) that lane's relativity must survive
+      const isOwnLane = parentIndex === 0 && lane === row.lane;
+      const previous = isOwnLane ? undefined : laneRelative.get(lane);
       laneRelative.set(lane, isRelative || previous === true);
     });
+    // The lane this row left to join another one is free now
+    if (row.parentLanes[0] !== undefined && row.parentLanes[0] !== row.lane) {
+      laneRelative.delete(row.lane);
+    }
     if (row.parentLanes.length === 0) {
       laneRelative.delete(row.lane);
     }

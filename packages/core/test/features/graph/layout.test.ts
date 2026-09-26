@@ -121,15 +121,25 @@ describe("layoutRevisionGraph lane colors (original LaneInfo)", () => {
   it("never gives two neighboring lanes the same color, however many branches run side by side", () => {
     const tips = Array.from({ length: 12 }, (_, index) => rev(`tip${index}`, "base"));
     const rows = layoutRevisionGraph([...tips, rev("base")]);
+    // Every tip after the first joins tip0's lane at once, so the lane it is drawn beside is tip0's
     tips.forEach((_, index) => {
       if (index > 0) {
-        expect(rows[index]?.nodeColor).not.toBe(rows[index - 1]?.nodeColor);
+        expect(rows[index]?.nodeColor).not.toBe(rows[0]?.nodeColor);
       }
     });
     for (const row of rows) {
       expect(row.nodeColor).toBeGreaterThanOrEqual(0);
       expect(row.nodeColor).toBeLessThan(7);
     }
+  });
+
+  it("bends a first-parent edge into the lane already expecting that parent, in the child's own color", () => {
+    const rows = layoutRevisionGraph([rev("x", "r"), rev("y", "r"), rev("r")]);
+    // y joins x's lane at its own row instead of running down a second lane to r
+    expect(rows[1]?.parentLanes).toEqual([rows[0]?.lane]);
+    expect(rows[1]?.parentColors).toEqual([rows[1]?.nodeColor]);
+    // ... and leaves no line behind: r has nothing passing through beside it
+    expect(rows[2]?.passThroughLanes).toEqual([]);
   });
 
   it("colors pass-through lines with the color of the lane they belong to", () => {

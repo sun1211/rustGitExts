@@ -106,7 +106,8 @@ function allocateLane(lanes: (ObjectId | undefined)[]): number {
 
 /**
  * The first parent continues straight down in the revision's own lane (a normal, non-merge edge
- * never bends) and keeps its color. Every other parent (a merge) gets its own lane, so the merge
+ * never bends) and keeps its color, unless that parent is already expected in another lane, in which
+ * case the edge joins that lane and this one is freed. Every other parent (a merge) gets its own lane, so the merge
  * fans out visibly: a lane that is new for it gets a new color (different from its neighbors and
  * from the branch it merges into), one already waiting for that parent keeps the color it has.
  */
@@ -121,6 +122,18 @@ function connectParents(
   const parentLanes: number[] = [];
   const parentColors: number[] = [];
   parentIds.forEach((parentId, index) => {
+    const waitingLane = lanes.indexOf(parentId);
+    if (index === 0 && waitingLane !== -1) {
+      // A sibling branch already expects this parent in another lane. Keeping our own lane would leave a
+      // second line waiting for the same commit, running down the graph in this branch's color to a dot
+      // drawn in the other lane. Instead the edge bends into that lane right here (still in this
+      // branch's color, so the line leaving the dot matches the dot) and our lane is freed.
+      lanes[ownLane] = undefined;
+      laneColors[ownLane] = undefined;
+      parentLanes.push(waitingLane);
+      parentColors.push(nodeColor);
+      return;
+    }
     if (index === 0) {
       lanes[ownLane] = parentId;
       parentLanes.push(ownLane);

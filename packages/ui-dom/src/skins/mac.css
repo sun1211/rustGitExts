@@ -215,6 +215,16 @@
     width: 26px;
     padding: 0;
   }
+  /* `.btn-icon-sm`: 26px square, 15px glyph (a plain `.btn-sm` keeps 14) */
+  .ui-button-sm.ui-button-icon .ui-icon {
+    width: 15px !important;
+    height: 15px !important;
+  }
+  /* `.btn-icon` (32px square): the glyph is 15px too, not the labeled button's 16 */
+  .ui-button-icon:not(.ui-button-sm) .ui-icon {
+    width: 15px !important;
+    height: 15px !important;
+  }
   .ui-button-primary {
     color: var(--c-on-accent);
     background: var(--c-accent);
@@ -501,14 +511,18 @@
     height: 14px !important;
   }
   .ui-tabs-underline > .ui-tabs-strip {
-    gap: 4px;
+    gap: 2px;
     padding: 0 8px;
     background: transparent;
     border-bottom: 1px solid var(--c-separator);
   }
+  /* The design's `.tabbar-item`: 32px tall, 14px side padding, a 14px glyph beside the label */
   .ui-tabs-underline .ui-tab {
-    height: auto;
-    padding: 6px 12px;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 32px;
+    padding: 0 14px;
     font-size: 12.5px;
     color: var(--c-label-secondary);
     background: transparent;
@@ -523,15 +537,15 @@
   .ui-tabs-underline .ui-tab-selected,
   .ui-tabs-underline .ui-tab-selected:hover {
     top: 0;
-    height: auto;
+    height: 32px;
     font-weight: 600;
     color: var(--c-label);
     background: transparent;
     border-bottom-color: var(--c-accent);
   }
   .ui-tabs-underline .ui-tab .ui-icon {
-    width: 13px !important;
-    height: 13px !important;
+    width: 14px !important;
+    height: 14px !important;
   }
 
   /* ---- Splits: a hairline, with a generous grab area ---- */
@@ -753,6 +767,11 @@
     color: var(--c-label-tertiary);
     box-shadow: none;
   }
+  /* Icon-only buttons (`.btn-icon`): a 32px square whose glyph is 15px, one under the labeled buttons' 16 */
+  .ui-toolstrip-button-icon .ui-icon {
+    width: 15px !important;
+    height: 15px !important;
+  }
   .ui-toolstrip-button-icon {
     width: 32px;
     padding: 0;
@@ -765,8 +784,10 @@
     border-color: transparent;
     color: var(--c-accent-strong);
   }
+  /* The design's `.toolbar-pill`: 30px tall (a size under the 32px buttons beside it), 7px radius */
   .ui-toolstrip-pill,
   .ui-toolstrip-pill.ui-toolstrip-button {
+    height: 30px;
     padding: 0 10px;
     font-size: 13.5px;
     font-weight: 500;
@@ -779,9 +800,10 @@
     background: var(--c-control-hover);
     border-color: transparent;
   }
+  /* The pills' glyphs are 16px (the design overrides `.toolbar-pill svg` inline on both toolbar pills) */
   .ui-toolstrip-pill .ui-icon {
-    width: 15px !important;
-    height: 15px !important;
+    width: 16px !important;
+    height: 16px !important;
     color: var(--c-label-secondary);
   }
   .ui-toolstrip-primary.ui-toolstrip-button {
@@ -849,6 +871,8 @@
   /* The drop-down carets are 10px chevrons (theme.css `M6 9l6 6 6-6`), not the ▾ glyph */
   .ui-toolstrip-caret,
   .ui-toolstrip-arrow {
+    display: inline-flex;
+    align-items: center;
     font-size: 0;
   }
   .ui-toolstrip-caret::after,
@@ -1095,45 +1119,48 @@
     display: none;
   }
   /*
-   * Every titled sheet and panel keeps a close button in its title bar, so a dialog whose footer has
-   * no Cancel (the Commit window, Settings, tool panels) can still be dismissed by mouse; Esc and ⌘.
-   * work as well. A titleless sheet hides its whole title bar and always carries its own Cancel.
+   * The design system's `.panel-close` (docs/design/design-system.html): a small round control at the
+   * title bar's right corner, so a dialog whose footer has no Cancel (the Commit window, Settings,
+   * every tool panel) can still be dismissed by mouse; Esc and ⌘. work as well. A sheet's footer
+   * normally carries Cancel, so its close control only shows when it has none, and a titleless sheet
+   * hides its whole title bar (its footer always has Cancel).
    */
-  .ui-dialog-sheet .ui-dialog-close,
-  .ui-dialog-panel .ui-dialog-close {
-    display: inline-flex;
+  .ui-dialog-close {
+    display: none;
+  }
+  .ui-dialog-panel .ui-dialog-close,
+  .ui-dialog-sheet:not(:has([data-testid="dialog-cancel"])) .ui-dialog-close {
+    display: flex;
     align-items: center;
     justify-content: center;
     flex: none;
-    width: 22px;
-    height: 22px;
-    margin-left: auto;
+    position: absolute;
+    right: 7px;
+    top: 50%;
+    width: 20px;
+    height: 20px;
     padding: 0;
-    font-size: 15px;
-    line-height: 1;
-    color: var(--c-label-secondary);
+    color: var(--c-label-tertiary);
     background: transparent;
     border-radius: 50%;
+    transform: translateY(-50%);
   }
-  .ui-dialog-sheet .ui-dialog-close:hover,
-  .ui-dialog-panel .ui-dialog-close:hover {
+  .ui-dialog-panel .ui-dialog-close:hover,
+  .ui-dialog-sheet .ui-dialog-close:hover {
     color: var(--c-label);
     background: var(--c-control-hover);
   }
-  .ui-dialog-sheet .ui-dialog-close:active,
-  .ui-dialog-panel .ui-dialog-close:active {
+  .ui-dialog-panel .ui-dialog-close:active,
+  .ui-dialog-sheet .ui-dialog-close:active {
     background: var(--c-control-active);
   }
-  /* The panel's title stays centered; the close button sits over its right edge */
-  .ui-dialog-panel .ui-dialog-titlebar {
-    position: relative;
+  .ui-dialog-close svg {
+    width: 11px;
+    height: 11px;
+    flex: none;
   }
-  .ui-dialog-panel .ui-dialog-close {
-    position: absolute;
-    right: 10px;
-    top: 50%;
-    margin-left: 0;
-    transform: translateY(-50%);
+  .ui-dialog-titlebar {
+    position: relative;
   }
   .ui-dialog-sheet .ui-dialog-body {
     display: flex;

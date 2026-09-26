@@ -151,7 +151,7 @@ export function Dialog(props: DialogProps): ReactElement {
           <Icon name={props.icon} className={getTitleIconClassName(props.iconTone)} />
           <span className="ui-dialog-title">{props.title}</span>
           <button type="button" className="ui-dialog-close" aria-label="Close" onClick={props.onClose}>
-            ×
+            {renderCloseGlyph()}
           </button>
         </div>
         <form className="ui-dialog-form" onSubmit={handleSubmit}>
@@ -161,6 +161,15 @@ export function Dialog(props: DialogProps): ReactElement {
       </div>
     </div>,
     document.body,
+  );
+}
+
+/** The design system's close glyph (`.panel-close`): a rounded cross, sized by the skin. */
+function renderCloseGlyph(): ReactElement {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" width={11} height={11} aria-hidden="true">
+      <path d="M6 6l12 12M18 6 6 18" />
+    </svg>
   );
 }
 

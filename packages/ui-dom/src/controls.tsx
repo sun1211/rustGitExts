@@ -503,6 +503,10 @@ export interface SearchFieldProps {
   /** Class of the `<input>` itself, for callers whose tests or styles address it directly. */
   readonly inputClassName?: string | undefined;
   readonly invalid?: boolean | undefined;
+  /** The glyph in front: a magnifier (default) or a funnel for a field that filters a list in place. */
+  readonly glyph?: "search" | "filter" | undefined;
+  /** Values offered while typing (a native suggestion list), e.g. the branch names for a branch filter. */
+  readonly suggestions?: readonly string[] | undefined;
 }
 
 /**
@@ -512,10 +516,7 @@ export interface SearchFieldProps {
 export function SearchField(props: SearchFieldProps): ReactElement {
   return (
     <label className={getSearchFieldClassName(props)} style={getSearchFieldStyle(props.width)}>
-      <svg className="ui-search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
-        <circle cx="11" cy="11" r="7" />
-        <path d="m21 21-4.3-4.3" />
-      </svg>
+      {renderSearchGlyph(props.glyph)}
       <input
         type="text"
         className={getSearchInputClassName(props.inputClassName)}
@@ -528,9 +529,48 @@ export function SearchField(props: SearchFieldProps): ReactElement {
         aria-label={props.ariaLabel}
         aria-invalid={props.invalid}
         data-testid={props.testId}
+        list={getSuggestionListId(props)}
         onChange={(event) => props.onValueChange(event.target.value)}
       />
+      {renderSuggestions(props)}
     </label>
+  );
+}
+
+/** A `<datalist>` id is page-global, so it is built from the field's test id (or placeholder) rather than shared. */
+function getSuggestionListId(props: SearchFieldProps): string | undefined {
+  if (props.suggestions === undefined) {
+    return undefined;
+  }
+  return `suggestions-${props.testId ?? props.placeholder ?? "field"}`;
+}
+
+function renderSuggestions(props: SearchFieldProps): ReactElement | undefined {
+  if (props.suggestions === undefined) {
+    return undefined;
+  }
+  return (
+    <datalist id={getSuggestionListId(props)}>
+      {props.suggestions.map((value) => (
+        <option key={value} value={value} />
+      ))}
+    </datalist>
+  );
+}
+
+function renderSearchGlyph(glyph: "search" | "filter" | undefined): ReactElement {
+  if (glyph === "filter") {
+    return (
+      <svg className="ui-search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M4 5h16l-6 8v5l-4 2v-7Z" />
+      </svg>
+    );
+  }
+  return (
+    <svg className="ui-search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+      <circle cx="11" cy="11" r="7" />
+      <path d="m21 21-4.3-4.3" />
+    </svg>
   );
 }
 
