@@ -33,9 +33,15 @@ disagree on scale; this is a pre-existing drift (the two files were already out 
 pass) that a future pass should reconcile.
 
 Structural changes in the same revision — the main toolbar's repo-pill-as-popover with a recent-repo
-switcher and "Open Dashboard…", the relocated/widened commit filter field, a "More" (⋯) overflow menu
-for Stash/History/Command Log, and a right-anchored popover caret variant — are **not yet implemented**
-and remain open follow-up work.
+switcher and "Open Dashboard…", the relocated/widened commit filter field, and a "More" (⋯) overflow
+menu for Stash/Command Log — are now implemented (`apps/desktop/src/renderer/browse/repo-popover.tsx`,
+`more-menu.tsx`, `toolbars.tsx`'s `buildMacMainItems`). The design's menu also lists "History"; the app
+has no separate history view to open (the browse window's own commit grid already is the history), so
+it is omitted — the same call made for the toolbar's bin icon below. The design's right-anchored
+`.popover-body-right` caret variant was not ported: this app's `Popover` (`packages/ui-dom/src/popover.tsx`)
+has no drawn caret at all and positions itself dynamically from the trigger's own bounding box, clamped
+inside the viewport on every edge — so the "runs off-screen when right-anchored" problem the design's
+variant solves for a static CSS popover does not occur here.
 
 ## Built, screen by screen
 
@@ -79,7 +85,8 @@ and remain open follow-up work.
 |---|---|---|
 | **Fetch** | The split button is labelled **Fetch** | Its click is a real fetch; the Pull dialog, Pull (merge/rebase) and Fetch all/prune stay in its menu. A behavior change from the old Pull-dialog click; a behind count shows as `↓n` on the button |
 | **Toolbar bin icon** | A trash-shaped icon after the separator, no action named | Not built. Show in Finder and Open in Terminal stay (they exist and have icons in the set) |
-| **Two filter fields** | "Filter…" in the toolbar and "Filter commits…" in the filter bar | Both are bound to the same commit text filter, so they mirror each other. Drop one when the design is settled |
+| **Two filter fields** | "Filter commits, files…" in the toolbar (32px, widened to 200px) and "Filter commits…" in the filter bar | The revised design keeps both explicitly, so both stay: bound to the same commit text filter, they mirror each other |
+| **More menu "History"** | Listed alongside Stash and Command Log in the toolbar's "More" overflow menu | Not built: the app has no separate history view to open — the browse window's own commit grid already *is* the history. Stash and Command Log (both real commands) are the menu's only two rows |
 | **Discard hunk** | A trash button in the *file* header | Each *hunk* header has it: it discards that hunk, after a confirmation. (A file-level button has no single hunk to act on) |
 | **Progress log** | `dialogs` shows "Show details ▾" (collapsed); `missing-flows` recommends the full log always visible | Visible by default, remembered per machine, `Hide details ▴` collapses it. **Stop** replaces Close while running |
 | **Progress title** | "Pushing to origin/main…" | Built from the operation name (`getProgressTitle`); an operation with no known verb keeps its name plus "…" |
