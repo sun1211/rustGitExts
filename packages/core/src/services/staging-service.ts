@@ -73,4 +73,19 @@ export class StagingService {
     }
     return this.operations.execute(commands.applyPatch(patchFile, { cached: true, reverse: true }), undefined, signal);
   }
+
+  /**
+   * Throws away the lines baked into `patchFile` (built from the worktree-vs-index diff, exactly like
+   * {@link stageLines}) by reverse-applying it to the working tree — the "Discard hunk" action. The
+   * change is not recoverable, so the caller must have asked first (convention §0.3); `git apply
+   * --check` still runs before the real apply, so a patch that no longer fits (the file changed in the
+   * meantime) leaves the working tree exactly as it was.
+   */
+  async discardLines(patchFile: string, signal?: AbortSignal): Promise<OperationResult> {
+    const check = await this.operations.execute(commands.applyPatchCheck(patchFile, { reverse: true }), undefined, signal);
+    if (check.kind !== "succeeded") {
+      return check;
+    }
+    return this.operations.execute(commands.applyPatch(patchFile, { reverse: true }), undefined, signal);
+  }
 }

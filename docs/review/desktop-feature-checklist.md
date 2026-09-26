@@ -371,23 +371,23 @@ the same commands live in the native menu bar, regrouped: see §28.1.
 
 - [ ] Bisect dialog: Start · Mark good / bad · Skip · Stop; reaches the culprit commit `E2E:history-operations`
 - [ ] Reflog dialog: ref select, grid of entries, context menu (copy, revert, cherry-pick, create branch, reset) `E2E:history-operations`
-- [ ] File history: commits touching a file, detect/follow renames, Commit / Diff / View / Blame tabs `GAP`(no e2e)
-- [ ] Blame: per-line commit, previous-revision navigation, show author/date/line numbers/original path `GAP`(no e2e)
+- [ ] File history: commits touching a file, detect/follow renames, Commit / Diff / View / Blame tabs `E2E:file-history-blame`
+- [ ] Blame: per-line commit, previous-revision navigation, show author/date/line numbers/original path `E2E:file-history-blame`
 - [ ] Compare dialog: two revisions, swap, compare to merge base, file list + diff `E2E:browse`
-- [ ] Grep dialog: pattern, ignore case, results by file/line, jump to file `GAP`(no e2e)
+- [ ] Grep dialog: pattern, ignore case, results by file/line, jump to file `E2E:grep`
 
 ## 14. Patches, notes, archive, verify
 
-- [ ] Format patch: directory, commit list, output files `GAP`(no e2e)
-- [ ] Apply patch: file, ignore whitespace, sign-off; conflicts/`am` banner (Continue / Skip / Abort)
-- [ ] View patch file: file list + diff without applying
+- [ ] Format patch: directory, commit list, output files `E2E:patches`
+- [ ] Apply patch: file, ignore whitespace, sign-off; conflicts/`am` banner (Continue / Skip / Abort) `E2E:patches` (successful apply only — the mid-`am` conflict/banner path is still a gap)
+- [ ] View patch file: file list + diff without applying `E2E:patches`
 - [ ] Edit notes (`git notes`) saved and shown in commit info
 - [ ] Archive revision: revision, zip/tar, paths-only, changed-files-between mode
 - [ ] Recover lost objects: list dangling commits/blobs, options (unreachable, full check…), recover as branch/tag, remove dangling
 
 ## 15. Repository tools
 
-- [ ] Submodules dialog: list with status, add (remote, local path, branch), sync, update, pull, remove `GAP`(no e2e)
+- [ ] Submodules dialog: list with status, add (remote, local path, branch), sync, update, pull, remove `E2E:submodules` (Pull specifically is still a gap — its button has no test id)
 - [ ] Worktrees: list, create (existing branch or new branch, directory), open, delete, prune `E2E:repo-tools`
 - [ ] Sparse working copy: enable, cone mode, rules, disable `E2E:repo-tools`
 - [ ] Cleanup: modes (all / non-ignored / ignored), directories, include/exclude paths, Preview then Cleanup with confirmation `E2E:repo-tools`
@@ -574,9 +574,10 @@ old layout still works. Tags as above (`E2E:native-menu`, `E2E:native-ui`, …).
 
 ### 28.2 Window and layout
 - [ ] Traffic lights sit in the toolbar, aligned; the window drags by the empty toolbar area, every toolbar control still clicks `E2E:native-ui` (computed regions)
-- [ ] Toolbar (52 px): sidebar toggle, repository ▾, branch popover, refresh, pull ▾, push (↑↓ badge), commit (count), stash ▾, Show in Finder, Open in Terminal
+- [ ] Toolbar (52 px, [design](../design/mac-refresh/window-light.html)): sidebar toggle, repository and branch pills (ahead pill on the branch), refresh, **Fetch ▾** (its menu keeps the Pull dialog and both pull modes), Push (ahead count), Commit (count, accent), Stash ▾, Show in Finder, Open in Terminal, a Filter… field `E2E:mac-design`
+- [ ] Filter bar (34 px): “Branches: All ▾” pill, commit filter, “N commits”, one funnel button (filter by, reflog, first parent, advanced filter) `E2E:mac-design`
 - [ ] Full screen removes the traffic-light inset; inactive window shows gray selection
-- [ ] Sidebar is a translucent source list with section headers (BRANCHES, REMOTES…), selection follows window focus 📦
+- [ ] Sidebar is a translucent source list: the repository's own row, section headers with chevrons (BRANCHES, REMOTES…), the checked-out branch tinted with a dot, selection follows window focus 📦
 - [ ] Reduced transparency → solid sidebar; Reduced motion → no sheet animation; Increase contrast readable
 - [ ] Window position, size and full-screen state come back after a restart `E2E:session-restore`
 - [ ] Window title reads `repo — branch` (Window menu, Mission Control); edited dot while there are changes; Dashboard title `GitExt` `E2E:native-ui`
@@ -593,12 +594,21 @@ old layout still works. Tags as above (`E2E:native-menu`, `E2E:native-ui`, …).
 
 ### 28.4 Native menus, sheets and pickers
 - [ ] Every right-click menu (grid, sidebar, file lists, commit info, dashboard, toolbar drop-downs) is a native menu with the same items, ✓ marks and submenus `E2E:native-ui`
-- [ ] Confirm and alert are native sheets: destructive ones default to Cancel, Cancel is left of the action; “Undo Last Commit…” asks `E2E:native-ui`
+- [ ] Alerts are native sheets. **Confirmations are the design's sheet in the page** (tinted badge, question, consequence, Cancel left of the action): a destructive one starts with Cancel focused so Enter cancels, and “Don't ask again” exists only for a merged branch `E2E:native-ui` `E2E:mac-design`
 - [ ] Small forms are sheets under the toolbar (Cancel left of the default button, no ×); big tools (Settings, Commit, Rebase, Stash, History…) are titled panels `E2E:native-ui`
 - [ ] Folder pickers are sheets, can create folders, start in `~/Developer` when it exists
 - [ ] Branch popover (toolbar): search, current branch checked, New Branch…, Checkout… `E2E:native-ui`
 - [ ] Space on a selected file opens Quick Look (working tree and committed files); “Quick Look” in the file menu `E2E:native-ui`
 - [ ] Drag a changed file out of the list to the Desktop copies it; drag a folder onto the window/Dashboard opens it `E2E:native-ui`
+
+### 28.4a Design refresh ([`docs/design/mac-refresh`](../design/mac-refresh/README.md), coverage in [`COVERAGE.md`](../design/mac-refresh/COVERAGE.md))
+- [ ] Controls: buttons 26 px (primary, danger, flat, icon, small), fields 24 px with the focus ring and the red error state, custom checkboxes and radios, segmented control, underline tabs in dialogs, badges, banners with icons, dark tooltips after ~0.5 s, progress bar and spinner
+- [ ] Graph: circles only, a merge/HEAD node larger with a halo, the uncommitted row a dashed circle, rows 28 px, header 26 px; ref pills (HEAD with an arrow, tags with a tag glyph) `E2E:mac-design`
+- [ ] Details pane: avatar, author link and time, hash and parent chips, message card (subject semibold), “Contained in” pills
+- [ ] Diff tab: changed-file list with `+7 −2` and an M/A/D pill per file, “N files changed” summary `E2E:mac-design`; diff toolbar (context, Unified | Split, whitespace, wrap, Stage all); file header with a stage checkbox; “⋯ N unchanged lines” between hunks; “Discard hunk” asks first `E2E:mac-design`
+- [ ] Sheets: form rows stack (caption above the field); “Create from” shows the commit as a card with **Choose…** `E2E:mac-design`; the progress sheet shows a live bar and log, **Stop** ends a push at once `E2E:mac-design`
+- [ ] Icons are the design's (docs/design/mac-refresh icons); Colors and Dashboard/Settings/Blame/History have no dedicated design and only inherit the controls
+- [ ] Screenshot baselines (`test:visual`): browse light/dark, create-branch sheet, confirmation sheet, branch popover, diff light/dark
 
 ### 28.5 macOS integration
 - [ ] Dock: menu lists recent repositories + New/Open/Clone; badge shows changed files when Settings ▸ Appearance ▸ Dock badge is on `E2E:native-ui`; bounce and notification when a fetch/push/clone finishes in the background (Notifications setting)

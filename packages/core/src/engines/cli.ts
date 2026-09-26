@@ -15,7 +15,7 @@ import type { FilledCredential } from "../git/parsers/credential.js";
 import type { Submodule, Worktree } from "../domain/models/submodule.js";
 import type { AheadBehind, BranchTracking, Remote } from "../domain/models/remote.js";
 import type { Stash } from "../domain/models/stash.js";
-import type { GitConfigEntry, TreeEntry } from "../git/parsers/index.js";
+import type { DiffNumstatEntry, GitConfigEntry, TreeEntry } from "../git/parsers/index.js";
 import type { GitCommand } from "../git/commands/types.js";
 import type { DiffOptions, LogOptions, RefsFilter, StatusOptions } from "../git/commands/index.js";
 import { GitModule, type GitModuleDeps } from "../git/module.js";
@@ -105,6 +105,10 @@ export class CliGitRepository implements GitRepository {
     return this.module.getDiffFiles(request ?? {});
   }
 
+  getDiffStat(request?: DiffOptions): Promise<readonly DiffNumstatEntry[]> {
+    return this.module.getDiffNumstat(request ?? {});
+  }
+
   async getDiff(request: DiffRequest): Promise<DiffResult> {
     const patch = await this.module.getDiffContent(request.path, request);
     return { patch };
@@ -192,7 +196,7 @@ export class CliGitRepository implements GitRepository {
 
   async execute(command: GitCommand, sink?: OperationSink, signal?: AbortSignal, interactive?: InteractiveHooks): Promise<OperationResult> {
     try {
-      const result = await this.module.execute(command, { signal, interactive });
+      const result = await rejectOnAbort(this.module.execute(command, { signal, interactive, onStderr: sink?.onProgress }), signal);
       sink?.onOutput?.(result.stdout);
       return { kind: "succeeded", stdout: result.stdout, stderr: result.stderr, exitCode: result.exitCode };
     } catch (error) {
@@ -206,4 +210,23 @@ export class CliGitRepository implements GitRepository {
       throw error;
     }
   }
+}
+
+/**
+ * Settles as soon as `signal` aborts, without waiting for `promise`. Killing `git push` closes its own
+ * pipes, but a child it started (a hook, an ssh helper) can hold them open for a while, and "Stop"
+ * must not look like it did nothing in the meantime. The abandoned promise's outcome is ignored.
+ */
+function rejectOnAbort<T>(promise: Promise<T>, signal: AbortSignal | undefined): Promise<T> {
+  if (signal === undefined) {
+    return promise;
+  }
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = (): void => reject(new Error("aborted"));
+    if (signal.aborted) {
+      onAbort();
+    }
+    signal.addEventListener("abort", onAbort);
+    promise.then(resolve, reject).finally(() => signal.removeEventListener("abort", onAbort));
+  });
 }

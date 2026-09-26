@@ -97,10 +97,14 @@ export function diffNameStatus(options: DiffOptions = {}): GitCommand {
   return readCommand(builder.toArgv());
 }
 
-/** `git diff --numstat -z`: added/removed line counts per file, for a dirstat/summary view. */
+/**
+ * `git diff --numstat -M -z`: added/removed line counts per file, for a dirstat/summary view and the
+ * per-file `+7 −2` in the changed-file list. `-M` matches `diffNameStatus` so both name a renamed
+ * file the same way.
+ */
 export function diffNumstat(options: DiffOptions = {}): GitCommand {
   const builder = new ArgumentBuilder();
-  builder.add("diff").add("--numstat").add("-z").addWhen(options.staged === true, "--cached");
+  builder.add("diff").add("--numstat").add("-M").add("-z").addWhen(options.staged === true, "--cached");
   builder.addAll(options.fromRevision, options.toRevision);
   return readCommand(builder.toArgv());
 }

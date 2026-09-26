@@ -28,6 +28,8 @@ export interface VirtualGridProps {
   readonly renderCell: (column: GridColumn, index: number) => ReactNode;
   readonly onColumnWidthChange?: ((columnId: string, width: number) => void) | undefined;
   readonly showHeader?: boolean | undefined;
+  /** Height of the header row in px (default 22; the mac design uses 26). */
+  readonly headerHeight?: number | undefined;
   readonly selectedIndexes: ReadonlySet<number>;
   /** The row that keyboard navigation moves from (the primary selection). */
   readonly activeIndex?: number | undefined;
@@ -74,14 +76,14 @@ export const VirtualGrid = forwardRef<VirtualGridHandle, VirtualGridProps>(funct
       if (element === null) {
         return;
       }
-      element.scrollTop = computeScrollTopForIndex(element, index, props.rowHeight, showHeader);
+      element.scrollTop = computeScrollTopForIndex(element, index, props.rowHeight, getHeaderHeight(showHeader, props.headerHeight));
     },
-    [props.rowHeight, showHeader],
+    [props.rowHeight, props.headerHeight, showHeader],
   );
   useImperativeHandle(ref, () => ({ scrollToIndex }), [scrollToIndex]);
 
   const bodyHeight = props.rowCount * props.rowHeight;
-  const headerHeight = getHeaderHeight(showHeader);
+  const headerHeight = getHeaderHeight(showHeader, props.headerHeight);
   const visibleHeight = Math.max(0, viewport.height - headerHeight);
   const firstVisible = Math.max(0, Math.floor(scrollTop / props.rowHeight) - overscan);
   const lastVisible = Math.min(props.rowCount - 1, Math.ceil((scrollTop + visibleHeight) / props.rowHeight) + overscan);
@@ -146,7 +148,7 @@ export const VirtualGrid = forwardRef<VirtualGridHandle, VirtualGridProps>(funct
       onScroll={(event) => setScrollTop(event.currentTarget.scrollTop)}
       onKeyDown={handleKeyDown}
     >
-      {renderHeader(showHeader, columns, template, props.onColumnWidthChange)}
+      {renderHeader(showHeader, headerHeight, columns, template, props.onColumnWidthChange)}
       <div className="ui-grid-body" style={{ height: bodyHeight }}>
         {rows}
       </div>
@@ -168,11 +170,14 @@ function getOverscan(overscan: number | undefined): number {
 
 const HEADER_HEIGHT = 22;
 
-function getHeaderHeight(showHeader: boolean): number {
-  if (showHeader) {
+function getHeaderHeight(showHeader: boolean, headerHeight: number | undefined): number {
+  if (!showHeader) {
+    return 0;
+  }
+  if (headerHeight === undefined) {
     return HEADER_HEIGHT;
   }
-  return 0;
+  return headerHeight;
 }
 
 function getGridClassName(className: string | undefined): string {
@@ -224,6 +229,7 @@ function getMinWidth(column: GridColumn): number {
 
 function renderHeader(
   showHeader: boolean,
+  headerHeight: number,
   columns: readonly GridColumn[],
   template: string,
   onColumnWidthChange: ((columnId: string, width: number) => void) | undefined,
@@ -232,7 +238,7 @@ function renderHeader(
     return undefined;
   }
   return (
-    <div className="ui-grid-header" role="row" style={{ gridTemplateColumns: template, height: HEADER_HEIGHT }}>
+    <div className="ui-grid-header" role="row" style={{ gridTemplateColumns: template, height: headerHeight }}>
       {columns.map((column) => (
         <HeaderCell key={column.id} column={column} onColumnWidthChange={onColumnWidthChange} />
       ))}
@@ -335,8 +341,8 @@ function ensureVisible(element: HTMLElement | null, index: number, rowHeight: nu
   }
 }
 
-function computeScrollTopForIndex(element: HTMLElement, index: number, rowHeight: number, showHeader: boolean): number {
-  const viewHeight = element.clientHeight - getHeaderHeight(showHeader);
+function computeScrollTopForIndex(element: HTMLElement, index: number, rowHeight: number, headerHeight: number): number {
+  const viewHeight = element.clientHeight - headerHeight;
   // Center the row when it's outside the current window; leave the scroll alone when already in view.
   const top = index * rowHeight;
   if (top >= element.scrollTop && top + rowHeight <= element.scrollTop + viewHeight) {

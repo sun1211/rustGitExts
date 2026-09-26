@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { diffFile, diffNameStatus, getRefs, log, reflog, status, version } from "../../../src/git/commands/read.js";
+import { diffFile, diffNameStatus, diffNumstat, getRefs, log, reflog, status, version } from "../../../src/git/commands/read.js";
 
 describe("read commands are read-only", () => {
   it("version/log/status/diff/getRefs never access the remote or change repo state", () => {
-    for (const cmd of [version(), log(), status(), diffNameStatus(), getRefs()]) {
+    for (const cmd of [version(), log(), status(), diffNameStatus(), diffNumstat(), getRefs()]) {
       expect(cmd.accessesRemote).toBe(false);
       expect(cmd.changesRepoState).toBe(false);
       expect(cmd.kind).toBe("read");
@@ -66,5 +66,18 @@ describe("diffFile whitespace and context options", () => {
     expect(diffFile("a.txt", { whitespace: "all", contextLines: 9 }).argv).toEqual(["diff", "-U9", "-w", "--", "a.txt"]);
     expect(diffFile("a.txt", { whitespace: "change" }).argv).toContain("-b");
     expect(diffFile("a.txt", { whitespace: "eol" }).argv).toContain("--ignore-space-at-eol");
+  });
+});
+
+describe("diffNumstat", () => {
+  it("matches diffNameStatus: -M so a rename is one record, -z so paths need no quoting", () => {
+    const argv = diffNumstat({ fromRevision: "a1", toRevision: "b2" }).argv;
+    expect(argv).toEqual(expect.arrayContaining(["diff", "--numstat", "-M", "-z"]));
+    // Revisions come after the flags
+    expect(argv.slice(-2)).toEqual(["a1", "b2"]);
+  });
+
+  it("reads the index with --cached", () => {
+    expect(diffNumstat({ staged: true }).argv).toContain("--cached");
   });
 });

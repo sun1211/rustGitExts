@@ -14,13 +14,18 @@ where covered items carry an `E2E:<suite>` tag.
 | `credentials.test.ts` | 2 | classic | Askpass bridge: username then masked password prompt, cancel path (local HTTP remote with Basic auth) |
 | `credential-helper.test.ts` | 4 | classic | Git credential helper protocol (stand-in for `osxkeychain`): prompt only when empty, store, erase on rejection, no secret in the command log |
 | `history-operations.test.ts` | 8 | classic | Stash, cherry-pick, revert, merge conflict + banner + resolver, abort, interactive rebase (drop), bisect, reflog |
+| `file-history-blame.test.ts` | 5 | classic | File history dialog (rename-follow toggle, Commit/Diff/View/Blame tabs, grid navigation), standalone Blame dialog (previous-revision navigation, author/date gutter toggles) |
+| `patches.test.ts` | 5 | classic | Format patch (single commit, multiple commits, validation), Apply patch (to a fresh clone, verified with `git log`), View patch file (multi-file patch, read-only) |
+| `grep.test.ts` | 4 | classic | git-grep dialog: pattern match, ignore-case toggle, no-match path, scoped to the revision it was opened from |
+| `submodules.test.ts` | 4 | classic | Submodules dialog: add from a local path, details pane, synchronize + update, remove (working tree and `.gitmodules` entry) |
 | `repo-tools.test.ts` | 5 | classic | `.gitignore` editor, Add files, Cleanup (preview and delete), worktrees, sparse checkout |
 | `settings-dashboard.test.ts` | 14 | classic | Settings tree/search/persistence/cancel, theme (incl. dark+/light+ and Colorblind), scripts, hotkeys page, revision links, Dashboard (recent, filter, pin, reopen) |
 | `hotkeys.test.ts` | 4 | classic | Shortcuts outside a text field, not inside one, function keys, rebinding |
 | `interface-style.test.ts` | 4 | classic | Classic layout on macOS: menu strip, minimal native menu, floating dialogs |
 | `session-restore.test.ts` | 3 | classic | Reopen last repository (setting), Dashboard when off, window size/position restored |
 | `native-menu.test.ts` | 15 | macOS | Native menu bar structure, accelerators, enabled/checked state per app state, clicks run commands, recents |
-| `native-ui.test.ts` | 18 | macOS | Skin attributes, system colors, theme, toolbar as title bar, window title/edited, Dock badge, native context menus, sheets and panels, message sheets, branch popover, Quick Look, open-file, drop, drag-out |
+| `mac-design.test.ts` | 11 | macOS | The design refresh: Fetch split button and Commit count, filter bar, circles-only graph, per-file `+/−` counts and status pills with the summary, diff header and “unchanged lines” gaps, header checkbox and Stage all, discard hunk (asks first, Cancel focused), delete branch (merged offers “don't ask again”, unmerged never), push progress sheet with Stop, revision card with Choose…, dark tooltip |
+| `native-ui.test.ts` | 18 | macOS | Skin attributes, system colors, theme, toolbar as title bar, window title/edited, Dock badge, native context menus, sheets and panels, the confirmation sheet, branch popover, Quick Look, open-file, drop, drag-out |
 | `packaged-app.test.ts` | 4 | macOS, needs `dist:mac:dir` | Packaged app identity, no developer menu items, update check against a local feed |
 | `visual/mac-visual.test.ts` | 4 | macOS, own command | Screenshot baselines: browse light/dark, sheet, diff |
 
@@ -28,10 +33,6 @@ where covered items carry an `E2E:<suite>` tag.
 
 Also listed as `GAP` in the checklist; add tests for these first when you touch them.
 
-- File history and Blame dialogs
-- Format patch, Apply patch, View patch
-- Git grep dialog
-- Submodules dialog (add/update/sync/remove)
 - Archive, Verify / Recover lost objects
 - Init repository dialog, Recent-repositories settings
 - About, Changelog, Donate dialogs
@@ -39,6 +40,9 @@ Also listed as `GAP` in the checklist; add tests for these first when you touch 
 - Most individual controls of the Settings pages (only a few keys are exercised)
 - Notes editor, notes in commit info
 - Real notifications, real Keychain (manual)
+- Within the four suites added for File history/Blame/Patches/Grep/Submodules: the mid-`am` conflict
+  banner path for Apply patch (only the successful-apply path is covered), and the Submodules
+  dialog's Pull button (no test id yet to select it by)
 
 ## Not automatable (manual, see the checklist)
 

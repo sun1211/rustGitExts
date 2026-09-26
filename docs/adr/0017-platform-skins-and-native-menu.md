@@ -47,3 +47,16 @@
 - Hotkeys are stored as user overrides only, so defaults can differ per platform and evolve.
 - Native chrome (real menu bar rendering, traffic lights, vibrancy, Dock) is verified by structure in
   tests and by hand on a Mac; screenshots capture only the page.
+
+## Amendment (2026-09-26): the design refresh
+
+[`docs/design/mac-refresh`](../design/mac-refresh/README.md) is now built (see its `COVERAGE.md`). Two
+decisions above are refined by it:
+
+- **Icons (Q2).** Lucide stays the stand-in for names the design does not draw. Every icon the design
+  draws (`icons-*.html` plus the two glyphs of `window.html`) is generated from its own SVG
+  (`scripts/mac-design-icons.mjs`) and replaces the Lucide one of the same name.
+- **Confirmations.** A confirmation is the design's sheet in the page (badge, question, consequence,
+  optional "don't ask again"), not a native `NSAlert`: a native alert cannot carry that layout. Alerts
+  and the quit guard stay native. A destructive sheet starts with Cancel focused.
+

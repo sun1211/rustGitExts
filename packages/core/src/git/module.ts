@@ -22,6 +22,8 @@ import {
   parseBranchTracking,
   parseConfigListOutput,
   parseDiffNameStatus,
+  parseDiffNumstat,
+  type DiffNumstatEntry,
   parseForEachRefOutput,
   parseLogOutput,
   parseLsFilesStageOutput,
@@ -73,6 +75,8 @@ export class GitModule {
       readonly acceptExitCodes?: readonly number[] | undefined;
       readonly stdin?: Uint8Array | undefined;
       readonly interactive?: InteractiveHooks | undefined;
+      /** Live stderr text (transfer progress), see `RunGitOptions.onStderr`. */
+      readonly onStderr?: ((text: string) => void) | undefined;
     } = {},
   ) {
     const result = await runGit(this.runner, this.codec, command, {
@@ -82,6 +86,7 @@ export class GitModule {
       acceptExitCodes: options.acceptExitCodes,
       stdin: options.stdin,
       interactive: options.interactive,
+      onStderr: options.onStderr,
     });
     // Invalidate the read-only cache for any command that can have changed refs/index/worktree.
     if (command.changesRepoState) {
@@ -283,6 +288,12 @@ export class GitModule {
   async getDiffFiles(options: DiffOptions = {}): Promise<readonly GitItemStatus[]> {
     const result = await this.execute(commands.diffNameStatus(options));
     return parseDiffNameStatus(result.stdout);
+  }
+
+  /** Added/removed line counts per changed file (`git diff --numstat`); binary files carry `undefined` counts. */
+  async getDiffNumstat(options: DiffOptions = {}): Promise<readonly DiffNumstatEntry[]> {
+    const result = await this.execute(commands.diffNumstat(options));
+    return parseDiffNumstat(result.stdout);
   }
 
   async getDiffContent(path: string, options: DiffOptions & { readonly contextLines?: number } = {}): Promise<string> {

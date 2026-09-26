@@ -8,9 +8,13 @@ import { createPortal } from "react-dom";
 import { Icon } from "./icon.js";
 import { Button } from "./controls.js";
 
+/** Color of the title icon in the mac skin (docs/design/mac-refresh dialogs: branch sheets use the branch green, generic ones the accent). */
+export type DialogIconTone = "accent" | "branch" | "tag" | "success" | "warning" | "danger";
+
 export interface DialogProps {
   readonly title: string;
   readonly icon?: string | undefined;
+  readonly iconTone?: DialogIconTone | undefined;
   readonly children: ReactNode;
   readonly footer?: ReactNode;
   readonly width?: number | undefined;
@@ -27,6 +31,12 @@ export interface DialogProps {
   readonly bodyClassName?: string | undefined;
   /** Overrides the presentation the skin would pick. */
   readonly presentation?: DialogPresentation | undefined;
+  /**
+   * The mac sheet drops its title row (the confirmation sheet leads with its own question, per
+   * docs/design/mac-refresh dialogs). The title still names the dialog for assistive tech; the classic
+   * window keeps its title bar.
+   */
+  readonly titleless?: boolean | undefined;
 }
 
 /**
@@ -98,6 +108,10 @@ export function Dialog(props: DialogProps): ReactElement {
 
   function handleSubmit(event: FormEvent): void {
     event.preventDefault();
+    // A dialog opened from inside another one (the commit chooser inside Create branch) is portalled to
+    // <body>, but React still bubbles its submit event up the *component* tree. Without this the parent's
+    // form would submit too, running its action before the user has finished with the inner dialog.
+    event.stopPropagation();
     props.onSubmit?.();
   }
 
@@ -126,7 +140,7 @@ export function Dialog(props: DialogProps): ReactElement {
     <div className={getOverlayClassName(props.modal, presentation)} style={{ zIndex }} data-presentation={presentation}>
       <div
         ref={rootRef}
-        className={getDialogClassName(props.resizable, presentation)}
+        className={getDialogClassName(props.resizable, presentation, props.titleless)}
         role="dialog"
         aria-label={props.title}
         aria-modal={props.modal !== false}
@@ -134,7 +148,7 @@ export function Dialog(props: DialogProps): ReactElement {
         style={getDialogStyle(props, offset)}
       >
         <div className="ui-dialog-titlebar" onPointerDown={startDrag} onPointerMove={moveDrag} onPointerUp={endDrag}>
-          <Icon name={props.icon} />
+          <Icon name={props.icon} className={getTitleIconClassName(props.iconTone)} />
           <span className="ui-dialog-title">{props.title}</span>
           <button type="button" className="ui-dialog-close" aria-label="Close" onClick={props.onClose}>
             ×
@@ -150,13 +164,23 @@ export function Dialog(props: DialogProps): ReactElement {
   );
 }
 
+function getTitleIconClassName(tone: DialogIconTone | undefined): string {
+  if (tone === undefined) {
+    return "ui-dialog-icon ui-dialog-icon-accent";
+  }
+  return `ui-dialog-icon ui-dialog-icon-${tone}`;
+}
+
 function getOverlayClassName(modal: boolean | undefined, presentation: DialogPresentation): string {
   const base = modal === false ? "ui-dialog-overlay ui-dialog-overlay-modeless" : "ui-dialog-overlay";
   return `${base} ui-dialog-overlay-${presentation}`;
 }
 
-function getDialogClassName(resizable: boolean | undefined, presentation: DialogPresentation): string {
+function getDialogClassName(resizable: boolean | undefined, presentation: DialogPresentation, titleless: boolean | undefined): string {
   const base = resizable === true ? "ui-dialog ui-dialog-resizable" : "ui-dialog";
+  if (titleless === true) {
+    return `${base} ui-dialog-${presentation} ui-dialog-titleless`;
+  }
   return `${base} ui-dialog-${presentation}`;
 }
 
@@ -219,9 +243,16 @@ export interface DialogButtonsProps {
   /** Extra buttons placed left of OK/Cancel (e.g. "Load"). */
   readonly extra?: ReactNode;
   readonly hideCancel?: boolean | undefined;
+  /** No OK button (a progress sheet that only offers Stop while it runs). */
+  readonly hideOk?: boolean | undefined;
   readonly okVariant?: "primary" | "danger" | "default" | undefined;
   /** Left-aligned content (a checkbox like "Remember choice"). */
   readonly leading?: ReactNode;
+  /**
+   * Starts with Cancel focused instead of the first field or OK, so Enter cancels: a destructive
+   * action is never the default button (docs/design/mac-refresh dialogs).
+   */
+  readonly focusCancel?: boolean | undefined;
 }
 
 /** OK / Cancel row; OK is the form's submit button. */
@@ -230,16 +261,17 @@ export function DialogButtons(props: DialogButtonsProps): ReactElement {
     <>
       <span className="ui-dialog-footer-leading">{props.leading}</span>
       {props.extra}
-      <Button
-        type="submit"
-        variant={getOkVariant(props.okVariant)}
-        label={getOkLabel(props.okLabel)}
-        disabled={isOkDisabled(props)}
-        testId="dialog-ok"
-      />
+      {renderOk(props)}
       {renderCancel(props)}
     </>
   );
+}
+
+function renderOk(props: DialogButtonsProps): ReactElement | undefined {
+  if (props.hideOk === true) {
+    return undefined;
+  }
+  return <Button type="submit" variant={getOkVariant(props.okVariant)} label={getOkLabel(props.okLabel)} disabled={isOkDisabled(props)} testId="dialog-ok" />;
 }
 
 function isOkDisabled(props: DialogButtonsProps): boolean {
@@ -264,7 +296,7 @@ function renderCancel(props: DialogButtonsProps): ReactElement | undefined {
   if (props.hideCancel === true) {
     return undefined;
   }
-  return <Button label={getCancelLabel(props.cancelLabel)} testId="dialog-cancel" onClick={props.onCancel} />;
+  return <Button label={getCancelLabel(props.cancelLabel)} testId="dialog-cancel" autoFocus={props.focusCancel} onClick={props.onCancel} />;
 }
 
 function getCancelLabel(label: string | undefined): string {

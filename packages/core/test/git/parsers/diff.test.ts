@@ -30,4 +30,24 @@ describe("parseDiffNumstat", () => {
     expect(entry?.added).toBeUndefined();
     expect(entry?.removed).toBeUndefined();
   });
+
+  it("reads several records", () => {
+    const entries = parseDiffNumstat("7\t2\ta.ts\0" + "64\t0\tb.ts\0");
+    expect(entries.map((entry) => [entry.path, entry.added, entry.removed])).toEqual([
+      ["a.ts", 7, 2],
+      ["b.ts", 64, 0],
+    ]);
+  });
+
+  // -M with -z: "<added>\t<removed>\t" then the old and the new path as their own NUL-terminated tokens
+  it("reads a rename record (empty path, then old and new path)", () => {
+    const [entry, next] = parseDiffNumstat("3\t1\t\0old.txt\0new.txt\0" + "2\t0\tafter.txt\0");
+    expect(entry).toEqual({ path: "new.txt", oldPath: "old.txt", added: 3, removed: 1 });
+    // The two path tokens must not be mistaken for records of their own
+    expect(next).toEqual({ path: "after.txt", oldPath: undefined, added: 2, removed: 0 });
+  });
+
+  it("ignores a stray token that is not a record", () => {
+    expect(parseDiffNumstat("garbage\0")).toEqual([]);
+  });
 });

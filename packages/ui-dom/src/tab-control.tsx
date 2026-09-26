@@ -11,6 +11,12 @@ export interface TabSpec {
   readonly content: ReactNode;
 }
 
+/**
+ * How the strip looks in the mac skin (docs/design/mac-refresh components): `segmented` is the pill
+ * group of the main window's lower pane, `underline` the quieter text tabs inside dialogs.
+ */
+export type TabVariant = "segmented" | "underline";
+
 export interface TabControlProps {
   readonly tabs: readonly TabSpec[];
   readonly selectedId: string;
@@ -21,6 +27,7 @@ export interface TabControlProps {
   readonly testId?: string | undefined;
   /** Where the strip sits; the original's main tab control is at the top of the lower pane. */
   readonly position?: "top" | "bottom" | undefined;
+  readonly variant?: TabVariant | undefined;
 }
 
 export function TabControl(props: TabControlProps): ReactElement {
@@ -60,7 +67,7 @@ export function TabControl(props: TabControlProps): ReactElement {
   }
 
   return (
-    <div className={getTabControlClassName(props.className, props.position)} data-testid={props.testId}>
+    <div className={getTabControlClassName(props.className, props.position, props.variant)} data-testid={props.testId}>
       <div ref={stripRef} className="ui-tabs-strip" role="tablist" onKeyDown={handleKeyDown}>
         {tabs.map(renderTabButton)}
       </div>
@@ -97,8 +104,8 @@ function getTabClassName(isSelected: boolean): string {
   return "ui-tab";
 }
 
-function getTabControlClassName(className: string | undefined, position: "top" | "bottom" | undefined): string {
-  const classes = ["ui-tabs"];
+function getTabControlClassName(className: string | undefined, position: "top" | "bottom" | undefined, variant: TabVariant | undefined): string {
+  const classes = ["ui-tabs", `ui-tabs-${getTabVariant(variant)}`];
   if (position === "bottom") {
     classes.push("ui-tabs-bottom");
   }
@@ -106,6 +113,13 @@ function getTabControlClassName(className: string | undefined, position: "top" |
     classes.push(className);
   }
   return classes.join(" ");
+}
+
+function getTabVariant(variant: TabVariant | undefined): TabVariant {
+  if (variant === undefined) {
+    return "underline";
+  }
+  return variant;
 }
 
 function renderPages(tabs: readonly TabSpec[], selectedId: string, keepMounted: boolean): readonly ReactElement[] {

@@ -5,6 +5,9 @@
  * main process reads `NSColor`s and injects them as `--c-*` custom properties (see
  * apps/desktop/src/renderer/platform.ts); the values below are only fallbacks for when they are
  * missing (tests, screenshots). Component APIs do not change: this file only restyles them.
+ *
+ * The component metrics, radii, shadows and states follow docs/design/mac-refresh/theme.css exactly
+ * (buttons 26px/7px, fields 24px/6px, sheets 12px, menus 9px, segmented pills 22px/5px, ...).
  */
 
 :root[data-skin="mac"] {
@@ -35,18 +38,43 @@
   --c-success: #1a8a53;
   --c-warning: #b06400;
   --c-overlay: rgba(20, 20, 22, 0.32);
-  --c-shadow: rgba(20, 20, 22, 0.28);
+  --c-shadow: rgba(20, 20, 22, 0.22);
   --dur-sheet: 200ms;
   --dur-sidebar: 180ms;
 
-  /* Git-domain colors (branches, tags, diff, graph) are deliberately not overridden here: they come from the original's palette (@gitext/tokens) in every skin */
+  /* ---- Design tokens with no NSColor of their own (theme.css): derived, so they follow the real accent ---- */
+  --c-separator-strong: rgba(20, 20, 22, 0.14);
+  --c-content-raised: #ffffff;
+  --c-control-hover: rgba(20, 20, 22, 0.05);
+  --c-control-active: rgba(20, 20, 22, 0.09);
+  --c-on-accent: #ffffff;
+  --c-accent-strong: color-mix(in srgb, var(--c-accent) 88%, black);
+  --c-accent-tint: color-mix(in srgb, var(--c-accent) 11%, transparent);
+  --c-accent-tint-strong: color-mix(in srgb, var(--c-accent) 18%, transparent);
+  --c-selection-tint: color-mix(in srgb, var(--c-selection) 13%, transparent);
+  --c-danger-tint: color-mix(in srgb, var(--c-danger) 10%, transparent);
+  --c-danger-border: color-mix(in srgb, var(--c-danger) 30%, transparent);
+  --c-warning-tint: color-mix(in srgb, var(--c-warning) 12%, transparent);
+  --c-warning-border: color-mix(in srgb, var(--c-warning) 30%, transparent);
+  --c-success-tint: color-mix(in srgb, var(--c-success) 11%, transparent);
+  --c-shadow-1: 0 1px 2px rgba(20, 20, 22, 0.08);
+  --c-shadow-2: 0 4px 16px rgba(20, 20, 22, 0.12);
+  --c-shadow-3: 0 16px 44px var(--c-shadow);
+  --c-input-inset: inset 0 1px 1px rgba(0, 0, 0, 0.03);
+  --c-primary-shadow: 0 1px 3px color-mix(in srgb, var(--c-accent) 35%, transparent);
+
+  /* Git-domain colors (branches, tags, diff, graph) are deliberately not overridden here: they come from @gitext/tokens (the refined mac-refresh palette) in every skin */
+}
+
+:root[data-skin="mac"][data-appearance="dark"] .ui-select {
+  background-image: url("./glyphs/select-chevron-dark.svg");
 }
 
 :root[data-skin="mac"][data-appearance="dark"] {
   --c-label: rgba(245, 245, 248, 0.92);
   --c-label-secondary: rgba(245, 245, 248, 0.6);
   --c-label-tertiary: rgba(245, 245, 248, 0.34);
-  --c-label-quaternary: rgba(245, 245, 248, 0.1);
+  --c-label-quaternary: rgba(245, 245, 248, 0.12);
   --c-window: #1e1e21;
   --c-content: #26262a;
   --c-separator: rgba(245, 245, 248, 0.09);
@@ -62,25 +90,43 @@
   --c-warning: #ffb454;
   --c-overlay: rgba(0, 0, 0, 0.5);
   --c-shadow: rgba(0, 0, 0, 0.55);
+
+  --c-separator-strong: rgba(245, 245, 248, 0.15);
+  --c-content-raised: #2c2c31;
+  --c-control-hover: rgba(245, 245, 248, 0.07);
+  --c-control-active: rgba(245, 245, 248, 0.12);
+  --c-accent-strong: color-mix(in srgb, var(--c-accent) 88%, white);
+  --c-accent-tint: color-mix(in srgb, var(--c-accent) 16%, transparent);
+  --c-accent-tint-strong: color-mix(in srgb, var(--c-accent) 26%, transparent);
+  --c-selection-tint: color-mix(in srgb, var(--c-selection) 18%, transparent);
+  --c-danger-tint: color-mix(in srgb, var(--c-danger) 14%, transparent);
+  --c-danger-border: color-mix(in srgb, var(--c-danger) 32%, transparent);
+  --c-warning-tint: color-mix(in srgb, var(--c-warning) 14%, transparent);
+  --c-warning-border: color-mix(in srgb, var(--c-warning) 32%, transparent);
+  --c-success-tint: color-mix(in srgb, var(--c-success) 14%, transparent);
+  --c-shadow-1: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --c-shadow-2: 0 6px 20px rgba(0, 0, 0, 0.45);
+  --c-input-inset: none;
+  --c-primary-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
 }
 
 /* Everything the classic CSS colors through `--gitext-*` follows the system colors */
 :root[data-skin="mac"] {
   --gitext-background: var(--c-content);
   --gitext-background-alt: var(--c-window);
-  --gitext-background-raised: var(--c-content);
+  --gitext-background-raised: var(--c-content-raised);
   --gitext-foreground: var(--c-label);
   --gitext-foreground-muted: var(--c-label-secondary);
   --gitext-border: var(--c-separator);
   --gitext-border-subtle: var(--c-separator);
   --gitext-accent: var(--c-accent);
   --gitext-accent-foreground: #ffffff;
-  --gitext-accent-subtle: color-mix(in srgb, var(--c-accent) 16%, transparent);
+  --gitext-accent-subtle: var(--c-accent-tint);
   --gitext-link: var(--c-link);
   --gitext-overlay: var(--c-overlay);
   --gitext-danger: var(--c-danger);
-  --gitext-danger-subtle: color-mix(in srgb, var(--c-danger) 14%, transparent);
-  --gitext-danger-border: color-mix(in srgb, var(--c-danger) 40%, transparent);
+  --gitext-danger-subtle: var(--c-danger-tint);
+  --gitext-danger-border: var(--c-danger-border);
   --gitext-warning: var(--c-warning);
   --gitext-success: var(--c-success);
   --gitext-diff-context-foreground: var(--c-label);
@@ -111,38 +157,92 @@
     outline-offset: 0;
   }
 
-  /* ---- Buttons ---- */
+  /*
+   * ---- Buttons (theme.css `.btn`) ----
+   * 26px, 7px radius, a hairline border and a 1px shadow. Icons are 14px.
+   */
   .ui-button {
-    height: 22px;
-    padding: 0 12px;
+    height: 26px;
+    min-width: 0;
+    padding: 0 11px;
+    gap: 6px;
     font-size: 13px;
+    font-weight: 500;
     color: var(--c-control-text);
     background: var(--c-control);
-    border: 1px solid var(--c-separator);
+    border: 1px solid var(--c-separator-strong);
     border-radius: 7px;
-    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+    box-shadow: var(--c-shadow-1);
+  }
+  .ui-button .ui-icon {
+    width: 14px !important;
+    height: 14px !important;
   }
   .ui-button:hover:not(:disabled) {
-    filter: brightness(0.98);
+    background: color-mix(in srgb, var(--c-label) 5%, var(--c-control));
+    border-color: var(--c-separator-strong);
   }
   .ui-button:active:not(:disabled) {
-    filter: brightness(0.92);
+    background: color-mix(in srgb, var(--c-label) 9%, var(--c-control));
+    filter: none;
   }
   .ui-button:disabled {
+    opacity: 1;
     color: var(--c-label-tertiary);
     box-shadow: none;
   }
+  .ui-button-icon {
+    width: 26px;
+    padding: 0;
+    justify-content: center;
+  }
+  .ui-button-sm {
+    height: 22px;
+    padding: 0 9px;
+    font-size: 12px;
+    border-radius: 6px;
+  }
+  .ui-button-sm.ui-button-icon {
+    width: 22px;
+    padding: 0;
+  }
   .ui-button-primary {
-    color: #ffffff;
+    color: var(--c-on-accent);
     background: var(--c-accent);
-    border-color: transparent;
+    border-color: var(--c-accent);
+    box-shadow: var(--c-primary-shadow);
+  }
+  .ui-button-primary:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--c-accent) 92%, black);
+    border-color: color-mix(in srgb, var(--c-accent) 92%, black);
+  }
+  .ui-button-primary:active:not(:disabled) {
+    background: color-mix(in srgb, var(--c-accent) 84%, black);
   }
   .ui-button-primary:disabled {
     color: rgba(255, 255, 255, 0.7);
     background: color-mix(in srgb, var(--c-accent) 45%, var(--c-control));
+    border-color: transparent;
   }
+  /*
+   * Solid-filled like primary, not just red text (theme.css `.btn-danger`): `danger` is the same
+   * single-variant slot as `primary` (ButtonVariant), always the one destructive action a dialog
+   * offers in place of a primary one, so it gets the same weight, just recolored.
+   */
   .ui-button-danger {
-    color: var(--c-danger);
+    color: #ffffff;
+    background: var(--c-danger);
+    border-color: var(--c-danger);
+    box-shadow: var(--c-shadow-1);
+  }
+  .ui-button-danger:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--c-danger) 92%, black);
+    border-color: color-mix(in srgb, var(--c-danger) 92%, black);
+  }
+  .ui-button-danger:disabled {
+    color: rgba(255, 255, 255, 0.7);
+    background: color-mix(in srgb, var(--c-danger) 45%, var(--c-control));
+    border-color: transparent;
   }
   .ui-button-flat {
     background: transparent;
@@ -150,47 +250,174 @@
     box-shadow: none;
   }
   .ui-button-flat:hover:not(:disabled) {
-    background: var(--c-label-quaternary);
+    background: var(--c-control-hover);
+    border-color: transparent;
+  }
+  .ui-button-flat:active:not(:disabled) {
+    background: var(--c-control-active);
   }
   .ui-link {
     color: var(--c-link);
   }
 
-  /* ---- Text entry ---- */
+  /*
+   * ---- Text entry (theme.css `.input`) ----
+   * 24px (28px inside a sheet), a hairline border, an inset shadow; focus is a 3px ring in the focus
+   * color with the border turning accent, and an invalid field turns danger the same way.
+   */
   .ui-textbox,
   .ui-numberbox,
   .ui-textarea,
   .ui-select {
+    padding: 0 8px;
     font-size: 13px;
     color: var(--c-label);
     background: var(--c-content);
-    border: 1px solid var(--c-separator);
+    border: 1px solid var(--c-separator-strong);
     border-radius: 6px;
-    box-shadow: inset 0 0.5px 1px rgba(0, 0, 0, 0.12);
+    box-shadow: var(--c-input-inset);
   }
   .ui-textbox,
   .ui-numberbox,
   .ui-select {
-    height: 22px;
+    height: 24px;
+  }
+  .ui-textarea {
+    padding: 5px 8px;
   }
   .ui-textbox:focus,
   .ui-numberbox:focus,
   .ui-textarea:focus,
   .ui-select:focus {
     border-color: var(--c-accent);
-    outline: 3px solid var(--c-focus);
+    outline: none;
+    box-shadow: 0 0 0 3px var(--c-focus);
+  }
+  .ui-textbox-invalid,
+  .ui-textbox-invalid:focus {
+    border-color: var(--c-danger);
+    box-shadow: 0 0 0 3px var(--c-danger-tint);
   }
   .ui-textbox::placeholder,
   .ui-textarea::placeholder {
     color: var(--c-placeholder);
   }
+  .ui-textbox:disabled,
+  .ui-select:disabled {
+    opacity: 0.5;
+  }
+  /* A pop-up field: the same hairline field with a chevron at its right edge instead of the OS arrow */
+  .ui-select {
+    appearance: none;
+    -webkit-appearance: none;
+    padding-right: 26px;
+    background-image: url("./glyphs/select-chevron.svg");
+    background-repeat: no-repeat;
+    background-position: right 8px center;
+    background-size: 10px 10px;
+  }
+
+  /* A search field (theme.css `.input-search`): the wrapper carries the border and ring, the input inside is bare */
+  .ui-search {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    height: 24px;
+    padding: 0 8px;
+    margin: 0;
+    color: var(--c-label);
+    background: var(--c-content);
+    border: 1px solid var(--c-separator-strong);
+    border-radius: 6px;
+    box-shadow: var(--c-input-inset);
+  }
+  .ui-search:focus-within {
+    border-color: var(--c-accent);
+    box-shadow: 0 0 0 3px var(--c-focus);
+  }
+  .ui-search-invalid,
+  .ui-search-invalid:focus-within {
+    border-color: var(--c-danger);
+    box-shadow: 0 0 0 3px var(--c-danger-tint);
+  }
+  .ui-search-icon {
+    display: block;
+    width: 13px;
+    height: 13px;
+    flex: none;
+    color: var(--c-label-tertiary);
+  }
+  .ui-search-input {
+    flex: 1;
+    min-width: 0;
+    height: 100%;
+    padding: 0;
+    font: inherit;
+    font-size: 13px;
+    color: var(--c-label);
+    background: transparent;
+    border: none;
+    outline: none;
+  }
+  .ui-search-input::placeholder {
+    color: var(--c-placeholder);
+  }
+
+  /*
+   * ---- Checkbox and radio (theme.css `.checkbox`, gallery "Checkbox, radio & segmented") ----
+   * 15px, a 1.4px tertiary border; on: the accent fill with a white check (radio: a 5px white dot).
+   */
   .ui-checkbox,
   .ui-radio {
+    gap: 7px;
     font-size: 13px;
   }
-  .ui-checkbox input,
-  .ui-radio input {
-    accent-color: var(--c-accent);
+  input[type="checkbox"],
+  input[type="radio"] {
+    appearance: none;
+    -webkit-appearance: none;
+    display: inline-grid;
+    place-content: center;
+    width: 15px;
+    height: 15px;
+    margin: 0;
+    flex: none;
+    background: var(--c-content);
+    border: 1.4px solid var(--c-label-tertiary);
+    border-radius: 4px;
+  }
+  input[type="radio"] {
+    border-radius: 50%;
+  }
+  input[type="checkbox"]:checked,
+  input[type="checkbox"]:indeterminate,
+  input[type="radio"]:checked {
+    background-color: var(--c-accent);
+    border-color: var(--c-accent);
+  }
+  input[type="checkbox"]:checked {
+    background-image: url("./glyphs/check-white.svg");
+    background-position: center;
+    background-repeat: no-repeat;
+    background-size: 10px 10px;
+  }
+  input[type="checkbox"]:indeterminate {
+    background-image: url("./glyphs/dash-white.svg");
+    background-position: center;
+    background-repeat: no-repeat;
+    background-size: 10px 10px;
+  }
+  input[type="radio"]:checked {
+    background-image: radial-gradient(circle, #ffffff 0 2.5px, transparent 3px);
+  }
+  input[type="checkbox"]:disabled,
+  input[type="radio"]:disabled {
+    opacity: 0.4;
+  }
+  input[type="checkbox"]:focus-visible,
+  input[type="radio"]:focus-visible {
+    outline: none;
+    box-shadow: 0 0 0 3px var(--c-focus);
   }
 
   /* ---- Grouping and forms: no boxes; a bold header and a separator instead ---- */
@@ -223,31 +450,79 @@
     color: var(--c-label-secondary);
   }
 
-  /* ---- Tabs: a segmented look ---- */
-  .ui-tabs-strip {
+  /*
+   * ---- Tabs ----
+   * `segmented` (the lower pane of the main window): a pill group on a quaternary track, the active
+   * item raised on the content color (theme.css `.segmented`). `underline` (tabs inside dialogs):
+   * quiet text tabs, the active one bold with a 2px accent rule (gallery "ui-tabs").
+   */
+  .ui-tabs-segmented > .ui-tabs-strip {
+    align-self: flex-start;
+    width: fit-content;
+    margin: 4px 12px;
+    padding: 2px;
     gap: 2px;
-    padding: 6px 8px;
-    background: transparent;
-    border-bottom: 1px solid var(--c-separator);
-  }
-  .ui-tab {
-    height: 22px;
-    padding: 0 12px;
-    font-size: 13px;
-    color: var(--c-label-secondary);
-    border: 1px solid transparent;
+    background: var(--c-label-quaternary);
+    border: none;
     border-radius: 7px;
   }
-  .ui-tab:hover {
-    background: var(--c-label-quaternary);
+  .ui-tabs-segmented .ui-tab {
+    height: 22px;
+    padding: 0 12px;
+    gap: 5px;
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--c-label-secondary);
+    border: none;
+    border-radius: 5px;
   }
-  .ui-tab-selected {
+  .ui-tabs-segmented .ui-tab:hover {
+    background: var(--c-control-hover);
+  }
+  .ui-tabs-segmented .ui-tab-selected,
+  .ui-tabs-segmented .ui-tab-selected:hover {
     top: 0;
     height: 22px;
     color: var(--c-label);
-    background: var(--c-control);
-    border-color: var(--c-separator);
-    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+    background: var(--c-content);
+    box-shadow: var(--c-shadow-1);
+  }
+  .ui-tabs-segmented .ui-tab .ui-icon {
+    width: 13px !important;
+    height: 13px !important;
+  }
+  .ui-tabs-underline > .ui-tabs-strip {
+    gap: 4px;
+    padding: 0 8px;
+    background: transparent;
+    border-bottom: 1px solid var(--c-separator);
+  }
+  .ui-tabs-underline .ui-tab {
+    height: auto;
+    padding: 6px 12px;
+    font-size: 12.5px;
+    color: var(--c-label-secondary);
+    background: transparent;
+    border: none;
+    border-bottom: 2px solid transparent;
+    border-radius: 0;
+  }
+  .ui-tabs-underline .ui-tab:hover {
+    color: var(--c-label);
+    background: transparent;
+  }
+  .ui-tabs-underline .ui-tab-selected,
+  .ui-tabs-underline .ui-tab-selected:hover {
+    top: 0;
+    height: auto;
+    font-weight: 600;
+    color: var(--c-label);
+    background: transparent;
+    border-bottom-color: var(--c-accent);
+  }
+  .ui-tabs-underline .ui-tab .ui-icon {
+    width: 13px !important;
+    height: 13px !important;
   }
 
   /* ---- Splits: a hairline, with a generous grab area ---- */
@@ -278,18 +553,51 @@
     background: var(--c-accent);
   }
 
-  /* ---- Lists, trees, grids ---- */
+  /*
+   * ---- Lists, trees, grids ----
+   * A selected row is a tint of the accent, not a solid fill (theme.css `.grid-row-selected`,
+   * `.tree-row-selected`): the text keeps its color in a grid, and a tree row turns accent and
+   * semibold. The tint stays when focus moves elsewhere; only an inactive window grays it.
+   */
   .ui-list,
   .ui-tree,
   .ui-grid {
     background: var(--c-content);
     color: var(--c-label);
   }
+  .ui-list-item:hover,
+  .ui-tree-row:hover,
+  .ui-grid-row:hover {
+    background: var(--c-control-hover);
+  }
   .ui-list-item-selected,
+  .ui-list-item-selected:hover,
   .ui-tree-row-selected,
-  .ui-grid-row-selected {
-    color: var(--c-selection-text);
-    background: var(--c-selection);
+  .ui-tree-row-selected:hover,
+  .ui-grid-row-selected,
+  .ui-grid-row-selected:hover {
+    color: var(--c-label);
+    background: var(--c-selection-tint);
+  }
+  .ui-tree:not(:focus-within) .ui-tree-row-selected,
+  .ui-grid:not(:focus-within) .ui-grid-row-selected {
+    color: var(--c-label);
+    background: var(--c-selection-tint);
+  }
+  .ui-tree-row-selected,
+  .ui-tree:not(:focus-within) .ui-tree-row-selected {
+    font-weight: 600;
+    color: var(--c-selection);
+  }
+  .ui-tree-row {
+    height: 24px;
+    gap: 6px;
+    border-radius: 5px;
+    font-size: 12.5px;
+  }
+  .ui-tree-row .ui-icon {
+    width: 14px !important;
+    height: 14px !important;
   }
   .ui-tree-row-selected .ui-tree-badge,
   .ui-tree-row-selected .ui-tree-row-muted {
@@ -298,88 +606,276 @@
   &[data-window-state="inactive"] {
     .ui-list-item-selected,
     .ui-tree-row-selected,
-    .ui-grid-row-selected {
+    .ui-grid-row-selected,
+    .ui-tree:not(:focus-within) .ui-tree-row-selected,
+    .ui-grid:not(:focus-within) .ui-grid-row-selected {
       color: var(--c-label);
       background: var(--c-selection-inactive);
     }
   }
+  /* theme.css `.grid-header` / `.grid-header-cell`: 26px, small uppercase labels, no cell dividers */
   .ui-grid-header {
     font-size: 11px;
-    font-weight: 500;
-    color: var(--c-label-secondary);
+    font-weight: 600;
+    letter-spacing: 0.4px;
+    text-transform: uppercase;
+    color: var(--c-label-tertiary);
     background: var(--c-content);
     border-bottom: 1px solid var(--c-separator);
   }
   .ui-grid-header-cell {
-    border-right: 1px solid var(--c-separator);
+    padding: 0 10px;
+    border-right: none;
+  }
+  .ui-grid-cell {
+    padding: 0 10px;
   }
   .ui-grid-row {
     border-bottom: none;
   }
   .ui-tree-twisty {
-    color: var(--c-label-secondary);
+    color: var(--c-label-tertiary);
   }
 
-  /* ---- Banners: inline notices ---- */
+  /*
+   * ---- Banners: inline notices (theme.css `.banner-*`) ----
+   * A rounded, tinted box with an icon; warning and danger add a border in their own color.
+   * `.ui-banner` (no tone suffix) is the info/default tone.
+   */
   .ui-banner {
-    font-size: 13px;
-    border-radius: 0;
-    border-width: 0 0 1px;
-    border-bottom: 1px solid var(--c-separator);
+    align-items: flex-start;
+    gap: 9px;
+    min-height: 0;
+    padding: 10px 12px;
+    font-size: 12.5px;
+    color: var(--c-accent-strong);
+    background: var(--c-accent-tint);
+    border: 1px solid transparent;
+    border-radius: 8px;
+  }
+  .ui-banner > .ui-icon {
+    width: 15px !important;
+    height: 15px !important;
+    margin-top: 1px;
+  }
+  .ui-banner-warning {
+    color: var(--c-warning);
+    background: var(--c-warning-tint);
+    border-color: var(--c-warning-border);
+  }
+  .ui-banner-error {
+    color: var(--c-danger);
+    background: var(--c-danger-tint);
+    border-color: var(--c-danger-border);
+  }
+  .ui-banner-success {
+    color: var(--c-success);
+    background: var(--c-success-tint);
+  }
+  .ui-banner .ui-button {
+    color: var(--c-control-text);
+    background: var(--c-control);
+  }
+  .ui-banner-actions {
+    align-items: center;
+    gap: 6px;
   }
 
   /* ---- Menus drawn in the page (popovers, split-button menus; context menus are native) ---- */
   .ui-menu-popup {
-    padding: 4px;
-    font-size: 13px;
+    padding: 5px;
+    font-size: 12.5px;
     color: var(--c-label);
-    background: color-mix(in srgb, var(--c-content) 92%, transparent);
+    background: color-mix(in srgb, var(--c-content-raised) 92%, transparent);
     -webkit-backdrop-filter: blur(24px) saturate(1.8);
     backdrop-filter: blur(24px) saturate(1.8);
     border: 1px solid var(--c-separator);
     border-radius: 9px;
-    box-shadow: 0 12px 32px var(--c-shadow);
+    box-shadow: var(--c-shadow-3);
     -webkit-app-region: no-drag;
   }
   .ui-menu-row {
-    border-radius: 6px;
+    min-height: 24px;
+    border-radius: 5px;
   }
   .ui-menu-row-active {
     color: var(--c-selection-text);
     background: var(--c-selection);
   }
   .ui-menu-separator {
+    margin: 5px 2px;
     background: var(--c-separator);
   }
 
-  /* ---- Toolbar buttons ---- */
+  /*
+   * ---- Toolbar (theme.css `.toolbar`, `.toolbar-pill`, `.btn`) ----
+   * Plain buttons are the bordered `.btn`; a `pill` is the borderless repository/branch switcher; the
+   * `primary` one is the accent action. A split button is one bordered control with an inner rule.
+   */
   .ui-toolstrip {
     background: transparent;
-    gap: 4px;
+    gap: 6px;
   }
   .ui-toolstrip-button {
     height: 26px;
-    padding: 0 8px;
+    padding: 0 11px;
+    gap: 6px;
     font-size: 13px;
+    font-weight: 500;
     color: var(--c-label);
+    background: var(--c-control);
+    border: 1px solid var(--c-separator-strong);
     border-radius: 7px;
+    box-shadow: var(--c-shadow-1);
+  }
+  .ui-toolstrip-button .ui-icon {
+    width: 14px !important;
+    height: 14px !important;
   }
   .ui-toolstrip-button:hover:not(:disabled) {
-    background: var(--c-label-quaternary);
-    border-color: transparent;
+    background: color-mix(in srgb, var(--c-label) 5%, var(--c-control));
+    border-color: var(--c-separator-strong);
   }
   .ui-toolstrip-button:active:not(:disabled) {
-    background: var(--c-label-tertiary);
+    background: color-mix(in srgb, var(--c-label) 9%, var(--c-control));
   }
-  .ui-toolstrip-button-checked {
-    background: var(--c-label-quaternary);
+  .ui-toolstrip-button:disabled {
+    opacity: 1;
+    color: var(--c-label-tertiary);
+    box-shadow: none;
+  }
+  .ui-toolstrip-button-icon {
+    width: 26px;
+    padding: 0;
+    justify-content: center;
+  }
+  /* A toggle that is on: pressed in, like an active segmented item */
+  .ui-toolstrip-button-checked,
+  .ui-toolstrip-button-checked:hover:not(:disabled) {
+    background: var(--c-accent-tint-strong);
+    border-color: transparent;
+    color: var(--c-accent-strong);
+  }
+  .ui-toolstrip-pill,
+  .ui-toolstrip-pill.ui-toolstrip-button {
+    padding: 0 9px;
+    font-size: 12.5px;
+    font-weight: 500;
+    background: transparent;
+    border-color: transparent;
+    box-shadow: none;
+  }
+  .ui-toolstrip-pill:hover:not(:disabled) {
+    background: var(--c-control-hover);
     border-color: transparent;
   }
-  .ui-toolstrip-badge {
-    font-size: 11px;
+  .ui-toolstrip-pill .ui-icon {
+    width: 13px !important;
+    height: 13px !important;
     color: var(--c-label-secondary);
   }
+  .ui-toolstrip-primary.ui-toolstrip-button {
+    color: var(--c-on-accent);
+    background: var(--c-accent);
+    border-color: var(--c-accent);
+    box-shadow: var(--c-primary-shadow);
+  }
+  .ui-toolstrip-primary.ui-toolstrip-button:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--c-accent) 92%, black);
+    border-color: color-mix(in srgb, var(--c-accent) 92%, black);
+  }
+  .ui-toolstrip-primary.ui-toolstrip-button:active:not(:disabled) {
+    background: color-mix(in srgb, var(--c-accent) 84%, black);
+  }
+  .ui-toolstrip-split {
+    align-items: center;
+    height: 26px;
+    background: var(--c-control);
+    border: 1px solid var(--c-separator-strong);
+    border-radius: 7px;
+    box-shadow: var(--c-shadow-1);
+  }
+  .ui-toolstrip-split > .ui-toolstrip-button {
+    height: 24px;
+    background: transparent;
+    border: none;
+    border-radius: 0;
+    box-shadow: none;
+  }
+  .ui-toolstrip-split > .ui-toolstrip-button:first-child {
+    border-radius: 6px 0 0 6px;
+  }
+  .ui-toolstrip-split > .ui-toolstrip-arrow {
+    position: relative;
+    width: 22px;
+    padding: 0;
+    justify-content: center;
+    border-radius: 0 6px 6px 0;
+  }
+  .ui-toolstrip-split > .ui-toolstrip-arrow::before {
+    content: "";
+    position: absolute;
+    left: 0;
+    top: 4px;
+    bottom: 4px;
+    width: 1px;
+    background: var(--c-separator-strong);
+  }
+  .ui-toolstrip-split > .ui-toolstrip-button:hover:not(:disabled) {
+    background: var(--c-control-hover);
+  }
+  .ui-toolstrip-split.ui-toolstrip-pill {
+    background: transparent;
+    border-color: transparent;
+    box-shadow: none;
+  }
+  .ui-toolstrip-split.ui-toolstrip-pill > .ui-toolstrip-arrow::before {
+    display: none;
+  }
+  .ui-toolstrip-split.ui-toolstrip-pill > .ui-toolstrip-arrow {
+    width: 16px;
+    margin-left: -6px;
+  }
+  /* The drop-down carets are 10px chevrons (theme.css `M6 9l6 6 6-6`), not the ▾ glyph */
+  .ui-toolstrip-caret,
+  .ui-toolstrip-arrow {
+    font-size: 0;
+  }
+  .ui-toolstrip-caret::after,
+  .ui-toolstrip-arrow::after {
+    content: "";
+    display: block;
+    width: 10px;
+    height: 10px;
+    color: var(--c-label-tertiary);
+    background: currentColor;
+    -webkit-mask: url("./glyphs/chevron-down.svg") center / contain no-repeat;
+    mask: url("./glyphs/chevron-down.svg") center / contain no-repeat;
+  }
+  /*
+   * A small rounded pill, not plain colored text (theme.css `.badge`). The primary toolbar button
+   * (Commit) recolors its own badge to sit on an accent background.
+   */
+  .ui-toolstrip-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 16px;
+    min-width: 16px;
+    padding: 0 5px;
+    font-size: 10px;
+    font-weight: 700;
+    color: var(--c-label-secondary);
+    background: var(--c-label-quaternary);
+    border-radius: 8px;
+  }
+  .ui-toolstrip-primary .ui-toolstrip-badge {
+    color: #ffffff;
+    background: rgba(255, 255, 255, 0.28);
+  }
   .ui-toolstrip-separator {
+    width: 1px;
+    margin: 8px 4px;
     background: var(--c-separator);
   }
   .ui-toolstrip-label {
@@ -387,15 +883,133 @@
     color: var(--c-label-secondary);
   }
   .ui-toolstrip-input {
-    height: 22px;
+    height: 24px;
+    padding: 0 8px;
     font-size: 13px;
     color: var(--c-label);
     background: var(--c-content);
-    border: 1px solid var(--c-separator);
+    border: 1px solid var(--c-separator-strong);
     border-radius: 6px;
+    box-shadow: var(--c-input-inset);
+  }
+  .ui-toolstrip-input:focus {
+    border-color: var(--c-accent);
+    outline: none;
+    box-shadow: 0 0 0 3px var(--c-focus);
   }
 
-  /* ---- Dialogs: sheets and panels ---- */
+  /* ---- Segmented control (theme.css `.segmented`) ---- */
+  .ui-segmented {
+    display: inline-flex;
+    gap: 2px;
+    padding: 2px;
+    background: var(--c-label-quaternary);
+    border-radius: 7px;
+  }
+  .ui-segmented-item {
+    height: 22px;
+    padding: 0 12px;
+    gap: 5px;
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--c-label-secondary);
+    background: transparent;
+    border: none;
+    border-radius: 5px;
+  }
+  .ui-segmented-item:hover {
+    background: var(--c-control-hover);
+    border: none;
+  }
+  .ui-segmented-item-on,
+  .ui-segmented-item-on:hover {
+    color: var(--c-label);
+    background: var(--c-content);
+    box-shadow: var(--c-shadow-1);
+  }
+  .ui-segmented-item .ui-icon {
+    width: 13px !important;
+    height: 13px !important;
+  }
+
+  /* A filter pill (window.html filter bar): a quaternary chip with a quiet caption before its value */
+  .ui-toolstrip-filter.ui-toolstrip-button {
+    padding: 0 9px;
+    font-size: 12px;
+    font-weight: 400;
+    background: var(--c-label-quaternary);
+    border-color: transparent;
+    box-shadow: none;
+  }
+  .ui-toolstrip-filter.ui-toolstrip-button:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--c-label) 14%, transparent);
+  }
+  .ui-toolstrip-caption {
+    font-size: 11px;
+    font-weight: 400;
+    color: var(--c-label-secondary);
+  }
+
+  /* Tree twisties are 9px chevrons (theme.css sidebar sections), not ▾ / ▸ glyphs; collapsed points right */
+  .ui-tree-twisty {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0;
+  }
+  .ui-tree-twisty:not(.ui-tree-twisty-empty)::before {
+    content: "";
+    display: block;
+    width: 9px;
+    height: 9px;
+    background: currentColor;
+    -webkit-mask: url("./glyphs/chevron-down-thick.svg") center / contain no-repeat;
+    mask: url("./glyphs/chevron-down-thick.svg") center / contain no-repeat;
+    transition: transform 120ms ease;
+  }
+  .ui-tree-row[aria-expanded="false"] .ui-tree-twisty::before {
+    transform: rotate(-90deg);
+  }
+
+  /*
+   * ---- Progress and spinner (theme.css progress track, component gallery) ----
+   */
+  .ui-progress {
+    height: 6px;
+    background: var(--c-label-quaternary);
+    border-radius: 3px;
+  }
+  .ui-progress-fill {
+    background: var(--c-accent);
+    border-radius: 3px;
+    transition: width 120ms linear;
+  }
+  .ui-progress-indeterminate::after {
+    background: var(--c-accent);
+    border-radius: 3px;
+  }
+  .ui-spinner-ring {
+    border-color: var(--c-label-quaternary);
+    border-top-color: var(--c-accent);
+  }
+
+  /* ---- Tooltip (theme.css `.tooltip`): dark and small, drawn by the host's TooltipHost ---- */
+  .ui-tooltip {
+    position: fixed;
+    z-index: 9500;
+    max-width: 320px;
+    padding: 4px 8px;
+    font-size: 11.5px;
+    line-height: 1.35;
+    color: #ffffff;
+    background: rgba(30, 30, 33, 0.94);
+    border-radius: 5px;
+    box-shadow: var(--c-shadow-2);
+    pointer-events: none;
+    white-space: pre-line;
+  }
+
+  /* ---- Dialogs: sheets and panels (theme.css `.sheet`, `.sheet-header/body/footer`) ---- */
   .ui-dialog-overlay-sheet {
     align-items: flex-start;
     background: var(--c-overlay);
@@ -408,7 +1022,7 @@
     color: var(--c-label);
     background: var(--c-window);
     border: 1px solid var(--c-separator);
-    box-shadow: 0 16px 44px var(--c-shadow);
+    box-shadow: var(--c-shadow-3);
   }
   .ui-dialog-sheet {
     border-top: none;
@@ -424,19 +1038,51 @@
   }
   .ui-dialog-sheet .ui-dialog-titlebar {
     height: auto;
-    padding: 18px 20px 4px;
+    gap: 8px;
+    padding: 18px 20px 2px;
   }
   .ui-dialog-sheet .ui-dialog-title {
     font-size: 15px;
+    font-weight: 600;
+    letter-spacing: -0.1px;
   }
   .ui-dialog-panel .ui-dialog-titlebar {
     justify-content: center;
-    height: 36px;
+    height: 38px;
     border-bottom: 1px solid var(--c-separator);
   }
   .ui-dialog-panel .ui-dialog-title {
     flex: none;
     font-size: 13px;
+  }
+  /* The title icon is tinted by what the dialog is about (dialogs sheets: a green branch, an accent plus) */
+  .ui-dialog-icon {
+    width: 17px !important;
+    height: 17px !important;
+    color: var(--c-accent);
+  }
+  .ui-dialog-panel .ui-dialog-icon {
+    width: 15px !important;
+    height: 15px !important;
+    color: var(--c-label-secondary);
+  }
+  .ui-dialog-icon-branch {
+    color: var(--gitext-branch-local, var(--c-success));
+  }
+  .ui-dialog-icon-tag {
+    color: var(--gitext-tag, var(--c-warning));
+  }
+  .ui-dialog-icon-success {
+    color: var(--c-success);
+  }
+  .ui-dialog-icon-warning {
+    color: var(--c-warning);
+  }
+  .ui-dialog-icon-danger {
+    color: var(--c-danger);
+  }
+  .ui-dialog-sheet.ui-dialog-titleless .ui-dialog-titlebar {
+    display: none;
   }
   /* The window's own controls dismiss sheets and panels (Cancel/Esc/⌘.); no ×, like macOS */
   .ui-dialog-sheet .ui-dialog-close,
@@ -444,11 +1090,44 @@
     display: none;
   }
   .ui-dialog-sheet .ui-dialog-body {
-    padding: 8px 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding: 12px 20px;
+  }
+  /* Form rows in a sheet stack: the caption sits above the field (theme.css sheet "Branch name", "Create from") */
+  .ui-dialog-sheet .ui-form-row {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 4px;
+    margin: 0;
+  }
+  .ui-dialog-sheet .ui-form-label {
+    font-size: 11px;
+    color: var(--c-label-secondary);
+    text-align: left;
+  }
+  .ui-dialog-sheet .ui-form-label:empty {
+    display: none;
+  }
+  .ui-dialog-sheet .ui-textbox:not(.ui-textarea),
+  .ui-dialog-sheet .ui-numberbox,
+  .ui-dialog-sheet .ui-select {
+    height: 28px;
+    padding: 0 9px;
+  }
+  .ui-dialog-sheet .ui-search {
+    height: 28px;
+  }
+  .ui-dialog-sheet .ui-dialog-body > .ui-checkbox,
+  .ui-dialog-sheet .ui-dialog-body > .ui-radio-group {
+    margin: 0;
   }
   .ui-dialog-footer {
+    gap: 8px;
     border-top: none;
-    padding: 8px 20px 16px;
+    padding: 14px 20px 18px;
   }
   .ui-dialog-panel .ui-dialog-footer {
     border-top: 1px solid var(--c-separator);

@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>GitExt — still-missing flows (dark)</title>
+<link rel="stylesheet" href="theme.css">
+<style>
+body { margin: 0; background: #e8e8ea; }
+body{margin:0;}
+.export-banner { font-family: -apple-system, BlinkMacSystemFont, sans-serif; font-size: 12px; color: #5a5a5e;
+  padding: 10px 16px; display: flex; align-items: center; gap: 10px; }
+.export-banner a { color: #0670e0; text-decoration: none; }
+
+.flow { display: grid; grid-template-columns: 230px 1fr; gap: 22px; padding: 22px 0; border-bottom: 1px solid var(--separator); }
+.flow:last-child { border-bottom: none; }
+.flow-meta { display: flex; flex-direction: column; gap: 8px; }
+.flow-tag { display: inline-flex; align-items: center; width: fit-content; gap: 6px; font-size: 10.5px; font-weight: 700;
+  letter-spacing: 0.4px; text-transform: uppercase; padding: 3px 8px 3px 7px; border-radius: 6px; }
+.tag-missing { background: var(--danger-tint); color: var(--danger); }
+.tag-partial { background: var(--warning-tint); color: var(--warning); }
+.tag-done { background: var(--success-tint); color: var(--success); }
+.flow-title { font-size: 15px; font-weight: 650; color: var(--label); }
+.flow-used { font-size: 11.5px; color: var(--label-2); line-height: 1.5; }
+.flow-body { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.compare { display: flex; gap: 16px; flex-wrap: wrap; align-items: flex-start; }
+.pane { flex: 1 1 280px; min-width: 260px; }
+.pane-label { font-size: 10.5px; font-weight: 700; letter-spacing: 0.5px; text-transform: uppercase; color: var(--label-3); margin-bottom: 7px; }
+.pane-proposed .pane-label { color: var(--accent); }
+.stage { background: var(--window); border: 1px solid var(--separator); border-radius: 10px; padding: 16px;
+  min-height: 64px; display: flex; align-items: center; justify-content: center; }
+.pane-proposed .stage { border-color: var(--accent-tint-strong); box-shadow: 0 0 0 1px var(--accent-tint) inset; }
+.note { font-size: 11.5px; color: var(--label-2); line-height: 1.55; }
+.progress-track { height: 6px; border-radius: 3px; background: var(--label-4); overflow: hidden; }
+.progress-fill { height: 100%; background: var(--accent); border-radius: 3px; }
+</style>
+</head>
+<body>
+<div class="export-banner">Static export &middot; GitExt — still-missing flows &middot; <b>dark</b> theme &middot; edit alongside <code>theme.css</code></div>
+
+<div class="app dark" style="width:1280px;overflow:visible;background:var(--window);">
+  <div style="padding:26px 30px 0;">
+    <div class="t-title-lg">Still missing — implementation punch list</div>
+    <div class="t-sec" style="margin-top:4px;max-width:760px;line-height:1.6;">The four flows from <a href="flow-gaps-dark.html">flow-gaps-dark.html</a> that were still open. <b style="color:var(--success);">All four have shipped</b> (see <code>COVERAGE.md</code>); kept as the record of what changed. "Current" is how the real app behaves as of this export; "Proposed" is the target, built only from tokens and classes already in <a href="theme.css">theme.css</a>.</div>
+  </div>
+
+  <div style="padding:6px 30px 30px;">
+
+    <!-- Destructive confirm dialog -->
+    <div class="flow">
+      <div class="flow-meta">
+        <span class="flow-tag tag-done">Done</span>
+        <div class="flow-title">Destructive confirm dialog</div>
+        <div class="flow-used">Used by: delete branch/tag/stash, discard changes, force push, abort rebase.</div>
+      </div>
+      <div class="flow-body">
+        <div class="compare">
+          <div class="pane pane-current">
+            <div class="pane-label">Current</div>
+            <div class="stage">
+              <div class="sheet" style="width:100%;">
+                <div class="panel-header" style="justify-content:flex-start;padding:0 14px;gap:8px;">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="width:15px;height:15px;color:var(--label-2);"><path d="M12 9v4M12 17h.01"></path><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"></path></svg>
+                  <span>Delete Branch</span>
+                </div>
+                <div class="sheet-body"><p class="t-body" style="margin:0;">Delete branch "feature/dark-mode"? This cannot be undone.</p></div>
+                <div class="sheet-footer"><button class="btn">Cancel</button><button class="btn" style="color:var(--danger);">Delete Branch</button></div>
+              </div>
+            </div>
+          </div>
+          <div class="pane pane-proposed">
+            <div class="pane-label">Proposed</div>
+            <div class="stage">
+              <div class="sheet" style="width:100%;">
+                <div class="sheet-body" style="padding:18px 18px 6px;display:flex;gap:12px;">
+                  <div style="width:30px;height:30px;border-radius:8px;background:var(--danger-tint);display:flex;align-items:center;justify-content:center;flex:none;">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="var(--danger)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:16px;height:16px;"><path d="M12 9v4M12 17h.01"></path><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"></path></svg>
+                  </div>
+                  <div>
+                    <div class="t-title">Delete branch "feature/dark-mode"?</div>
+                    <div class="t-sec" style="margin-top:5px;line-height:1.5;">This branch is fully merged into <b style="color:var(--label);">main</b>. The remote is unaffected. This cannot be undone.</div>
+                  </div>
+                </div>
+                <div class="sheet-body" style="padding-top:4px;">
+                  <label style="display:flex;align-items:center;gap:8px;"><div class="checkbox"></div><span class="t-sec">Don't ask again for merged branches</span></label>
+                </div>
+                <div class="sheet-footer"><button class="btn">Cancel</button><button class="btn btn-danger">Delete Branch</button></div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="note">Icon moves from a plain title bar into a tinted danger badge next to the question. Adds an opt-in "don't ask again" checkbox. Danger button is already solid-filled. Enter must no longer submit — only a click confirms.</div>
+        <div class="note"><b>Where:</b> <code>apps/desktop/src/renderer/dialogs/basic-dialogs.tsx</code> (<code>ConfirmDialog</code>) and <code>packages/ui-dom/src/dialog.tsx</code> (<code>Dialog</code>, <code>DialogButtons</code>). This is a structural change (a different body layout for the danger case, plus blocking the implicit-submit path on Enter), not pure CSS — touch the JSX, not just the skin.</div>
+      </div>
+    </div>
+
+    <!-- Progress dialog -->
+    <div class="flow">
+      <div class="flow-meta">
+        <span class="flow-tag tag-done">Done</span>
+        <div class="flow-title">Push / pull / fetch / clone / rebase progress</div>
+        <div class="flow-used">Used by: any long-running git command.</div>
+      </div>
+      <div class="flow-body">
+        <div class="compare">
+          <div class="pane pane-current">
+            <div class="pane-label">Current</div>
+            <div class="stage">
+              <div class="sheet" style="width:100%;">
+                <div class="panel-header" style="justify-content:flex-start;padding:0 14px;gap:8px;"><span>Pushing to origin/main…</span></div>
+                <div class="sheet-body">
+                  <div class="t-mono" style="font-size:11px;color:var(--label-2);background:var(--diff-gutter-bg);border-radius:6px;padding:8px;">Compressing objects: 100% (54/54), done.<br>Writing objects: 62% (186/300)</div>
+                </div>
+                <div class="sheet-footer"><button class="btn btn-sm" disabled>Close</button></div>
+              </div>
+            </div>
+          </div>
+          <div class="pane pane-proposed">
+            <div class="pane-label">Proposed</div>
+            <div class="stage">
+              <div class="sheet" style="width:100%;">
+                <div class="sheet-header" style="display:flex;align-items:center;gap:8px;">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" style="width:15px;height:15px;"><path d="M12 20V7M7 12l5-5 5 5"></path></svg>
+                  <span class="t-title">Pushing to origin/main…</span>
+                </div>
+                <div class="sheet-body" style="display:flex;flex-direction:column;gap:8px;">
+                  <div class="progress-track"><div class="progress-fill" style="width:62%;"></div></div>
+                  <div class="t-cap">Writing objects: 62% (186/300)</div>
+                  <div class="t-mono" style="font-size:11px;color:var(--label-2);background:var(--diff-gutter-bg);border-radius:6px;padding:6px 8px;">Compressing objects: 100% (54/54), done.<br>Writing objects: 62% (186/300)</div>
+                </div>
+                <div class="sheet-footer"><button class="btn btn-sm" disabled>Close</button></div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="note">Adds a determinate progress bar and a one-line status parsed from git's own progress output, above the log. <b>Recommendation:</b> keep the window resizable with the full log always visible, as today — a collapsed-by-default log (as the original mockup showed) would hide output power users rely on during a long clone or rebase.</div>
+        <div class="note"><b>Where:</b> <code>apps/desktop/src/renderer/dialogs/basic-dialogs.tsx</code> (<code>ProcessDialog</code>). Needs a small parser for git's `"<verb>: NN% (x/y)"` progress lines (already flowing through <code>ProcessState</code>'s output) to drive the percent bar and status line.</div>
+      </div>
+    </div>
+
+    <!-- Changed-file tree stats -->
+    <div class="flow">
+      <div class="flow-meta">
+        <span class="flow-tag tag-done">Done</span>
+        <div class="flow-title">Changed-file tree: per-file stats &amp; summary</div>
+        <div class="flow-used">Used by: the Diff tab's file tree and the Commit dialog's staged/unstaged lists (same shared file list component).</div>
+      </div>
+      <div class="flow-body">
+        <div class="compare">
+          <div class="pane pane-current">
+            <div class="pane-label">Current</div>
+            <div class="stage"><div style="width:100%;display:flex;flex-direction:column;gap:2px;">
+              <div class="tree-row" style="padding:0 4px;"><svg viewBox="0 0 24 24" fill="none" stroke="var(--label-3)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M13 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8Z"></path><path d="M13 3v5h5"></path></svg><span style="flex-grow:1;">index.ts</span></div>
+              <div class="tree-row" style="padding:0 4px;"><svg viewBox="0 0 24 24" fill="none" stroke="var(--label-3)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M13 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8Z"></path><path d="M13 3v5h5"></path></svg><span style="flex-grow:1;">original-palette.ts</span></div>
+            </div></div>
+          </div>
+          <div class="pane pane-proposed">
+            <div class="pane-label">Proposed</div>
+            <div class="stage" style="flex-direction:column;align-items:stretch;padding:0;overflow:hidden;">
+              <div style="padding:16px 16px 0;display:flex;flex-direction:column;gap:2px;">
+                <div class="tree-row" style="padding:0 4px;"><svg viewBox="0 0 24 24" fill="none" stroke="var(--label-3)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M13 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8Z"></path><path d="M13 3v5h5"></path></svg><span style="flex-grow:1;">index.ts</span><span class="t-cap" style="color:var(--success);">+7</span><span class="t-cap" style="color:var(--danger);">−2</span><span class="badge" style="background:var(--warning-tint);color:var(--warning);">M</span></div>
+                <div class="tree-row" style="padding:0 4px;"><svg viewBox="0 0 24 24" fill="none" stroke="var(--label-3)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M13 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8Z"></path><path d="M13 3v5h5"></path></svg><span style="flex-grow:1;">original-palette.ts</span><span class="t-cap" style="color:var(--success);">+64</span><span class="badge" style="background:var(--success-tint);color:var(--success);">A</span></div>
+              </div>
+              <div style="margin-top:14px;padding:9px 16px;border-top:1px solid var(--separator);display:flex;justify-content:space-between;">
+                <span class="t-cap">2 files changed</span>
+                <span class="t-cap"><span style="color:var(--success);">+71</span> &nbsp;<span style="color:var(--danger);">−2</span></span>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="note">Bigger than a restyle: needs per-file insertion/deletion counts wired into the file list's data (not present today — <code>GitItemStatus</code>/<code>FileListItem</code> carry no diff-stat fields). The status letter badge (M/A/D) can ship on its own from data already on hand, ahead of the line counts.</div>
+        <div class="note"><b>Where:</b> <code>apps/desktop/src/renderer/browse/file-status/file-status-list.tsx</code> (rendering), plus wherever <code>FileListItem</code> is built from <code>GitItemStatus</code> for the Diff tab and Commit dialog — needs a diff-stat source (existing numstat parsing in <code>packages/core/src/git/parsers/diff.ts</code> is the closest reusable piece).</div>
+      </div>
+    </div>
+
+    <!-- Revision picker summary card -->
+    <div class="flow">
+      <div class="flow-meta">
+        <span class="flow-tag tag-done">Done</span>
+        <div class="flow-title">Revision picker summary</div>
+        <div class="flow-used">Used by: every "pick a base revision" field (create branch/tag, checkout, worktree add).</div>
+      </div>
+      <div class="flow-body">
+        <div class="compare">
+          <div class="pane pane-current">
+            <div class="pane-label">Current</div>
+            <div class="stage"><div style="width:100%;padding:6px 8px;background:var(--content);border:1px solid var(--separator);box-sizing:border-box;">
+              <div style="font-weight:600;font-size:12.5px;">Merge branch 'feature/dark-mode' into main</div>
+              <div class="t-cap" style="margin-top:2px;">f35e7da &middot; A. Nguyen &middot; Jan 12, 2026, 10:41 AM</div>
+            </div></div>
+          </div>
+          <div class="pane pane-proposed">
+            <div class="pane-label">Proposed</div>
+            <div class="stage"><div class="card" style="width:100%;padding:8px 10px;display:flex;align-items:center;gap:8px;box-sizing:border-box;">
+              <div class="avatar" style="background:var(--lane-1);width:20px;height:20px;font-size:8.5px;flex:none;">AN</div>
+              <div style="flex-grow:1;overflow:hidden;">
+                <div class="t-body" style="font-size:12.5px;">Merge branch 'feature/dark-mode' into main</div>
+                <div class="t-cap">main &middot; <span class="t-mono">f35e7da</span></div>
+              </div>
+              <button class="btn btn-sm">Choose…</button>
+            </div></div>
+          </div>
+        </div>
+        <div class="note">Same picker data and text-expression input above it — only restyles the read-only summary below it into a bordered card with the author's avatar and an explicit "Choose…" button that opens the same picker the field already has.</div>
+        <div class="note"><b>Where:</b> <code>apps/desktop/src/renderer/dialogs/pickers.tsx</code> (<code>CommitSummary</code>) — a self-contained component, so this one is a pure restyle/re-render, no new data.</div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+</body>
+</html>

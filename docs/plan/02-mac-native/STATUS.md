@@ -1,5 +1,7 @@
 # Status board (mac-native plan)
 
+**2026-09-26:** the design refresh ([`docs/design/mac-refresh`](../../design/mac-refresh/COVERAGE.md)) is built on top of it; what changed is in [`IMPLEMENTATION.md`](IMPLEMENTATION.md) ("Design refresh").
+
 **2026-09-25:** implemented in a single pass. Deviations from the cards, what each test verifies, and what still needs a human are in [`IMPLEMENTATION.md`](IMPLEMENTATION.md).
 
 One row per task card. Change **only your row** (AGENT_PROTOCOL §6). Status values: `todo`, `in-progress`, `blocked`, `in-review`, `done`, `dropped`.
