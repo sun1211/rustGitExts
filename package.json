@@ -9,6 +9,7 @@
   "scripts": {
     "build": "turbo run build",
     "dev": "turbo run build --filter=@gitext/desktop^... && pnpm --filter @gitext/desktop dev",
+    "dev:classic": "turbo run build --filter=@gitext/desktop^... && GITEXT_INTERFACE_STYLE=classic pnpm --filter @gitext/desktop dev",
     "desktop": "turbo run build && pnpm --filter @gitext/desktop start",
     "desktop:classic": "turbo run build && GITEXT_INTERFACE_STYLE=classic pnpm --filter @gitext/desktop start",
     "typecheck": "turbo run typecheck",
