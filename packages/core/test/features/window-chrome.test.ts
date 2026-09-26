@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { decodeWindowState, fitWindowState, windowChrome } from "../../src/features/window-chrome.js";
+import { decodeWindowState, fitWindowState, utilityWindowChrome, windowChrome } from "../../src/features/window-chrome.js";
 
 const DISPLAY = { x: 0, y: 0, width: 1920, height: 1080 };
 
@@ -27,6 +27,31 @@ describe("windowChrome", () => {
   it("paints a solid background matching the appearance to avoid a flash", () => {
     expect(windowChrome("windows", "classic", true).backgroundColor).toBe("#1e1e1e");
     expect(windowChrome("windows", "classic", false).backgroundColor).toBe("#ffffff");
+  });
+});
+
+describe("utilityWindowChrome", () => {
+  it("gives About/Changelog/Command log their own real window: a hidden-inset titlebar with its own, shorter traffic-light gutter, no vibrancy", () => {
+    const chrome = utilityWindowChrome("mac", "native", false);
+    expect(chrome.titleBarStyle).toBe("hiddenInset");
+    expect(chrome.trafficLightPosition).toEqual({ x: 12, y: 10 });
+    expect(chrome.vibrancy).toBeUndefined();
+    expect(chrome.backgroundColor).toBe("#ffffff");
+  });
+
+  it("paints a solid background matching the appearance, unlike the transparent main window", () => {
+    expect(utilityWindowChrome("mac", "native", true).backgroundColor).toBe("#1e1e1e");
+    expect(utilityWindowChrome("mac", "native", false).backgroundColor).toBe("#ffffff");
+  });
+
+  it.each([
+    ["mac", "classic"],
+    ["windows", "native"],
+    ["linux", "native"],
+  ] as const)("keeps the default frame for %s/%s", (platform, style) => {
+    const chrome = utilityWindowChrome(platform, style, false);
+    expect(chrome.titleBarStyle).toBe("default");
+    expect(chrome.trafficLightPosition).toBeUndefined();
   });
 });
 

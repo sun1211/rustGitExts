@@ -23,6 +23,10 @@ export interface WindowChrome {
 export const MAC_TOOLBAR_HEIGHT = 52;
 export const MAC_TRAFFIC_LIGHT_POSITION = { x: 16, y: 18 } as const;
 
+/** Height of a utility window's own slim titlebar (design-system.html's `.util-titlebar`), shorter
+ *  than the main window's unified toolbar since there is no toolbar content beside the lights. */
+export const UTILITY_TRAFFIC_LIGHT_POSITION = { x: 12, y: 10 } as const;
+
 const LIGHT_BACKGROUND = "#ffffff";
 const DARK_BACKGROUND = "#1e1e1e";
 
@@ -42,6 +46,29 @@ export function windowChrome(platform: PlatformName, style: InterfaceStyleName, 
     };
   }
   return { titleBarStyle: "default", trafficLightPosition: undefined, vibrancy: undefined, visualEffectState: undefined, backgroundColor: solid, minWidth: 640, minHeight: 400, showWhenReady: true };
+}
+
+/**
+ * Chrome for About/Changelog/Command log (design-system.html's "Utility window" card and
+ * `screen-about-utility-windows`): real separate macOS windows with their own traffic-light
+ * gutter, never an attached sheet. Only meaningful on mac's native style; other platforms get a
+ * plain default-framed window (there is no macOS-style hidden-inset titlebar to imitate there).
+ */
+export function utilityWindowChrome(platform: PlatformName, style: InterfaceStyleName, isDark: boolean): WindowChrome {
+  const solid = isDark ? DARK_BACKGROUND : LIGHT_BACKGROUND;
+  if (platform === "mac" && style === "native") {
+    return {
+      titleBarStyle: "hiddenInset",
+      trafficLightPosition: UTILITY_TRAFFIC_LIGHT_POSITION,
+      vibrancy: undefined,
+      visualEffectState: undefined,
+      backgroundColor: solid,
+      minWidth: 260,
+      minHeight: 200,
+      showWhenReady: true,
+    };
+  }
+  return { titleBarStyle: "default", trafficLightPosition: undefined, vibrancy: undefined, visualEffectState: undefined, backgroundColor: solid, minWidth: 260, minHeight: 200, showWhenReady: true };
 }
 
 export interface SavedWindowState {
