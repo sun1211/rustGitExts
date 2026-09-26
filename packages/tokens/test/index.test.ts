@@ -80,8 +80,8 @@ describe("applyRefinedGitColors", () => {
     expect(light.OtherTag).toBe(light.Tag);
     expect(light.GraphBranch1).toBe("#0969da");
     const dark = applyRefinedGitColors(resolveOriginalPalette("dark"), true, false);
-    expect(dark.Branch).toBe("#57ab5a");
-    expect(dark.GraphBranch1).toBe("#4493f8");
+    expect(dark.Branch).toBe("#3fb950");
+    expect(dark.GraphBranch1).toBe("#58a6ff");
   });
 
   it("leaves GraphBranch8 and every unrelated AppColor name untouched", () => {
@@ -101,7 +101,7 @@ describe("applyRefinedGitColors", () => {
 describe("resolveTheme git-domain colors", () => {
   it("uses the refined palette by default", () => {
     expect(resolveTheme("light").branchLocal).toBe("#1a7f37");
-    expect(resolveTheme("dark").diffAddedForeground).toBe("#7ee787");
+    expect(resolveTheme("dark").diffAddedForeground).toBe("#3fb950");
   });
 
   it("falls back to the original-ported palette under the colorblind variation", () => {

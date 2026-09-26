@@ -35,7 +35,7 @@
   --c-focus: rgba(9, 105, 218, 0.45);
   --c-find-highlight: #ffff00;
   --c-placeholder: rgba(31, 35, 40, 0.56);
-  --c-danger: #cf222e;
+  --c-danger: #d1242f;
   --c-success: #1a7f37;
   --c-warning: #9a6700;
   --c-overlay: rgba(31, 35, 40, 0.32);
@@ -50,13 +50,13 @@
   --c-control-active: rgba(31, 35, 40, 0.09);
   --c-on-accent: #ffffff;
   --c-accent-strong: #0757ba;
-  --c-accent-tint: rgba(9, 105, 218, 0.1);
+  --c-accent-tint: rgba(9, 105, 218, 0.10);
   --c-accent-tint-strong: rgba(9, 105, 218, 0.18);
   --c-selection-tint: rgba(9, 105, 218, 0.13);
-  --c-danger-tint: rgba(207, 34, 46, 0.1);
-  --c-danger-border: rgba(207, 34, 46, 0.3);
+  --c-danger-tint: rgba(209, 36, 47, 0.10);
+  --c-danger-border: rgba(209, 36, 47, 0.30);
   --c-warning-tint: rgba(154, 103, 0, 0.14);
-  --c-warning-border: rgba(154, 103, 0, 0.3);
+  --c-warning-border: rgba(154, 103, 0, 0.30);
   --c-success-tint: rgba(26, 127, 55, 0.12);
   --c-shadow-1: 0 1px 2px rgba(20, 20, 22, 0.08);
   --c-shadow-2: 0 4px 16px rgba(20, 20, 22, 0.12);
@@ -78,18 +78,18 @@
   --c-label-tertiary: rgba(230, 237, 243, 0.42);
   --c-label-quaternary: rgba(139, 148, 158, 0.16);
   --c-window: #0d1117;
-  --c-content: #151b23;
+  --c-content: #161b22;
   --c-separator: rgba(230, 237, 243, 0.09);
   --c-control: #1c2430;
   --c-control-text: rgba(230, 237, 243, 0.92);
-  --c-accent: #4493f8;
-  --c-selection: #4493f8;
+  --c-accent: #1f6feb;
+  --c-selection: #58a6ff;
   --c-selection-inactive: #30363d;
-  --c-link: #4493f8;
-  --c-focus: rgba(68, 147, 248, 0.5);
+  --c-link: #1f6feb;
+  --c-focus: rgba(88, 166, 255, 0.5);
   --c-placeholder: rgba(230, 237, 243, 0.42);
-  --c-danger: #ff6a69;
-  --c-success: #57ab5a;
+  --c-danger: #f85149;
+  --c-success: #3fb950;
   --c-warning: #e3b341;
   --c-overlay: rgba(1, 4, 9, 0.6);
   --c-shadow: rgba(0, 0, 0, 0.55);
@@ -98,15 +98,15 @@
   --c-content-raised: #1c2430;
   --c-control-hover: rgba(230, 237, 243, 0.07);
   --c-control-active: rgba(230, 237, 243, 0.12);
-  --c-accent-strong: #6cb0ff;
-  --c-accent-tint: rgba(68, 147, 248, 0.16);
-  --c-accent-tint-strong: rgba(68, 147, 248, 0.26);
-  --c-selection-tint: rgba(68, 147, 248, 0.18);
-  --c-danger-tint: rgba(255, 106, 105, 0.14);
-  --c-danger-border: rgba(255, 106, 105, 0.32);
+  --c-accent-strong: #388bfd;
+  --c-accent-tint: rgba(88, 166, 255, 0.16);
+  --c-accent-tint-strong: rgba(88, 166, 255, 0.26);
+  --c-selection-tint: rgba(88, 166, 255, 0.18);
+  --c-danger-tint: rgba(248, 81, 73, 0.14);
+  --c-danger-border: rgba(248, 81, 73, 0.32);
   --c-warning-tint: rgba(227, 179, 65, 0.14);
   --c-warning-border: rgba(227, 179, 65, 0.32);
-  --c-success-tint: rgba(87, 171, 90, 0.14);
+  --c-success-tint: rgba(63, 185, 80, 0.14);
   --c-shadow-1: 0 1px 2px rgba(0, 0, 0, 0.4);
   --c-shadow-2: 0 6px 20px rgba(0, 0, 0, 0.45);
   --c-shadow-3: 0 20px 50px rgba(0, 0, 0, 0.55);
@@ -1020,8 +1020,9 @@
   }
 
   /* ---- Dialogs: sheets and panels (theme.css `.sheet`, `.sheet-header/body/footer`) ---- */
+  /* Every dialog, sheet or panel, sits in the middle of the app rather than hanging from the title bar */
   .ui-dialog-overlay-sheet {
-    align-items: flex-start;
+    align-items: center;
     background: var(--c-overlay);
   }
   .ui-dialog-overlay-panel {
@@ -1035,8 +1036,7 @@
     box-shadow: var(--c-shadow-3);
   }
   .ui-dialog-sheet {
-    border-top: none;
-    border-radius: 0 0 12px 12px;
+    border-radius: 12px;
     animation: ui-sheet-in var(--dur-sheet) cubic-bezier(0.2, 0.9, 0.3, 1);
   }
   .ui-dialog-panel {
@@ -1159,11 +1159,11 @@
 
 @keyframes ui-sheet-in {
   from {
-    transform: translateY(-100%);
-    opacity: 0.6;
+    transform: scale(0.97);
+    opacity: 0;
   }
   to {
-    transform: translateY(0);
+    transform: scale(1);
     opacity: 1;
   }
 }
