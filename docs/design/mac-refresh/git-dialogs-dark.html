@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>GitExt — merge/rebase/reset dialogs (dark)</title>
+<link rel="stylesheet" href="theme.css">
+<style>
+body { margin: 0; background: #e8e8ea; }
+.export-banner { font-family: -apple-system, BlinkMacSystemFont, sans-serif; font-size: 12px; color: #5a5a5e;
+  padding: 10px 16px; display: flex; align-items: center; gap: 10px; }
+.export-banner a { color: #0670e0; text-decoration: none; }
+.radio { width: 15px; height: 15px; border-radius: 50%; border: 1.4px solid var(--label-3); flex: none; display: inline-flex; align-items: center; justify-content: center; }
+.radio-on { border-color: var(--accent); }
+.radio-on::after { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
+.pick-row { display: flex; align-items: center; gap: 8px; height: 26px; padding: 0 8px; border-radius: 6px; }
+.pick-row:hover { background: var(--control-hover); }
+</style>
+</head>
+<body>
+<div class="export-banner">Static export &middot; GitExt — merge/rebase/reset dialogs &middot; <b>dark</b> theme &middot; edit alongside <code>theme.css</code></div>
+
+<div class="app dark" style="width:1280px;padding:26px 30px 40px;display:flex;flex-direction:column;gap:22px;background:var(--window);">
+
+  <div style="display:flex;align-items:baseline;gap:12px;">
+    <div class="t-title-lg">Merge, rebase &amp; history-rewrite dialogs</div>
+    <span class="t-sec">Covers: Merge, Rebase + its todo editor, Cherry-pick, Revert, Reset, Checkout, Rename, multi-branch Delete, Tag — everything beyond the generic form sheet in templates-*.html</span>
+  </div>
+
+  <!-- ===== Rebase todo editor (the one genuinely novel screen here) ===== -->
+  <div>
+    <div class="t-cap" style="margin-bottom:6px;">Interactive rebase — todo editor (window-modal panel, resizable)</div>
+    <div class="card" style="width:640px;height:360px;display:flex;flex-direction:column;overflow:hidden;">
+      <div class="panel-header">Rebase onto <span class="t-mono" style="margin-left:4px;">f35e7da</span> (main)</div>
+      <div style="flex-grow:1;overflow:auto;padding:8px;">
+        <div class="todo-row"><svg class="todo-handle" viewBox="0 0 24 24" fill="currentColor" style="width:11px;height:11px;"><circle cx="9" cy="6" r="1.4"></circle><circle cx="15" cy="6" r="1.4"></circle><circle cx="9" cy="12" r="1.4"></circle><circle cx="15" cy="12" r="1.4"></circle><circle cx="9" cy="18" r="1.4"></circle><circle cx="15" cy="18" r="1.4"></circle></svg><span class="todo-verb todo-verb-pick">pick</span><span class="t-mono" style="color:var(--label-2);">7b40e21</span><span class="t-body" style="flex-grow:1;">Add dark palette tokens to @gitext/tokens</span></div>
+        <div class="todo-row"><svg class="todo-handle" viewBox="0 0 24 24" fill="currentColor" style="width:11px;height:11px;"><circle cx="9" cy="6" r="1.4"></circle><circle cx="15" cy="6" r="1.4"></circle><circle cx="9" cy="12" r="1.4"></circle><circle cx="15" cy="12" r="1.4"></circle><circle cx="9" cy="18" r="1.4"></circle><circle cx="15" cy="18" r="1.4"></circle></svg><span class="todo-verb todo-verb-squash">squash</span><span class="t-mono" style="color:var(--label-2);">4a9821f</span><span class="t-body" style="flex-grow:1;">Wire theme toggle into Settings</span></div>
+        <div class="todo-row"><svg class="todo-handle" viewBox="0 0 24 24" fill="currentColor" style="width:11px;height:11px;"><circle cx="9" cy="6" r="1.4"></circle><circle cx="15" cy="6" r="1.4"></circle><circle cx="9" cy="12" r="1.4"></circle><circle cx="15" cy="12" r="1.4"></circle><circle cx="9" cy="18" r="1.4"></circle><circle cx="15" cy="18" r="1.4"></circle></svg><span class="todo-verb todo-verb-reword">reword</span><span class="t-mono" style="color:var(--label-2);">9c21ab4</span><span class="t-body" style="flex-grow:1;">Polish dark-mode contrast ratios</span></div>
+        <div class="todo-row" style="opacity:0.55;"><svg class="todo-handle" viewBox="0 0 24 24" fill="currentColor" style="width:11px;height:11px;"><circle cx="9" cy="6" r="1.4"></circle><circle cx="15" cy="6" r="1.4"></circle><circle cx="9" cy="12" r="1.4"></circle><circle cx="15" cy="12" r="1.4"></circle><circle cx="9" cy="18" r="1.4"></circle><circle cx="15" cy="18" r="1.4"></circle></svg><span class="todo-verb todo-verb-drop">drop</span><span class="t-mono" style="color:var(--label-2);text-decoration:line-through;">88e0a13</span><span class="t-body" style="flex-grow:1;text-decoration:line-through;">wip: debug logging</span></div>
+      </div>
+      <div style="flex:none;padding:8px 12px;border-top:1px solid var(--separator);display:flex;align-items:center;gap:8px;">
+        <span class="t-cap">4 commits · drag to reorder, double-click verb to change</span>
+        <div style="flex-grow:1;"></div>
+        <button class="btn btn-sm btn-danger">Abort</button>
+        <button class="btn btn-sm btn-primary">Start Rebase</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== Row 1 ===== -->
+  <div style="display:flex;gap:24px;align-items:flex-start;">
+
+    <!-- Merge -->
+    <div style="width:320px;">
+      <div class="t-cap" style="margin-bottom:6px;">Merge branch</div>
+      <div class="sheet">
+        <div class="sheet-header" style="display:flex;align-items:center;gap:8px;"><svg viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="width:16px;height:16px;"><circle cx="6" cy="18" r="2.5"></circle><circle cx="18" cy="6" r="2.5"></circle><circle cx="6" cy="6" r="2.5"></circle><path d="M6 8.5V13a4 4 0 0 0 4 4h5.5"></path></svg><span class="t-title">Merge into main</span></div>
+        <div class="sheet-body" style="display:flex;flex-direction:column;gap:10px;">
+          <div class="card" style="padding:8px 10px;display:flex;align-items:center;gap:8px;"><span class="ref-badge" style="background:color-mix(in srgb, var(--lane-2) 16%, transparent);color:var(--lane-2);">feature/dark-mode</span><span class="t-cap">3 commits ahead</span></div>
+          <label style="display:flex;align-items:center;gap:8px;"><div class="radio radio-on"></div><span class="t-body">Create a merge commit</span></label>
+          <label style="display:flex;align-items:center;gap:8px;"><div class="radio"></div><span class="t-body">Fast-forward only</span></label>
+          <label style="display:flex;align-items:center;gap:8px;"><div class="radio"></div><span class="t-body">Squash and merge</span></label>
+        </div>
+        <div class="sheet-footer"><button class="btn">Cancel</button><button class="btn btn-primary">Merge</button></div>
+      </div>
+    </div>
+
+    <!-- Checkout -->
+    <div style="width:300px;">
+      <div class="t-cap" style="margin-bottom:6px;">Checkout</div>
+      <div class="sheet">
+        <div class="sheet-header" style="display:flex;align-items:center;gap:8px;"><svg viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="width:16px;height:16px;"><circle cx="6" cy="6" r="2"></circle><circle cx="6" cy="18" r="2"></circle><circle cx="18" cy="9" r="2"></circle><path d="M6 8v8M6 10c0 4 4 4 10 2"></path></svg><span class="t-title">Checkout</span></div>
+        <div class="sheet-body" style="display:flex;flex-direction:column;gap:10px;">
+          <div class="card" style="padding:8px 10px;display:flex;align-items:center;gap:8px;"><span class="t-mono">9c21ab4</span><span class="t-body" style="flex-grow:1;overflow:hidden;">Polish dark-mode contrast ratios</span></div>
+          <div class="banner banner-warning"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 9v4M12 17h.01"></path><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"></path></svg><div>This isn't a branch tip — checking it out leaves HEAD detached.</div></div>
+          <label style="display:flex;align-items:center;gap:8px;"><div class="checkbox"></div><span class="t-body">Create a branch here instead</span></label>
+        </div>
+        <div class="sheet-footer"><button class="btn">Cancel</button><button class="btn btn-primary">Checkout</button></div>
+      </div>
+    </div>
+
+    <!-- Reset -->
+    <div style="width:320px;">
+      <div class="t-cap" style="margin-bottom:6px;">Reset current branch</div>
+      <div class="sheet">
+        <div class="sheet-header" style="display:flex;align-items:center;gap:8px;"><svg viewBox="0 0 24 24" fill="none" stroke="var(--danger)" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" style="width:16px;height:16px;"><path d="M3 12a9 9 0 1 0 3-6.7"></path><path d="M3 4v5h5"></path></svg><span class="t-title">Reset main to 2f18c6e</span></div>
+        <div class="sheet-body" style="display:flex;flex-direction:column;gap:8px;">
+          <label style="display:flex;align-items:center;gap:8px;"><div class="radio"></div><span class="t-body">Soft — keep changes staged</span></label>
+          <label style="display:flex;align-items:center;gap:8px;"><div class="radio radio-on"></div><span class="t-body">Mixed — keep changes unstaged</span></label>
+          <label style="display:flex;align-items:center;gap:8px;"><div class="radio"></div><span class="t-body" style="color:var(--danger);">Hard — discard all changes</span></label>
+          <div class="banner banner-danger" style="margin-top:2px;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 9v4M12 17h.01"></path><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"></path></svg><div>Hard reset cannot be undone from the UI — GitExt auto-stashes first so it's recoverable from the reflog only.</div></div>
+        </div>
+        <div class="sheet-footer"><button class="btn">Cancel</button><button class="btn btn-primary">Reset</button></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== Row 2 ===== -->
+  <div style="display:flex;gap:24px;align-items:flex-start;">
+
+    <!-- Cherry-pick (multi-select) -->
+    <div style="width:340px;">
+      <div class="t-cap" style="margin-bottom:6px;">Cherry-pick</div>
+      <div class="sheet">
+        <div class="sheet-header" style="display:flex;align-items:center;gap:8px;"><svg viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="width:16px;height:16px;"><circle cx="12" cy="18" r="3"></circle><path d="M12 15V5M9 8l3-3 3 3"></path></svg><span class="t-title">Cherry-pick onto main</span></div>
+        <div class="sheet-body" style="display:flex;flex-direction:column;gap:2px;">
+          <div class="pick-row"><div class="checkbox checkbox-on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"></path></svg></div><span class="t-mono" style="color:var(--label-2);">9c21ab4</span><span class="t-body">Polish dark-mode contrast ratios</span></div>
+          <div class="pick-row"><div class="checkbox checkbox-on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"></path></svg></div><span class="t-mono" style="color:var(--label-2);">7b40e21</span><span class="t-body">Add dark palette tokens</span></div>
+          <label style="display:flex;align-items:center;gap:8px;margin-top:6px;"><div class="checkbox"></div><span class="t-body">Don't commit — apply to working tree only</span></label>
+        </div>
+        <div class="sheet-footer"><button class="btn">Cancel</button><button class="btn btn-primary">Cherry-pick 2 Commits</button></div>
+      </div>
+    </div>
+
+    <!-- Tag -->
+    <div style="width:340px;">
+      <div class="t-cap" style="margin-bottom:6px;">Create tag</div>
+      <div class="sheet">
+        <div class="sheet-header" style="display:flex;align-items:center;gap:8px;"><svg viewBox="0 0 24 24" fill="none" stroke="var(--tag)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="width:16px;height:16px;"><path d="M20 12 12.6 19.4a2 2 0 0 1-2.8 0l-6.2-6.2a2 2 0 0 1 0-2.8L11 3h9v9Z"></path></svg><span class="t-title">New Tag</span></div>
+        <div class="sheet-body" style="display:flex;flex-direction:column;gap:10px;">
+          <div><div class="t-cap" style="margin-bottom:4px;">Tag name</div><div class="input" style="width:100%;height:26px;display:flex;align-items:center;padding:0 8px;">v2.5.0</div></div>
+          <div><div class="t-cap" style="margin-bottom:4px;">Target</div><div class="card" style="padding:6px 10px;display:flex;align-items:center;gap:8px;"><span class="t-mono">f35e7da</span><span class="t-body">HEAD on main</span></div></div>
+          <label style="display:flex;align-items:center;gap:8px;"><div class="checkbox checkbox-on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"></path></svg></div><span class="t-body">Annotated</span></label>
+          <div class="input" style="height:44px;padding:8px;color:var(--label-2);font-size:12.5px;">Release message…</div>
+          <label style="display:flex;align-items:center;gap:8px;"><div class="checkbox"></div><span class="t-body">Sign with GPG</span></label>
+          <label style="display:flex;align-items:center;gap:8px;"><div class="checkbox"></div><span class="t-body">Push tag to origin</span></label>
+        </div>
+        <div class="sheet-footer"><button class="btn">Cancel</button><button class="btn btn-primary">Create Tag</button></div>
+      </div>
+    </div>
+
+    <!-- Multi-branch delete -->
+    <div style="width:300px;">
+      <div class="t-cap" style="margin-bottom:6px;">Delete branches (multi-select)</div>
+      <div class="sheet">
+        <div class="sheet-header" style="display:flex;align-items:center;gap:8px;"><svg viewBox="0 0 24 24" fill="none" stroke="var(--danger)" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" style="width:16px;height:16px;"><path d="M3 6h18M8 6V4h8v2M6 6l1 15h10l1-15"></path></svg><span class="t-title">Delete 2 Branches</span></div>
+        <div class="sheet-body" style="display:flex;flex-direction:column;gap:2px;">
+          <div class="pick-row"><div class="checkbox checkbox-on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"></path></svg></div><span class="t-body" style="flex-grow:1;">feature/dark-mode</span><span class="badge" style="background:var(--success-tint);color:var(--success);">merged</span></div>
+          <div class="pick-row"><div class="checkbox checkbox-on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"></path></svg></div><span class="t-body" style="flex-grow:1;">wip/spike</span><span class="badge badge-danger">unmerged</span></div>
+          <label style="display:flex;align-items:center;gap:8px;margin-top:6px;"><div class="checkbox"></div><span class="t-body" style="color:var(--danger);">Force delete unmerged branches</span></label>
+        </div>
+        <div class="sheet-footer"><button class="btn">Cancel</button><button class="btn btn-danger">Delete 2 Branches</button></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== Row 3 ===== -->
+  <div style="display:flex;gap:24px;align-items:flex-start;">
+
+    <!-- Revert -->
+    <div style="width:340px;">
+      <div class="t-cap" style="margin-bottom:6px;">Revert commit</div>
+      <div class="sheet">
+        <div class="sheet-header" style="display:flex;align-items:center;gap:8px;"><svg viewBox="0 0 24 24" fill="none" stroke="var(--accent)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="width:16px;height:16px;"><path d="M9 14 4 9l5-5"></path><path d="M4 9h11a5 5 0 0 1 0 10h-1"></path></svg><span class="t-title">Revert Commit</span></div>
+        <div class="sheet-body" style="display:flex;flex-direction:column;gap:10px;">
+          <div class="card" style="padding:8px 10px;display:flex;align-items:center;gap:8px;"><span class="t-mono">9c21ab4</span><span class="t-body" style="flex-grow:1;overflow:hidden;">Polish dark-mode contrast ratios</span></div>
+          <div class="t-sec">Creates a new commit that undoes the changes introduced by this one; the original commit stays in history.</div>
+          <label style="display:flex;align-items:center;gap:8px;"><div class="checkbox checkbox-on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"></path></svg></div><span class="t-body">Commit immediately</span></label>
+          <label style="display:flex;align-items:center;gap:8px;"><div class="checkbox"></div><span class="t-body">Edit commit message before committing</span></label>
+        </div>
+        <div class="sheet-footer"><button class="btn">Cancel</button><button class="btn btn-primary">Revert</button></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+</body>
+</html>

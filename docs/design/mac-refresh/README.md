@@ -13,6 +13,9 @@ Open `index.html` for a linked index of every screen.
   picks the change up on reload.
 - `main-*.html`, `window-*.html`, `diff-*.html`, `dialogs-*.html` — the four "real" screens (overview,
   main window, diff + file tree, sheets/warnings), each in a `-light` and `-dark` variant.
+- `sidebar-dashboard-*.html`, `settings-*.html`, `commit-remotes-*.html`, `git-dialogs-*.html`,
+  `history-blame-*.html`, `repo-tools-*.html`, `feedback-states-*.html` — the areas that previously had
+  no design pass (see "Newly covered areas" below), each in a `-light` and `-dark` variant.
 - `components-*.html`, `templates-*.html`, `icons-*.html` — reference sheets: every control in every
   state, the reusable shell each sheet/popover/menu/row is built from, and the full SVG icon set.
 - `colors.html` — every `--token` in `theme.css`, light and dark side by side, swatch-driven from the
@@ -20,6 +23,33 @@ Open `index.html` for a linked index of every screen.
 - `branch-colors.html` — **proposed, not decided.** A Material-Design-derived palette keyed to branch
   name prefix (`main`/`develop`/`feature/*`/`release/*`/`hotfix/*`/`bugfix|fix/*`/`chore/*`/
   `refactor/*`/`docs/*`), adapted to this app's light/dark tokens.
+
+## Newly covered areas
+
+These files close the 14 gaps called out as "inherit the new controls and colors but have nothing to
+be checked against":
+
+| # | Area | File |
+|---|---|---|
+| 1 | Sidebar category-toggle footer strip, search field, Worktrees/Submodules sections, empty-section states | `sidebar-dashboard-*.html` |
+| 2 | Dashboard | `sidebar-dashboard-*.html` |
+| 3 | Settings, Hotkeys, Scripts | `settings-*.html` |
+| 4 | Commit window | `commit-remotes-*.html` |
+| 5 | Push, Pull, Clone, Manage remotes | `commit-remotes-*.html` |
+| 6 | Merge, Rebase (+ todo editor), Cherry-pick, Revert, Reset, Checkout, Rename, multi-branch Delete, Tag | `git-dialogs-*.html` (Rename reuses the generic form sheet in `templates-*.html`) |
+| 7 | File history, Blame, Compare, Reflog, Grep, Choose-commit list | `history-blame-*.html` |
+| 8 | Repository tools: Submodules, Worktrees, Cleanup, Verify, Archive, Stash, Bisect, Patches | `repo-tools-*.html` |
+| 9 | File tree tab (browsing files at a revision) | `repo-tools-*.html` |
+| 10 | Blame view, Find-in-list bar, merge-conflict resolver | `history-blame-*.html` |
+| 11 | Diff line-staging checkboxes, "Stage N selected line(s)" bar, context +/− controls | `feedback-states-*.html` |
+| 12 | Toasts, native alerts, quit guard, error boxes inside dialogs | `feedback-states-*.html` |
+| 13 | About, Changelog, Donate, Check for updates, Command log | `feedback-states-*.html` |
+| 14 | Empty and loading states | `feedback-states-*.html` |
+
+Same rules as the rest of this folder: nothing here is implemented, everything is built from
+`theme.css` tokens/components only (a handful of new component classes were added for this pass — tab
+strips, the settings sidebar-list nav row, toasts, spinner/skeleton loading, rebase todo rows, the
+merge-conflict block, and the empty-state pattern), and every screen has a light and dark variant.
 
 ## Relationship to the shipped code
 

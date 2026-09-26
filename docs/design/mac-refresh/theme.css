@@ -275,6 +275,46 @@
 .scrollless { scrollbar-width: none; }
 .scrollless::-webkit-scrollbar { display: none; }
 
+/* ---- Tab strip (dashboard/history/settings top tabs) ---- */
+.tabbar { display: flex; gap: 2px; border-bottom: 1px solid var(--separator); }
+.tabbar-item { height: 32px; padding: 0 14px; display: flex; align-items: center; font-size: 12.5px; color: var(--label-2); border-bottom: 2px solid transparent; }
+.tabbar-item-on { color: var(--label); font-weight: 600; border-bottom-color: var(--accent); }
+
+/* ---- Settings sidebar-list nav row ---- */
+.settings-nav-row { display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 10px; border-radius: 6px; font-size: 12.5px; color: var(--label); }
+.settings-nav-row svg { width: 15px; height: 15px; color: var(--label-2); flex: none; }
+.settings-nav-row:hover { background: var(--control-hover); }
+.settings-nav-row-on { background: var(--accent-tint); color: var(--accent); font-weight: 600; }
+.settings-nav-row-on svg { color: var(--accent); }
+
+/* ---- Toast (transient, bottom-of-window notice) ---- */
+.toast { display: flex; align-items: center; gap: 9px; background: var(--content-raised); border: 1px solid var(--separator); border-radius: 10px; box-shadow: var(--shadow-3); padding: 10px 14px; font-size: 12.5px; backdrop-filter: blur(24px); }
+
+/* ---- Spinner / skeleton loading ---- */
+.spinner { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--label-4); border-top-color: var(--accent); animation: gx-spin 0.8s linear infinite; flex: none; }
+@keyframes gx-spin { to { transform: rotate(360deg); } }
+.skeleton { background: linear-gradient(90deg, var(--label-4) 25%, var(--separator-strong) 37%, var(--label-4) 63%); background-size: 400% 100%; border-radius: 5px; animation: gx-shimmer 1.4s ease infinite; }
+@keyframes gx-shimmer { 0% { background-position: 100% 50%; } 100% { background-position: 0 50%; } }
+
+/* ---- Rebase interactive todo row ---- */
+.todo-row { display: flex; align-items: center; gap: 8px; height: 28px; padding: 0 8px; border-radius: 6px; border: 1px solid transparent; }
+.todo-row:hover { background: var(--control-hover); }
+.todo-handle { color: var(--label-3); flex: none; }
+.todo-verb { font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .3px; padding: 2px 7px; border-radius: 5px; width: 62px; text-align: center; flex: none; }
+.todo-verb-pick { background: var(--accent-tint); color: var(--accent); }
+.todo-verb-squash, .todo-verb-fixup { background: var(--warning-tint); color: var(--warning); }
+.todo-verb-drop { background: var(--danger-tint); color: var(--danger); }
+.todo-verb-reword, .todo-verb-edit { background: var(--label-4); color: var(--label-2); }
+
+/* ---- Merge-conflict resolver ---- */
+.conflict-ours { background: var(--diff-add-bg); }
+.conflict-theirs { background: var(--diff-del-bg); }
+.conflict-marker { font-family: var(--font-mono); font-size: 11px; color: var(--label-2); background: var(--diff-hunk-bg); padding: 2px 12px; }
+
+/* ---- Empty / placeholder state ---- */
+.empty-state { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; text-align: center; color: var(--label-2); }
+.empty-state svg { width: 34px; height: 34px; color: var(--label-3); }
+
 /* ---- Classes used by imported (dc-import) artboards — kept here, not in a per-file <helmet>,
    because an imported artboard's own <helmet> styles are not re-run inside its importer. ---- */
 

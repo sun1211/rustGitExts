@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>GitExt — repository tools &amp; file tree (dark)</title>
+<link rel="stylesheet" href="theme.css">
+<style>
+body { margin: 0; background: #e8e8ea; }
+.export-banner { font-family: -apple-system, BlinkMacSystemFont, sans-serif; font-size: 12px; color: #5a5a5e;
+  padding: 10px 16px; display: flex; align-items: center; gap: 10px; }
+.export-banner a { color: #0670e0; text-decoration: none; }
+.tool-card { display: flex; flex-direction: column; gap: 8px; }
+.tool-head { display: flex; align-items: center; gap: 8px; }
+.tool-head svg { width: 15px; height: 15px; color: var(--label-2); }
+.bisect-dot { width: 12px; height: 12px; border-radius: 50%; flex: none; border: 2px solid var(--content); }
+</style>
+</head>
+<body>
+<div class="export-banner">Static export &middot; GitExt — repository tools &amp; file tree &middot; <b>dark</b> theme &middot; edit alongside <code>theme.css</code></div>
+
+<div class="app dark" style="width:1280px;padding:26px 30px 40px;display:flex;flex-direction:column;gap:22px;background:var(--window);">
+
+  <div style="display:flex;align-items:baseline;gap:12px;">
+    <div class="t-title-lg">Repository tools &amp; file tree</div>
+    <span class="t-sec">Covers: Submodules, Worktrees, Cleanup, Verify, Archive, Stash, Bisect, Patches, and the changed-files-adjacent File tree tab</span>
+  </div>
+
+  <!-- ===== File tree tab (the one full artboard here) ===== -->
+  <div>
+    <div class="t-cap" style="margin-bottom:6px;">File tree — browsing files at a revision (third segmented-control tab alongside Commit/Diff)</div>
+    <div class="card" style="height:320px;display:flex;flex-direction:column;overflow:hidden;">
+      <div style="flex:none;display:flex;align-items:center;gap:8px;padding:8px 12px;border-bottom:1px solid var(--separator);">
+        <span class="t-cap">f35e7da</span>
+        <svg viewBox="0 0 24 24" fill="none" stroke="var(--label-3)" stroke-width="2" stroke-linecap="round" style="width:9px;height:9px;"><path d="m9 6 6 6-6 6"></path></svg>
+        <span class="t-body">packages</span>
+        <svg viewBox="0 0 24 24" fill="none" stroke="var(--label-3)" stroke-width="2" stroke-linecap="round" style="width:9px;height:9px;"><path d="m9 6 6 6-6 6"></path></svg>
+        <span class="t-body">core</span>
+        <svg viewBox="0 0 24 24" fill="none" stroke="var(--label-3)" stroke-width="2" stroke-linecap="round" style="width:9px;height:9px;"><path d="m9 6 6 6-6 6"></path></svg>
+        <span class="t-body-md">layout.ts</span>
+        <div style="flex-grow:1;"></div>
+        <div class="input input-search" style="width:160px;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"></circle><path d="m21 21-4.3-4.3"></path></svg><span class="t-sec">Go to file…</span></div>
+      </div>
+      <div style="flex-grow:1;display:flex;min-height:0;">
+        <div style="width:260px;flex:none;border-right:1px solid var(--separator);overflow:auto;padding:6px;">
+          <div class="tree-row"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6.5A2.5 2.5 0 0 1 5.5 4h4L12 6.5h6A2.5 2.5 0 0 1 20.5 9v8A2.5 2.5 0 0 1 18 19.5H5.5A2.5 2.5 0 0 1 3 17Z"></path></svg><span>packages</span></div>
+          <div class="tree-row" style="padding-left:18px;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6.5A2.5 2.5 0 0 1 5.5 4h4L12 6.5h6A2.5 2.5 0 0 1 20.5 9v8A2.5 2.5 0 0 1 18 19.5H5.5A2.5 2.5 0 0 1 3 17Z"></path></svg><span>core</span></div>
+          <div class="tree-row" style="padding-left:30px;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6.5A2.5 2.5 0 0 1 5.5 4h4L12 6.5h6A2.5 2.5 0 0 1 20.5 9v8A2.5 2.5 0 0 1 18 19.5H5.5A2.5 2.5 0 0 1 3 17Z"></path></svg><span>features</span></div>
+          <div class="tree-row" style="padding-left:42px;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6.5A2.5 2.5 0 0 1 5.5 4h4L12 6.5h6A2.5 2.5 0 0 1 20.5 9v8A2.5 2.5 0 0 1 18 19.5H5.5A2.5 2.5 0 0 1 3 17Z"></path></svg><span>graph</span></div>
+          <div class="tree-row tree-row-selected" style="padding-left:54px;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"></path><path d="M14 2v6h6"></path></svg><span>layout.ts</span></div>
+          <div class="tree-row" style="padding-left:54px;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"></path><path d="M14 2v6h6"></path></svg><span>layout.test.ts</span></div>
+          <div class="tree-row" style="padding-left:18px;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6.5A2.5 2.5 0 0 1 5.5 4h4L12 6.5h6A2.5 2.5 0 0 1 20.5 9v8A2.5 2.5 0 0 1 18 19.5H5.5A2.5 2.5 0 0 1 3 17Z"></path></svg><span>ui-dom</span></div>
+        </div>
+        <div style="flex-grow:1;display:flex;flex-direction:column;min-width:0;">
+          <div style="flex-grow:1;overflow:auto;font-family:var(--font-mono);font-size:12px;line-height:19px;padding:4px 0;">
+            <div class="diff-line"><div class="diff-gutter">41</div><div class="diff-code">&nbsp;const LANE_COLORS = [</div></div>
+            <div class="diff-line"><div class="diff-gutter">42</div><div class="diff-code">&nbsp;&nbsp;"var(--lane-1)", "var(--lane-2)",</div></div>
+            <div class="diff-line"><div class="diff-gutter">43</div><div class="diff-code">&nbsp;];</div></div>
+          </div>
+          <div style="flex:none;padding:6px 12px;border-top:1px solid var(--separator);display:flex;gap:14px;">
+            <button class="btn-flat btn btn-sm">History</button><button class="btn-flat btn btn-sm">Blame</button><button class="btn-flat btn btn-sm">Open in Editor</button><button class="btn-flat btn btn-sm">Show in Finder</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== Repository tools grid ===== -->
+  <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:20px;">
+
+    <!-- Submodules -->
+    <div class="tool-card">
+      <div class="tool-head"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8"></circle><circle cx="12" cy="12" r="2.4"></circle></svg><span class="t-body-md">Submodules</span></div>
+      <div class="card" style="padding:8px;height:150px;overflow:auto;">
+        <div class="grid-row" style="padding:0 6px;"><span class="t-body" style="flex-grow:1;">vendor/lib-a</span><span class="badge" style="background:var(--success-tint);color:var(--success);">up to date</span></div>
+        <div class="grid-row" style="padding:0 6px;"><span class="t-body" style="flex-grow:1;">vendor/lib-b</span><span class="badge" style="background:var(--warning-tint);color:var(--warning);">outdated</span></div>
+      </div>
+      <div style="display:flex;gap:6px;"><button class="btn btn-sm">Update All</button><button class="btn btn-sm">Sync</button></div>
+    </div>
+
+    <!-- Worktrees -->
+    <div class="tool-card">
+      <div class="tool-head"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="7" height="7" rx="1"></rect><rect x="14" y="4" width="7" height="7" rx="1"></rect><rect x="3" y="15" width="7" height="7" rx="1"></rect></svg><span class="t-body-md">Worktrees</span></div>
+      <div class="card" style="padding:8px;height:150px;overflow:auto;">
+        <div class="grid-row" style="padding:0 6px;"><span class="t-body" style="flex-grow:1;">../git_extension-hotfix</span><span class="ref-badge ref-local" style="height:16px;">hotfix/2.4.1</span></div>
+      </div>
+      <div style="display:flex;gap:6px;"><button class="btn btn-sm">Add Worktree…</button><button class="btn btn-sm">Prune</button></div>
+    </div>
+
+    <!-- Cleanup -->
+    <div class="tool-card">
+      <div class="tool-head"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M6 6l1 15h10l1-15"></path></svg><span class="t-body-md">Cleanup</span></div>
+      <div class="card" style="padding:10px;height:150px;display:flex;flex-direction:column;gap:6px;">
+        <label style="display:flex;align-items:center;gap:8px;"><div class="checkbox checkbox-on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"></path></svg></div><span class="t-body">Untracked files</span></label>
+        <label style="display:flex;align-items:center;gap:8px;"><div class="checkbox"></div><span class="t-body">Ignored files</span></label>
+        <label style="display:flex;align-items:center;gap:8px;"><div class="checkbox checkbox-on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"></path></svg></div><span class="t-body">Directories</span></label>
+        <div class="t-cap" style="margin-top:2px;">Dry run — 4 items would be removed</div>
+      </div>
+      <button class="btn btn-sm btn-danger" style="width:100%;justify-content:center;">Clean 4 Items</button>
+    </div>
+
+    <!-- Verify -->
+    <div class="tool-card">
+      <div class="tool-head"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 2 7v6c0 5 4 8 10 9 6-1 10-4 10-9V7Z"></path></svg><span class="t-body-md">Verify (fsck)</span></div>
+      <div class="card" style="padding:8px;height:150px;overflow:auto;font-family:var(--font-mono);font-size:11px;">
+        <div style="color:var(--label-2);">Checking object directories: 100%</div>
+        <div style="color:var(--warning);margin-top:4px;">dangling commit 4fe21ab</div>
+        <div style="color:var(--label-2);">Checking objects: 100% (812/812), done.</div>
+      </div>
+      <button class="btn btn-sm" style="width:100%;justify-content:center;">Run Verify</button>
+    </div>
+
+    <!-- Archive -->
+    <div class="tool-card">
+      <div class="tool-head"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="5" rx="1.5"></rect><path d="M5 9v9a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V9M10 13h4"></path></svg><span class="t-body-md">Archive</span></div>
+      <div class="card" style="padding:10px;height:150px;display:flex;flex-direction:column;gap:8px;">
+        <div class="form-row" style="display:grid;grid-template-columns:56px 1fr;gap:6px;align-items:center;"><span class="t-cap">Ref</span><div class="input" style="height:22px;display:flex;align-items:center;padding:0 6px;font-size:12px;">main</div></div>
+        <div class="form-row" style="display:grid;grid-template-columns:56px 1fr;gap:6px;align-items:center;"><span class="t-cap">Format</span><div class="input" style="height:22px;display:flex;align-items:center;padding:0 6px;font-size:12px;">zip</div></div>
+        <div class="form-row" style="display:grid;grid-template-columns:56px 1fr;gap:6px;align-items:center;"><span class="t-cap">Prefix</span><div class="input" style="height:22px;display:flex;align-items:center;padding:0 6px;font-size:12px;color:var(--label-3);">(none)</div></div>
+      </div>
+      <button class="btn btn-sm btn-primary" style="width:100%;justify-content:center;">Save Archive…</button>
+    </div>
+
+    <!-- Stash -->
+    <div class="tool-card">
+      <div class="tool-head"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="7" width="18" height="14" rx="2"></rect><path d="M3 7l2.2-3.5A2 2 0 0 1 6.9 2.5h10.2a2 2 0 0 1 1.7 1L21 7"></path><path d="M9 11h6"></path></svg><span class="t-body-md">Stash</span></div>
+      <div class="card" style="padding:8px;height:150px;overflow:auto;">
+        <div class="grid-row" style="padding:0 6px;"><span class="t-body" style="flex-grow:1;">WIP on main: dark palette</span><span class="t-cap">2h ago</span></div>
+        <div style="display:flex;gap:5px;padding:4px 6px;"><button class="btn btn-sm">Apply</button><button class="btn btn-sm">Pop</button><button class="btn btn-sm btn-danger">Drop</button></div>
+      </div>
+      <button class="btn btn-sm" style="width:100%;justify-content:center;">Stash Changes…</button>
+    </div>
+
+    <!-- Bisect -->
+    <div class="tool-card">
+      <div class="tool-head"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"></circle><path d="M12 3v18"></path></svg><span class="t-body-md">Bisect</span></div>
+      <div class="card" style="padding:10px;height:150px;display:flex;flex-direction:column;gap:8px;">
+        <div style="display:flex;align-items:center;gap:4px;">
+          <div class="bisect-dot" style="background:var(--success);"></div><div style="flex-grow:1;height:2px;background:var(--separator-strong);"></div>
+          <div class="bisect-dot" style="background:var(--accent);box-shadow:0 0 0 3px var(--accent-tint);"></div><div style="flex-grow:1;height:2px;background:var(--separator-strong);"></div>
+          <div class="bisect-dot" style="background:var(--danger);"></div>
+        </div>
+        <div class="t-cap">Testing <span class="t-mono">9c21ab4</span> · 3 steps left</div>
+        <div style="flex-grow:1;"></div>
+        <div style="display:flex;gap:5px;"><button class="btn btn-sm" style="background:var(--success-tint);color:var(--success);border-color:transparent;">Good</button><button class="btn btn-sm" style="background:var(--danger-tint);color:var(--danger);border-color:transparent;">Bad</button><button class="btn btn-sm">Skip</button></div>
+      </div>
+      <button class="btn btn-sm btn-danger" style="width:100%;justify-content:center;">Reset Bisect</button>
+    </div>
+
+    <!-- Patches -->
+    <div class="tool-card">
+      <div class="tool-head"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"></path><path d="M14 2v6h6M9 13h6M9 17h4"></path></svg><span class="t-body-md">Patches</span></div>
+      <div class="card" style="padding:8px;height:150px;overflow:auto;">
+        <div class="grid-row" style="padding:0 6px;"><span class="t-mono" style="font-size:11px;flex-grow:1;">0001-dark-palette.patch</span></div>
+        <div class="grid-row" style="padding:0 6px;"><span class="t-mono" style="font-size:11px;flex-grow:1;">0002-contrast-fix.patch</span></div>
+        <div class="empty-state" style="padding:6px 0;flex-direction:row;gap:6px;justify-content:center;"><span class="t-cap">or drop a .patch file to apply</span></div>
+      </div>
+      <div style="display:flex;gap:6px;"><button class="btn btn-sm">Format Patch…</button><button class="btn btn-sm">Apply Patch…</button></div>
+    </div>
+  </div>
+</div>
+
+</body>
+</html>
