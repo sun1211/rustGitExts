@@ -9,9 +9,11 @@ body { margin: 0; background: #e8e8ea; }
 .export-banner { font-family: -apple-system, BlinkMacSystemFont, sans-serif; font-size: 12px; color: #5a5a5e;
   padding: 10px 16px; display: flex; align-items: center; gap: 10px; }
 .export-banner a { color: #0670e0; text-decoration: none; }
-.diff-check { width: 30px; flex: none; display: flex; align-items: center; justify-content: center; }
-.ctx-expand { display: flex; align-items: center; justify-content: center; gap: 6px; height: 20px; background: var(--diff-hunk-bg); color: var(--label-2); font-size: 11px; cursor: default; }
+.diff-check { width: 26px; flex: none; display: flex; align-items: center; justify-content: center; }
+.ctx-expand { display: flex; align-items: center; gap: 6px; height: 22px; padding: 0 12px; background: var(--diff-hunk-bg); color: var(--label-2); font-size: 11px; cursor: default; }
+.ctx-btn { width: 15px; height: 15px; border-radius: 4px; display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--separator-strong); background: var(--content); flex: none; }
 .log-line { font-family: var(--font-mono); font-size: 11.5px; padding: 2px 12px; white-space: pre; }
+.util-titlebar { height: 38px; flex: none; display: flex; align-items: center; padding: 0 14px 0 78px; border-bottom: 1px solid var(--separator); background: var(--window); }
 </style>
 </head>
 <body>
@@ -26,17 +28,32 @@ body { margin: 0; background: #e8e8ea; }
 
   <!-- ===== Diff line-staging ===== -->
   <div>
-    <div class="t-cap" style="margin-bottom:6px;">Diff line-staging — per-line checkboxes appear on hover/selection, a floating action bar summarizes the selection, hunk edges get expand controls</div>
-    <div class="card" style="width:760px;overflow:hidden;">
-      <div class="panel-header" style="justify-content:flex-start;padding:0 12px;">theme.css</div>
-      <div class="ctx-expand"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" style="width:10px;height:10px;"><path d="M12 5v14M5 12h14"></path></svg>Show 8 more lines</div>
+    <div class="t-cap" style="margin-bottom:6px;">Diff line-staging — same file header/hunk/gutter chrome as the shipped Diff tab, plus a per-line checkbox column, a floating "Stage N" bar, and per-hunk context +/− stepper</div>
+    <div class="card" style="width:780px;overflow:hidden;">
+      <div style="height:38px;flex:none;display:flex;align-items:center;gap:8px;padding:0 14px;border-bottom:1px solid var(--separator);">
+        <span style="width:26px;"></span>
+        <svg viewBox="0 0 24 24" fill="none" stroke="var(--label-3)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" style="width:14px;height:14px;"><path d="M13 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8Z"></path><path d="M13 3v5h5"></path></svg>
+        <span class="t-mono" style="font-size:12.5px;">theme.css</span>
+        <span class="badge" style="background:var(--warning-tint);color:var(--warning);">Modified</span>
+        <div style="flex-grow:1;"></div>
+        <button class="btn btn-icon btn-sm" title="Discard hunk"><svg viewBox="0 0 24 24" fill="none" stroke="var(--danger)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M6 6l1 15h10l1-15"></path></svg></button>
+      </div>
+      <div class="ctx-expand">
+        <div class="ctx-btn" title="Show 3 more lines of context"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" style="width:9px;height:9px;"><path d="M12 5v14M5 12h14"></path></svg></div>
+        <span>⋯ 8 unchanged lines</span>
+        <div class="ctx-btn" title="Collapse to fewer context lines"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" style="width:9px;height:9px;"><path d="M5 12h14"></path></svg></div>
+      </div>
       <div class="diff-hunk">@@ -54,6 +54,9 @@ .btn-primary { ... }</div>
-      <div class="diff-line"><div class="diff-check"></div><div class="diff-gutter" style="width:36px;">54</div><div class="diff-mark"></div><div class="diff-code">&nbsp;.btn-primary {</div></div>
-      <div class="diff-line diff-add" style="background:var(--selection-tint);"><div class="diff-check"><div class="checkbox checkbox-on" style="width:12px;height:12px;border-radius:3px;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"></path></svg></div></div><div class="diff-gutter" style="width:36px;">+55</div><div class="diff-mark">+</div><div class="diff-code">&nbsp;&nbsp;transition: background 120ms ease;</div></div>
-      <div class="diff-line diff-add"><div class="diff-check"><div class="checkbox" style="width:12px;height:12px;border-radius:3px;"></div></div><div class="diff-gutter" style="width:36px;">+56</div><div class="diff-mark">+</div><div class="diff-code">&nbsp;&nbsp;cursor: default;</div></div>
-      <div class="diff-line"><div class="diff-check"></div><div class="diff-gutter" style="width:36px;">57</div><div class="diff-mark"></div><div class="diff-code">&nbsp;}</div></div>
-      <div class="ctx-expand"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" style="width:10px;height:10px;"><path d="M12 5v14M5 12h14"></path></svg>Show 14 more lines</div>
-      <div style="display:flex;align-items:center;gap:10px;padding:8px 12px;border-top:1px solid var(--separator);background:var(--accent-tint);">
+      <div class="diff-line"><div class="diff-check"></div><div class="diff-gutter">54</div><div class="diff-gutter">54</div><div class="diff-mark"></div><div class="diff-code">&nbsp;.btn-primary {</div></div>
+      <div class="diff-line diff-add" style="background:var(--selection-tint);"><div class="diff-check"><div class="checkbox checkbox-on" style="width:12px;height:12px;border-radius:3px;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"></path></svg></div></div><div class="diff-gutter"></div><div class="diff-gutter">55</div><div class="diff-mark">+</div><div class="diff-code">&nbsp;&nbsp;transition: background 120ms ease;</div></div>
+      <div class="diff-line diff-add"><div class="diff-check"><div class="checkbox" style="width:12px;height:12px;border-radius:3px;"></div></div><div class="diff-gutter"></div><div class="diff-gutter">56</div><div class="diff-mark">+</div><div class="diff-code">&nbsp;&nbsp;cursor: default;</div></div>
+      <div class="diff-line"><div class="diff-check"></div><div class="diff-gutter">55</div><div class="diff-gutter">57</div><div class="diff-mark"></div><div class="diff-code">&nbsp;}</div></div>
+      <div class="ctx-expand">
+        <div class="ctx-btn" title="Show 3 more lines of context"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" style="width:9px;height:9px;"><path d="M12 5v14M5 12h14"></path></svg></div>
+        <span>⋯ 14 unchanged lines</span>
+        <div class="ctx-btn" title="Collapse to fewer context lines"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" style="width:9px;height:9px;"><path d="M5 12h14"></path></svg></div>
+      </div>
+      <div style="display:flex;align-items:center;gap:10px;padding:8px 14px;border-top:1px solid var(--separator);background:var(--accent-tint);">
         <span class="t-body-md" style="color:var(--accent-strong);">Stage 1 selected line</span>
         <div style="flex-grow:1;"></div>
         <button class="btn btn-sm">Discard</button>
@@ -91,48 +108,55 @@ body { margin: 0; background: #e8e8ea; }
     </div>
   </div>
 
-  <!-- ===== About / Changelog / Donate / Updates / Command log ===== -->
+  <!-- ===== About / Changelog / Check for updates / Command log — real windows, not sheets ===== -->
+  <!-- Utility windows are separate OS windows (`titleBarStyle: hiddenInset`, same as the main window),
+       so they reserve the 78px traffic-light gutter in their own top bar instead of using sheet chrome. -->
   <div style="display:flex;gap:24px;align-items:flex-start;">
 
-    <div style="width:280px;">
-      <div class="t-cap" style="margin-bottom:6px;">About</div>
-      <div class="sheet" style="width:100%;">
-        <div class="sheet-body" style="padding:26px 20px 16px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:4px;">
+    <div style="width:300px;">
+      <div class="t-cap" style="margin-bottom:6px;">About — fixed-size utility window, not a sheet (opens standalone from the menu bar)</div>
+      <div class="card" style="overflow:hidden;">
+        <div class="util-titlebar"></div>
+        <div style="padding:22px 20px 16px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:4px;">
           <div style="width:64px;height:64px;border-radius:16px;background:var(--accent);margin-bottom:8px;"></div>
           <div class="t-title-lg" style="font-size:16px;">GitExt</div>
           <div class="t-sec">Version 2.5.0 (build 4102)</div>
           <div class="t-cap" style="margin-top:8px;">© 2026 GitExt contributors</div>
-          <div class="t-cap"><a href="#" style="color:var(--accent);text-decoration:none;">Licenses</a> · <a href="#" style="color:var(--accent);text-decoration:none;">Credits</a></div>
+          <div class="t-cap"><a href="#" style="color:var(--accent);text-decoration:none;">Licenses</a> · <a href="#" style="color:var(--accent);text-decoration:none;">Credits</a> · <a href="#" style="color:var(--accent);text-decoration:none;">Donate…</a></div>
         </div>
-        <div class="sheet-footer" style="justify-content:center;"><button class="btn btn-sm">Check for Updates…</button></div>
+        <div class="sheet-footer" style="justify-content:center;border-top:1px solid var(--separator);"><button class="btn btn-sm">Check for Updates…</button></div>
       </div>
     </div>
 
-    <div style="width:340px;">
-      <div class="t-cap" style="margin-bottom:6px;">Changelog</div>
-      <div class="card" style="height:190px;overflow:auto;padding:14px 16px;">
-        <div class="t-body-md">2.5.0 <span class="t-cap">— Jan 12, 2026</span></div>
-        <div class="t-sec" style="margin-top:4px;line-height:1.6;">• Native macOS appearance and vibrancy<br>• Split (side-by-side) diff view<br>• Branch-family colors for ref badges</div>
-        <hr class="hr" style="margin:10px 0;">
-        <div class="t-body-md">2.4.0 <span class="t-cap">— Dec 3, 2025</span></div>
-        <div class="t-sec" style="margin-top:4px;">• Worktree management</div>
+    <div style="width:360px;">
+      <div class="t-cap" style="margin-bottom:6px;">Changelog — resizable utility window</div>
+      <div class="card" style="overflow:hidden;">
+        <div class="util-titlebar"><span class="t-title">Changelog</span></div>
+        <div style="height:170px;overflow:auto;padding:14px 16px;">
+          <div class="t-body-md">2.5.0 <span class="t-cap">— Jan 12, 2026</span></div>
+          <div class="t-sec" style="margin-top:4px;line-height:1.6;">• Native macOS appearance and vibrancy<br>• Split (side-by-side) diff view<br>• Branch-family colors for ref badges</div>
+          <hr class="hr" style="margin:10px 0;">
+          <div class="t-body-md">2.4.0 <span class="t-cap">— Dec 3, 2025</span></div>
+          <div class="t-sec" style="margin-top:4px;">• Worktree management</div>
+        </div>
       </div>
     </div>
 
     <div style="width:300px;">
-      <div class="t-cap" style="margin-bottom:6px;">Check for updates</div>
-      <div class="sheet" style="width:100%;">
-        <div class="sheet-body" style="padding:20px;display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center;">
+      <div class="t-cap" style="margin-bottom:6px;">Check for updates — small non-resizable utility window</div>
+      <div class="card" style="overflow:hidden;">
+        <div class="util-titlebar"></div>
+        <div style="padding:20px;display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center;">
           <div class="spinner" style="width:22px;height:22px;border-width:2.5px;"></div>
           <div class="t-title">Checking for updates…</div>
         </div>
-        <div class="sheet-footer" style="justify-content:center;"><button class="btn">Cancel</button></div>
+        <div class="sheet-footer" style="justify-content:center;border-top:1px solid var(--separator);"><button class="btn">Cancel</button></div>
       </div>
       <div class="tpl-spec" style="margin-top:6px;">On finding one: swaps to version, notes and a Download button; on none: "You're up to date" + OK.</div>
     </div>
 
     <div style="width:260px;">
-      <div class="t-cap" style="margin-bottom:6px;">Donate</div>
+      <div class="t-cap" style="margin-bottom:6px;">Donate — a sheet on the About window, not its own window</div>
       <div class="sheet" style="width:100%;">
         <div class="sheet-body" style="padding:20px;text-align:center;display:flex;flex-direction:column;gap:8px;align-items:center;">
           <svg viewBox="0 0 24 24" fill="none" stroke="var(--danger)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="width:26px;height:26px;"><path d="M20.8 8.6a5.5 5.5 0 0 0-9.3-3.9L12 5.2l.5-.5a5.5 5.5 0 1 1 7.8 7.8L12 20.8l-8.3-8.3A5.5 5.5 0 1 1 11.5 4.7"></path></svg>
@@ -144,12 +168,20 @@ body { margin: 0; background: #e8e8ea; }
   </div>
 
   <div>
-    <div class="t-cap" style="margin-bottom:6px;">Command log — every git invocation, non-modal utility window</div>
-    <div class="card" style="width:760px;height:150px;overflow:auto;background:var(--diff-gutter-bg);">
-      <div class="log-line" style="color:var(--label-2);">10:41:02  git fetch origin --prune</div>
-      <div class="log-line" style="color:var(--label-2);">10:41:03  git status --porcelain=2 --branch</div>
-      <div class="log-line" style="color:var(--diff-add-fg);">10:41:14  git push origin main  <span style="color:var(--label-3);">(exit 0, 1.2s)</span></div>
-      <div class="log-line" style="color:var(--diff-del-fg);">10:41:41  git pull --rebase origin main  <span style="color:var(--label-3);">(exit 1, 0.4s)</span></div>
+    <div class="t-cap" style="margin-bottom:6px;">Command log — non-modal utility window, real toolbar (not a bare scrolling card)</div>
+    <div class="card" style="width:780px;overflow:hidden;">
+      <div class="util-titlebar" style="gap:8px;">
+        <span class="t-title" style="flex-grow:1;">Command Log</span>
+        <div class="input input-search" style="width:170px;height:22px;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"></circle><path d="m21 21-4.3-4.3"></path></svg><span class="t-sec">Filter…</span></div>
+        <button class="btn btn-icon btn-sm" title="Copy"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="11" height="11" rx="1.5"></rect><path d="M5 15V5a1 1 0 0 1 1-1h10"></path></svg></button>
+        <button class="btn btn-icon btn-sm" title="Clear"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M6 6l1 15h10l1-15"></path></svg></button>
+      </div>
+      <div style="height:130px;overflow:auto;background:var(--diff-gutter-bg);padding:4px 0;">
+        <div class="log-line" style="color:var(--label-2);">10:41:02  git fetch origin --prune</div>
+        <div class="log-line" style="color:var(--label-2);">10:41:03  git status --porcelain=2 --branch</div>
+        <div class="log-line" style="color:var(--diff-add-fg);">10:41:14  git push origin main  <span style="color:var(--label-3);">(exit 0, 1.2s)</span></div>
+        <div class="log-line" style="color:var(--diff-del-fg);">10:41:41  git pull --rebase origin main  <span style="color:var(--label-3);">(exit 1, 0.4s)</span></div>
+      </div>
     </div>
   </div>
 
