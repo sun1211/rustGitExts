@@ -6,7 +6,15 @@ is silent, and the layouts of the app that have no design. These are plain, self
 (no build step, no framework), so they can be opened directly in a browser and edited/diffed like any
 other file in the repo.
 
-Open `index.html` for a linked index of every screen.
+Open `index.html` for a linked index of every screen, or open
+[`design-system.html`](design-system.html) for the whole thing as **one file**: every color token
+(light/dark side by side), the component/icon/template reference sheets, the branch-family palette,
+and every screen layout, with a single top-bar toggle that switches all of them between light and
+dark appearance at once. It reuses `theme.css` via a normal `<link>` — nothing is duplicated or
+re-implemented — and pulls in the exact markup of every `*-light.html` screen below (the `*-dark.html`
+files were byte-identical apart from one class, so the toggle reproduces them by adding/removing
+`.dark` on each screen's root `.app` element). Regenerate it after editing any individual screen with
+`node build-design-system.mjs` (see that script's header for how the assembly works).
 
 ## What's here
 
