@@ -63,6 +63,15 @@ export const APP_COLOR_KEYS = [
   "branchFamilyChore",
   "branchFamilyRefactor",
   "branchFamilyDocs",
+  "branchFamilyMainBackground",
+  "branchFamilyDevelopBackground",
+  "branchFamilyFeatureBackground",
+  "branchFamilyReleaseBackground",
+  "branchFamilyHotfixBackground",
+  "branchFamilyBugfixBackground",
+  "branchFamilyChoreBackground",
+  "branchFamilyRefactorBackground",
+  "branchFamilyDocsBackground",
 ] as const;
 
 export type AppColorKey = (typeof APP_COLOR_KEYS)[number];
@@ -119,7 +128,7 @@ const SYSTEM_DARK: SystemSlots = {
 };
 
 /**
- * Refined git-domain colors from the mac design refresh (docs/design/mac-refresh/), replacing the
+ * Git-domain colors from the design system (docs/design/design-system.html), replacing the
  * original-ported diff/branch/tag/graph-lane values below — a deliberate departure from `$ORIG`
  * fidelity for these specific colors, not a port. `resolveTheme`/`applyRefinedGitColors` fall back to
  * the original-ported values under the colorblind variation, which this palette doesn't cover.
@@ -134,61 +143,85 @@ interface RefinedGitColors {
   readonly diffRemovedForeground: string;
   readonly diffHunkHeaderBackground: string;
   readonly graphBranch: readonly [string, string, string, string, string, string, string];
+  /** The family's text and lane color; the pill sits on `branchFamilyBackground` */
   readonly branchFamily: Readonly<Record<(typeof BRANCH_FAMILY_KEYS)[number], string>>;
+  readonly branchFamilyBackground: Readonly<Record<(typeof BRANCH_FAMILY_KEYS)[number], string>>;
 }
 
 /** Same 9 keys, in the same order, as `@gitext/core`'s `BRANCH_FAMILIES` (`features/graph/branch-family.ts`) — kept in step by hand; `tokens` has no dependency on `core` to check it automatically. */
 const BRANCH_FAMILY_KEYS = ["main", "develop", "feature", "release", "hotfix", "bugfix", "chore", "refactor", "docs"] as const;
 
 const REFINED_LIGHT: RefinedGitColors = {
-  branchLocal: "#1a8a53",
-  branchRemote: "#0670e0",
-  tag: "#a8680a",
-  diffAddedBackground: "rgba(26,138,83,.12)",
-  diffAddedForeground: "#0f6b3e",
-  diffRemovedBackground: "rgba(209,41,61,.10)",
-  diffRemovedForeground: "#ad1f31",
-  diffHunkHeaderBackground: "#eef2f8",
-  graphBranch: ["#0670e0", "#8551d9", "#d1293d", "#b06400", "#1a8a53", "#c23b8f", "#0e9a94"],
+  branchLocal: "#1a7f37",
+  branchRemote: "#0969da",
+  tag: "#805900",
+  diffAddedBackground: "rgba(26, 127, 55, 0.12)",
+  diffAddedForeground: "#1a7f37",
+  diffRemovedBackground: "rgba(207, 34, 46, 0.10)",
+  diffRemovedForeground: "#cf222e",
+  diffHunkHeaderBackground: "#ddf4ff",
+  graphBranch: ["#0969da", "#783ae4", "#c50d28", "#a24610", "#2b6e3f", "#b12f79", "#106e75"],
   branchFamily: {
-    main: "#2E7D32",
-    develop: "#1565C0",
-    feature: "#6A1B9A",
-    release: "#00695C",
-    hotfix: "#C62828",
-    bugfix: "#EF6C00",
-    chore: "#FF8F00",
-    refactor: "#283593",
-    docs: "#00838F",
+    main: "#2b6e3f",
+    develop: "#005fcc",
+    feature: "#783ae4",
+    release: "#106e75",
+    hotfix: "#c50d28",
+    bugfix: "#a24610",
+    chore: "#786002",
+    refactor: "#494edf",
+    docs: "#006a80",
+  },
+  branchFamilyBackground: {
+    main: "#caf7ca",
+    develop: "#d1f0ff",
+    feature: "#f1e5ff",
+    release: "#c7f5ef",
+    hotfix: "#ffe2e0",
+    bugfix: "#ffe7d1",
+    chore: "#f7eea1",
+    refactor: "#e5e9ff",
+    docs: "#bdf4ff",
   },
 };
 
 const REFINED_DARK: RefinedGitColors = {
-  branchLocal: "#4cd08a",
-  branchRemote: "#3d99ff",
-  tag: "#e3ac53",
-  diffAddedBackground: "rgba(76,208,138,.14)",
-  diffAddedForeground: "#7ee0ac",
-  diffRemovedBackground: "rgba(255,107,107,.13)",
-  diffRemovedForeground: "#ff9d9d",
-  diffHunkHeaderBackground: "#2a2f38",
-  graphBranch: ["#3d99ff", "#a980ff", "#ff6b6b", "#e3ac53", "#4cd08a", "#ec6fc4", "#4fd6cf"],
+  branchLocal: "#57ab5a",
+  branchRemote: "#4493f8",
+  tag: "#d4a72c",
+  diffAddedBackground: "rgba(87, 171, 90, 0.14)",
+  diffAddedForeground: "#7ee787",
+  diffRemovedBackground: "rgba(255, 106, 105, 0.13)",
+  diffRemovedForeground: "#ffa198",
+  diffHunkHeaderBackground: "#122a42",
+  graphBranch: ["#4493f8", "#b083f0", "#ff7b72", "#e0823d", "#57ab5a", "#e57bb2", "#39c5cf"],
   branchFamily: {
-    main: "#81C784",
-    develop: "#64B5F6",
-    feature: "#BA68C8",
-    release: "#4DB6AC",
-    hotfix: "#E57373",
-    bugfix: "#FFB74D",
-    chore: "#FFD54F",
-    refactor: "#7986CB",
-    docs: "#4DD0E1",
+    main: "#7ee787",
+    develop: "#79c0ff",
+    feature: "#d2a8ff",
+    release: "#56d4dd",
+    hotfix: "#ffa198",
+    bugfix: "#f0883e",
+    chore: "#e3b341",
+    refactor: "#a5a8f3",
+    docs: "#56d4dd",
+  },
+  branchFamilyBackground: {
+    main: "rgba(87, 171, 90, 0.16)",
+    develop: "rgba(68, 147, 248, 0.16)",
+    feature: "rgba(188, 140, 255, 0.16)",
+    release: "rgba(57, 197, 207, 0.16)",
+    hotfix: "rgba(255, 123, 114, 0.16)",
+    bugfix: "rgba(224, 130, 61, 0.16)",
+    chore: "rgba(212, 167, 44, 0.16)",
+    refactor: "rgba(133, 141, 240, 0.16)",
+    docs: "rgba(57, 197, 207, 0.16)",
   },
 };
 
 /**
  * Overrides `Branch`/`RemoteBranch`/`Tag`/`OtherTag`/`GraphBranch1..7` on a raw original palette with
- * the refined values, unless `isColorblind` (that variation's original values are colorblind-safe;
+ * the design-system values, unless `isColorblind` (that variation's original values are colorblind-safe;
  * this palette doesn't have its own variant, so it steps aside rather than fight it). Ref labels and
  * the revision graph read these `AppColor` names directly (`--gitext-app-*`, `toOriginalCssProperties`),
  * bypassing the semantic `AppColorTheme` layer, so the override has to happen at this level to take
@@ -234,7 +267,7 @@ export function resolveTheme(name: BuiltInThemeName, variations: readonly ThemeV
   const isColorblind = variations.includes("colorblind");
   const system = isDark ? SYSTEM_DARK : SYSTEM_LIGHT;
   const isPlus = name.endsWith("+");
-  // Refined values replace the original-ported ones below except under colorblind, which this
+  // Design-system values replace the original-ported ones below except under colorblind, which this
   // palette doesn't have its own variant for (see `applyRefinedGitColors`'s comment).
   const refined = isDark ? REFINED_DARK : REFINED_LIGHT;
   return {
@@ -279,6 +312,15 @@ export function resolveTheme(name: BuiltInThemeName, variations: readonly ThemeV
     branchFamilyChore: refined.branchFamily.chore,
     branchFamilyRefactor: refined.branchFamily.refactor,
     branchFamilyDocs: refined.branchFamily.docs,
+    branchFamilyMainBackground: refined.branchFamilyBackground.main,
+    branchFamilyDevelopBackground: refined.branchFamilyBackground.develop,
+    branchFamilyFeatureBackground: refined.branchFamilyBackground.feature,
+    branchFamilyReleaseBackground: refined.branchFamilyBackground.release,
+    branchFamilyHotfixBackground: refined.branchFamilyBackground.hotfix,
+    branchFamilyBugfixBackground: refined.branchFamilyBackground.bugfix,
+    branchFamilyChoreBackground: refined.branchFamilyBackground.chore,
+    branchFamilyRefactorBackground: refined.branchFamilyBackground.refactor,
+    branchFamilyDocsBackground: refined.branchFamilyBackground.docs,
   };
 }
 

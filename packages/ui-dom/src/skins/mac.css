@@ -1,111 +1,115 @@
 /*
  * The macOS skin of @gitext/ui-dom (docs/plan/02-mac-native/design-language.md). Everything is
  * scoped to `:root[data-skin="mac"]`, set by the host app when it runs on macOS with the Native
- * interface style, so the classic (Windows-style) look is untouched. Colors come from the OS: the
- * main process reads `NSColor`s and injects them as `--c-*` custom properties (see
- * apps/desktop/src/renderer/platform.ts); the values below are only fallbacks for when they are
- * missing (tests, screenshots). Component APIs do not change: this file only restyles them.
+ * interface style, so the classic (Windows-style) look is untouched. Colors are the design system's
+ * (docs/design/design-system.html) as `--c-*` custom properties; the main process no longer injects
+ * `NSColor`s over them (apps/desktop/src/main/system-colors.ts), except the few tokens the design
+ * has no value for. Component APIs do not change: this file only restyles them.
  *
  * The component metrics, radii, shadows and states follow docs/design/mac-refresh/theme.css exactly
  * (buttons 26px/7px, fields 24px/6px, sheets 12px, menus 9px, segmented pills 22px/5px, ...).
  */
 
+/*
+ * The palette is docs/design/design-system.html (`:root` for light, `data-theme="dark"` for dark),
+ * copied value for value: `--c-<token>` here is the design system's `--<token>` (`--label-2` is
+ * `--c-label-secondary`, and so on). The OS no longer overrides these (see
+ * apps/desktop/src/main/system-colors.ts), so the app looks the same on every Mac.
+ */
 :root[data-skin="mac"] {
-  /*
-   * ---- Fallback system colors: light appearance ----
-   * Refined per docs/design/mac-refresh/ (theme.css): a softer near-black label scale (20,20,22
-   * instead of pure black) and slightly deeper, less saturated accent/danger/success/warning than the
-   * stock system blue/red/green/orange, for a calmer look when the real NSColor is unavailable.
-   */
-  --c-label: rgba(20, 20, 22, 0.9);
-  --c-label-secondary: rgba(20, 20, 22, 0.58);
-  --c-label-tertiary: rgba(20, 20, 22, 0.32);
-  --c-label-quaternary: rgba(20, 20, 22, 0.1);
-  --c-window: #f4f4f6;
+  --c-label: rgba(31, 35, 40, 0.92);
+  --c-label-secondary: rgba(31, 35, 40, 0.74);
+  --c-label-tertiary: rgba(31, 35, 40, 0.56);
+  --c-label-quaternary: rgba(129, 139, 152, 0.12);
+  --c-window: #f6f8fa;
   --c-content: #ffffff;
-  --c-separator: rgba(20, 20, 22, 0.09);
+  --c-separator: rgba(209, 217, 224, 0.55);
   --c-control: #ffffff;
-  --c-control-text: rgba(20, 20, 22, 0.9);
-  --c-accent: #0670e0;
-  --c-selection: #0670e0;
+  --c-control-text: rgba(31, 35, 40, 0.92);
+  --c-accent: #0969da;
+  --c-selection: #0969da;
   --c-selection-text: #ffffff;
-  --c-selection-inactive: #e2e2e6;
-  --c-link: #0068da;
-  --c-focus: rgba(6, 112, 224, 0.45);
+  --c-selection-inactive: #e6eaef;
+  /* The design system has no separate link color: links are the accent */
+  --c-link: #0969da;
+  --c-focus: rgba(9, 105, 218, 0.45);
   --c-find-highlight: #ffff00;
-  --c-placeholder: rgba(20, 20, 22, 0.32);
-  --c-danger: #d1293d;
-  --c-success: #1a8a53;
-  --c-warning: #b06400;
-  --c-overlay: rgba(20, 20, 22, 0.32);
+  --c-placeholder: rgba(31, 35, 40, 0.56);
+  --c-danger: #cf222e;
+  --c-success: #1a7f37;
+  --c-warning: #9a6700;
+  --c-overlay: rgba(31, 35, 40, 0.32);
   --c-shadow: rgba(20, 20, 22, 0.22);
   --dur-sheet: 200ms;
   --dur-sidebar: 180ms;
 
-  /* ---- Design tokens with no NSColor of their own (theme.css): derived, so they follow the real accent ---- */
-  --c-separator-strong: rgba(20, 20, 22, 0.14);
+  /* ---- The rest of the design system's tokens ---- */
+  --c-separator-strong: #d1d9e0;
   --c-content-raised: #ffffff;
-  --c-control-hover: rgba(20, 20, 22, 0.05);
-  --c-control-active: rgba(20, 20, 22, 0.09);
+  --c-control-hover: rgba(31, 35, 40, 0.05);
+  --c-control-active: rgba(31, 35, 40, 0.09);
   --c-on-accent: #ffffff;
-  --c-accent-strong: color-mix(in srgb, var(--c-accent) 88%, black);
-  --c-accent-tint: color-mix(in srgb, var(--c-accent) 11%, transparent);
-  --c-accent-tint-strong: color-mix(in srgb, var(--c-accent) 18%, transparent);
-  --c-selection-tint: color-mix(in srgb, var(--c-selection) 13%, transparent);
-  --c-danger-tint: color-mix(in srgb, var(--c-danger) 10%, transparent);
-  --c-danger-border: color-mix(in srgb, var(--c-danger) 30%, transparent);
-  --c-warning-tint: color-mix(in srgb, var(--c-warning) 12%, transparent);
-  --c-warning-border: color-mix(in srgb, var(--c-warning) 30%, transparent);
-  --c-success-tint: color-mix(in srgb, var(--c-success) 11%, transparent);
+  --c-accent-strong: #0757ba;
+  --c-accent-tint: rgba(9, 105, 218, 0.1);
+  --c-accent-tint-strong: rgba(9, 105, 218, 0.18);
+  --c-selection-tint: rgba(9, 105, 218, 0.13);
+  --c-danger-tint: rgba(207, 34, 46, 0.1);
+  --c-danger-border: rgba(207, 34, 46, 0.3);
+  --c-warning-tint: rgba(154, 103, 0, 0.14);
+  --c-warning-border: rgba(154, 103, 0, 0.3);
+  --c-success-tint: rgba(26, 127, 55, 0.12);
   --c-shadow-1: 0 1px 2px rgba(20, 20, 22, 0.08);
   --c-shadow-2: 0 4px 16px rgba(20, 20, 22, 0.12);
-  --c-shadow-3: 0 16px 44px var(--c-shadow);
+  --c-shadow-3: 0 16px 44px rgba(20, 20, 22, 0.22);
   --c-input-inset: inset 0 1px 1px rgba(0, 0, 0, 0.03);
   --c-primary-shadow: 0 1px 3px color-mix(in srgb, var(--c-accent) 35%, transparent);
 
-  /* Git-domain colors (branches, tags, diff, graph) are deliberately not overridden here: they come from @gitext/tokens (the refined mac-refresh palette) in every skin */
+  /* Git-domain colors (branches, tags, diff, graph) come from @gitext/tokens, which carries the same design-system values in every skin */
 }
 
 :root[data-skin="mac"][data-appearance="dark"] .ui-select {
   background-image: url("./glyphs/select-chevron-dark.svg");
 }
 
+/* design-system.html `:root[data-theme="dark"]` */
 :root[data-skin="mac"][data-appearance="dark"] {
-  --c-label: rgba(245, 245, 248, 0.92);
-  --c-label-secondary: rgba(245, 245, 248, 0.6);
-  --c-label-tertiary: rgba(245, 245, 248, 0.34);
-  --c-label-quaternary: rgba(245, 245, 248, 0.12);
-  --c-window: #1e1e21;
-  --c-content: #26262a;
-  --c-separator: rgba(245, 245, 248, 0.09);
-  --c-control: #323236;
-  --c-control-text: rgba(245, 245, 248, 0.92);
-  --c-accent: #3d99ff;
-  --c-selection-inactive: #3a3a3f;
-  --c-link: #419cff;
-  --c-focus: rgba(61, 153, 255, 0.5);
-  --c-placeholder: rgba(245, 245, 248, 0.34);
-  --c-danger: #ff6b6b;
-  --c-success: #4cd08a;
-  --c-warning: #ffb454;
-  --c-overlay: rgba(0, 0, 0, 0.5);
+  --c-label: rgba(230, 237, 243, 0.92);
+  --c-label-secondary: rgba(230, 237, 243, 0.65);
+  --c-label-tertiary: rgba(230, 237, 243, 0.42);
+  --c-label-quaternary: rgba(139, 148, 158, 0.16);
+  --c-window: #0d1117;
+  --c-content: #151b23;
+  --c-separator: rgba(230, 237, 243, 0.09);
+  --c-control: #1c2430;
+  --c-control-text: rgba(230, 237, 243, 0.92);
+  --c-accent: #4493f8;
+  --c-selection: #4493f8;
+  --c-selection-inactive: #30363d;
+  --c-link: #4493f8;
+  --c-focus: rgba(68, 147, 248, 0.5);
+  --c-placeholder: rgba(230, 237, 243, 0.42);
+  --c-danger: #ff6a69;
+  --c-success: #57ab5a;
+  --c-warning: #e3b341;
+  --c-overlay: rgba(1, 4, 9, 0.6);
   --c-shadow: rgba(0, 0, 0, 0.55);
 
-  --c-separator-strong: rgba(245, 245, 248, 0.15);
-  --c-content-raised: #2c2c31;
-  --c-control-hover: rgba(245, 245, 248, 0.07);
-  --c-control-active: rgba(245, 245, 248, 0.12);
-  --c-accent-strong: color-mix(in srgb, var(--c-accent) 88%, white);
-  --c-accent-tint: color-mix(in srgb, var(--c-accent) 16%, transparent);
-  --c-accent-tint-strong: color-mix(in srgb, var(--c-accent) 26%, transparent);
-  --c-selection-tint: color-mix(in srgb, var(--c-selection) 18%, transparent);
-  --c-danger-tint: color-mix(in srgb, var(--c-danger) 14%, transparent);
-  --c-danger-border: color-mix(in srgb, var(--c-danger) 32%, transparent);
-  --c-warning-tint: color-mix(in srgb, var(--c-warning) 14%, transparent);
-  --c-warning-border: color-mix(in srgb, var(--c-warning) 32%, transparent);
-  --c-success-tint: color-mix(in srgb, var(--c-success) 14%, transparent);
+  --c-separator-strong: rgba(230, 237, 243, 0.15);
+  --c-content-raised: #1c2430;
+  --c-control-hover: rgba(230, 237, 243, 0.07);
+  --c-control-active: rgba(230, 237, 243, 0.12);
+  --c-accent-strong: #6cb0ff;
+  --c-accent-tint: rgba(68, 147, 248, 0.16);
+  --c-accent-tint-strong: rgba(68, 147, 248, 0.26);
+  --c-selection-tint: rgba(68, 147, 248, 0.18);
+  --c-danger-tint: rgba(255, 106, 105, 0.14);
+  --c-danger-border: rgba(255, 106, 105, 0.32);
+  --c-warning-tint: rgba(227, 179, 65, 0.14);
+  --c-warning-border: rgba(227, 179, 65, 0.32);
+  --c-success-tint: rgba(87, 171, 90, 0.14);
   --c-shadow-1: 0 1px 2px rgba(0, 0, 0, 0.4);
   --c-shadow-2: 0 6px 20px rgba(0, 0, 0, 0.45);
+  --c-shadow-3: 0 20px 50px rgba(0, 0, 0, 0.55);
   --c-input-inset: none;
   --c-primary-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
 }
