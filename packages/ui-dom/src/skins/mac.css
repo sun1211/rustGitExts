@@ -159,14 +159,15 @@
 
   /*
    * ---- Buttons (theme.css `.btn`) ----
-   * 26px, 7px radius, a hairline border and a 1px shadow. Icons are 14px.
+   * Bumped to design-system.html's revised scale (2026-09-26 size review: the original read too
+   * small). Medium 32px/7px radius, small 26px/6px, large 40px/8px; icons scale with each tier.
    */
   .ui-button {
-    height: 26px;
+    height: 32px;
     min-width: 0;
-    padding: 0 11px;
+    padding: 0 14px;
     gap: 6px;
-    font-size: 13px;
+    font-size: 14px;
     font-weight: 500;
     color: var(--c-control-text);
     background: var(--c-control);
@@ -175,8 +176,8 @@
     box-shadow: var(--c-shadow-1);
   }
   .ui-button .ui-icon {
-    width: 14px !important;
-    height: 14px !important;
+    width: 16px !important;
+    height: 16px !important;
   }
   .ui-button:hover:not(:disabled) {
     background: color-mix(in srgb, var(--c-label) 5%, var(--c-control));
@@ -192,18 +193,22 @@
     box-shadow: none;
   }
   .ui-button-icon {
-    width: 26px;
+    width: 32px;
     padding: 0;
     justify-content: center;
   }
   .ui-button-sm {
-    height: 22px;
-    padding: 0 9px;
-    font-size: 12px;
+    height: 26px;
+    padding: 0 11px;
+    font-size: 13px;
     border-radius: 6px;
   }
+  .ui-button-sm .ui-icon {
+    width: 14px !important;
+    height: 14px !important;
+  }
   .ui-button-sm.ui-button-icon {
-    width: 22px;
+    width: 26px;
     padding: 0;
   }
   .ui-button-primary {
@@ -467,10 +472,10 @@
     border-radius: 7px;
   }
   .ui-tabs-segmented .ui-tab {
-    height: 22px;
-    padding: 0 12px;
+    height: 26px;
+    padding: 0 13px;
     gap: 5px;
-    font-size: 12px;
+    font-size: 13px;
     font-weight: 500;
     color: var(--c-label-secondary);
     border: none;
@@ -482,14 +487,14 @@
   .ui-tabs-segmented .ui-tab-selected,
   .ui-tabs-segmented .ui-tab-selected:hover {
     top: 0;
-    height: 22px;
+    height: 26px;
     color: var(--c-label);
     background: var(--c-content);
     box-shadow: var(--c-shadow-1);
   }
   .ui-tabs-segmented .ui-tab .ui-icon {
-    width: 13px !important;
-    height: 13px !important;
+    width: 14px !important;
+    height: 14px !important;
   }
   .ui-tabs-underline > .ui-tabs-strip {
     gap: 4px;
@@ -613,9 +618,9 @@
       background: var(--c-selection-inactive);
     }
   }
-  /* theme.css `.grid-header` / `.grid-header-cell`: 26px, small uppercase labels, no cell dividers */
+  /* theme.css `.grid-header` / `.grid-header-cell`: 30px, small uppercase labels, no cell dividers */
   .ui-grid-header {
-    font-size: 11px;
+    font-size: 12px;
     font-weight: 600;
     letter-spacing: 0.4px;
     text-transform: uppercase;
@@ -717,10 +722,10 @@
     gap: 6px;
   }
   .ui-toolstrip-button {
-    height: 26px;
-    padding: 0 11px;
+    height: 32px;
+    padding: 0 14px;
     gap: 6px;
-    font-size: 13px;
+    font-size: 14px;
     font-weight: 500;
     color: var(--c-label);
     background: var(--c-control);
@@ -729,8 +734,8 @@
     box-shadow: var(--c-shadow-1);
   }
   .ui-toolstrip-button .ui-icon {
-    width: 14px !important;
-    height: 14px !important;
+    width: 16px !important;
+    height: 16px !important;
   }
   .ui-toolstrip-button:hover:not(:disabled) {
     background: color-mix(in srgb, var(--c-label) 5%, var(--c-control));
@@ -745,7 +750,7 @@
     box-shadow: none;
   }
   .ui-toolstrip-button-icon {
-    width: 26px;
+    width: 32px;
     padding: 0;
     justify-content: center;
   }
@@ -758,20 +763,21 @@
   }
   .ui-toolstrip-pill,
   .ui-toolstrip-pill.ui-toolstrip-button {
-    padding: 0 9px;
-    font-size: 12.5px;
+    padding: 0 10px;
+    font-size: 13.5px;
     font-weight: 500;
     background: transparent;
     border-color: transparent;
     box-shadow: none;
+    max-width: 220px;
   }
   .ui-toolstrip-pill:hover:not(:disabled) {
     background: var(--c-control-hover);
     border-color: transparent;
   }
   .ui-toolstrip-pill .ui-icon {
-    width: 13px !important;
-    height: 13px !important;
+    width: 15px !important;
+    height: 15px !important;
     color: var(--c-label-secondary);
   }
   .ui-toolstrip-primary.ui-toolstrip-button {
@@ -789,14 +795,14 @@
   }
   .ui-toolstrip-split {
     align-items: center;
-    height: 26px;
+    height: 32px;
     background: var(--c-control);
     border: 1px solid var(--c-separator-strong);
     border-radius: 7px;
     box-shadow: var(--c-shadow-1);
   }
   .ui-toolstrip-split > .ui-toolstrip-button {
-    height: 24px;
+    height: 30px;
     background: transparent;
     border: none;
     border-radius: 0;
@@ -807,7 +813,7 @@
   }
   .ui-toolstrip-split > .ui-toolstrip-arrow {
     position: relative;
-    width: 22px;
+    width: 26px;
     padding: 0;
     justify-content: center;
     border-radius: 0 6px 6px 0;
@@ -907,10 +913,10 @@
     border-radius: 7px;
   }
   .ui-segmented-item {
-    height: 22px;
-    padding: 0 12px;
+    height: 26px;
+    padding: 0 13px;
     gap: 5px;
-    font-size: 12px;
+    font-size: 13px;
     font-weight: 500;
     color: var(--c-label-secondary);
     background: transparent;
@@ -928,8 +934,8 @@
     box-shadow: var(--c-shadow-1);
   }
   .ui-segmented-item .ui-icon {
-    width: 13px !important;
-    height: 13px !important;
+    width: 14px !important;
+    height: 14px !important;
   }
 
   /* A filter pill (window.html filter bar): a quaternary chip with a quiet caption before its value */

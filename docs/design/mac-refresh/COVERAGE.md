@@ -16,7 +16,29 @@ The design's colors are **fallbacks**: on macOS the app asks the OS for label, w
 separator, control and accent colors first (ADR 0017, decision 3); `theme.css` values apply when the OS
 gives none, and to everything the OS has no color for (tints, diff, git-domain colors).
 
+## Size revision pass (`docs/design/design-system.html`, current HEAD)
+
+The top-level `docs/design/design-system.html` was later revised with a systematic ~15-20% metric
+bump (buttons 28→32px, segmented/tabs 22→26px, toolstrip pills/buttons 26→32px, sidebar rows 25→29px,
+sidebar section headers 22→24px, settings nav rows 26→34px, grid header 26→30px, grid rows 28→32px,
+filter bar 34→38px) plus a `white-space: nowrap; flex: none` fix on ref pills. This pass updated every
+enumerated, load-bearing component rule in `packages/ui-dom/src/skins/mac.css` and
+`apps/desktop/src/renderer/mac.css` (plus `MAC_ROW_HEIGHT`/`headerHeight` in `revision-grid.tsx`) to
+match, and re-recorded the `e2e/visual` baselines. It does **not** attempt an exhaustive sweep of every
+`.text-*` utility class in the design doc — those utility class names are not literally used in the
+app's CSS, which instead bakes font sizes into each named component rule directly; every such rule this
+session could identify was updated. `docs/design/mac-refresh/theme.css` (the original source of truth
+the skin was built from) was **not** updated to match, so it and the top-level `design-system.html` now
+disagree on scale; this is a pre-existing drift (the two files were already out of sync before this
+pass) that a future pass should reconcile.
+
+Structural changes in the same revision — the main toolbar's repo-pill-as-popover with a recent-repo
+switcher and "Open Dashboard…", the relocated/widened commit filter field, a "More" (⋯) overflow menu
+for Stash/History/Command Log, and a right-anchored popover caret variant — are **not yet implemented**
+and remain open follow-up work.
+
 ## Built, screen by screen
+
 
 | Design | Built as | Code |
 |---|---|---|
