@@ -2354,7 +2354,7 @@ Fixes #&lt;issue&gt;</div>
     </div>
     <div class="popover" style="display:inline-flex;">
       <div class="toolbar-pill toolbar-pill-pressed" title="main"><svg viewBox="0 0 24 24" fill="none" stroke="var(--branch-local)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="width:16px;height:16px;flex:none;"><circle cx="6" cy="6" r="2"/><circle cx="6" cy="18" r="2"/><circle cx="18" cy="9" r="2"/><path d="M6 8v8M6 10c0 4 4 4 10 2"/></svg><span class="text-body-md toolbar-pill-text">main</span><span class="badge badge-accent" style="height:14px;min-width:14px;font-size:9px;flex:none;">2↑</span><svg viewBox="0 0 24 24" fill="none" stroke="var(--label-3)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:10px;height:10px;flex:none;"><path d="M6 9l6 6 6-6"/></svg></div>
-      <div class="popover-body" style="position:absolute;top:100%;left:0;z-index:100;width:220px;">
+      <div class="popover-body" style="position:absolute;top:100%;left:0;z-index:100;width:230px;">
         <div class="menu">
           <div class="field field-search" style="margin-bottom:5px;padding:0 6px;border:1px solid var(--separator-strong);border-radius:5px;height:22px;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:14px;height:14px;flex:none;"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg><input placeholder="Search branches…"/></div>
           <div class="menu-item menu-item-active"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" style="width:15px;height:15px;flex:none;"><path d="M20 6 9 17l-5-5"/></svg>main</div>
@@ -2362,11 +2362,30 @@ Fixes #&lt;issue&gt;</div>
           <div class="menu-item" style="padding-left:21px;">release/2.4</div>
           <div class="menu-sep"></div>
           <div class="menu-item"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" style="width:15px;height:15px;flex:none;"><path d="M12 5v14M5 12h14"/></svg>New Branch…<span class="kbd" style="margin-left:auto;">⌘⇧B</span></div>
+          <div class="menu-sep"></div>
+          <div class="menu-item menu-item-active"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" style="width:15px;height:15px;flex:none;"><path d="M20 6 9 17l-5-5"/></svg>All branches</div>
+          <div class="menu-item" style="padding-left:21px;">Current branch only</div>
+          <div class="menu-item" style="padding-left:21px;">Filtered branches</div>
+          <div class="menu-sep"></div>
+          <div class="menu-item" style="padding-left:21px;">Show reflog</div>
+          <div class="menu-item" style="padding-left:21px;">Show only first parent</div>
         </div>
       </div>
     </div>
     <div style="flex:1;"></div>
     <div class="field field-search" style="width:200px;padding:0 8px;border:1px solid var(--separator-strong);border-radius:6px;height:32px;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" style="width:15px;height:15px;flex:none;"><path d="M4 5h16l-6 8v5l-4 2v-7Z"/></svg><input placeholder="Filter commits, files…"/></div>
+    <div class="popover" style="display:inline-flex;">
+      <button class="btn btn-icon" title="Filter options"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" style="width:15px;height:15px;flex:none;"><path d="M4 5h16l-6 8v5l-4 2v-7Z"/></svg></button>
+      <div class="popover-body" style="position:absolute;top:100%;left:0;z-index:100;width:150px;">
+        <div class="menu">
+          <div class="menu-item menu-item-active"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" style="width:15px;height:15px;flex:none;"><path d="M20 6 9 17l-5-5"/></svg>Message</div>
+          <div class="menu-item" style="padding-left:21px;">Author</div>
+          <div class="menu-item" style="padding-left:21px;">Commit hash</div>
+          <div class="menu-item" style="padding-left:21px;">File path</div>
+        </div>
+      </div>
+    </div>
+    <span class="text-cap" style="white-space:nowrap;">128 commits</span>
     <button class="btn btn-split"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" style="width:16px;height:16px;flex:none;"><path d="M12 4v13M7 12l5 5 5-5"/></svg><span>Fetch</span><span class="btn-split-div"></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:10px;height:10px;flex:none;"><path d="M6 9l6 6 6-6"/></svg></button>
     <button class="btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" style="width:16px;height:16px;flex:none;"><path d="M12 20V7M7 12l5-5 5 5"/></svg><span>Push</span><span class="badge" style="margin-left:2px;">2</span></button>
     <button class="btn btn-primary"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:16px;height:16px;flex:none;"><path d="M20 6 9 17l-5-5"/></svg><span>Commit</span><span class="badge badge-on-accent" style="margin-left:2px;">3</span></button>
@@ -2384,13 +2403,6 @@ Fixes #&lt;issue&gt;</div>
         </div>
       </div>
     </div>
-  </div>
-  <div class="filter-bar">
-    <div class="toolbar-pill-labeled"><span class="toolbar-pill-caption">BRANCHES</span><span class="toolbar-pill-value">All ▾</span></div>
-    <div class="field field-sm" style="width:220px;padding:0 8px;">Filter commits…</div>
-    <div style="flex:1;"></div>
-    <span class="text-cap">128 commits</span>
-    <button class="btn btn-icon-sm"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" style="width:15px;height:15px;flex:none;"><path d="M4 5h16l-6 8v5l-4 2v-7Z"/></svg></button>
   </div>
   <div style="flex:1;display:flex;min-height:0;">
     <div class="sidebar" style="border-radius:0;padding:0;display:flex;flex-direction:column;">
@@ -2511,6 +2523,8 @@ Fixes #&lt;issue&gt;</div>
       <div class="toolbar-pill toolbar-pill-pressed" title="main"><svg viewBox="0 0 24 24" fill="none" stroke="var(--branch-local)" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="width:16px;height:16px;flex:none;"><circle cx="6" cy="6" r="2"/><circle cx="6" cy="18" r="2"/><circle cx="18" cy="9" r="2"/><path d="M6 8v8M6 10c0 4 4 4 10 2"/></svg><span class="text-body-md toolbar-pill-text">main</span><span class="badge badge-accent" style="height:14px;min-width:14px;font-size:9px;flex:none;">2↑</span><svg viewBox="0 0 24 24" fill="none" stroke="var(--label-3)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:10px;height:10px;flex:none;"><path d="M6 9l6 6 6-6"/></svg></div>
       <div style="flex:1;"></div>
       <div class="field field-search" style="width:220px;padding:0 8px;border:1px solid var(--separator-strong);border-radius:6px;height:32px;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" style="width:15px;height:15px;flex:none;"><path d="M4 5h16l-6 8v5l-4 2v-7Z"/></svg><input placeholder="Filter commits, files…"/></div>
+      <button class="btn btn-icon" title="Filter options"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" style="width:15px;height:15px;flex:none;"><path d="M4 5h16l-6 8v5l-4 2v-7Z"/></svg></button>
+      <span class="text-cap" style="white-space:nowrap;">128 commits</span>
       <button class="btn btn-split"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" style="width:16px;height:16px;flex:none;"><path d="M12 4v13M7 12l5 5 5-5"/></svg><span>Fetch</span><span class="btn-split-div"></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:10px;height:10px;flex:none;"><path d="M6 9l6 6 6-6"/></svg></button>
       <button class="btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" style="width:16px;height:16px;flex:none;"><path d="M12 20V7M7 12l5-5 5 5"/></svg><span>Push</span><span class="badge" style="margin-left:2px;">2</span></button>
       <button class="btn btn-primary"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:16px;height:16px;flex:none;"><path d="M20 6 9 17l-5-5"/></svg><span>Commit</span><span class="badge badge-on-accent" style="margin-left:2px;">3</span></button>
