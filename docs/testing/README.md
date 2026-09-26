@@ -26,6 +26,10 @@ pnpm lint:render && pnpm boundaries           # the two repository-specific rule
 pnpm --filter @gitext/desktop build           # e2e tests run the BUILT app: rebuild after every code change
 pnpm --filter @gitext/desktop test:e2e        # all end-to-end suites (opens real windows; ~1 minute)
 pnpm --filter @gitext/desktop test:visual     # macOS screenshot comparison (run alone)
+
+# Or, from the repo root (builds first, then runs):
+pnpm test:e2e                                 # same as the two build+test:e2e lines above
+pnpm test:e2e:visual                          # same, for the screenshot comparison
 ```
 
 Then work through the manual parts of the checklist that no test can see (native macOS chrome,

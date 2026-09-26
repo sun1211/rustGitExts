@@ -22,6 +22,9 @@ pnpm --filter @gitext/desktop build
 pnpm --filter @gitext/desktop test:e2e
 ```
 
+Or from the repo root, `pnpm test:e2e` (builds the desktop app, then runs the same suite) and
+`pnpm test:e2e:visual` (builds, then runs the screenshot comparison) do the last two steps in one command.
+
 > **The e2e tests run `dist/`, not the sources.** After changing any file under `apps/desktop/src` or
 > `packages/*/src`, run `pnpm --filter @gitext/desktop build` (it also needs `pnpm build` in the changed
 > package if you edited `@gitext/core`, `@gitext/ui-dom`, …; `pnpm check` builds them). Forgetting this
