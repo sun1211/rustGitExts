@@ -27,7 +27,7 @@ Open `index.html` for a linked index of every screen.
 - `sidebar-dashboard-*.html`, `settings-*.html`, `commit-remotes-*.html`, `git-dialogs-*.html`,
   `history-blame-*.html`, `repo-tools-*.html`, `feedback-states-*.html` — the design pass for
   `COVERAGE.md`'s "Layouts of the shipped UI with no design" (items 1–14; see "Newly covered areas"
-  below). **Not implemented** — these are still design-only, unlike everything above.
+  below). Implemented one item at a time — see `COVERAGE.md` for which are shipped.
 - `components-*.html`, `templates-*.html`, `icons-*.html` — reference sheets: every control in every
   state, the reusable shell each sheet/popover/menu/row is built from, and the full SVG icon set.
 - `colors.html` — every `--token` in `theme.css`, light and dark side by side, swatch-driven from the
