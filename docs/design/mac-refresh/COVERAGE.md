@@ -1,9 +1,16 @@
 # Design refresh: coverage
 
 Where each screen and component of this folder lives in the app, what was decided where the design is
-silent or ambiguous, and which layouts of the shipped UI have **no design at all**. Built on
-2026-09-26; verified by `e2e/mac-design.test.ts` (structure and flows), the screenshot baselines
-`e2e/visual` (look), and `test/mac-icons.test.ts` (icons).
+silent or ambiguous, and which layouts of the shipped UI have **no design at all**. All 17 layouts
+below are now built; verified by `e2e/mac-design.test.ts` (structure and flows), the screenshot
+baselines `e2e/visual` (look), and `test/mac-icons.test.ts` (icons). `pnpm check` is green and the full
+e2e suite passes except the pre-existing, environment-only failures (remote/credential tests needing
+real network/OS-keychain access, and the submodule "details" test) — none are regressions from this
+work. The original per-screen mocks (`window.html`, `diff-*.html`, `dialogs-*.html`, `templates-*.html`,
+`icons-*.html`, `colors.html`, `sidebar-dashboard-*.html`, `settings-*.html`, `commit-remotes-*.html`,
+`git-dialogs-*.html`, `history-blame-*.html`, `repo-tools-*.html`) were later consolidated into a single
+`design-system.html`, which is now the authoritative reference for anything added since (items 11–17
+below).
 
 The design's colors are **fallbacks**: on macOS the app asks the OS for label, window, content,
 separator, control and accent colors first (ADR 0017, decision 3); `theme.css` values apply when the OS
@@ -30,6 +37,10 @@ gives none, and to everything the OS has no color for (tints, diff, git-domain c
 | `window-*`: details pane | Avatar, author + time, hash/parent chips, message card, contained-in pills | `commit-info/commit-info.tsx` |
 | `window-*`: lower tabs | Segmented Commit / Diff / File tree | `browse-window.tsx` |
 | `diff-*` | File list with `+7 −2` and M/A/D pills and the summary; toolbar (context, Unified/Split, whitespace, wrap, Stage all); file header with stage checkbox; hunk header; gutters; word highlights; "⋯ N unchanged lines" | `diff/diff-tab.tsx`, `diff/file-viewer.tsx`, `file-status/file-status-list.tsx` |
+| `design-system.html` `#line-staging`: Diff details (§14 item 11) | Per-line checkboxes (free, from the unscoped mac checkbox rule); the "Stage/Unstage N selected line(s)" bar restyled to the mock's floating accent pill, shown only once a line is checked; each "⋯ N unchanged lines" gap gets the mock's two chevrons, widening the shared toolbar context window (no core API to expand one gap independently) | `diff/diff-tab.tsx`, `diff/file-viewer.tsx`, `mac.css` |
+| `design-system.html` `#screen-notifications-*`: Notifications (§14 item 12) | Toasts, native alerts mapped to in-page destructive-confirm sheets on macOS (ADR 0017), the quit guard, and dialog-internal error boxes as the danger banner style | `toasts.tsx`, `dialogs/basic-dialogs.tsx`, `mac.css` |
+| `design-system.html` `#screen-about-utility-windows`: Utility windows (§14 item 13) | About, Changelog and Command log open as their own real `BrowserWindow`s (`.util-window`/`.util-titlebar`/`.util-body`) instead of in-app dialogs; Donate and Check for updates stay in-app (no separate window in the mock beyond these three) | `main/utility-windows.ts`, `main/utility-ipc.ts`, `renderer/utility/*` |
+| `design-system.html` `#skeleton-empty-state`: Empty and loading states (§14 item 14) | `.empty-state`/`.skeleton` building blocks added; the revision grid's filtered-empty case ("No commits match '…'" + Clear Filter) is the concrete example built against them | `browse/revision-grid/revision-grid.tsx`, `mac.css` |
 | `dialogs-*`: form sheet | Icon + title, stacked captions, 28 px fields, footer | `ui-dom/src/dialog.tsx`, `skins/mac.css` |
 | `dialogs-*`: destructive confirm | Badge, question, consequence, optional "don't ask again"; Cancel focused | `dialogs/basic-dialogs.tsx` |
 | `dialogs-*`: progress sheet | Live bar, status line, log, Show/Hide details, Stop | `ProgressSheet`, core streaming |
@@ -77,10 +88,10 @@ gives none, and to everything the OS has no color for (tints, diff, git-domain c
 
 ## Layouts of the shipped UI with no design
 
-Items 1–14 now have a design pass (static mocks, light + dark, built from `theme.css` only) — see the
-file column. **Design only, not implemented yet** unless struck through and marked **Built** below (items
-are implemented one at a time; struck-through items are wired into the app like everything in the
-"Built, screen by screen" table above).
+Items 1–17 all have a design pass (static mocks, light + dark, built from `theme.css` only, items 1–14
+in the per-screen mocks and 16–17 in `design-system.html`'s own gap-coverage audit) — see the file
+column. All are struck through and marked **Built**: wired into the app like everything in the "Built,
+screen by screen" table above.
 
 | # | Layout | Design file |
 |---|---|---|
@@ -94,8 +105,16 @@ are implemented one at a time; struck-through items are wired into the app like 
 | 8 | ~~**Repository tools**: Submodules, Worktrees, Cleanup, Verify, Archive, Stash dialog, Bisect, Patches.~~ **Built** — see "Built, screen by screen" above (sparse checkout, Maintenance, Add files, and editing repo files stay open — no design for them yet). | `repo-tools-*.html` |
 | 9 | ~~**File tree tab** (browsing the repository at a revision): the design covers only the *changed*-files tree.~~ **Built** — see "Built, screen by screen" above. | `repo-tools-*.html` |
 | 10 | ~~**Blame view**, **Find in list** bar, **Merge-conflict resolver**.~~ **Built** — see "Built, screen by screen" above (the merge-conflict resolver stays whole-file, not per-hunk — see "Decisions" above). | `history-blame-*.html` |
-| 11 | **Diff details**: the per-line staging checkboxes, the "Stage N selected line(s)" bar, and the context +/−/entire-file controls. | `feedback-states-*.html` |
-| 12 | **Notifications**: toasts, native alerts, the quit guard, error boxes inside dialogs (mapped to the danger banner style). | `feedback-states-*.html` |
-| 13 | **Utility windows**: About, Changelog, Donate, Check for updates, Command log. | `feedback-states-*.html` (Recent repositories settings is still open) |
-| 14 | **Empty and loading states** ("No commits.", "Select a file to see its diff.", "Loading…"). | `feedback-states-*.html` |
+| 11 | ~~**Diff details**: the per-line staging checkboxes, the "Stage N selected line(s)" bar, and the context +/− controls.~~ **Built** — see "Built, screen by screen" above (the mock's entire-file expand isn't a separate control: the same chevrons widen the shared context window). | `design-system.html` (`#line-staging`) |
+| 12 | ~~**Notifications**: toasts, native alerts, the quit guard, error boxes inside dialogs (mapped to the danger banner style).~~ **Built** — see "Built, screen by screen" above. | `design-system.html` |
+| 13 | ~~**Utility windows**: About, Changelog, Donate, Check for updates, Command log.~~ **Built** — see "Built, screen by screen" above (Donate and Check for updates stay in-app dialogs; only About/Changelog/Command log get their own window). | `design-system.html` |
+| 14 | ~~**Empty and loading states** ("No commits.", "Select a file to see its diff.", "Loading…").~~ **Built** — see "Built, screen by screen" above. | `design-system.html` |
 | 15 | **Native pieces** (no page design applies): the menu bar, context menus, drop-downs, folder pickers, Quick Look, Dock. | — |
+
+Two further passes, past the original 14 layouts above, came from `design-system.html`'s own
+`#gap-coverage` audit table (a self-check the design added listing what it still didn't cover):
+
+| # | Layout | Design file |
+|---|---|---|
+| 16 | ~~Residual base-style gaps across already-"Built" areas: Dashboard empty/error states, Settings Hotkeys key-chip styling, Settings instant-apply/error banner, Commit templates two-pane layout, Stash dialog/Choose-commit list styling, the revision grid's message-column subject+preview (a real feature, not just CSS), the branch-popover trigger's pressed state, revision-picker/multi-branch-delete empty-state styling, the File tree tab's text-viewer gutter metrics, File History's Commit tab styling, the About dialog's `<table>`→definition-list markup, and toast tone-variant left-border colors.~~ **Built** — see "Built, screen by screen" above (row 9 of the audit, the credential prompt, is item 17 below). | `design-system.html` (`#gap-coverage`) |
+| 17 | ~~The credential prompt (askpass): the one dialog with no design anywhere.~~ **Built** — restyled title ("Sign in to \<host\>", parsed from git's askpass text), the Lock icon, a "Sign In" primary button, and the design's `.credential-prompt-text` sheet-form CSS. The single dynamic field (vs. the mock's two static fields) stays: real askpass prompts arrive one at a time. | `design-system.html` (`#gap-coverage`, row 9) |
