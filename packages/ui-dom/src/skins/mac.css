@@ -804,6 +804,13 @@
     padding: 0;
     justify-content: center;
   }
+  /* An icon-only dropdown (icon + caret, no label) needs room for both: the plain icon button's fixed
+     32px/no-padding square crushes the caret flush against the icon and the edge, so let it size to
+     content with real padding instead. */
+  .ui-toolstrip-button-icon:has(.ui-toolstrip-caret) {
+    width: auto;
+    padding: 0 10px;
+  }
   /* A toggle that is on: pressed in, like an active segmented item */
   .ui-toolstrip-button-checked,
   .ui-toolstrip-button-checked:hover:not(:disabled) {
