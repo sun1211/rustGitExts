@@ -281,8 +281,8 @@
 
   /*
    * ---- Text entry (theme.css `.input`) ----
-   * 24px (28px inside a sheet), a hairline border, an inset shadow; focus is a 3px ring in the focus
-   * color with the border turning accent, and an invalid field turns danger the same way.
+   * 24px, a hairline border, an inset shadow; focus is a 3px ring in the focus color with the
+   * border turning accent, and an invalid field turns danger the same way.
    */
   .ui-textbox,
   .ui-numberbox,
@@ -409,8 +409,7 @@
     border-radius: 50%;
   }
   input[type="checkbox"]:checked,
-  input[type="checkbox"]:indeterminate,
-  input[type="radio"]:checked {
+  input[type="checkbox"]:indeterminate {
     background-color: var(--c-accent);
     border-color: var(--c-accent);
   }
@@ -426,8 +425,11 @@
     background-repeat: no-repeat;
     background-size: 10px 10px;
   }
+  /* A radio's circle never fills solid, unlike a checkbox: only the ring turns accent, plus a small accent dot */
   input[type="radio"]:checked {
-    background-image: radial-gradient(circle, #ffffff 0 2.5px, transparent 3px);
+    background-color: var(--c-content);
+    border-color: var(--c-accent);
+    background-image: radial-gradient(circle, var(--c-accent) 0 3.5px, transparent 4px);
   }
   input[type="checkbox"]:disabled,
   input[type="radio"]:disabled {
@@ -587,6 +589,16 @@
   .ui-grid {
     background: var(--c-content);
     color: var(--c-label);
+  }
+  /* theme.css `.picker-row`: the one canonical selectable-list row shared by every ListBox picker */
+  .ui-list-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 30px;
+    padding: 0 10px;
+    border-radius: 6px;
+    font-size: 12.5px;
   }
   .ui-list-item:hover,
   .ui-tree-row:hover,
@@ -907,6 +919,40 @@
     color: #ffffff;
     background: rgba(255, 255, 255, 0.28);
   }
+  /* theme.css `.badge`: a small rounded status pill (e.g. merged/unmerged), same shape as the toolstrip badge above */
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 16px;
+    height: 16px;
+    padding: 0 5px;
+    font-size: 10px;
+    font-weight: 700;
+    border-radius: 8px;
+    color: var(--c-label-secondary);
+    background: var(--c-label-quaternary);
+  }
+  .badge-accent {
+    color: var(--c-on-accent);
+    background: var(--c-accent);
+  }
+  .badge-danger {
+    color: var(--c-danger);
+    background: var(--c-danger-tint);
+  }
+  .badge-success {
+    color: var(--c-success);
+    background: var(--c-success-tint);
+  }
+  .badge-warning {
+    color: var(--c-warning);
+    background: var(--c-warning-tint);
+  }
+  .badge-on-accent {
+    color: var(--c-on-accent);
+    background: rgba(255, 255, 255, 0.28);
+  }
   .ui-toolstrip-separator {
     width: 1px;
     margin: 8px 4px;
@@ -1076,7 +1122,8 @@
     padding: 18px 20px 2px;
   }
   .ui-dialog-sheet .ui-dialog-title {
-    font-size: 15px;
+    font-size: 16px;
+    line-height: 22px;
     font-weight: 600;
     letter-spacing: -0.1px;
   }
@@ -1091,8 +1138,8 @@
   }
   /* The title icon is tinted by what the dialog is about (dialogs sheets: a green branch, an accent plus) */
   .ui-dialog-icon {
-    width: 17px !important;
-    height: 17px !important;
+    width: 18px !important;
+    height: 18px !important;
     color: var(--c-accent);
   }
   .ui-dialog-panel .ui-dialog-icon {
@@ -1187,11 +1234,11 @@
   .ui-dialog-sheet .ui-textbox:not(.ui-textarea),
   .ui-dialog-sheet .ui-numberbox,
   .ui-dialog-sheet .ui-select {
-    height: 28px;
-    padding: 0 9px;
+    height: 24px;
+    padding: 0 8px;
   }
   .ui-dialog-sheet .ui-search {
-    height: 28px;
+    height: 24px;
   }
   .ui-dialog-sheet .ui-dialog-body > .ui-checkbox,
   .ui-dialog-sheet .ui-dialog-body > .ui-radio-group {
@@ -1204,7 +1251,7 @@
   }
   .ui-dialog-panel .ui-dialog-footer {
     border-top: 1px solid var(--c-separator);
-    padding: 10px 20px;
+    padding: 12px 16px;
   }
   /* Cancel left of the default button, default rightmost; extras and the leading slot stay on the left */
   .ui-dialog-footer [data-testid="dialog-cancel"] {
