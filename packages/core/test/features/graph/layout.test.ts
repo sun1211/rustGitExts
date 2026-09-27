@@ -133,6 +133,31 @@ describe("layoutRevisionGraph lane colors (original LaneInfo)", () => {
     }
   });
 
+  it("allocates a new branch tip near its first parent's already-waiting lane instead of the leftmost free one", () => {
+    // Six unrelated branches fill lanes 0-5, tip5 waiting for "p". rootB then frees lane 6, right next
+    // to it, and resolving x0 frees the far-away lane 0 too — so when "y" (a second child of "p", the
+    // fork/join diamond that triggers the "already expects this parent" bend in `connectParents`) needs
+    // a lane, two free ones exist: a close one (6) and a far one (0). It should land in the close one,
+    // so the eventual bend into p's lane is a short hop, not a diagonal spanning the whole graph width
+    // (the bug the graph column's screenshot showed for a real, much wider history).
+    const rows = layoutRevisionGraph([
+      rev("rootA"),
+      rev("tip0", "x0"),
+      rev("tip1", "x1"),
+      rev("tip2", "x2"),
+      rev("tip3", "x3"),
+      rev("tip4", "x4"),
+      rev("tip5", "p"),
+      rev("rootB"),
+      rev("x0"),
+      rev("y", "p"),
+    ]);
+    const pWaitingLane = rows[6]?.lane; // "tip5"'s own lane, where it parked "p"
+    const y = rows[rows.length - 1];
+    expect(y?.objectId).toBe("y");
+    expect(Math.abs((y?.lane ?? 0) - (pWaitingLane ?? 0))).toBeLessThanOrEqual(1);
+  });
+
   it("bends a first-parent edge into the lane already expecting that parent, in the child's own color", () => {
     const rows = layoutRevisionGraph([rev("x", "r"), rev("y", "r"), rev("r")]);
     // y joins x's lane at its own row instead of running down a second lane to r

@@ -55,8 +55,14 @@ export function layoutRevisionGraph(revisions: readonly GitRevision[], colorCoun
 
   for (const revision of revisions) {
     const isBranchTip = lanes.indexOf(revision.objectId) === -1;
-    const ownLane = findOrAllocateLane(lanes, revision.objectId);
     const parentIds = revision.parentIds ?? [];
+    // A fresh branch tip has no established lane yet, so prefer allocating it right next to where its
+    // first parent is already expected (rather than the first free slot / a new column at the far end).
+    // Otherwise the edge that joins the two lanes when the parent is reached (`connectParents`' "sibling
+    // already expects this parent" case) has to bend across however many lanes happen to sit between an
+    // arbitrarily-placed tip and that target, instead of a short hop — the long diagonal this fixes.
+    const ownLaneHint = isBranchTip ? getLaneHint(lanes, parentIds[0]) : undefined;
+    const ownLane = findOrAllocateLane(lanes, revision.objectId, ownLaneHint);
     // A branch tip starts a new colored line; anything else continues the color of the line above
     if (isBranchTip) {
       laneColors[ownLane] = colorForBranchTip(revision, seedOf(revision.objectId) ^ seedOf(parentIds[0] ?? ""), colorCount, neighborColors(lanes, laneColors, ownLane));
@@ -85,23 +91,49 @@ export function layoutRevisionGraph(revisions: readonly GitRevision[], colorCoun
   return rows;
 }
 
-/** Reuses the lane already waiting for `objectId`, or allocates a free/new one. */
-function findOrAllocateLane(lanes: (ObjectId | undefined)[], objectId: ObjectId): number {
+/** The lane already waiting for `parentId` (a merge target to allocate near), if any and if it exists at all. */
+function getLaneHint(lanes: readonly (ObjectId | undefined)[], parentId: ObjectId | undefined): number | undefined {
+  if (parentId === undefined) {
+    return undefined;
+  }
+  const lane = lanes.indexOf(parentId);
+  return lane === -1 ? undefined : lane;
+}
+
+/** Reuses the lane already waiting for `objectId`, or allocates a free/new one (optionally near `hint`). */
+function findOrAllocateLane(lanes: (ObjectId | undefined)[], objectId: ObjectId, hint?: number): number {
   const existing = lanes.indexOf(objectId);
   if (existing !== -1) {
     return existing;
   }
-  return allocateLane(lanes);
+  return allocateLane(lanes, hint);
 }
 
-/** First free slot, or a brand-new lane appended at the end. */
-function allocateLane(lanes: (ObjectId | undefined)[]): number {
-  const free = lanes.indexOf(undefined);
-  if (free !== -1) {
-    return free;
+/** The free slot closest to `hint` (ties favor the lower index), or a brand-new lane appended at the end. */
+function allocateLane(lanes: (ObjectId | undefined)[], hint?: number): number {
+  const nearest = hint === undefined ? nearestFreeLane(lanes, 0) : nearestFreeLane(lanes, hint);
+  if (nearest !== -1) {
+    return nearest;
   }
   lanes.push(undefined);
   return lanes.length - 1;
+}
+
+/** Closest free (`undefined`) slot to `near`; ties resolve to the lower index (stable with the old leftmost-first pick when `near` is 0). */
+function nearestFreeLane(lanes: readonly (ObjectId | undefined)[], near: number): number {
+  let best = -1;
+  let bestDistance = Infinity;
+  for (let index = 0; index < lanes.length; index += 1) {
+    if (lanes[index] !== undefined) {
+      continue;
+    }
+    const distance = Math.abs(index - near);
+    if (distance < bestDistance) {
+      best = index;
+      bestDistance = distance;
+    }
+  }
+  return best;
 }
 
 /**
@@ -141,7 +173,9 @@ function connectParents(
       return;
     }
     const isWaiting = lanes.indexOf(parentId) !== -1;
-    const lane = findOrAllocateLane(lanes, parentId);
+    // A newly-allocated merge lane goes right next to the merge commit itself, not wherever the first
+    // free slot happens to be, so the fan-out to it stays a short hop.
+    const lane = findOrAllocateLane(lanes, parentId, ownLane);
     lanes[lane] = parentId;
     if (!isWaiting) {
       laneColors[lane] = pickLaneColor(seedOf(parentId), colorCount, neighborColors(lanes, laneColors, lane), nodeColor);

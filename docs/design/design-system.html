@@ -32,15 +32,18 @@
   --warning-border: rgba(154, 103, 0, 0.30);
   --success: #1a7f37;
   --success-tint: rgba(26, 127, 55, 0.12);
-  --diff-add-bg: rgba(26, 127, 55, 0.12);
-  --diff-add-bg-strong: rgba(26, 127, 55, 0.30);
-  --diff-add-fg: #1a7f37;
-  --diff-del-bg: rgba(209, 36, 47, 0.10);
-  --diff-del-bg-strong: rgba(209, 36, 47, 0.28);
-  --diff-del-fg: #d1242f;
+  /* GitHub Primer diff palette (light): opaque hex, not tinted rgba, so the row/word colors match
+     GitHub exactly instead of drifting with whatever sits behind them. */
+  --diff-add-bg: #dafbe1;
+  --diff-add-bg-strong: #abf2bc;
+  --diff-add-fg: #28a745;
+  --diff-del-bg: #ffebe9;
+  --diff-del-bg-strong: #ffd7d5;
+  --diff-del-fg: #d73a49;
   --diff-hunk-bg: #ddf4ff;
   --diff-hunk-fg: #0969da;
   --diff-gutter-bg: #f6f8fa;
+  --diff-gutter-fg: #6a737d;
   --branch-local: #1a7f37;
   --branch-remote: #0969da;
   --tag: #805900;
@@ -146,6 +149,7 @@
   --diff-hunk-bg: #1f354d;
   --diff-hunk-fg: #79c0ff;
   --diff-gutter-bg: #161b22;
+  --diff-gutter-fg: var(--label-3);
   --branch-local: #3fb950;
   --branch-remote: #58a6ff;
   --tag: #d4a72c;
@@ -222,6 +226,7 @@
   --diff-hunk-bg: #1f354d;
   --diff-hunk-fg: #79c0ff;
   --diff-gutter-bg: #161b22;
+  --diff-gutter-fg: var(--label-3);
   --branch-local: #3fb950;
   --branch-remote: #58a6ff;
   --tag: #d4a72c;
@@ -616,7 +621,7 @@
    view, instead of an unstyled component reinventing it. */
 .diff-line { display: flex; font-family: var(--font-mono); font-size: 12px; line-height: 19px; }
 .diff-check { width: 26px; flex: none; display: flex; align-items: center; justify-content: center; }
-.diff-gutter { width: 42px; flex: none; text-align: right; padding-right: 8px; color: var(--label-3);
+.diff-gutter { width: 42px; flex: none; text-align: right; padding-right: 8px; color: var(--diff-gutter-fg);
   background: var(--diff-gutter-bg); user-select: none; }
 .diff-mark { width: 18px; flex: none; text-align: center; user-select: none; }
 .diff-add { background: var(--diff-add-bg); }

@@ -662,6 +662,21 @@
     padding: 0 10px;
     border-right: none;
   }
+  /* Mac skin drops the classic per-column divider, but a resize handle still needs a visible cue */
+  .ui-grid-resize::after {
+    content: "";
+    position: absolute;
+    top: 8px;
+    bottom: 8px;
+    left: 3px;
+    width: 1px;
+    background: var(--c-separator);
+  }
+  .ui-grid-resize:hover::after {
+    left: 2px;
+    width: 2px;
+    background: var(--c-selection);
+  }
   .ui-grid-cell {
     padding: 0 10px;
   }

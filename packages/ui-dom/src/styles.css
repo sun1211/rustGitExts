@@ -824,6 +824,21 @@
   cursor: col-resize;
   z-index: 1;
 }
+/* A faint grip line so users can tell a column edge is draggable, brightened on hover/drag */
+.ui-grid-resize::after {
+  content: "";
+  position: absolute;
+  top: 5px;
+  bottom: 5px;
+  left: 3px;
+  width: 1px;
+  background: var(--gitext-border, #d4d4d4);
+}
+.ui-grid-resize:hover::after {
+  left: 2px;
+  width: 2px;
+  background: var(--gitext-accent, #0078d4);
+}
 .ui-grid-body {
   position: relative;
   min-width: max-content;
