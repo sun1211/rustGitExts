@@ -81,4 +81,14 @@ describe("WorkspaceService", () => {
     workspace.openRepository("/repo-a");
     expect(seen).toEqual(["/repo-a"]);
   });
+
+  it("notifies onSessionClosed for any closed repo, including a backgrounded one that was never current", () => {
+    const { workspace } = makeWorkspace();
+    workspace.openRepository("/repo-a");
+    workspace.openRepository("/repo-b"); // current
+    const closed: string[] = [];
+    workspace.onSessionClosed((repoId) => closed.push(repoId));
+    workspace.closeRepository("/repo-a");
+    expect(closed).toEqual(["/repo-a"]);
+  });
 });

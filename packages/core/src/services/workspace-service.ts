@@ -119,6 +119,7 @@ export class WorkspaceService {
   private readonly history: RepoHistoryService;
   private readonly sessions = new Map<string, RepositorySession>();
   private readonly currentChanged = new EventBus<RepositorySession | undefined>();
+  private readonly sessionClosed = new EventBus<string>();
   private currentRepoId: string | undefined;
 
   constructor(deps: WorkspaceServiceDeps) {
@@ -168,6 +169,7 @@ export class WorkspaceService {
       this.currentRepoId = undefined;
       this.currentChanged.emit(undefined);
     }
+    this.sessionClosed.emit(workingDir);
   }
 
   getCurrent(): RepositorySession | undefined {
@@ -181,6 +183,12 @@ export class WorkspaceService {
 
   onCurrentChanged(listener: (session: RepositorySession | undefined) => void): Unsubscribe {
     return this.currentChanged.subscribe(listener);
+  }
+
+  /** Fires with a repo's `workingDir` whenever its tab is closed — including a backgrounded one
+   *  that was never the current session — so callers (a file watcher, a cache) can stop tracking it. */
+  onSessionClosed(listener: (repoId: string) => void): Unsubscribe {
+    return this.sessionClosed.subscribe(listener);
   }
 
   private setCurrent(workingDir: string): void {
