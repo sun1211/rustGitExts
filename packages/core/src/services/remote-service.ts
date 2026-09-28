@@ -28,7 +28,7 @@ export class RemoteService {
     return this.operations.execute(commands.pull(options), undefined, signal, interactiveOptions(interactive));
   }
 
-  /** Defaults to `--force-with-lease` (convention §11.4); plain `--force` needs the caller's explicit confirmation. */
+  /** Defaults to a plain push (`ForcePushMode` docs): callers must opt in to `--force-with-lease`/`--force` explicitly. */
   push(options: PushOptions, signal?: AbortSignal, interactive?: InteractiveHooks): Promise<OperationResult> {
     return this.operations.execute(commands.push(options), undefined, signal, interactiveOptions(interactive));
   }

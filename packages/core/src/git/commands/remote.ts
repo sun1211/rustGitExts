@@ -80,7 +80,12 @@ export function pull(options: PullOptions): GitCommand {
   return remoteCommand(builder.toArgv());
 }
 
-/** How to handle a push that would overwrite commits on the remote (convention §11.4: force-with-lease is the default). */
+/**
+ * How to handle a push that would overwrite commits on the remote. Defaults to `"none"`: a
+ * plain push, so a normal non-fast-forward push is rejected rather than silently overwriting a
+ * colleague's commits. Convention §11.4 says *when the caller forces*, prefer
+ * `--force-with-lease` over `--force` — it does not mean every push should force.
+ */
 export type ForcePushMode = "none" | "force-with-lease" | "force";
 
 function forcePushToken(mode: ForcePushMode): string | undefined {
@@ -109,7 +114,7 @@ export function push(options: PushOptions): GitCommand {
   const fromBranch = options.fromBranch.length === 0 && options.toBranch !== undefined ? "HEAD" : options.fromBranch;
   builder
     .add("push")
-    .add(forcePushToken(options.force ?? "force-with-lease"))
+    .add(forcePushToken(options.force ?? "none"))
     .addWhen(options.track === true, "-u")
     .add("--progress")
     .add(toPosixPath(options.remote).trim());
@@ -122,7 +127,7 @@ export function pushAll(remote: string, options: { readonly force?: ForcePushMod
   const builder = new ArgumentBuilder();
   builder
     .add("push")
-    .add(forcePushToken(options.force ?? "force-with-lease"))
+    .add(forcePushToken(options.force ?? "none"))
     .addWhen(options.track === true, "-u")
     .add("--progress")
     .add("--all")
@@ -159,7 +164,7 @@ export function pushMultiple(remote: string, refs: readonly PushRef[]): GitComma
       builder.add(`:refs/heads/${ref.remoteBranch}`);
       continue;
     }
-    builder.add(forcePushToken(ref.force ?? "force-with-lease"));
+    builder.add(forcePushToken(ref.force ?? "none"));
     builder.add(ref.remoteBranch !== undefined ? `${ref.localBranch}:${ref.remoteBranch}` : ref.localBranch);
   }
   return remoteCommand(builder.toArgv());

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { clone, deleteRemoteBranches, fetch, pull, push, pushAll } from "../../../src/git/commands/remote.js";
+import { clone, deleteRemoteBranches, fetch, pull, push, pushAll, pushMultiple } from "../../../src/git/commands/remote.js";
 
 describe("remote commands access the remote", () => {
   it.each([fetch(), pull({ remote: "origin", strategy: "merge" }), push({ remote: "origin", fromBranch: "main" }), clone("u", "d")])(
@@ -12,8 +12,14 @@ describe("remote commands access the remote", () => {
 });
 
 describe("push", () => {
-  it("defaults to --force-with-lease (convention §11.4 safety default)", () => {
-    expect(push({ remote: "origin", fromBranch: "main" }).argv).toContain("--force-with-lease");
+  it("defaults to no force flag (a plain push, so a moved-on remote rejects it instead of being overwritten)", () => {
+    const cmd = push({ remote: "origin", fromBranch: "main" });
+    expect(cmd.argv).not.toContain("--force");
+    expect(cmd.argv).not.toContain("--force-with-lease");
+  });
+  it("uses --force-with-lease only when explicitly requested", () => {
+    const cmd = push({ remote: "origin", fromBranch: "main", force: "force-with-lease" });
+    expect(cmd.argv).toContain("--force-with-lease");
   });
   it("uses plain --force only when explicitly requested", () => {
     const cmd = push({ remote: "origin", fromBranch: "main", force: "force" });
@@ -45,9 +51,15 @@ describe("pull", () => {
 });
 
 describe("pushAll", () => {
-  it("adds --all and defaults to force-with-lease", () => {
+  it("adds --all and defaults to no force flag", () => {
     const cmd = pushAll("origin");
-    expect(cmd.argv).toEqual(expect.arrayContaining(["--all", "--force-with-lease"]));
+    expect(cmd.argv).toContain("--all");
+    expect(cmd.argv).not.toContain("--force");
+    expect(cmd.argv).not.toContain("--force-with-lease");
+  });
+  it("uses --force-with-lease only when explicitly requested", () => {
+    const cmd = pushAll("origin", { force: "force-with-lease" });
+    expect(cmd.argv).toContain("--force-with-lease");
   });
 });
 
@@ -55,6 +67,18 @@ describe("deleteRemoteBranches", () => {
   it("builds one :refs/heads/<name> refspec per branch", () => {
     const cmd = deleteRemoteBranches("origin", ["a", "b"]);
     expect(cmd.argv).toEqual(["push", "origin", ":refs/heads/a", ":refs/heads/b"]);
+  });
+});
+
+describe("pushMultiple", () => {
+  it("defaults each ref to no force flag", () => {
+    const cmd = pushMultiple("origin", [{ localBranch: "a", remoteBranch: "a" }]);
+    expect(cmd.argv).not.toContain("--force");
+    expect(cmd.argv).not.toContain("--force-with-lease");
+  });
+  it("forces only a ref that explicitly asks for it", () => {
+    const cmd = pushMultiple("origin", [{ localBranch: "a", remoteBranch: "a", force: "force-with-lease" }]);
+    expect(cmd.argv).toContain("--force-with-lease");
   });
 });
 

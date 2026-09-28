@@ -5,11 +5,12 @@ import { RepoChangedBus } from "../../src/services/repo-changed-bus.js";
 import { FakeGitRepository } from "../../src/testing/fakes.js";
 
 describe("RemoteService", () => {
-  it("push defaults to --force-with-lease", async () => {
+  it("push defaults to no force flag (a colleague's commits are never silently overwritten)", async () => {
     const repository = new FakeGitRepository();
     const service = new RemoteService(new OperationService({ repository, bus: new RepoChangedBus(), repoId: "/repo" }));
     await service.push({ remote: "origin", fromBranch: "main" });
-    expect(repository.executedCommands[0]?.argv).toContain("--force-with-lease");
+    expect(repository.executedCommands[0]?.argv).not.toContain("--force-with-lease");
+    expect(repository.executedCommands[0]?.argv).not.toContain("--force");
   });
 
   it("fetch/pull/clone all mark accessesRemote", async () => {
