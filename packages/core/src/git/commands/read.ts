@@ -272,6 +272,15 @@ export function submoduleStatus(): GitCommand {
   return readCommand(["submodule", "status", "--recursive"]);
 }
 
+/**
+ * `git config -f .gitmodules --list -z`: reads `submodule.<name>.path`/`.url` straight out of
+ * `.gitmodules`, since `git submodule status` never reports the remote URL itself.
+ * `acceptExitCodes: [1]` at the call site covers a repo with no `.gitmodules` file at all.
+ */
+export function submoduleConfigList(): GitCommand {
+  return readCommand(["config", "-f", ".gitmodules", "--list", "-z"]);
+}
+
 /** `git config --list -z --show-origin [--<scope>]`, for effective/layered settings reads. */
 export function configList(scope?: "local" | "global" | "system" | "worktree"): GitCommand {
   const builder = new ArgumentBuilder();

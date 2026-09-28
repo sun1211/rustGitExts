@@ -4,7 +4,7 @@
  * a submodule gets its own. Ports the subset of `IGitModule` (Appendix A) that
  * `CliGitRepository` needs; the rest is added as later services need it.
  */
-import { parseObjectId, tryParseObjectId, type ObjectId } from "../domain/primitives.js";
+import { parseObjectId, tryParseObjectId, toRelativePath, type ObjectId } from "../domain/primitives.js";
 import type { GitRevision } from "../domain/models/revision.js";
 import type { GitRef } from "../domain/models/refs.js";
 import type { GitItemStatus } from "../domain/models/status.js";
@@ -33,6 +33,7 @@ import {
   parseStashListOutput,
   parseStatusPorcelainV2,
   parseSubmoduleStatusOutput,
+  parseGitmodulesUrls,
   parseWorktreeListOutput,
   getLastConfigValue,
   type GitConfigEntry,
@@ -424,8 +425,20 @@ export class GitModule {
   }
 
   async getSubmodules(): Promise<readonly Submodule[]> {
-    const result = await this.execute(commands.submoduleStatus(), { acceptExitCodes: [1] });
-    return parseSubmoduleStatusOutput(result.stdout);
+    const [statusResult, urlsByPath] = await Promise.all([this.execute(commands.submoduleStatus(), { acceptExitCodes: [1] }), this.getSubmoduleUrls()]);
+    const submodules = parseSubmoduleStatusOutput(statusResult.stdout);
+    return submodules.map((submodule) => ({ ...submodule, url: urlsByPath.get(toRelativePath(submodule.path)) }));
+  }
+
+  // `.gitmodules` may not exist at all (no submodules ever configured) — git then exits non-zero
+  // with a "No such file" fatal, which we treat the same as "no URLs known" rather than an error.
+  private async getSubmoduleUrls(): Promise<ReadonlyMap<string, string>> {
+    try {
+      const result = await this.execute(commands.submoduleConfigList(), { acceptExitCodes: [0, 1, 128] });
+      return parseGitmodulesUrls(result.stdout);
+    } catch {
+      return new Map();
+    }
   }
 
   async getWorktrees(): Promise<readonly Worktree[]> {
