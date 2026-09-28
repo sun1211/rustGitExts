@@ -42,6 +42,23 @@ describe("WorkspaceService", () => {
     expect(workspace.getCurrent()).toBeUndefined();
   });
 
+  it("closing a background session leaves the current one, and its identity, untouched", () => {
+    const { workspace } = makeWorkspace();
+    workspace.openRepository("/repo-a");
+    const current = workspace.openRepository("/repo-b"); // /repo-b is now current
+    const seen: (string | undefined)[] = [];
+    workspace.onCurrentChanged((session) => seen.push(session?.workingDir));
+
+    workspace.closeRepository("/repo-a");
+
+    // The exact same session object (same repository, branch, staging, ... instances) stays current
+    expect(workspace.getCurrent()).toBe(current);
+    // No "current changed"/refresh notification fires for a repo that was never the current one
+    expect(seen).toEqual([]);
+    // Reopening the closed repo builds a fresh session; /repo-b's was never touched
+    expect(workspace.openRepository("/repo-b")).toBe(current);
+  });
+
   it("records the repo in history on open", () => {
     const { workspace, history } = makeWorkspace();
     workspace.openRepository("/repo-a");
