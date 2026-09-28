@@ -16,6 +16,8 @@ export interface LogOptions {
   /** Extra revision-range/filter args already built by `features/revision-filter`. */
   readonly extraArgs?: readonly string[];
   readonly maxCount?: number;
+  /** `--skip=N` — rows already read by an earlier call (H6: lets a "load more" fetch only the new tail). */
+  readonly skip?: number;
   readonly firstParentOnly?: boolean;
   readonly topoOrder?: boolean;
   /** `--` followed by these paths, to scope the log to a subtree. */
@@ -37,6 +39,7 @@ export function log(options: LogOptions = {}): GitCommand {
     .addWhen(options.firstParentOnly === true, "--first-parent")
     .addWhen(options.topoOrder === true, "--topo-order")
     .addWhen(options.maxCount !== undefined, `--max-count=${options.maxCount}`)
+    .addWhen(options.skip !== undefined && options.skip > 0, `--skip=${options.skip}`)
     .addWhen(options.follow === true, "--follow")
     .addRange(options.extraArgs ?? []);
   if (options.paths !== undefined && options.paths.length > 0) {

@@ -81,7 +81,7 @@ function buildSession(workingDir: string, repository: GitRepository, clock: Cloc
     repository,
     bus,
     operations,
-    revisions: new RevisionService(repository),
+    revisions: new RevisionService(repository, bus),
     refs: new RefsService(repository),
     info: new RepositoryInfoService(repository),
     config: new ConfigService(operations),

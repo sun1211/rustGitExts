@@ -6,19 +6,37 @@ import type { GitRevision } from "../domain/models/revision.js";
 import { layoutRevisionGraph, type GraphRow } from "../features/graph/index.js";
 import { buildLogOptionsFromFilter, type RevisionFilter } from "../features/revision-filter/index.js";
 import type { GitRepository } from "../engines/git-repository.js";
+import type { RepoChangedBus } from "./repo-changed-bus.js";
 
 export interface RevisionPage {
   readonly revisions: readonly GitRevision[];
   readonly graph: readonly GraphRow[];
 }
 
+/**
+ * The already-loaded rows for one query (everything but `maxCount`), so a "load more" that only
+ * grows `maxCount` can fetch just the new tail instead of the whole history over again (H6:
+ * 2026-09-26 desktop review — "each load more re-reads the whole history").
+ */
+interface RevisionCache {
+  readonly baseKey: string;
+  readonly revisions: readonly GitRevision[];
+}
+
 export class RevisionService {
   private readonly repository: GitRepository;
   /** The signal of the most recent call; an older call's result is dropped if a newer one started. */
   private latestSignal: AbortSignal | undefined;
+  private cache: RevisionCache | undefined;
 
-  constructor(repository: GitRepository) {
+  constructor(repository: GitRepository, bus?: RepoChangedBus) {
     this.repository = repository;
+    // Anything that could change the commit list (an operation, an external watcher tick, even a
+    // plain focus refresh) invalidates the cache — reusing it is only safe when the *only*
+    // difference between two calls is a bigger `maxCount` and nothing else happened in between.
+    bus?.onChanged(() => {
+      this.cache = undefined;
+    });
   }
 
   /**
@@ -28,15 +46,41 @@ export class RevisionService {
   async getRevisions(filter: RevisionFilter, signal?: AbortSignal): Promise<RevisionPage | undefined> {
     const mySignal = signal;
     this.latestSignal = mySignal;
-    const options = buildLogOptionsFromFilter(filter);
-    const revisions: GitRevision[] = [];
-    for await (const batch of this.repository.readRevisions(options, mySignal)) {
-      revisions.push(...batch);
+    const { maxCount, ...baseOptions } = buildLogOptionsFromFilter(filter);
+    const baseKey = JSON.stringify(baseOptions);
+    const cached = this.cache?.baseKey === baseKey ? this.cache : undefined;
+
+    let revisions: readonly GitRevision[];
+    if (cached !== undefined && maxCount !== undefined && cached.revisions.length >= maxCount) {
+      // Same query, same or smaller page: every row we need is already loaded — no git call at all.
+      revisions = cached.revisions.slice(0, maxCount);
+    } else if (cached !== undefined && maxCount !== undefined) {
+      // Same query, bigger page ("load more"): fetch only the new tail and append.
+      const already = cached.revisions.length;
+      const appended: GitRevision[] = [];
+      for await (const batch of this.repository.readRevisions({ ...baseOptions, skip: already, maxCount: maxCount - already }, mySignal)) {
+        appended.push(...batch);
+      }
+      if (this.latestSignal !== mySignal) {
+        return undefined;
+      }
+      revisions = [...cached.revisions, ...appended];
+    } else {
+      // First call for this query, or an unbounded one ("all history") — read it in full.
+      const all: GitRevision[] = [];
+      const fullOptions = maxCount === undefined ? baseOptions : { ...baseOptions, maxCount };
+      for await (const batch of this.repository.readRevisions(fullOptions, mySignal)) {
+        all.push(...batch);
+      }
+      if (this.latestSignal !== mySignal) {
+        return undefined;
+      }
+      revisions = all;
     }
-    // A newer call replaced this one while we were reading — drop our result silently.
-    if (this.latestSignal !== mySignal) {
-      return undefined;
-    }
+
+    this.cache = { baseKey, revisions };
+    // Laying out the graph over rows already in memory is pure computation (no process spawn, no
+    // IPC) — cheap enough to always redo in full rather than trying to cache/patch it too.
     return { revisions, graph: layoutRevisionGraph(revisions) };
   }
 }

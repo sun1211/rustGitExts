@@ -149,11 +149,17 @@ export class FakeGitRepository implements GitRepository {
     return Promise.resolve(this.state);
   }
 
-  async *readRevisions(_filter: LogOptions, signal?: AbortSignal): AsyncIterable<readonly GitRevision[]> {
-    for (const batch of this.revisionBatches) {
-      signal?.throwIfAborted();
-      yield batch;
-    }
+  /** Every `LogOptions` a caller passed to `readRevisions()`, so tests can assert `skip`/`maxCount`. */
+  readonly readRevisionCalls: LogOptions[] = [];
+
+  /** Applies `skip`/`maxCount` over the flattened `revisionBatches`, mimicking `git log --skip`. */
+  async *readRevisions(filter: LogOptions, signal?: AbortSignal): AsyncIterable<readonly GitRevision[]> {
+    this.readRevisionCalls.push(filter);
+    signal?.throwIfAborted();
+    const all = this.revisionBatches.flat();
+    const skip = filter.skip ?? 0;
+    const end = filter.maxCount === undefined ? undefined : skip + filter.maxCount;
+    yield all.slice(skip, end);
   }
 
   getRefs(_query?: RefsFilter): Promise<readonly GitRef[]> {
