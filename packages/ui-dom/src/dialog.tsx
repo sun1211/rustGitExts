@@ -280,7 +280,16 @@ function renderOk(props: DialogButtonsProps): ReactElement | undefined {
   if (props.hideOk === true) {
     return undefined;
   }
-  return <Button type="submit" variant={getOkVariant(props.okVariant)} label={getOkLabel(props.okLabel)} disabled={isOkDisabled(props)} testId="dialog-ok" />;
+  return (
+    <Button
+      type="submit"
+      variant={getOkVariant(props.okVariant)}
+      label={getOkLabel(props.okLabel)}
+      disabled={isOkDisabled(props)}
+      loading={props.isBusy}
+      testId="dialog-ok"
+    />
+  );
 }
 
 function isOkDisabled(props: DialogButtonsProps): boolean {

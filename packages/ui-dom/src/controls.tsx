@@ -23,6 +23,12 @@ export interface ButtonProps {
   readonly testId?: string | undefined;
   /** Takes focus when its dialog opens (read by `Dialog`'s first-field logic). */
   readonly autoFocus?: boolean | undefined;
+  /**
+   * The click just fired an action that's still running: swap the icon for a spinner, force
+   * `disabled` (so a slow response can't be raced by a second click), and keep the label so the
+   * button doesn't jump in width. Callers don't need to also pass `disabled` for this case.
+   */
+  readonly loading?: boolean | undefined;
   readonly onClick?: (() => void) | undefined;
 }
 
@@ -31,14 +37,15 @@ export function Button(props: ButtonProps): ReactElement {
     <button
       type={getButtonType(props.type)}
       className={getButtonClassName(props)}
-      disabled={props.disabled}
+      disabled={isButtonDisabled(props)}
       title={props.title}
       aria-label={getIconButtonName(props)}
+      aria-busy={props.loading}
       data-autofocus={getAutoFocusAttribute(props.autoFocus)}
       data-testid={props.testId}
       onClick={props.onClick}
     >
-      {renderButtonIcon(props.icon)}
+      {renderButtonIcon(props)}
       {renderButtonLabel(props)}
     </button>
   );
@@ -51,6 +58,9 @@ function getButtonClassName(props: ButtonProps): string {
   }
   if (isIconOnly(props)) {
     classes.push("ui-button-icon");
+  }
+  if (props.loading === true) {
+    classes.push("ui-button-loading");
   }
   return classes.join(" ");
 }
@@ -76,6 +86,10 @@ function getIconButtonName(props: ButtonProps): string | undefined {
   return undefined;
 }
 
+function isButtonDisabled(props: ButtonProps): boolean {
+  return props.disabled === true || props.loading === true;
+}
+
 function getButtonType(type: "button" | "submit" | undefined): "button" | "submit" {
   if (type === undefined) {
     return "button";
@@ -90,11 +104,21 @@ function getVariant(variant: ButtonVariant | undefined): ButtonVariant {
   return variant;
 }
 
-function renderButtonIcon(icon: string | undefined): ReactElement | undefined {
-  if (icon === undefined) {
+function renderButtonIcon(props: ButtonProps): ReactElement | undefined {
+  if (props.loading === true) {
+    return <Spinner size={getButtonSpinnerSize(props.size)} />;
+  }
+  if (props.icon === undefined) {
     return undefined;
   }
-  return <Icon name={icon} />;
+  return <Icon name={props.icon} />;
+}
+
+function getButtonSpinnerSize(size: ButtonSize | undefined): number {
+  if (size === "small") {
+    return 11;
+  }
+  return 13;
 }
 
 function renderButtonLabel(props: ButtonProps): ReactNode {
@@ -618,6 +642,51 @@ function getSpinnerSize(size: number | undefined): number {
     return 16;
   }
   return size;
+}
+
+export interface SkeletonProps {
+  /** Defaults to "100%" (a full-width text-line placeholder). */
+  readonly width?: number | string | undefined;
+  /** Defaults to "1em" (one text line's height). */
+  readonly height?: number | string | undefined;
+  /** A round placeholder (an avatar) instead of a rounded bar (a text line). */
+  readonly circle?: boolean | undefined;
+  readonly className?: string | undefined;
+}
+
+/**
+ * A shimmering placeholder bar/circle for content that's still loading (design-system.html
+ * "Skeleton & empty state"): a revision grid row before the first batch of commits arrives, an
+ * avatar or line of text not fetched yet. Never shown alongside real content for the same spot —
+ * callers swap one for the other, they don't overlap.
+ */
+export function Skeleton(props: SkeletonProps): ReactElement {
+  const classes = props.className === undefined ? "ui-skeleton" : `ui-skeleton ${props.className}`;
+  return (
+    <span
+      className={getSkeletonClassName(classes, props.circle === true)}
+      style={getSkeletonStyle(props)}
+      aria-hidden="true"
+    />
+  );
+}
+
+function getSkeletonStyle(props: SkeletonProps): { readonly width: number | string; readonly height: number | string } {
+  return { width: getSkeletonSize(props.width, "100%"), height: getSkeletonSize(props.height, "1em") };
+}
+
+function getSkeletonSize(size: number | string | undefined, fallback: string): number | string {
+  if (size === undefined) {
+    return fallback;
+  }
+  return size;
+}
+
+function getSkeletonClassName(base: string, circle: boolean): string {
+  if (circle) {
+    return `${base} ui-skeleton-circle`;
+  }
+  return base;
 }
 
 export type BannerTone = "info" | "warning" | "error" | "success";

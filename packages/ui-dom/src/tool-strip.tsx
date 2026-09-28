@@ -89,6 +89,14 @@ export interface ToolStripProps {
   readonly label?: string | undefined;
   /** Right-click on empty toolbar space (the original's "show/hide toolbars" menu). */
   readonly onContextMenu?: ((event: React.MouseEvent) => void) | undefined;
+  /** Disables every button/split/dropdown item (merged with each item's own `disabled`): a
+   *  background operation is running and a second click on this toolbar would race it. */
+  readonly disabled?: boolean | undefined;
+}
+
+/** `item.disabled` (its own state) or `props.disabled` (the whole strip is gated) disables it. */
+function isItemDisabled(item: { readonly disabled?: boolean | undefined }, props: ToolStripProps): boolean {
+  return item.disabled === true || props.disabled === true;
 }
 
 export function ToolStrip(props: ToolStripProps): ReactElement {
@@ -131,7 +139,7 @@ export function ToolStrip(props: ToolStripProps): ReactElement {
         className={getButtonClassName(item)}
         title={item.tooltip}
         aria-label={getAccessibleName(item)}
-        disabled={item.disabled}
+        disabled={isItemDisabled(item, props)}
         aria-pressed={item.checked}
         data-testid={`toolbar-${item.id}`}
         onClick={item.onClick}
@@ -164,7 +172,7 @@ export function ToolStrip(props: ToolStripProps): ReactElement {
           className={getButtonClassName(item)}
           title={item.tooltip}
           aria-label={getAccessibleName(item)}
-          disabled={item.disabled}
+          disabled={isItemDisabled(item, props)}
           aria-pressed={item.checked}
           data-testid={`toolbar-${item.id}`}
           onClick={item.onClick}
@@ -175,6 +183,7 @@ export function ToolStrip(props: ToolStripProps): ReactElement {
           type="button"
           className="ui-toolstrip-button ui-toolstrip-arrow"
           aria-label={getMenuButtonLabel(item)}
+          disabled={props.disabled === true}
           data-testid={`toolbar-${item.id}-menu`}
           onClick={(event) => openDropdown(item.id, item.menu, getSplitAnchor(event.currentTarget))}
         >
@@ -192,7 +201,7 @@ export function ToolStrip(props: ToolStripProps): ReactElement {
         className={getButtonClassName(item)}
         title={item.tooltip}
         aria-label={getAccessibleName(item)}
-        disabled={item.disabled}
+        disabled={isItemDisabled(item, props)}
         data-testid={`toolbar-${item.id}`}
         onClick={(event) => openDropdown(item.id, item.menu, event.currentTarget)}
       >

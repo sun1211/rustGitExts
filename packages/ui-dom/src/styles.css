@@ -233,6 +233,13 @@
   background: transparent;
   border-color: transparent;
 }
+/* The spinner swapped in for the icon while `loading` should read as "this button's text, spinning",
+   not always-blue, so it still looks right on a `danger` button. */
+.ui-button-loading .ui-spinner-ring {
+  border-color: currentColor;
+  border-top-color: transparent;
+  opacity: 0.7;
+}
 .ui-link {
   padding: 0;
   font: inherit;
@@ -397,6 +404,31 @@
 @keyframes ui-spin {
   to {
     transform: rotate(360deg);
+  }
+}
+/* Base (classic-skin) placeholder; the mac skin re-tints this with its own design tokens. */
+.ui-skeleton {
+  display: inline-block;
+  vertical-align: middle;
+  border-radius: 4px;
+  background: linear-gradient(
+    90deg,
+    var(--gitext-background-alt, #f0f0f0) 25%,
+    var(--gitext-border-subtle, #e6e6e6) 37%,
+    var(--gitext-background-alt, #f0f0f0) 63%
+  );
+  background-size: 400% 100%;
+  animation: ui-shimmer 1.4s ease infinite;
+}
+.ui-skeleton-circle {
+  border-radius: 50%;
+}
+@keyframes ui-shimmer {
+  0% {
+    background-position: 100% 50%;
+  }
+  100% {
+    background-position: 0 50%;
   }
 }
 
