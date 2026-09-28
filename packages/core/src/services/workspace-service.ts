@@ -174,6 +174,11 @@ export class WorkspaceService {
     return this.currentRepoId === undefined ? undefined : this.sessions.get(this.currentRepoId);
   }
 
+  /** Every repo with an open session, oldest first (insertion order) — the multi-repo sidebar's row list. */
+  listOpen(): readonly string[] {
+    return [...this.sessions.keys()];
+  }
+
   onCurrentChanged(listener: (session: RepositorySession | undefined) => void): Unsubscribe {
     return this.currentChanged.subscribe(listener);
   }

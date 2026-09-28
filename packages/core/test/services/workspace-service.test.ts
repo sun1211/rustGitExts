@@ -48,6 +48,15 @@ describe("WorkspaceService", () => {
     expect(history.getRecent().map((e) => e.path)).toEqual(["/repo-a"]);
   });
 
+  it("listOpen reports every open session, oldest first, and drops closed ones", () => {
+    const { workspace } = makeWorkspace();
+    workspace.openRepository("/repo-a");
+    workspace.openRepository("/repo-b");
+    expect(workspace.listOpen()).toEqual(["/repo-a", "/repo-b"]);
+    workspace.closeRepository("/repo-a");
+    expect(workspace.listOpen()).toEqual(["/repo-b"]);
+  });
+
   it("notifies onCurrentChanged listeners", () => {
     const { workspace } = makeWorkspace();
     const seen: (string | undefined)[] = [];
