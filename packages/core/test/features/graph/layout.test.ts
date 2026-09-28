@@ -101,6 +101,65 @@ describe("layoutRevisionGraph", () => {
   });
 });
 
+describe("layoutRevisionGraph lane leak (C2)", () => {
+  const rev = (objectId: string, ...parents: string[]) => ({ objectId, parentIds: parents, subject: objectId }) as unknown as Parameters<typeof layoutRevisionGraph>[0][number];
+
+  it("frees both lanes when two lanes converge on the same parent (the 'merge main into feature' shape)", () => {
+    // a (parents b, c) → lane 0 / lane 1 for c. c and b both eventually need "d"; b's row bends its
+    // edge into c's lane instead of leaving a second, permanently-waiting lane behind.
+    const rows = layoutRevisionGraph([rev("a", "b", "c"), rev("c", "d"), rev("b", "d"), rev("d", "e"), rev("e")]);
+    const [a, c, b, d, e] = rows;
+    expect(a?.laneCount).toBe(2);
+    // Once "d" is reached, only the one lane still waiting for it (not two) should remain occupied.
+    expect(d?.passThroughLanes).toEqual([]);
+    expect(e?.passThroughLanes).toEqual([]);
+    void b;
+    void c;
+  });
+
+  it("shrinks laneCount back down once every concurrent branch has fully merged, instead of staying at its historic peak", () => {
+    // 8 short-lived feature branches off the same root, all merged back into main one at a time,
+    // then a long linear tail with nothing left concurrent. `lanes.length` (an implementation
+    // detail: freed slots are marked unused, never popped) would stay at its widest point forever;
+    // `laneCount` must reflect only lanes still actually waited-for at each row.
+    const revisions: Parameters<typeof layoutRevisionGraph>[0][number][] = [rev("root")];
+    const featureTips: string[] = [];
+    let mainTip = "root";
+    for (let branch = 0; branch < 8; branch += 1) {
+      let tip = mainTip;
+      for (let step = 0; step < 3; step += 1) {
+        const next = `f${branch}-${step}`;
+        revisions.push(rev(next, tip));
+        tip = next;
+      }
+      featureTips.push(tip);
+    }
+    for (const [index, tip] of featureTips.entries()) {
+      const merge = `merge${index}`;
+      revisions.push(rev(merge, mainTip, tip));
+      mainTip = merge;
+    }
+    for (let step = 0; step < 20; step += 1) {
+      const next = `tail${step}`;
+      revisions.push(rev(next, mainTip));
+      mainTip = next;
+    }
+    // Children-before-parents order, as `git log` produces (this array was built parent-after-child,
+    // starting with "root" first so it lands last once reversed).
+    const ordered = [...revisions].reverse();
+    const rows = layoutRevisionGraph(ordered);
+    const peak = Math.max(...rows.map((row) => row.laneCount));
+    // Rows are newest-first (as `git log` emits them), so the fully-converged region — long after
+    // every feature branch merged — is at the *start* of the array, not the end.
+    const convergedRows = rows.slice(0, 5);
+    expect(peak).toBeGreaterThan(1);
+    for (const row of convergedRows) {
+      expect(row.laneCount).toBeLessThanOrEqual(1);
+    }
+  });
+
+});
+
 describe("layoutRevisionGraph lane colors (original LaneInfo)", () => {
   const rev = (objectId: string, ...parents: string[]) => ({ objectId, parentIds: parents, subject: objectId }) as unknown as Parameters<typeof layoutRevisionGraph>[0][number];
 

@@ -23,7 +23,9 @@ export interface GraphRow {
   readonly lane: number;
   /** One lane index per parent, in `parentIds` order — where each edge is drawn to. */
   readonly parentLanes: readonly number[];
-  /** Lanes in use at this row (including freed-but-not-yet-reclaimed ones); drives canvas width. */
+  /** Lanes actually in use at this row (the highest occupied index + 1, not the array's historic
+   *  high-water mark) — drives canvas width. Shrinks back down once branches fully converge (C2),
+   *  instead of staying at whatever the widest point in history ever needed. */
   readonly laneCount: number;
   /** True when no earlier row expects this commit as a parent — a branch tip, so its lane has no incoming edge from above. */
   readonly isBranchTip: boolean;
@@ -86,7 +88,7 @@ export function layoutRevisionGraph(revisions: readonly GitRevision[], colorCoun
       laneColors[ownLane] = undefined;
     }
 
-    rows.push({ objectId: revision.objectId, lane: ownLane, parentLanes, laneCount: lanes.length, isBranchTip, passThroughLanes, nodeColor, parentColors, passThroughColors });
+    rows.push({ objectId: revision.objectId, lane: ownLane, parentLanes, laneCount: highestActiveLane(lanes), isBranchTip, passThroughLanes, nodeColor, parentColors, passThroughColors });
   }
   return rows;
 }
@@ -134,6 +136,21 @@ function nearestFreeLane(lanes: readonly (ObjectId | undefined)[], near: number)
     }
   }
   return best;
+}
+
+/**
+ * The width actually needed right now: one past the highest lane index still holding a waiting id.
+ * `lanes.length` itself only ever grows (freed slots are marked `undefined` and reused, never
+ * popped), so using it directly for `laneCount` would leave the graph permanently as wide as its
+ * widest historical point, long after every branch that caused it has fully converged (C2).
+ */
+function highestActiveLane(lanes: readonly (ObjectId | undefined)[]): number {
+  for (let index = lanes.length - 1; index >= 0; index -= 1) {
+    if (lanes[index] !== undefined) {
+      return index + 1;
+    }
+  }
+  return 0;
 }
 
 /**
