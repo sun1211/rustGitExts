@@ -109,14 +109,26 @@ export function diffNumstat(options: DiffOptions = {}): GitCommand {
   return readCommand(builder.toArgv());
 }
 
-/** `git diff` full unified patch for one file between two sides. */
-export function diffFile(path: string, options: DiffOptions & { readonly contextLines?: number } = {}): GitCommand {
+/**
+ * `git diff` full unified patch for one file between two sides. `noIndex` is for an untracked
+ * file: it isn't in the index or any tree, so a normal `git diff` shows nothing for it — diffing
+ * it against git's own `/dev/null` (recognized specially by git itself, not the filesystem, so
+ * this works the same on Windows) instead produces the usual "whole file added" patch, which the
+ * viewer already knows how to render (the same shape git already produces for a newly *staged*
+ * file).
+ */
+export function diffFile(path: string, options: DiffOptions & { readonly contextLines?: number; readonly noIndex?: boolean } = {}): GitCommand {
   const builder = new ArgumentBuilder();
   builder
     .add("diff")
+    .addWhen(options.noIndex === true, "--no-index")
     .addWhen(options.staged === true, "--cached")
     .addWhen(options.contextLines !== undefined, `-U${options.contextLines}`)
     .addWhen(whitespaceFlag(options.whitespace) !== undefined, whitespaceFlag(options.whitespace) ?? "");
+  if (options.noIndex === true) {
+    builder.addPaths(["/dev/null", path]);
+    return readCommand(builder.toArgv());
+  }
   builder.addAll(options.fromRevision, options.toRevision);
   builder.addPaths([path]);
   return readCommand(builder.toArgv());

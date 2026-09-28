@@ -296,8 +296,10 @@ export class GitModule {
     return parseDiffNumstat(result.stdout);
   }
 
-  async getDiffContent(path: string, options: DiffOptions & { readonly contextLines?: number } = {}): Promise<string> {
-    const result = await this.execute(commands.diffFile(path, options));
+  async getDiffContent(path: string, options: DiffOptions & { readonly contextLines?: number; readonly noIndex?: boolean } = {}): Promise<string> {
+    // `diff --no-index` exits 1 (not 0) when the two sides differ — the norm for this untracked-file
+    // case, not an error — so it must be explicitly accepted, unlike every other (indexed) diff form.
+    const result = await this.execute(commands.diffFile(path, options), options.noIndex === true ? { acceptExitCodes: [1] } : {});
     return result.stdout;
   }
 

@@ -73,6 +73,8 @@ export type EngineCapabilities = Readonly<Record<EngineFeature, EngineCapability
 export interface DiffRequest extends DiffOptions {
   readonly path: string;
   readonly contextLines?: number;
+  /** Untracked file: diff it against git's `/dev/null` instead of the index (see `commands.diffFile`). */
+  readonly noIndex?: boolean;
 }
 export interface DiffResult {
   readonly patch: string;

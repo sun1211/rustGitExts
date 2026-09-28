@@ -67,6 +67,10 @@ describe("diffFile whitespace and context options", () => {
     expect(diffFile("a.txt", { whitespace: "change" }).argv).toContain("-b");
     expect(diffFile("a.txt", { whitespace: "eol" }).argv).toContain("--ignore-space-at-eol");
   });
+
+  it("diffs an untracked file against /dev/null with --no-index instead of a revision range", () => {
+    expect(diffFile("a.txt", { noIndex: true }).argv).toEqual(["diff", "--no-index", "--", "/dev/null", "a.txt"]);
+  });
 });
 
 describe("diffNumstat", () => {
