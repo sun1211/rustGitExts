@@ -20,7 +20,7 @@
     "test:integration": "turbo run test:integration",
     "test:e2e": "pnpm --filter @gitext/desktop build && pnpm --filter @gitext/desktop test:e2e",
     "test:e2e:visual": "pnpm --filter @gitext/desktop build && pnpm --filter @gitext/desktop test:visual",
-    "check": "pnpm boundaries && turbo run typecheck lint test",
+    "check": "pnpm boundaries && turbo run typecheck lint test && pnpm lint:render",
     "boundaries": "depcruise packages apps --config .dependency-cruiser.cjs",
     "format": "prettier -w .",
     "format:check": "prettier -c ."
