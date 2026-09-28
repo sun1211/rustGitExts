@@ -91,7 +91,7 @@ function buildSession(workingDir: string, repository: GitRepository, clock: Cloc
     staging: new StagingService(operations),
     branch: new BranchService(operations),
     tag: new TagService(operations),
-    checkout: new CheckoutService(operations),
+    checkout: new CheckoutService(repository, operations),
     stash: new StashService(repository, operations),
     reset: new ResetService(operations),
     clean: new CleanService(operations),
