@@ -19,6 +19,7 @@
     "test:browser": "turbo run test:browser",
     "test:integration": "turbo run test:integration",
     "test:e2e": "pnpm --filter @gitext/desktop build && pnpm --filter @gitext/desktop test:e2e",
+    "check:e2e-coverage": "node apps/desktop/scripts/check-e2e-coverage.mjs",
     "test:e2e:visual": "pnpm --filter @gitext/desktop build && pnpm --filter @gitext/desktop test:visual",
     "check": "pnpm boundaries && turbo run typecheck lint test && pnpm lint:render",
     "boundaries": "depcruise packages apps --config .dependency-cruiser.cjs",
