@@ -161,7 +161,8 @@ export function pushMultiple(remote: string, refs: readonly PushRef[]): GitComma
   builder.add("push").add("--progress").add(toPosixPath(remote).trim());
   for (const ref of refs) {
     if (ref.delete === true && ref.remoteBranch !== undefined) {
-      builder.add(`:refs/heads/${ref.remoteBranch}`);
+      // A fully qualified ref (`refs/tags/v1`, used to delete a remote tag) must not get another `refs/heads/` in front
+      builder.add(ref.remoteBranch.startsWith("refs/") ? `:${ref.remoteBranch}` : `:refs/heads/${ref.remoteBranch}`);
       continue;
     }
     builder.add(forcePushToken(ref.force ?? "none"));

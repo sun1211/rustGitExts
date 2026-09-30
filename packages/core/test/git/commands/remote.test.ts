@@ -80,6 +80,14 @@ describe("pushMultiple", () => {
     const cmd = pushMultiple("origin", [{ localBranch: "a", remoteBranch: "a", force: "force-with-lease" }]);
     expect(cmd.argv).toContain("--force-with-lease");
   });
+  it("deletes a remote branch by its short name", () => {
+    expect(pushMultiple("origin", [{ localBranch: "", remoteBranch: "old", delete: true }]).argv).toContain(":refs/heads/old");
+  });
+  it("deletes a remote tag through its fully qualified ref, without a second refs/heads/ prefix", () => {
+    const argv = pushMultiple("origin", [{ localBranch: "", remoteBranch: "refs/tags/v1", delete: true }]).argv;
+    expect(argv).toContain(":refs/tags/v1");
+    expect(argv.join(" ")).not.toContain("refs/heads/refs/tags");
+  });
 });
 
 describe("clone", () => {
