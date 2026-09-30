@@ -8,7 +8,7 @@ Two automatic checks keep this page honest:
 
 - **`pnpm check:e2e-coverage`** fails when a `data-testid` / `testId` in the UI is used by no e2e file and is
   not allow-listed with a reason in `e2e/coverage-allowlist.json` (no display needed; run it in CI and before a PR).
-- Every open defect has an `it.fails` test, see [`known-defects.md`](known-defects.md).
+- Every open defect would have an `it.fails` test (none open now), see [`known-defects.md`](known-defects.md).
 
 Legend: **classic** = Windows/Linux layout (runs everywhere); **mac** = macOS-only suites (skipped elsewhere).
 "Also" lists suites that touch the element incidentally.
@@ -102,4 +102,4 @@ revert/rebase/bisect), `auto-refresh.test.ts`, `branch-checkout-external.test.ts
 | Windows behavior | Windows is not in the CI matrix yet | manual |
 | Loading skeletons, the startup splash, the "opening…" overlay | on screen for milliseconds | allow-listed in `e2e/coverage-allowlist.json` |
 | Features that are not built (embedded console, plugins, forge integration, i18n catalogs, 3-way merge view, go-to-line…) | see checklist §27 | n/a |
-| The defects in [`known-defects.md`](known-defects.md) | each has an `it.fails` test of the correct behavior | that page |
+| Defects found by the suites | all fixed; a new one gets an `it.fails` test until fixed | [`known-defects.md`](known-defects.md) |

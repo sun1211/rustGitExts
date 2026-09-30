@@ -6,23 +6,12 @@ that were **fixed** (with the test that now guards them), and the ones that are 
 
 ## Open defects: tests that are expected to fail (`it.fails`)
 
-An open defect has a test written for the **correct** behavior and marked `it.fails(...)`. While the
-defect exists the test "passes" (the failure is expected). The day someone fixes the defect, that test
-starts failing with *"Expect test to fail"*: change `it.fails` to `it`, delete the row below, and the
-fix is now guarded. Search the suites for `KNOWN DEFECT (docs/testing/known-defects.md #N)`.
+**None at the moment.** Every defect the suites found has been fixed and its test is a plain `it`.
 
-| # | Defect | Test that will turn red when it is fixed | Checklist |
-|---|---|---|---|
-| 1 | **Opening a folder that does not exist, or that is not a git repository, opens an empty browse window** ("(no branch)", no commits) instead of showing an error. `WorkspaceService.openRepository` never validates the folder. | `dashboard.test.ts`: "a repository whose folder is gone shows an error…" and "Open repository with a folder that is not a repository shows an alert…" | §16, §20 |
-| 2 | **Inputs in `FormRow` have no accessible name** unless the caller passes `ariaLabel` (e.g. Create branch's *name* and *start point*): the caption is a plain `<span>`, not a `<label>`. Screen readers announce an unnamed field. | `app-dialogs.test.ts`: "every input has an accessible name" | §1 |
-| 3 | **"Select in left panel"** (grid context menu) only copies the ref names to the clipboard; it does not select the node in the left panel. | `revision-grid.test.ts`: "Select in left panel selects the ref's node…" | §6.1 |
-| 4 | **Notes are never read back.** The commit info does not show a commit's note, and *Add notes…* opens empty, so saving overwrites an existing note blindly. | `lower-pane.test.ts`: "a saved note is shown in the commit info and pre-fills the editor" | §7.1, §14 |
-| 5 | **Diff tab ▸ Group files ▸ Dense tree** never gets its check mark and changes nothing: the option cannot be turned on. | `lower-pane.test.ts`: "Dense tree turns on…" | §7.4 |
-| 6 | **Alt+↓ / Alt+↑ (next / previous hunk)** are in the keymap and on the Hotkeys page, but nothing handles them. | `hotkeys-defaults.test.ts`: "Alt+↓ and Alt+↑ move between hunks of the diff" | §19 |
-| 7 | **Ctrl+Enter inside the commit dialog opens a second commit dialog** (it is bound in both the Browse and the Commit scope and both fire). | `hotkeys-defaults.test.ts`: "Ctrl+Enter inside the commit dialog does not open a second commit dialog" | §19 |
-| 8 | **`amendCommit` (Ctrl+Shift+Enter)** has no handler: nothing happens. | `hotkeys-defaults.test.ts`: "Ctrl+Shift+Enter amends the last commit…" | §10, §19 |
-| 9 | **A patch that stops half-way in `git am`** (hunks do not apply) leaves `.git/rebase-apply` but the window shows no banner, so the UI offers no Continue / Skip / Abort. | `misc-components.test.ts`: "Apply patch that stops half-way shows the banner…" | §14 |
-| 10 | **Commit dialog ▸ "Solve merge conflicts"** (shown during a conflicted merge) only pops a toast saying "Use Commands → Solve merge conflicts…" instead of opening the resolver. | `tools-dialogs.test.ts`: "the commit dialog's Solve merge conflicts button opens the resolver" | §10 |
+The mechanism stays for the next one: write the test for the **correct** behavior as `it.fails(...)` with a
+`KNOWN DEFECT (docs/testing/known-defects.md #N)` comment and add a row here. It passes while the defect
+exists; the day the defect is fixed it fails with *"Expect test to fail"*, and you change it to `it` and
+move the row to the table below.
 
 ## Fixed while writing the tests
 
@@ -36,6 +25,16 @@ end-to-end test that found it.
 | **Show in folder / Open on an absolute path** (a worktree, from the left panel) revealed `<repo>/<absolute path>` because the main process used `path.join` where `path.resolve` was needed. | `main/service-map.ts` `showInFolder` and `openPath` use `resolve`. | e2e `left-panel.test.ts` ("a worktree offers … Show in folder") |
 | **The File tree tab's context menu never appeared** (the component created the menu but never rendered it). | `file-tree-tab.tsx` renders `menu.element`. | e2e `lower-pane.test.ts` ("the file's context menu offers Copy path, File history and Blame") |
 | **Delete tag also from the remote** did nothing on the remote: it ran `git push origin :refs/heads/refs/tags/<tag>`. | `git/commands/remote.ts` `pushMultiple` uses a fully qualified `refs/…` name as given. | unit `git/commands/remote.test.ts`; e2e `revision-dialogs.test.ts` ("Delete tag also from the remote") |
+| **Opening a missing folder, or a folder that is not a git repository**, opened an empty window ("(no branch)", no commits). | `main/service-map.ts` `openRepository` checks the folder exists and that `git rev-parse --git-dir` (through core's `revParse`) succeeds; the Dashboard shows the error inline, other entry points show an alert. | e2e `dashboard.test.ts` (vanished folder, not a repository) |
+| **Inputs in `FormRow` had no accessible name.** | `ui-dom/controls.tsx`: the row is a `<label>`, so its caption names the field. | e2e `app-dialogs.test.ts` ("every input has an accessible name") |
+| **"Select in left panel"** only copied the ref names. | The browse context gained `selectInLeftPanel` / `leftPanelRequest`; the tree opens the section, remote and folders and selects the nodes. | e2e `revision-grid.test.ts` |
+| **Notes were never read back** (commit info, Add notes… opened empty, saving overwrote the old note). | Core `GitModule.getRevision` reads `git notes show` (`commands.notesShow`); the commit info shows a *Notes* block. | unit `git/module.test.ts`; e2e `lower-pane.test.ts` |
+| **Dense tree "never checks".** | Not a product bug: the option is **on by default**, so the test's one click turned it off. The test now asserts the default and the toggle. | e2e `lower-pane.test.ts` |
+| **Alt+↓ / Alt+↑ (next / previous hunk)** had no handler. | `FileViewer` registers the FileViewer-scope hotkeys and scrolls the neighbouring hunk to the top (only the viewer under the pointer or with focus reacts). | e2e `hotkeys-defaults.test.ts` |
+| **Ctrl+Enter in the commit dialog opened a second commit dialog.** | The dialog resolves the Commit-scope keymap itself and stops the key (`stopPropagation`) so the Browse handler never sees it. | e2e `hotkeys-defaults.test.ts` |
+| **`amendCommit` (Ctrl+Shift+Enter)** did nothing. | Same handler: commits with `amend` forced, keeping the last message when the box is empty, after the usual confirmation. | e2e `hotkeys-defaults.test.ts` |
+| **A patch that stopped half-way in `git am`** showed no banner. | `GitModule.getState` reports `applying-mailbox` while `git am --show-current-patch` succeeds (`commands.amInProgress`). | unit `git/module.test.ts`; e2e `misc-components.test.ts` |
+| **Commit dialog ▸ "Solve merge conflicts"** only showed a toast. | The button opens the conflict resolver. | e2e `tools-dialogs.test.ts` |
 | Stale test: *Repository ▸ Close* now asks for confirmation; `settings-dashboard.test.ts` never answered it, so four Dashboard tests failed on a clean checkout. | Test answers the confirmation. | `settings-dashboard.test.ts` |
 
 ## Observed, not asserted (needs a product decision)

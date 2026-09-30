@@ -240,6 +240,20 @@ export function revParse(args: readonly string[]): GitCommand {
   return readCommand(["rev-parse", ...args]);
 }
 
+/**
+ * `git am --show-current-patch=diff`: exits 0 only while a `git am` session is stopped mid-way (there is
+ * no pseudo-ref for it, unlike merge/cherry-pick/revert/rebase), and 128 ("Resolve operation not in
+ * progress") otherwise, so the exit code is the signal. The diff output is ignored.
+ */
+export function amInProgress(): GitCommand {
+  return readCommand(["am", "--show-current-patch=diff"]);
+}
+
+/** `git notes show` for the note attached to one commit (exit code 1 when it has none). */
+export function notesShow(objectId: string): GitCommand {
+  return readCommand(["notes", "show", objectId]);
+}
+
 /** `git describe` for the commit-info panel's "described as" field. */
 export function describe(revision: string, options: { readonly tags?: boolean; readonly always?: boolean } = {}): GitCommand {
   const builder = new ArgumentBuilder();

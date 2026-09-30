@@ -11,7 +11,7 @@ check that every component and flow is covered, and how to use them to verify a 
 | [`suites.md`](suites.md) | You want to know which suite covers which feature (all 40 e2e files, with counts) and the test-id map |
 | [`coverage-matrix.md`](coverage-matrix.md) | You ask "is this component / function / flow tested end to end, and where?" |
 | [`verification-checklist.md`](verification-checklist.md) | You want to **check the tests themselves**: every suite (old and new) ticked green, audits run, expected failures still expected |
-| [`known-defects.md`](known-defects.md) | You want the bugs the tests found: fixed ones and the open ones that have an expected-to-fail test |
+| [`known-defects.md`](known-defects.md) | You want the bugs the tests found (all fixed now) and how to record a new one |
 | [`release-verification.md`](release-verification.md) | You are about to release: step-by-step verification, automated and manual |
 | [`troubleshooting.md`](troubleshooting.md) | A test hangs, flakes or fails in a strange way |
 
@@ -28,7 +28,7 @@ The end-to-end suites drive the **real built app** through its UI and check the 
 - **Whole flows**: clone → branch → commit → push → amend → force push → merge → tag → clean up; conflicts (merge, rebase) resolved, continued or aborted; history editing and recovery; open / close / reopen.
 - The macOS layout has its own suites (native menu, native UI, design refresh, screenshots, packaged app); they only run on a Mac.
 
-Numbers, per file, are in [`suites.md`](suites.md): **651 e2e tests in 40 files** (582 run on Linux, 69 are macOS-only) plus the unit tests.
+Numbers, per file, are in [`suites.md`](suites.md): **653 e2e tests in 40 files** (582 run on Linux, 69 are macOS-only) plus the unit tests.
 [`coverage-matrix.md`](coverage-matrix.md) maps each element to its suite, and `pnpm check:e2e-coverage`
 fails if a UI control is not touched by any e2e test.
 
@@ -70,6 +70,6 @@ There is no single script. The automation is:
 
 ## Expected failures
 
-A test written with `it.fails(...)` asserts the **correct** behavior of something that is broken today: it
+None are open today. A test written with `it.fails(...)` asserts the **correct** behavior of something that is broken today: it
 passes while the bug exists and turns red when somebody fixes it, which is the signal to turn it into a
 plain `it`. All of them are listed, with the fixed defects, in [`known-defects.md`](known-defects.md).

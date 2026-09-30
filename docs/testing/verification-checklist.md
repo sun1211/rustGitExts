@@ -21,7 +21,7 @@ Record: date ______  commit ______  OS ______  git ______  Node ______  Electron
 | 1 | `pnpm check` | boundaries, typecheck (includes the e2e files), lint, all unit tests green | [ ] |
 | 2 | `pnpm lint:render` | no output beyond the banner | [ ] |
 | 3 | `pnpm boundaries` | no violations | [ ] |
-| 4 | `pnpm check:e2e-coverage` | "399 static test ids… 0 problems": every UI test id is used by an e2e test or allow-listed | [ ] |
+| 4 | `pnpm check:e2e-coverage` | "400 static test ids… 0 problems": every UI test id is used by an e2e test or allow-listed | [ ] |
 | 5 | `pnpm --filter @gitext/core test` | ~600 tests; includes the regression tests for the defects fixed in [`known-defects.md`](known-defects.md) (reflog order, URL redaction, remote tag deletion) | [ ] |
 
 ## 2. Every e2e suite, old and new
@@ -64,7 +64,7 @@ re-run one: `cd apps/desktop && npx vitest run --config vitest.e2e.config.ts e2e
 
 ## 4. Expected failures are still expected
 
-- [ ] `grep -rn 'it\.fails("' apps/desktop/e2e | wc -l` equals the number of open rows in [`known-defects.md`](known-defects.md) (10 open defects → 11 tests, defect 1 has two)
+- [ ] `grep -rn 'it\.fails(' apps/desktop/e2e | wc -l` equals the number of open rows in [`known-defects.md`](known-defects.md) (none open today: 0)
 - [ ] If an `it.fails` test now reports *"Expect test to fail"*, the defect was fixed: change it to `it`, delete its row
 - [ ] New defects found during this run are added to `known-defects.md` with a test
 

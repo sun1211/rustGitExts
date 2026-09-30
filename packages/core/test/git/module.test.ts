@@ -83,7 +83,7 @@ describe("GitModule refs freshness", () => {
 
 describe("GitModule.getState", () => {
   it("returns clean when no operation pseudo-refs exist and no bisect is in progress", async () => {
-    const runner = new FakeGitRunner([fail(1), fail(1), fail(1), fail(1), fail(1)]);
+    const runner = new FakeGitRunner([fail(1), fail(1), fail(1), fail(1), fail(1), fail(128)]);
     expect(await makeModule(runner).getState()).toEqual({ kind: "clean" });
   });
 
@@ -163,5 +163,35 @@ describe("GitModule.fillCredential", () => {
     const onCredentialPrompt = async () => "answer";
     await makeModule(runner).fillCredential("https://example.com/repo.git", { onCredentialPrompt });
     expect(runner.calls[0]?.interactive?.onCredentialPrompt).toBe(onCredentialPrompt);
+  });
+});
+
+describe("GitModule.getRevision notes", () => {
+  const h = "a".repeat(40);
+  const record = [h, "b".repeat(40), "", "0", "0", "Alice", "a@x.com", "Alice", "a@x.com", "Subject"].join("\n");
+
+  it("reads the commit's note with `git notes show`", async () => {
+    const runner = new FakeGitRunner([ok(`${record}\0`), ok("Reviewed\n")]);
+    const revision = await makeModule(runner).getRevision(h as never);
+    expect(revision?.notes).toBe("Reviewed");
+    expect(runner.calls[1]?.argv).toEqual(expect.arrayContaining(["notes", "show", h]));
+  });
+
+  it("a commit without a note (exit code 1) has empty notes, not an error", async () => {
+    const runner = new FakeGitRunner([ok(`${record}\0`), fail(1, "error: no note found for object")]);
+    expect((await makeModule(runner).getRevision(h as never))?.notes).toBe("");
+  });
+});
+
+describe("GitModule.getState applying-mailbox", () => {
+  // getState probes MERGE_HEAD, CHERRY_PICK_HEAD, REVERT_HEAD, REBASE_HEAD, bisect, then `am`
+  const missing = fail(1);
+  it("reports applying-mailbox when `git am --show-current-patch` succeeds", async () => {
+    const runner = new FakeGitRunner([missing, missing, missing, missing, missing, ok("diff --git a b\n"), ok("")]);
+    expect(await makeModule(runner).getState()).toEqual({ kind: "applying-mailbox", hasConflicts: false });
+  });
+  it("is clean when no `git am` session is in progress (exit 128)", async () => {
+    const runner = new FakeGitRunner([missing, missing, missing, missing, missing, fail(128, "Resolve operation not in progress")]);
+    expect(await makeModule(runner).getState()).toEqual({ kind: "clean" });
   });
 });

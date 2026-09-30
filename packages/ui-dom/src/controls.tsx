@@ -487,16 +487,20 @@ export interface FormRowProps {
   readonly hint?: string | undefined;
 }
 
-/** One label + control row of a two-column form (the original's `TableLayoutPanel` label/field pair). */
+/**
+ * One label + control row of a two-column form (the original's `TableLayoutPanel` label/field pair).
+ * The row is a `<label>` so the caption names the row's (first) control for assistive technology and
+ * clicking the caption focuses it; controls that set their own `aria-label` keep that name.
+ */
 export function FormRow(props: FormRowProps): ReactElement {
   return (
-    <div className="ui-form-row">
+    <label className="ui-form-row">
       <span className="ui-form-label">{renderRowLabel(props.label)}</span>
       <span className="ui-form-field">
         {props.children}
         {renderHint(props.hint)}
       </span>
-    </div>
+    </label>
   );
 }
 

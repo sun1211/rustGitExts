@@ -5,7 +5,7 @@ skip elsewhere. Feature-by-feature and component-by-component coverage is in
 [`coverage-matrix.md`](coverage-matrix.md); the tick-list to run and sign off is
 [`verification-checklist.md`](verification-checklist.md).
 
-Totals at the last full run (Linux, 4 parallel Electron apps): **651 tests in 40 files**, of which 582 run
+Totals at the last full run (Linux, 4 parallel Electron apps): **653 tests in 40 files**, of which 582 run
 on Linux and 69 are macOS-only (skipped). Plus ~600 core, ~30 ui-dom and ~10 desktop unit tests
 ([`overview.md`](overview.md)). The numbers are printed by each command.
 
@@ -63,7 +63,7 @@ on Linux and 69 are macOS-only (skipped). Plus ~600 core, ~30 ui-dom and ~10 des
 
 ## Open defects and expected failures
 
-Some tests are written with `it.fails`: they assert the **correct** behavior of a feature that is broken
+No test is written with `it.fails` today (every defect found is fixed). The pattern: a test written with `it.fails`: they assert the **correct** behavior of a feature that is broken
 today. They count as passing while the defect exists and turn red when it is fixed (then make them plain
 `it`). The list, with the fixed defects, is in [`known-defects.md`](known-defects.md).
 

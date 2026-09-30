@@ -166,11 +166,21 @@ export class GitModule {
     if (isBisecting) {
       return { kind: "bisecting" };
     }
+    // Checked last: it is the only probe that spawns git only for this purpose, and the states above win when combined
+    if (await this.isApplyingMailbox()) {
+      return { kind: "applying-mailbox", hasConflicts: await this.hasUnmergedFiles() };
+    }
     return { kind: "clean" };
   }
 
   private async refExists(ref: string): Promise<boolean> {
     const result = await this.execute(commands.revParse(["--verify", "-q", ref]), { acceptExitCodes: [1, 128] });
+    return result.exitCode === 0;
+  }
+
+  /** A patch (`git am`) that stopped half-way, e.g. because its hunks do not apply: the UI offers Continue / Skip / Abort. */
+  private async isApplyingMailbox(): Promise<boolean> {
+    const result = await this.execute(commands.amInProgress(), { acceptExitCodes: [1, 128] });
     return result.exitCode === 0;
   }
 
@@ -236,7 +246,14 @@ export class GitModule {
 
   async getRevision(objectId: ObjectId): Promise<GitRevision | undefined> {
     const revisions = await this.getRevisions({ extraArgs: [objectId], maxCount: 1 });
-    return revisions[0];
+    const revision = revisions[0];
+    if (revision === undefined) {
+      return undefined;
+    }
+    // Notes are not part of the log format (most commits have none), so they are read per commit;
+    // `git notes show` exits 1 when the commit has no note, which is an empty string, not an error.
+    const note = await this.execute(commands.notesShow(objectId), { acceptExitCodes: [1] });
+    return { ...revision, notes: note.stdout.trim() };
   }
 
   async getMergeBase(revisions: readonly string[]): Promise<ObjectId | undefined> {

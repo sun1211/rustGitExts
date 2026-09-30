@@ -20,7 +20,7 @@ the release issue and tick as you go. Record the build/commit, macOS versions, a
 | 2 | `pnpm lint:render` | no output beyond the banner |
 | 3 | `pnpm boundaries` | “no dependency violations found” |
 | 4 | `pnpm check:e2e-coverage` and `pnpm --filter @gitext/desktop build` | no untested UI test id; build succeeds |
-| 5 | `pnpm --filter @gitext/desktop test:e2e` | every file passes (macOS: 40 files, 651 tests; Linux: 582 run, the 69 macOS-only tests are skipped). `it.fails` tests count as passing; see [`known-defects.md`](known-defects.md) |
+| 5 | `pnpm --filter @gitext/desktop test:e2e` | every file passes (macOS: 40 files, 653 tests; Linux: 582 run, the 69 macOS-only tests are skipped). `it.fails` tests count as passing; see [`known-defects.md`](known-defects.md) |
 | 6 | macOS: `pnpm --filter @gitext/desktop test:visual` | 4 pass. A failing diff is either a bug or an intended change: look at `test-results/*-diff.png`; if intended, re-record (`UPDATE_SNAPSHOTS=1`) and commit |
 | 7 | macOS: `pnpm --filter @gitext/desktop dist:mac:dir`, then `npx vitest run --config vitest.e2e.config.ts e2e/packaged-app.test.ts` (in `apps/desktop`) | packaged app passes |
 | 8 | CI: push the branch and wait for `.github/workflows/ci.yml` | `check`, `e2e` (Linux, macOS 13, macOS 14) and `packaged-mac` green |
