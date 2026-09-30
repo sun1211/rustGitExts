@@ -90,3 +90,24 @@ describe("RevisionService (H6: incremental 'load more')", () => {
     ]);
   });
 });
+
+describe("RevisionService: HEAD resolved with the page", () => {
+  it("returns HEAD's id from rev-parse, so a detached HEAD (no branch ref) is still found", async () => {
+    const repository = new FakeGitRepository();
+    repository.revisionBatches = [makeRevisions(3)];
+    const head = (2).toString(16).padStart(40, "0");
+    repository.executeResults = [{ kind: "succeeded", stdout: `${head}\n`, stderr: "", exitCode: 0 }];
+    const page = await new RevisionService(repository).getRevisions({ maxCount: 3 });
+    expect(page?.headId).toBe(head);
+    // HEAD's line also takes the first column
+    expect(page?.graph[1]?.lane).toBe(0);
+  });
+
+  it("leaves headId unset on an unborn branch", async () => {
+    const repository = new FakeGitRepository();
+    repository.revisionBatches = [makeRevisions(1)];
+    repository.executeResults = [{ kind: "failed", stdout: "", stderr: "", exitCode: 1 }];
+    const page = await new RevisionService(repository).getRevisions({ maxCount: 1 });
+    expect(page?.headId).toBeUndefined();
+  });
+});

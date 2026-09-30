@@ -268,4 +268,41 @@ describe("layoutRevisionGraph branch-family colors", () => {
     const [tip] = layoutRevisionGraph([rev("f", ["b"], [tagRef]), rev("b", [])]);
     expect(tip?.nodeColor).toBeLessThan(DEFAULT_GRAPH_COLOR_COUNT);
   });
+
+});
+
+describe("layoutRevisionGraph with priorityId (the checked-out commit)", () => {
+  const id = (hex: string) => parseObjectId(hex.repeat(40).slice(0, 40));
+
+  it("keeps the active line in lane 0 even when another branch is listed first", () => {
+    // e (another branch) is above the active line d → b → a; both fork from b
+    const rows = layoutRevisionGraph([rev("e", ["b"]), rev("d", ["b"]), rev("b", ["a"]), rev("a", [])], undefined, { priorityId: id("d") });
+    expect(rows.map((r) => r.lane)).toEqual([1, 0, 0, 0]);
+    expect(rows[1]?.isBranchTip).toBe(true);
+  });
+
+  it("joins a branch forking below the active tip at the fork commit's row, not earlier", () => {
+    const rows = layoutRevisionGraph([rev("e", ["b"]), rev("d", ["c"]), rev("c", ["b"]), rev("b", ["a"]), rev("a", [])], undefined, { priorityId: id("d") });
+    // e keeps its own lane beside the spine all the way down to b ...
+    expect(rows[0]?.parentLanes).toEqual([1]);
+    expect(rows[1]?.passThroughLanes).toEqual([1]);
+    expect(rows[2]?.passThroughLanes).toEqual([1]);
+    // ... and bends into b's node there
+    expect(rows[3]?.lane).toBe(0);
+    expect(rows[3]?.joinLanes).toEqual([1]);
+    expect(rows[3]?.isBranchTip).toBe(false);
+  });
+
+  it("never puts another branch in lane 0 above the active tip", () => {
+    const rows = layoutRevisionGraph([rev("9", ["8"]), rev("8", []), rev("d", ["a"]), rev("a", [])], undefined, { priorityId: id("d") });
+    expect(rows[0]?.lane).toBe(1);
+    expect(rows[1]?.lane).toBe(1);
+    expect(rows[2]?.lane).toBe(0);
+  });
+
+  it("lays out as before without a priorityId (no joins)", () => {
+    const rows = layoutRevisionGraph([rev("e", ["b"]), rev("d", ["b"]), rev("b", ["a"]), rev("a", [])]);
+    expect(rows.map((r) => r.lane)).toEqual([0, 1, 0, 0]);
+    expect(rows.every((r) => r.joinLanes.length === 0)).toBe(true);
+  });
 });

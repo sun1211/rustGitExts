@@ -269,7 +269,10 @@ export function DialogButtons(props: DialogButtonsProps): ReactElement {
   return (
     <>
       <span className="ui-dialog-footer-leading">{props.leading}</span>
-      {props.extra}
+      {/* While OK's action runs, the extra buttons (Load, Save, …) can't start a second one */}
+      <fieldset className="ui-dialog-footer-extra" disabled={props.isBusy === true}>
+        {props.extra}
+      </fieldset>
       {renderOk(props)}
       {renderCancel(props)}
     </>

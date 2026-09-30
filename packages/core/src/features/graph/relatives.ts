@@ -39,10 +39,12 @@ export interface GraphRowHighlight {
   readonly incomingRelative: boolean;
   /** One flag per `passThroughLanes` entry: does that vertical line belong to the active branch? */
   readonly passThroughRelative: readonly boolean[];
+  /** One flag per `joinLanes` entry: does that line, ending at this commit, belong to the active branch? */
+  readonly joinRelative: readonly boolean[];
 }
 
 /** Everything is highlighted: used when highlighting is off or the head is not loaded. */
-export const FULLY_RELATIVE: GraphRowHighlight = { isRelative: true, incomingRelative: true, passThroughRelative: [] };
+export const FULLY_RELATIVE: GraphRowHighlight = { isRelative: true, incomingRelative: true, passThroughRelative: [], joinRelative: [] };
 
 /**
  * Per-row highlight flags for the drawn lines. A lane is a line that continues down the graph;
@@ -52,7 +54,7 @@ export const FULLY_RELATIVE: GraphRowHighlight = { isRelative: true, incomingRel
  */
 export function computeGraphHighlight(revisions: readonly GitRevision[], rows: readonly GraphRow[], relatives: ReadonlySet<ObjectId> | undefined): readonly GraphRowHighlight[] {
   if (relatives === undefined) {
-    return rows.map((row) => ({ isRelative: true, incomingRelative: true, passThroughRelative: row.passThroughLanes.map(() => true) }));
+    return rows.map((row) => ({ isRelative: true, incomingRelative: true, passThroughRelative: row.passThroughLanes.map(() => true), joinRelative: row.joinLanes.map(() => true) }));
   }
   const laneRelative = new Map<number, boolean>();
   return rows.map((row, index) => {
@@ -60,6 +62,9 @@ export function computeGraphHighlight(revisions: readonly GitRevision[], rows: r
     const isRelative = revision !== undefined && relatives.has(revision.objectId);
     const incomingRelative = row.isBranchTip ? isRelative : (laneRelative.get(row.lane) ?? isRelative);
     const passThroughRelative = row.passThroughLanes.map((lane) => laneRelative.get(lane) ?? false);
+    // Lines joining this commit from beside it end here, so their lanes are free afterwards
+    const joinRelative = row.joinLanes.map((lane) => laneRelative.get(lane) ?? false);
+    row.joinLanes.forEach((lane) => laneRelative.delete(lane));
     // The commit's edges continue into its parents' lanes carrying this commit's relativity
     row.parentLanes.forEach((lane, parentIndex) => {
       // The first parent normally continues in this row's own lane, so nothing was there to keep; when it
@@ -75,7 +80,7 @@ export function computeGraphHighlight(revisions: readonly GitRevision[], rows: r
     if (row.parentLanes.length === 0) {
       laneRelative.delete(row.lane);
     }
-    return { isRelative, incomingRelative, passThroughRelative };
+    return { isRelative, incomingRelative, passThroughRelative, joinRelative };
   });
 }
 

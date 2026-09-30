@@ -12,6 +12,14 @@
  * tip whose name matches a known family (`feature/*`, `hotfix/*`, ...) instead gets that family's
  * fixed slot (`branch-family.ts`), trading the neighbor-distinctness guarantee for a color that means
  * the same thing everywhere — a deliberate deviation from the original, not a port.
+ *
+ * With `priorityId` (the checked-out commit), that commit's first-parent line — the active branch —
+ * always takes the first column: lane 0 is reserved for it, so the branch you are working on reads as
+ * the graph's straight spine and everything else branches off to its right. Only the active line's
+ * own commits ever put anything in lane 0; a branch whose parent is the next commit down lane 0 bends
+ * straight into it, while one forking from a commit further down keeps a lane of its own beside the
+ * spine and bends into lane 0 exactly at the fork commit's row (`joinLanes`) — never earlier, where it
+ * would look like a child of an unrelated commit of the active line.
  */
 import type { ObjectId } from "../../domain/primitives.js";
 import type { GitRevision } from "../../domain/models/revision.js";
@@ -37,34 +45,68 @@ export interface GraphRow {
   readonly parentColors: readonly number[];
   /** Color slot of each `passThroughLanes` line. */
   readonly passThroughColors: readonly number[];
+  /**
+   * Other lanes that end at this commit: lines that ran straight down beside the active line toward
+   * it and bend into its node in this row (see `GraphLayoutOptions.priorityId`). Empty otherwise.
+   */
+  readonly joinLanes: readonly number[];
+  /** Color slot of each `joinLanes` line. */
+  readonly joinColors: readonly number[];
 }
 
 /** The original's palette has 7 usable `GraphBranch` colors (the 8th slot is left empty). */
 export const DEFAULT_GRAPH_COLOR_COUNT = 7;
+
+export interface GraphLayoutOptions {
+  /** The checked-out commit: its first-parent chain is kept in lane 0 (see the module doc). */
+  readonly priorityId?: ObjectId | undefined;
+}
+
+/** The lane reserved for the priority (active) line. */
+const PRIORITY_LANE = 0;
+
+/**
+ * State of the reserved lane 0. `chain` holds the ids on the active line still to come; while it is
+ * non-empty lane 0 belongs to that line alone: only its commits sit there, and only they put their
+ * first parent (the next one on the line) there.
+ */
+interface Priority {
+  readonly chain: Set<ObjectId>;
+}
 
 /**
  * Lays out `revisions` (must already be in the order `git log` produced — children before
  * parents) into lanes. Pure and incremental-friendly: callers append new batches by re-running
  * with the previous batch's tail (Original: "incremental append", architect §4.3).
  */
-export function layoutRevisionGraph(revisions: readonly GitRevision[], colorCount: number = DEFAULT_GRAPH_COLOR_COUNT): readonly GraphRow[] {
+export function layoutRevisionGraph(revisions: readonly GitRevision[], colorCount: number = DEFAULT_GRAPH_COLOR_COUNT, options: GraphLayoutOptions = {}): readonly GraphRow[] {
   // `lanes[i]` holds the id this lane is waiting to see next (its next expected commit), or
   // `undefined` for a free lane a later revision may reuse.
   const lanes: (ObjectId | undefined)[] = [];
   // Color slot of each lane, kept in step with `lanes`
   const laneColors: (number | undefined)[] = [];
   const rows: GraphRow[] = [];
+  const priority = buildPriority(revisions, options.priorityId);
 
   for (const revision of revisions) {
-    const isBranchTip = lanes.indexOf(revision.objectId) === -1;
     const parentIds = revision.parentIds ?? [];
+    const isOnPriorityLine = priority.chain.has(revision.objectId);
+    // Lanes that waited beside the active line for this commit end here, bending into its node
+    const joinLanes = isOnPriorityLine ? lanes.flatMap((id, lane) => (id === revision.objectId && lane !== PRIORITY_LANE ? [lane] : [])) : [];
+    const joinColors = joinLanes.map((lane) => laneColors[lane] ?? 0);
+    for (const lane of joinLanes) {
+      lanes[lane] = undefined;
+      laneColors[lane] = undefined;
+    }
+    const isBranchTip = isOnPriorityLine ? lanes[PRIORITY_LANE] !== revision.objectId : lanes.indexOf(revision.objectId) === -1;
     // A fresh branch tip has no established lane yet, so prefer allocating it right next to where its
     // first parent is already expected (rather than the first free slot / a new column at the far end).
     // Otherwise the edge that joins the two lanes when the parent is reached (`connectParents`' "sibling
     // already expects this parent" case) has to bend across however many lanes happen to sit between an
     // arbitrarily-placed tip and that target, instead of a short hop — the long diagonal this fixes.
     const ownLaneHint = isBranchTip ? getLaneHint(lanes, parentIds[0]) : undefined;
-    const ownLane = findOrAllocateLane(lanes, revision.objectId, ownLaneHint);
+    // The active line always sits in its reserved lane
+    const ownLane = isOnPriorityLine ? PRIORITY_LANE : findOrAllocateLane(lanes, priority, revision.objectId, ownLaneHint);
     // A branch tip starts a new colored line; anything else continues the color of the line above
     if (isBranchTip) {
       laneColors[ownLane] = colorForBranchTip(revision, seedOf(revision.objectId) ^ seedOf(parentIds[0] ?? ""), colorCount, neighborColors(lanes, laneColors, ownLane));
@@ -80,7 +122,16 @@ export function layoutRevisionGraph(revisions: readonly GitRevision[], colorCoun
     }, []);
 
     const passThroughColors = passThroughLanes.map((lane) => laneColors[lane] ?? 0);
-    const { parentLanes, parentColors } = connectParents(lanes, laneColors, ownLane, nodeColor, parentIds, colorCount);
+    // Advance the active line before connecting parents, so this commit's first parent is the one
+    // lane 0 waits for next. When the line ends here (root, or its parent is beyond the loaded page)
+    // lane 0 is an ordinary lane again from now on.
+    if (isOnPriorityLine) {
+      priority.chain.delete(revision.objectId);
+      if (parentIds[0] === undefined || !priority.chain.has(parentIds[0])) {
+        priority.chain.clear();
+      }
+    }
+    const { parentLanes, parentColors } = connectParents(lanes, laneColors, priority, ownLane, nodeColor, parentIds, colorCount);
 
     // A root commit (no parents) frees its lane immediately; nothing will ever arrive in it.
     if (parentIds.length === 0) {
@@ -88,9 +139,41 @@ export function layoutRevisionGraph(revisions: readonly GitRevision[], colorCoun
       laneColors[ownLane] = undefined;
     }
 
-    rows.push({ objectId: revision.objectId, lane: ownLane, parentLanes, laneCount: highestActiveLane(lanes), isBranchTip, passThroughLanes, nodeColor, parentColors, passThroughColors });
+    rows.push({ objectId: revision.objectId, lane: ownLane, parentLanes, laneCount: Math.max(highestActiveLane(lanes), ...joinLanes.map((lane) => lane + 1)), isBranchTip, passThroughLanes, nodeColor, parentColors, passThroughColors, joinLanes, joinColors });
   }
   return rows;
+}
+
+/** The active line's ids (first parents from `priorityId`, as far as they are loaded). */
+function buildPriority(revisions: readonly GitRevision[], priorityId: ObjectId | undefined): Priority {
+  const chain = new Set<ObjectId>();
+  if (priorityId === undefined) {
+    return { chain };
+  }
+  const byId = new Map(revisions.map((revision) => [revision.objectId, revision]));
+  // Walk first parents only: that is the branch's own line, merged-in branches stay beside it
+  let current = byId.get(priorityId);
+  while (current !== undefined && !chain.has(current.objectId)) {
+    chain.add(current.objectId);
+    const firstParent = current.parentIds?.[0];
+    current = firstParent === undefined ? undefined : byId.get(firstParent);
+  }
+  return { chain };
+}
+
+/** Whether lane 0 is still reserved for the active line (see `Priority`). */
+function isPriorityReserved(priority: Priority): boolean {
+  return priority.chain.size > 0;
+}
+
+/**
+ * The lane another branch can join to reach `objectId`, or -1. Lane 0 counts too: only the active
+ * line ever writes it, so when it holds `objectId` that commit is the very next node down lane 0 and
+ * joining there is unambiguous. A branch forking from a commit further down the active line finds
+ * nothing (lane 0 waits for an earlier commit), keeps a lane of its own and joins at the fork row.
+ */
+function waitingLaneOf(lanes: readonly (ObjectId | undefined)[], objectId: ObjectId): number {
+  return lanes.indexOf(objectId);
 }
 
 /** The lane already waiting for `parentId` (a merge target to allocate near), if any and if it exists at all. */
@@ -98,34 +181,39 @@ function getLaneHint(lanes: readonly (ObjectId | undefined)[], parentId: ObjectI
   if (parentId === undefined) {
     return undefined;
   }
-  const lane = lanes.indexOf(parentId);
+  const lane = waitingLaneOf(lanes, parentId);
   return lane === -1 ? undefined : lane;
 }
 
 /** Reuses the lane already waiting for `objectId`, or allocates a free/new one (optionally near `hint`). */
-function findOrAllocateLane(lanes: (ObjectId | undefined)[], objectId: ObjectId, hint?: number): number {
-  const existing = lanes.indexOf(objectId);
+function findOrAllocateLane(lanes: (ObjectId | undefined)[], priority: Priority, objectId: ObjectId, hint?: number): number {
+  const existing = waitingLaneOf(lanes, objectId);
   if (existing !== -1) {
     return existing;
   }
-  return allocateLane(lanes, hint);
+  return allocateLane(lanes, priority, hint);
 }
 
 /** The free slot closest to `hint` (ties favor the lower index), or a brand-new lane appended at the end. */
-function allocateLane(lanes: (ObjectId | undefined)[], hint?: number): number {
-  const nearest = hint === undefined ? nearestFreeLane(lanes, 0) : nearestFreeLane(lanes, hint);
+function allocateLane(lanes: (ObjectId | undefined)[], priority: Priority, hint?: number): number {
+  // Other branches never take the reserved lane, even while it is still empty above the active line
+  const minLane = isPriorityReserved(priority) ? PRIORITY_LANE + 1 : 0;
+  const nearest = nearestFreeLane(lanes, hint ?? minLane, minLane);
   if (nearest !== -1) {
     return nearest;
   }
-  lanes.push(undefined);
+  // Pad up to the first usable lane so the new one is never the reserved slot
+  do {
+    lanes.push(undefined);
+  } while (lanes.length <= minLane);
   return lanes.length - 1;
 }
 
-/** Closest free (`undefined`) slot to `near`; ties resolve to the lower index (stable with the old leftmost-first pick when `near` is 0). */
-function nearestFreeLane(lanes: readonly (ObjectId | undefined)[], near: number): number {
+/** Closest free (`undefined`) slot to `near` from `minLane` on; ties resolve to the lower index (stable with the old leftmost-first pick when `near` is 0). */
+function nearestFreeLane(lanes: readonly (ObjectId | undefined)[], near: number, minLane: number): number {
   let best = -1;
   let bestDistance = Infinity;
-  for (let index = 0; index < lanes.length; index += 1) {
+  for (let index = minLane; index < lanes.length; index += 1) {
     if (lanes[index] !== undefined) {
       continue;
     }
@@ -163,6 +251,7 @@ function highestActiveLane(lanes: readonly (ObjectId | undefined)[]): number {
 function connectParents(
   lanes: (ObjectId | undefined)[],
   laneColors: (number | undefined)[],
+  priority: Priority,
   ownLane: number,
   nodeColor: number,
   parentIds: readonly ObjectId[],
@@ -171,8 +260,16 @@ function connectParents(
   const parentLanes: number[] = [];
   const parentColors: number[] = [];
   parentIds.forEach((parentId, index) => {
-    const waitingLane = lanes.indexOf(parentId);
-    if (index === 0 && waitingLane !== -1) {
+    // The active line runs straight down its reserved lane: a sibling branch also waiting for the
+    // parent is not joined here, it bends into the parent's node at the parent's own row
+    if (index === 0 && ownLane === PRIORITY_LANE && isPriorityReserved(priority)) {
+      lanes[PRIORITY_LANE] = parentId;
+      parentLanes.push(PRIORITY_LANE);
+      parentColors.push(nodeColor);
+      return;
+    }
+    const waitingLane = waitingLaneOf(lanes, parentId);
+    if (index === 0 && waitingLane !== -1 && waitingLane !== ownLane) {
       // A sibling branch already expects this parent in another lane. Keeping our own lane would leave a
       // second line waiting for the same commit, running down the graph in this branch's color to a dot
       // drawn in the other lane. Instead the edge bends into that lane right here (still in this
@@ -189,10 +286,10 @@ function connectParents(
       parentColors.push(nodeColor);
       return;
     }
-    const isWaiting = lanes.indexOf(parentId) !== -1;
+    const isWaiting = waitingLaneOf(lanes, parentId) !== -1;
     // A newly-allocated merge lane goes right next to the merge commit itself, not wherever the first
     // free slot happens to be, so the fan-out to it stays a short hop.
-    const lane = findOrAllocateLane(lanes, parentId, ownLane);
+    const lane = findOrAllocateLane(lanes, priority, parentId, ownLane);
     lanes[lane] = parentId;
     if (!isWaiting) {
       laneColors[lane] = pickLaneColor(seedOf(parentId), colorCount, neighborColors(lanes, laneColors, lane), nodeColor);

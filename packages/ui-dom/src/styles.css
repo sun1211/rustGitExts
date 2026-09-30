@@ -498,6 +498,15 @@
 
 /* ---- Dialog ------------------------------------------------------------------------------ */
 
+/* Only groups the extra footer buttons so one `disabled` covers them all; adds no box of its own */
+.ui-dialog-footer-extra {
+  display: contents;
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+
 .ui-dialog-overlay {
   position: fixed;
   inset: 0;

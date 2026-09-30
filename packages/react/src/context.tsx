@@ -4,7 +4,7 @@
  * WebSocket, or in-process services (convention §5.3). No DOM-specific imports beyond React itself.
  */
 import { createContext, createElement, useContext, type ReactElement, type ReactNode } from "react";
-import type { GitRevision } from "@gitext/core/domain";
+import type { GitRevision, ObjectId } from "@gitext/core/domain";
 import type { GitRef } from "@gitext/core/domain";
 import type { GitItemStatus } from "@gitext/core/domain";
 import type { RepoState } from "@gitext/core/domain";
@@ -16,7 +16,7 @@ import type { CommitOptions } from "@gitext/core/services";
 
 /** The service surface hooks call — matches the method names the desktop/agent host registers. */
 export interface GitExtServices {
-  getRevisions(filter: RevisionFilter): Promise<{ readonly revisions: readonly GitRevision[]; readonly graph: readonly GraphRow[] }>;
+  getRevisions(filter: RevisionFilter): Promise<{ readonly revisions: readonly GitRevision[]; readonly graph: readonly GraphRow[]; readonly headId?: ObjectId }>;
   getStatus(): Promise<readonly GitItemStatus[]>;
   getRefs(): Promise<readonly GitRef[]>;
   getRepoState(): Promise<RepoState>;

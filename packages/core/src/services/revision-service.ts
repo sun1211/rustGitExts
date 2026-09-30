@@ -3,6 +3,8 @@
  * wins" cancellation (convention §11.3). Original counterpart drives `RevisionGridControl`.
  */
 import type { GitRevision } from "../domain/models/revision.js";
+import { tryParseObjectId, type ObjectId } from "../domain/primitives.js";
+import { commands } from "../git/commands/index.js";
 import { layoutRevisionGraph, type GraphRow } from "../features/graph/index.js";
 import { buildLogOptionsFromFilter, type RevisionFilter } from "../features/revision-filter/index.js";
 import type { GitRepository } from "../engines/git-repository.js";
@@ -11,6 +13,11 @@ import type { RepoChangedBus } from "./repo-changed-bus.js";
 export interface RevisionPage {
   readonly revisions: readonly GitRevision[];
   readonly graph: readonly GraphRow[];
+  /**
+   * The checked-out commit (`rev-parse HEAD`), resolved with the page. Authoritative even on a
+   * detached HEAD, where no branch ref names it; `undefined` on an unborn branch.
+   */
+  readonly headId?: ObjectId;
 }
 
 /**
@@ -79,8 +86,23 @@ export class RevisionService {
     }
 
     this.cache = { baseKey, revisions };
+    // The checked-out commit's line gets the graph's first column (`GraphLayoutOptions.priorityId`)
+    const headId = await this.resolveHead();
+    if (this.latestSignal !== mySignal) {
+      return undefined;
+    }
     // Laying out the graph over rows already in memory is pure computation (no process spawn, no
     // IPC) — cheap enough to always redo in full rather than trying to cache/patch it too.
-    return { revisions, graph: layoutRevisionGraph(revisions) };
+    const graph = layoutRevisionGraph(revisions, undefined, { priorityId: headId });
+    return headId === undefined ? { revisions, graph } : { revisions, graph, headId };
+  }
+
+  /** HEAD's commit id; `undefined` on an unborn branch (nothing checked out to prioritize). */
+  private async resolveHead(): Promise<ObjectId | undefined> {
+    const result = await this.repository.execute(commands.revParse(["--verify", "--quiet", "HEAD^{commit}"]));
+    if (result.kind !== "succeeded") {
+      return undefined;
+    }
+    return tryParseObjectId(result.stdout.trim());
   }
 }
