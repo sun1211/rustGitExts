@@ -24,6 +24,7 @@ jobs:
       - run: pnpm check
       - run: pnpm lint:render
       - run: pnpm boundaries
+      - run: pnpm check:e2e-coverage
 
   # The Electron end-to-end suites drive real windows, so they run on every desktop OS we ship for.
   # macOS runs the native-menu and native-UI suites too; Linux needs a virtual display.

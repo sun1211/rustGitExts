@@ -4,12 +4,13 @@
 
 | Layer | Tool | Where | Needs a display? | Tests |
 |---|---|---|---|---|
-| Pure logic (git parsers, services, menu model, keymaps, rules) | Vitest | `packages/core/test` | no | ~480 |
+| Pure logic (git parsers, services, menu model, keymaps, rules) | Vitest | `packages/core/test` | no | ~600 |
 | Shared UI components | Vitest + Testing Library (jsdom) | `packages/ui-dom/test` | no | ~28 |
 | Desktop-only logic (icon coverage, packaging config) | Vitest | `apps/desktop/test` | no | ~10 |
-| The app end to end | Vitest + Playwright (`_electron`) | `apps/desktop/e2e` | **yes** | ~125 |
+| The app end to end | Vitest + Playwright (`_electron`) | `apps/desktop/e2e` | **yes** | 651 (582 on Linux) |
 | Screenshot baselines (macOS skin) | Vitest + pixelmatch | `apps/desktop/e2e/visual` | **yes** | 4 |
 | Architecture and style rules | tsc, ESLint, dependency-cruiser | whole repo | no | n/a |
+| Test-id coverage audit | Node script | `apps/desktop/scripts/check-e2e-coverage.mjs` | no | every UI test id |
 
 Counts are as of the last full run; the exact numbers are printed by each command.
 
@@ -34,6 +35,10 @@ vitest (Node)  ──launch──►  Electron  (dist/main/index.mjs, the BUILT 
   breakage instead of only checking that a button exists.
 - **`callBridge()`** calls the app's own service methods directly (for setup that has no UI worth
   testing, e.g. `openRepository`, `updateSettings`).
+- **OS calls are stubbed and recorded.** The browser, the file manager and the native file pickers cannot
+  be watched by Playwright, so `support/ui.ts` replaces `shell.openExternal / openPath / showItemInFolder`
+  (`stubShell`, `shellCalls`) and `dialog.showOpenDialog / showSaveDialog` (`stubFileDialogs`) in the main
+  process with recorders.
 - **Native things** (the macOS menu bar, native context menus, message sheets, Dock badge) cannot be
   clicked by Playwright. The tests read them from the main process with `app.evaluate` and stub the
   ones that would block (`stubContextMenus`, `stubMessageSheets`).

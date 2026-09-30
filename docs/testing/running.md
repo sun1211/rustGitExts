@@ -18,6 +18,7 @@ automatically when `DISPLAY` is empty. macOS and Windows need nothing extra.
 pnpm check                          # boundaries + typecheck + lint + all unit tests (turbo)
 pnpm lint:render                    # no inline conditions in JSX (convention §8)
 pnpm boundaries                     # dependency rules (core ← protocol/react ← ui-dom ← apps)
+pnpm check:e2e-coverage             # every UI test id is used by an e2e test (or allow-listed with a reason)
 pnpm --filter @gitext/desktop build
 pnpm --filter @gitext/desktop test:e2e
 ```
@@ -29,6 +30,16 @@ Or from the repo root, `pnpm test:e2e` (builds the desktop app, then runs the sa
 > `packages/*/src`, run `pnpm --filter @gitext/desktop build` (it also needs `pnpm build` in the changed
 > package if you edited `@gitext/core`, `@gitext/ui-dom`, …; `pnpm check` builds them). Forgetting this
 > is the most common cause of "my fix did nothing".
+
+## Coverage audit and expected failures
+
+- `pnpm check:e2e-coverage` needs no display. It scans the UI sources for static `data-testid` / `testId`
+  values and fails when one is used by no file in `apps/desktop/e2e` and is not in
+  `apps/desktop/e2e/coverage-allowlist.json` (each entry has a reason). It also fails on stale entries.
+- Tests written with `it.fails` are open defects: they report as passed while the bug exists. If one reports
+  *"Expect test to fail"*, the bug was fixed: turn it into `it`. See [`known-defects.md`](known-defects.md).
+- Full Linux run: 582 tests run, 69 macOS-only are skipped (651 in 40 files), about 8 minutes with 4 apps at a time.
+- Sign a run off with [`verification-checklist.md`](verification-checklist.md).
 
 ## Selecting tests
 
@@ -113,7 +124,7 @@ then open it from the app (File ▸ Open Repository, ⌘O on macOS / Ctrl+O else
 
 | Job | Runs |
 |---|---|
-| `check` (Linux) | `pnpm check`, `pnpm lint:render`, `pnpm boundaries` |
+| `check` (Linux) | `pnpm check`, `pnpm lint:render`, `pnpm boundaries`, `pnpm check:e2e-coverage` |
 | `e2e` (Linux, macOS 13, macOS 14) | build, then `test:e2e`; screenshots of failures are uploaded as artifacts |
 | `packaged-mac` (macOS 14) | unpacked build + the packaged-app suite |
 
@@ -123,4 +134,4 @@ As of this writing the workflows have not been run on GitHub yet.
 ## Speed and parallelism
 
 The runner starts up to **4 Electron apps at once** (`maxForks: 4` in `vitest.e2e.config.ts`). More than
-that makes timing-based waits flaky on a laptop. A full run takes about a minute on a recent Mac.
+that makes timing-based waits flaky on a laptop. A full run takes about a minute on a recent Mac for the macOS suites alone; with all 40 files on Linux expect about 8 minutes.
