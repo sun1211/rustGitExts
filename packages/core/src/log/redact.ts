@@ -12,6 +12,14 @@ export function redactUrl(url: string): string {
 }
 
 /**
+ * Redacts the `user:pass@` userinfo of every URL inside free text (command output such as
+ * `git remote -v` or `git config --list`, which echo remote URLs verbatim), keeping scheme and host.
+ */
+export function redactUrlsInText(text: string): string {
+  return text.replace(/\b([a-z][a-z0-9+.-]*:\/\/)[^\s/@]+@/gi, "$1***@");
+}
+
+/**
  * Redacts one argv token: URLs get their userinfo stripped, and `--token=`/`--password=`-shaped
  * flags have their value replaced outright. Everything else passes through unchanged.
  */
