@@ -30,4 +30,9 @@ describe("buildLogOptionsFromFilter", () => {
     expect(buildLogOptionsFromFilter({ paths: ["a.txt", "b.txt"], follow: true }).follow).toBeUndefined();
     expect(buildLogOptionsFromFilter({ paths: ["a.txt"] }).follow).toBeUndefined();
   });
+
+  it("keeps topo order for normal history but not for a reflog walk (git rejects the combination)", () => {
+    expect(buildLogOptionsFromFilter({ allBranches: true }).topoOrder).toBe(true);
+    expect(buildLogOptionsFromFilter({ revisions: ["--walk-reflogs"] }).topoOrder).toBe(false);
+  });
 });

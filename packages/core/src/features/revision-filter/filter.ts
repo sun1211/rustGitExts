@@ -62,9 +62,13 @@ export function buildLogOptionsFromFilter(filter: RevisionFilter): LogOptions {
     extraArgs.push("--no-merges");
   }
 
+  // `git log` refuses `--topo-order` together with `--walk-reflogs` ("cannot combine --walk-reflogs with
+  // history-limiting options"): the reflog is already a linear, newest-first list, so keep git's own order
+  const isReflogWalk = extraArgs.includes("--walk-reflogs");
+
   return {
     extraArgs,
-    topoOrder: true,
+    topoOrder: !isReflogWalk,
     ...(filter.firstParentOnly !== undefined ? { firstParentOnly: filter.firstParentOnly } : {}),
     ...(filter.maxCount !== undefined ? { maxCount: filter.maxCount } : {}),
     ...(filter.paths !== undefined && filter.paths.length > 0 ? { paths: filter.paths } : {}),
