@@ -19,4 +19,17 @@ describe("PollingFileWatcher", () => {
     unsubscribe();
     expect(events.some((e) => e.kind === "create" && e.path === "new.txt")).toBe(true);
   });
+
+  it("treats the first walk as the baseline: existing files are not reported as created", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "gitext-watch-"));
+    writeFileSync(join(dir, "existing.txt"), "already here");
+    const watcher = new PollingFileWatcher(20);
+    const events: FsEvent[] = [];
+    const unsubscribe = watcher.watch(dir, {}, (batch) => events.push(...batch));
+
+    await new Promise((resolve) => setTimeout(resolve, 80));
+
+    unsubscribe();
+    expect(events).toEqual([]);
+  });
 });
