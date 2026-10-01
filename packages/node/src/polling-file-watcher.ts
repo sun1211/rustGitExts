@@ -65,22 +65,34 @@ export class PollingFileWatcher implements FileWatcher {
 
   watch(root: string, options: WatchOptions, listener: (events: readonly FsEvent[]) => void): Unsubscribe {
     const ignore = [".git", "node_modules", ...(options.ignore ?? [])];
-    let previous = new Map<string, number>();
+    // `undefined` until the first walk: that walk is the baseline, not a burst of "created" events.
+    // Reporting it made every freshly opened repo look changed (17k events on a large checkout), so
+    // the app reloaded everything right after its first load.
+    let previous: Map<string, number> | undefined;
     let stopped = false;
+    let isTicking = false;
 
     async function tick(): Promise<void> {
-      const next = await snapshot(root, ignore);
-      if (stopped) {
+      // A large tree can take longer to walk than the poll interval: skip rather than pile walks up
+      if (isTicking) {
         return;
       }
-      const events = diff(previous, next);
-      previous = next;
-      if (events.length > 0) {
-        listener(events);
+      isTicking = true;
+      try {
+        const next = await snapshot(root, ignore);
+        if (stopped) {
+          return;
+        }
+        const events = previous === undefined ? [] : diff(previous, next);
+        previous = next;
+        if (events.length > 0) {
+          listener(events);
+        }
+      } finally {
+        isTicking = false;
       }
     }
 
-    // Prime the baseline snapshot before the first diff, then poll on the interval.
     void tick();
     const handle = setInterval(() => void tick(), this.intervalMs);
     return () => {

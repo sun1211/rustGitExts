@@ -50,3 +50,55 @@ export function parseSubmoduleStatusOutput(text: string): readonly Submodule[] {
   }
   return results;
 }
+
+/** One `submodule.<name>.<key>=<value>` line from `git config -f .gitmodules --list -z`. */
+const GITMODULES_KEY_PATTERN = /^submodule\.(.+)\.(path|url|branch)$/;
+
+function splitConfigToken(token: string): { readonly key: string; readonly value: string } {
+  // `-z` emits "key=value" on one line, or "key\nvalue" when the value itself has embedded
+  // newlines (git's own disambiguation rule — never used in practice for path/url, but handled
+  // for correctness with the same convention `config.ts`'s parser follows).
+  const newlineIndex = token.indexOf("\n");
+  if (newlineIndex !== -1) {
+    return { key: token.slice(0, newlineIndex), value: token.slice(newlineIndex + 1) };
+  }
+  const equalsIndex = token.indexOf("=");
+  return equalsIndex === -1 ? { key: token, value: "" } : { key: token.slice(0, equalsIndex), value: token.slice(equalsIndex + 1) };
+}
+
+/**
+ * `.gitmodules` keys a submodule by its *declared name*, but `git submodule status` reports the
+ * submodule's checked-out *path* — the two are usually the same, but a `.gitmodules` entry can
+ * rename a submodule independently of where it's checked out. This resolves each declared name to
+ * its `path=`, then attaches that name's `url=` to the resolved path, so callers can look the
+ * remote URL up by the path `git submodule status` already gives them.
+ */
+export function parseGitmodulesUrls(text: string): ReadonlyMap<string, string> {
+  const tokens = text.split("\0").filter((token) => token.length > 0);
+  const pathsByName = new Map<string, string>();
+  const urlsByName = new Map<string, string>();
+  for (const token of tokens) {
+    const { key, value } = splitConfigToken(token);
+    const match = GITMODULES_KEY_PATTERN.exec(key);
+    if (match === null) {
+      continue;
+    }
+    const [, name, field] = match;
+    if (name === undefined) {
+      continue;
+    }
+    if (field === "path") {
+      pathsByName.set(name, toRelativePath(value));
+    } else if (field === "url") {
+      urlsByName.set(name, value);
+    }
+  }
+  const urlsByPath = new Map<string, string>();
+  for (const [name, path] of pathsByName) {
+    const url = urlsByName.get(name);
+    if (url !== undefined) {
+      urlsByPath.set(path, url);
+    }
+  }
+  return urlsByPath;
+}

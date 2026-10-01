@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { GitRevision } from "@gitext/core/domain";
+import type { GitRevision, ObjectId } from "@gitext/core/domain";
 import type { GitRef } from "@gitext/core/domain";
 import type { GitItemStatus } from "@gitext/core/domain";
 import type { RepoState } from "@gitext/core/domain";
@@ -59,6 +59,8 @@ export function useRepoQuery<T>(load: () => Promise<T>, deps: readonly unknown[]
 export interface RevisionsResult {
   readonly revisions: readonly GitRevision[];
   readonly graph: readonly GraphRow[];
+  /** The checked-out commit, resolved with the page (set even on a detached HEAD). */
+  readonly headId?: ObjectId;
 }
 
 /** Streams (currently: fetches in one shot — architect §7.2 streaming lands with a real transport) history for `filter`. */

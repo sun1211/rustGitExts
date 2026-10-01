@@ -4,7 +4,7 @@
  * a submodule gets its own. Ports the subset of `IGitModule` (Appendix A) that
  * `CliGitRepository` needs; the rest is added as later services need it.
  */
-import { parseObjectId, tryParseObjectId, type ObjectId } from "../domain/primitives.js";
+import { parseObjectId, tryParseObjectId, toRelativePath, type ObjectId } from "../domain/primitives.js";
 import type { GitRevision } from "../domain/models/revision.js";
 import type { GitRef } from "../domain/models/refs.js";
 import type { GitItemStatus } from "../domain/models/status.js";
@@ -33,6 +33,7 @@ import {
   parseStashListOutput,
   parseStatusPorcelainV2,
   parseSubmoduleStatusOutput,
+  parseGitmodulesUrls,
   parseWorktreeListOutput,
   getLastConfigValue,
   type GitConfigEntry,
@@ -165,11 +166,21 @@ export class GitModule {
     if (isBisecting) {
       return { kind: "bisecting" };
     }
+    // Checked last: it is the only probe that spawns git only for this purpose, and the states above win when combined
+    if (await this.isApplyingMailbox()) {
+      return { kind: "applying-mailbox", hasConflicts: await this.hasUnmergedFiles() };
+    }
     return { kind: "clean" };
   }
 
   private async refExists(ref: string): Promise<boolean> {
     const result = await this.execute(commands.revParse(["--verify", "-q", ref]), { acceptExitCodes: [1, 128] });
+    return result.exitCode === 0;
+  }
+
+  /** A patch (`git am`) that stopped half-way, e.g. because its hunks do not apply: the UI offers Continue / Skip / Abort. */
+  private async isApplyingMailbox(): Promise<boolean> {
+    const result = await this.execute(commands.amInProgress(), { acceptExitCodes: [1, 128] });
     return result.exitCode === 0;
   }
 
@@ -235,7 +246,14 @@ export class GitModule {
 
   async getRevision(objectId: ObjectId): Promise<GitRevision | undefined> {
     const revisions = await this.getRevisions({ extraArgs: [objectId], maxCount: 1 });
-    return revisions[0];
+    const revision = revisions[0];
+    if (revision === undefined) {
+      return undefined;
+    }
+    // Notes are not part of the log format (most commits have none), so they are read per commit;
+    // `git notes show` exits 1 when the commit has no note, which is an empty string, not an error.
+    const note = await this.execute(commands.notesShow(objectId), { acceptExitCodes: [1] });
+    return { ...revision, notes: note.stdout.trim() };
   }
 
   async getMergeBase(revisions: readonly string[]): Promise<ObjectId | undefined> {
@@ -424,8 +442,20 @@ export class GitModule {
   }
 
   async getSubmodules(): Promise<readonly Submodule[]> {
-    const result = await this.execute(commands.submoduleStatus(), { acceptExitCodes: [1] });
-    return parseSubmoduleStatusOutput(result.stdout);
+    const [statusResult, urlsByPath] = await Promise.all([this.execute(commands.submoduleStatus(), { acceptExitCodes: [1] }), this.getSubmoduleUrls()]);
+    const submodules = parseSubmoduleStatusOutput(statusResult.stdout);
+    return submodules.map((submodule) => ({ ...submodule, url: urlsByPath.get(toRelativePath(submodule.path)) }));
+  }
+
+  // `.gitmodules` may not exist at all (no submodules ever configured) — git then exits non-zero
+  // with a "No such file" fatal, which we treat the same as "no URLs known" rather than an error.
+  private async getSubmoduleUrls(): Promise<ReadonlyMap<string, string>> {
+    try {
+      const result = await this.execute(commands.submoduleConfigList(), { acceptExitCodes: [0, 1, 128] });
+      return parseGitmodulesUrls(result.stdout);
+    } catch {
+      return new Map();
+    }
   }
 
   async getWorktrees(): Promise<readonly Worktree[]> {

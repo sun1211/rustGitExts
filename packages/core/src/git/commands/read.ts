@@ -16,6 +16,8 @@ export interface LogOptions {
   /** Extra revision-range/filter args already built by `features/revision-filter`. */
   readonly extraArgs?: readonly string[];
   readonly maxCount?: number;
+  /** `--skip=N` — rows already read by an earlier call (H6: lets a "load more" fetch only the new tail). */
+  readonly skip?: number;
   readonly firstParentOnly?: boolean;
   readonly topoOrder?: boolean;
   /** `--` followed by these paths, to scope the log to a subtree. */
@@ -37,6 +39,7 @@ export function log(options: LogOptions = {}): GitCommand {
     .addWhen(options.firstParentOnly === true, "--first-parent")
     .addWhen(options.topoOrder === true, "--topo-order")
     .addWhen(options.maxCount !== undefined, `--max-count=${options.maxCount}`)
+    .addWhen(options.skip !== undefined && options.skip > 0, `--skip=${options.skip}`)
     .addWhen(options.follow === true, "--follow")
     .addRange(options.extraArgs ?? []);
   if (options.paths !== undefined && options.paths.length > 0) {
@@ -237,6 +240,20 @@ export function revParse(args: readonly string[]): GitCommand {
   return readCommand(["rev-parse", ...args]);
 }
 
+/**
+ * `git am --show-current-patch=diff`: exits 0 only while a `git am` session is stopped mid-way (there is
+ * no pseudo-ref for it, unlike merge/cherry-pick/revert/rebase), and 128 ("Resolve operation not in
+ * progress") otherwise, so the exit code is the signal. The diff output is ignored.
+ */
+export function amInProgress(): GitCommand {
+  return readCommand(["am", "--show-current-patch=diff"]);
+}
+
+/** `git notes show` for the note attached to one commit (exit code 1 when it has none). */
+export function notesShow(objectId: string): GitCommand {
+  return readCommand(["notes", "show", objectId]);
+}
+
 /** `git describe` for the commit-info panel's "described as" field. */
 export function describe(revision: string, options: { readonly tags?: boolean; readonly always?: boolean } = {}): GitCommand {
   const builder = new ArgumentBuilder();
@@ -270,6 +287,15 @@ export function worktreeList(): GitCommand {
 /** `git submodule status --recursive`. */
 export function submoduleStatus(): GitCommand {
   return readCommand(["submodule", "status", "--recursive"]);
+}
+
+/**
+ * `git config -f .gitmodules --list -z`: reads `submodule.<name>.path`/`.url` straight out of
+ * `.gitmodules`, since `git submodule status` never reports the remote URL itself.
+ * `acceptExitCodes: [1]` at the call site covers a repo with no `.gitmodules` file at all.
+ */
+export function submoduleConfigList(): GitCommand {
+  return readCommand(["config", "-f", ".gitmodules", "--list", "-z"]);
 }
 
 /** `git config --list -z --show-origin [--<scope>]`, for effective/layered settings reads. */

@@ -138,6 +138,41 @@ describe.skipIf(process.platform !== "darwin")("my native feature (E2E)", () => 
 10. **Keep tests independent of dates and machine.** Relative dates change (“5 seconds ago”); for screenshots set fixed
     `GIT_AUTHOR_DATE`/`GIT_COMMITTER_DATE` and `dateFormat: "iso"` (see `visual/mac-visual.test.ts`).
 
+11. **Click a commit row's `.grid-subject`**, not the row centre: the centre can hit a ref-label pill and jump to that ref.
+12. **Grid selection is by row position** and can move when the list refreshes (a new stash or commit). Use `selectRow` / `selectRows` /
+    `subjectOf` from `support/ui.ts`, which retry and verify the selection.
+13. **Re-rendering trees and menus**: tree rows re-render under the pointer, so retry the click (`{ force: true }` or a short loop)
+    instead of adding sleeps. Menus: disabled = class `ui-menu-row-disabled`, checked = `aria-checked`.
+14. **Playwright `getByLabel` needs `{ exact: true }`** when one label is a prefix of another. Tabs are `role=tab`; toolbar ids are
+    `toolbar-<id>` (scope with `[data-testid=toolbars]`: the left panel reuses some ids).
+15. **Stub the OS, don't drive it**: `stubShell`/`shellCalls` (browser, file manager) and `stubFileDialogs` (native pickers).
+16. **Flaky under parallel load?** Add a retry loop in the helper first; a per-`describe` `{ retry: 2 }` is the last resort and must be
+    documented (see the lower-pane suite).
+
+## Helpers in `support/ui.ts`
+
+| Helper | Use |
+|---|---|
+| `waitProcessDone(page)` | wait for the process window to say Done and close it |
+| `answerConfirm(page, "ok" \| "cancel")` | answer the classic confirm dialog |
+| `closeAllDialogs(page)` | Escape until no dialog is open (end of a test) |
+| `openMenuLabels`, `menuEntryState`, `chooseMenuId` | read and click classic menus by `data-menu-id` |
+| `stubShell`, `shellCalls`, `stubFileDialogs` | record `openExternal/openPath/showItemInFolder`; answer native pickers |
+| `toastTexts` | read the toasts |
+| `subjectOf`, `selectRow`, `selectRows`, `selectedGridRows` | revision-grid selection |
+
+## Open defects: `it.fails` and the known-defects workflow
+
+When a control does not work and the fix is out of scope, write the test for the **correct** behavior with `it.fails(...)`, put
+`KNOWN DEFECT (docs/testing/known-defects.md #N)` in a comment above it, and add row N to [`known-defects.md`](known-defects.md).
+When the bug is fixed the test goes red with "Expect test to fail": change it to `it`, delete the row. Never use `it.skip` for a bug.
+
+## The coverage audit
+
+`pnpm check:e2e-coverage` fails on a new UI test id that no e2e test uses. Add a test (preferred). Only when the element cannot
+be observed (a loading skeleton, dead UI) add it to `e2e/coverage-allowlist.json` with a reason. Then add the row to
+[`coverage-matrix.md`](coverage-matrix.md) and the suite to [`suites.md`](suites.md) and [`verification-checklist.md`](verification-checklist.md).
+
 ## Adding a `data-testid` to the UI
 
 Give every control a test can need a stable id, next to the element:
