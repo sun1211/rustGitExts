@@ -4,6 +4,7 @@
  * drop-down menu; the drop-down is a `MenuPopup` anchored below the arrow.
  */
 import { useState, type ReactElement, type ReactNode } from "react";
+import { Spinner } from "./controls.js";
 import { Icon } from "./icon.js";
 import { MenuPopup } from "./menu.js";
 import { toNativeMenu, useNativeMenuHost } from "./native-menu-host.js";
@@ -37,6 +38,8 @@ export interface ToolStripButtonItem extends ToolStripItemBase {
   readonly tone?: ToolStripTone | undefined;
   /** A quiet word before the label ("Branches" in "Branches All ▾"). */
   readonly caption?: string | undefined;
+  /** The action is running: a spinner takes the icon's place (design: the Refresh button reads "Refreshing…"). */
+  readonly busy?: boolean | undefined;
 }
 
 export interface ToolStripSplitItem extends Omit<ToolStripButtonItem, "kind"> {
@@ -141,6 +144,7 @@ export function ToolStrip(props: ToolStripProps): ReactElement {
         aria-label={getAccessibleName(item)}
         disabled={isItemDisabled(item, props)}
         aria-pressed={item.checked}
+        aria-busy={item.busy}
         data-testid={`toolbar-${item.id}`}
         onClick={item.onClick}
       >
@@ -360,9 +364,13 @@ function renderCaption(caption: string | undefined): ReactElement | undefined {
   return <span className="ui-toolstrip-caption">{caption}</span>;
 }
 
-function renderButtonIcon(item: { readonly icon?: string | undefined }, display: ToolStripDisplay): ReactElement | undefined {
+function renderButtonIcon(item: { readonly icon?: string | undefined; readonly busy?: boolean | undefined }, display: ToolStripDisplay): ReactElement | undefined {
   if (display === "text") {
     return undefined;
+  }
+  // Same slot and size as the glyph, so the button does not change width while it works
+  if (item.busy === true) {
+    return <Spinner size={15} />;
   }
   return <Icon name={item.icon} />;
 }
