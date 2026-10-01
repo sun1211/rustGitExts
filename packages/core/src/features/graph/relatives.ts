@@ -9,6 +9,7 @@ import type { ObjectId } from "../../domain/primitives.js";
 import type { GitRevision } from "../../domain/models/revision.js";
 import type { GitRef } from "../../domain/models/refs.js";
 import type { GraphRow } from "./layout.js";
+import type { GraphSpanLayout } from "./spans.js";
 
 /**
  * Object ids of the checked-out commit and its ancestors among `revisions` (children before
@@ -51,15 +52,32 @@ export const FULLY_RELATIVE: GraphRowHighlight = { isRelative: true, incomingRel
  * it takes the relativity of the child commit that started it (edges are colored by their child,
  * as in the original), and a lane reached by several children counts as relative if any is.
  * `revisions` and `rows` are parallel (`rows[i]` is the layout of `revisions[i]`).
+ *
+ * `spans` (optional, `computeGraphSpans` over the same `rows`): an edge spread over several rows
+ * into a lane that already carries a line only joins that line where its curve lands, so the lane
+ * keeps its own relativity until that row instead of changing right below the edge's commit.
  */
-export function computeGraphHighlight(revisions: readonly GitRevision[], rows: readonly GraphRow[], relatives: ReadonlySet<ObjectId> | undefined): readonly GraphRowHighlight[] {
+export function computeGraphHighlight(
+  revisions: readonly GitRevision[],
+  rows: readonly GraphRow[],
+  relatives: ReadonlySet<ObjectId> | undefined,
+  spans?: GraphSpanLayout,
+): readonly GraphRowHighlight[] {
   if (relatives === undefined) {
     return rows.map((row) => ({ isRelative: true, incomingRelative: true, passThroughRelative: row.passThroughLanes.map(() => true), joinRelative: row.joinLanes.map(() => true) }));
   }
   const laneRelative = new Map<number, boolean>();
+  // Relativity an edge span hands to its target lane once it lands, keyed by the landing row
+  const deferred = new Map<number, { readonly lane: number; readonly isRelative: boolean }[]>();
   return rows.map((row, index) => {
     const revision = revisions[index];
     const isRelative = revision !== undefined && relatives.has(revision.objectId);
+    // A span landing in this row merges into its lane here: the line below carries it from now on
+    for (const landing of deferred.get(index) ?? []) {
+      laneRelative.set(landing.lane, landing.isRelative || laneRelative.get(landing.lane) === true);
+    }
+    deferred.delete(index);
+    const landingRows = getDeferredLandings(row, index, spans);
     const incomingRelative = row.isBranchTip ? isRelative : (laneRelative.get(row.lane) ?? isRelative);
     const passThroughRelative = row.passThroughLanes.map((lane) => laneRelative.get(lane) ?? false);
     // Lines joining this commit from beside it end here, so their lanes are free afterwards
@@ -70,6 +88,14 @@ export function computeGraphHighlight(revisions: readonly GitRevision[], rows: r
       // The first parent normally continues in this row's own lane, so nothing was there to keep; when it
       // joins another lane (the parent was already expected there) that lane's relativity must survive
       const isOwnLane = parentIndex === 0 && lane === row.lane;
+      // Spread over rows into a lane that already has a line: that line keeps its relativity until the curve lands
+      const landingRow = landingRows.get(parentIndex);
+      if (landingRow !== undefined) {
+        const pending = deferred.get(landingRow) ?? [];
+        pending.push({ lane, isRelative });
+        deferred.set(landingRow, pending);
+        return;
+      }
       const previous = isOwnLane ? undefined : laneRelative.get(lane);
       laneRelative.set(lane, isRelative || previous === true);
     });
@@ -82,6 +108,21 @@ export function computeGraphHighlight(revisions: readonly GitRevision[], rows: r
     }
     return { isRelative, incomingRelative, passThroughRelative, joinRelative };
   });
+}
+
+/**
+ * This row's edges (by `parentLanes` index) that a span carries into a lane already holding a line
+ * (one of the row's `passThroughLanes`), mapped to the row where the span lands. Edges opening a
+ * fresh lane are left out: nothing is drawn in that lane before the curve gets there.
+ */
+function getDeferredLandings(row: GraphRow, rowIndex: number, spans: GraphSpanLayout | undefined): ReadonlyMap<number, number> {
+  const landings = new Map<number, number>();
+  for (const span of spans?.rows[rowIndex]?.spans ?? []) {
+    if (span.kind === "edge" && span.fromRow === rowIndex && row.passThroughLanes.includes(span.toLane)) {
+      landings.set(span.index, span.toRow);
+    }
+  }
+  return landings;
 }
 
 /**
