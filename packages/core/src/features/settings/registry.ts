@@ -33,6 +33,8 @@ export interface SettingDef {
   readonly path?: string;
   /** For `git` pages: the `git config` key this control edits. */
   readonly gitKey?: string;
+  /** Marks the control that selects an external tool: the page offers a Browse button for its executable. */
+  readonly tool?: "mergetool" | "difftool";
 }
 
 export interface SettingsGroupDef {
@@ -191,11 +193,11 @@ export const SETTINGS_PAGES: readonly SettingsPageDef[] = [
           gitStr("user.name", "User name"),
           gitStr("user.email", "User email"),
           gitStr("credential.helper", "Credential helper"),
-          gitStr("core.editor", "Editor"),
-          gitStr("merge.tool", "Mergetool"),
+          gitStr("core.editor", "Editor", { kind: "path", hint: "Used by git when it asks for text (commit messages, interactive rebase) outside this app; the app's own operations never open it." }),
+          gitStr("merge.tool", "Mergetool", { tool: "mergetool" }),
           gitStr("mergetool.path", "Path to mergetool", { kind: "path" }),
           gitStr("mergetool.cmd", "Mergetool command"),
-          gitStr("diff.tool", "Difftool"),
+          gitStr("diff.tool", "Difftool", { tool: "difftool" }),
           gitStr("difftool.path", "Path to difftool", { kind: "path" }),
           gitStr("difftool.cmd", "Difftool command"),
           gitStr("commit.template", "Path to commit template", { kind: "path" }),

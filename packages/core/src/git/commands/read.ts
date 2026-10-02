@@ -305,6 +305,25 @@ export function configList(scope?: "local" | "global" | "system" | "worktree"): 
   return readCommand(builder.toArgv());
 }
 
+/**
+ * `git difftool --no-prompt [--cached] [<revision>...] [-- <path>]`: shows a diff in the user's external
+ * diff tool. Mutating-flagged only in that it may block for as long as the tool stays open.
+ */
+export function difftool(options: { readonly revisions?: readonly string[]; readonly path?: string; readonly cached?: boolean }, configOverrides: readonly string[] = []): GitCommand {
+  const builder = new ArgumentBuilder();
+  for (const override of configOverrides) {
+    builder.add("-c").add(override);
+  }
+  builder.add("difftool").add("--no-prompt").addWhen(options.cached === true, "--cached");
+  for (const revision of options.revisions ?? []) {
+    builder.add(revision);
+  }
+  if (options.path !== undefined) {
+    builder.addPaths([options.path]);
+  }
+  return readCommand(builder.toArgv());
+}
+
 /** `git grep -n -I -z` — search tracked file contents. */
 export function grep(pattern: string, options: { readonly ignoreCase?: boolean; readonly revision?: string } = {}): GitCommand {
   const builder = new ArgumentBuilder();
