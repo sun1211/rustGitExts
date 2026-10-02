@@ -598,6 +598,25 @@
 .settings-nav-chevron { width: 10px; height: 10px; flex: none; color: var(--label-3); }
 .settings-nav-row-child { padding-left: 34px; height: 28px; font-size: 12.5px; color: var(--label-2); }
 .settings-nav-row-child.settings-nav-row-on { color: var(--accent); }
+/* The registry has TWO root groups -- "gitext" (General…Advanced) and a separate "git" (Config,
+   git-advanced) -- rendered as two bold un-clickable headers, each with the source's own
+   icon:"GitLogo16" (the review screenshot's small red/orange mark). That PNG is a brand asset, not
+   one of this language's 24x24 stroke glyphs, so it's approximated here as a plain tinted diamond
+   rather than pulled in as a raster image or redrawn as a fake vector logo. Missing before: this
+   system's nav showed one flat list with no root grouping at all. */
+.settings-nav-group { display: flex; align-items: center; gap: var(--space-8); height: 28px; padding: 0 10px;
+  font-size: 12.5px; font-weight: 700; color: var(--label); margin-top: 6px; }
+.settings-nav-group:first-child { margin-top: 0; }
+.settings-nav-group-mark { width: 8px; height: 8px; border-radius: 2px; background: var(--warning); transform: rotate(45deg); flex: none; }
+/* The git-config pages' own scope selector ("Settings source: Effective / Local / Global / System"
+   -- real source settings-dialog.tsx `renderSourceStrip`), missing a design until now. */
+.settings-source { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 18px; padding-bottom: 12px;
+  margin-bottom: 14px; border-bottom: 1px solid var(--separator); font-size: 12.5px; color: var(--label-2); }
+.settings-source label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+/* A git-config field reads back disabled whenever its scope can't be written to directly
+   (Effective or System, real source `isReadOnly` in generic-page.tsx) -- this system's .field had
+   no disabled look at all before, so every git-config screenshot looked falsely editable. */
+.field-disabled { color: var(--label-3); background: var(--control); pointer-events: none; }
 
 /* Sub-heading inside a settings page's own content, for a page whose registry groups carry a
    `SettingsGroupDef.title` (e.g. General's real groups are Performance / Behaviour / Telemetry) --
@@ -2951,24 +2970,40 @@ Fixes #&lt;issue&gt;</div>
 <strong>Gap 5 fixed:</strong> Stash's body reuses the Panel + Picker row components used everywhere else in this system, instead of one-off <code>.stash-left/-new/-changed</code> classes with no rule anywhere.</p><p><strong>Stash/submodule/worktree icons swapped for clarity (review feedback)</strong> — see the Icons card's README for what changed and why.</p><p><strong>Icon size pass (icon audit):</strong> this screen's dropdown carets/disclosure chevrons moved 10px → 11px for clarity; see the Icons card's README for the full audit.</p></div>
     </section><section id="screen-settings" class="section">
       <h2>Screen — Settings</h2>
-      <p class="section-subtitle">Full nav rail, General, Hotkeys (conflict row), Scripts — closes Gap #2, #3</p>
+      <p class="section-subtitle">Full nav rail (two root groups), General, Hotkeys, Scripts, Git &gt; Config — closes Gap #2, #3 and the Config page</p>
       <div class="card-stage"><div class="gx" style="padding:16px;background:var(--window);">
 <div class="card" style="width:920px;height:440px;display:flex;overflow:hidden;margin-bottom:20px;">
-  <div style="width:190px;flex:none;background:var(--sidebar);border-right:1px solid var(--separator);padding:10px 6px;">
+  <div style="width:190px;flex:none;background:var(--sidebar);border-right:1px solid var(--separator);padding:10px 6px;overflow:auto;">
+    <!-- The registry has two ROOT groups, "gitext" and "git" (both `icon:"GitLogo16"`) -- General…
+         Advanced nest under the first, Config/git-advanced under the second, as two separate bold
+         headers (review screenshot), not one flat list. -->
+    <div class="settings-nav-group"><span class="settings-nav-group-mark"></span>Git Extensions</div>
     <div class="settings-nav-row settings-nav-row-on"><span class="settings-nav-chevron"></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" style="width:17px;height:17px;flex:none;"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-1.8-.3 1.6 1.6 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.6 1.6 0 0 0-1-1.5 1.6 1.6 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.6 1.6 0 0 0 .3-1.8 1.6 1.6 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.6 1.6 0 0 0 1.5-1 1.6 1.6 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 1.8.3H9a1.6 1.6 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 1 1.5 1.6 1.6 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0-.3 1.8V9a1.6 1.6 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1Z"/></svg>General</div>
-    <div class="settings-nav-row"><span class="settings-nav-chevron"></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="width:17px;height:17px;flex:none;"><circle cx="6" cy="6" r="2"/><circle cx="6" cy="18" r="2"/><circle cx="18" cy="9" r="2"/><path d="M6 8v8M6 10c0 4 4 4 10 2"/></svg>Git</div>
     <div class="settings-nav-row"><span class="settings-nav-chevron"></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="width:17px;height:17px;flex:none;"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.4M12 19.1v2.4M4.6 4.6l1.7 1.7M17.7 17.7l1.7 1.7M2.5 12h2.4M19.1 12h2.4M4.6 19.4l1.7-1.7M17.7 6.3l1.7-1.7"/></svg>Appearance</div>
     <div class="settings-nav-row"><span class="settings-nav-chevron"></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" style="width:17px;height:17px;flex:none;"><path d="M9 4v16M4 9h5M15 4v16M15 9h5"/></svg>Diff &amp; Blame</div>
     <div class="settings-nav-row"><span class="settings-nav-chevron"></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" style="width:17px;height:17px;flex:none;"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M15 4v16"/></svg>Hotkeys</div>
     <div class="settings-nav-row"><span class="settings-nav-chevron"></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" style="width:17px;height:17px;flex:none;"><path d="M4 12h7l-3-3m0 6 3-3M20 12h-7l3-3m0 6-3-3"/></svg>Scripts</div>
+    <!-- Confirmations is a real child of Advanced (registry: `{ id: "confirmations", parent: "advanced" }`),
+         so it's nested here instead of sitting flat alongside it -- Advanced shows the expanded-parent
+         chevron, Confirmations is indented via .settings-nav-row-child with no chevron of its own (a leaf). -->
     <div class="settings-nav-row"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="settings-nav-chevron"><path d="M6 9l6 6 6-6"/></svg><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" style="width:17px;height:17px;flex:none;"><circle cx="12" cy="12" r="9"/><path d="M12 8h.01M11 12h1v5h1"/></svg>Advanced</div>
     <div class="settings-nav-row settings-nav-row-child"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" style="width:14px;height:14px;flex:none;"><path d="M20 6 9 17l-5-5"/></svg>Confirmations</div>
+    <div class="settings-nav-row settings-nav-row-child">Browse repository window</div>
+    <div class="settings-nav-group"><span class="settings-nav-group-mark"></span>Git</div>
+    <div class="settings-nav-row settings-nav-row-child"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" style="width:14px;height:14px;flex:none;"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-1.8-.3 1.6 1.6 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.6 1.6 0 0 0-1-1.5 1.6 1.6 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.6 1.6 0 0 0 .3-1.8 1.6 1.6 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.6 1.6 0 0 0 1.5-1 1.6 1.6 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 1.8.3H9a1.6 1.6 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 1 1.5 1.6 1.6 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0-.3 1.8V9a1.6 1.6 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1Z"/></svg>Config</div>
+    <div class="settings-nav-row settings-nav-row-child">Advanced</div>
   </div>
   <div style="flex:1;padding:20px 26px;overflow:auto;">
     <div class="text-title" style="margin-bottom:12px;">General</div>
     <div class="settings-instant-note" style="margin-bottom:10px;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:15px;height:15px;flex:none;"><circle cx="12" cy="12" r="9"/><path d="M12 8h.01M11 12h1v5h1"/></svg>Changes on this page apply immediately.</div>
     <div class="settings-error" style="margin-bottom:14px;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:16px;height:16px;flex:none;"><circle cx="12" cy="12" r="9"/><path d="M15 9l-6 6M9 9l6 6"/></svg>Could not read user.name from .git/config.</div>
     <div style="display:flex;flex-direction:column;gap:12px;">
+      <!-- General's real registry groups are titled Performance / Behaviour / Telemetry
+           (packages/core/src/features/settings/registry.ts) -- every page rendered as one
+           undivided field list before this, with no way to show that the registry groups its
+           settings under named sub-headings at all. Behaviour and Editor below are illustrative
+           groupings using this page's existing fields, not a literal port of the registry's field
+           list, but they demonstrate the same `SettingsGroupDef.title` sub-heading level. -->
       <div class="settings-group-title">Behaviour</div>
       <div style="display:grid;grid-template-columns:150px 1fr;align-items:center;gap:8px;">
         <span class="text-cap">Default clone location</span>
@@ -3023,8 +3058,83 @@ Fixes #&lt;issue&gt;</div>
     </div>
   </div>
 </div>
+<div style="margin-top:20px;">
+  <div class="text-cap" style="margin-bottom:6px;">Git &gt; Config page — settings source (scope) strip, Browse for external tools, read-only fields while Effective is selected (closes a real gap: wired up in the app, never designed)</div>
+  <div class="card" style="width:920px;overflow:hidden;">
+    <div style="padding:18px 26px 0;">
+      <div class="text-title" style="margin-bottom:12px;">Config</div>
+      <div class="settings-source">
+        <span>Settings source:</span>
+        <label><span class="radio radio-on"></span><span class="text-body">Effective</span></label>
+        <label><span class="radio"></span><span class="text-body">Local for current repository</span></label>
+        <label><span class="radio"></span><span class="text-body">Global for all repositories</span></label>
+        <label><span class="radio"></span><span class="text-body">System</span></label>
+      </div>
+    </div>
+    <div style="padding:0 26px 18px;display:flex;flex-direction:column;gap:9px;">
+      <div style="display:grid;grid-template-columns:170px 1fr;align-items:center;gap:10px;">
+        <span class="text-cap" style="text-align:right;">User name</span>
+        <div class="field field-disabled" style="height:24px;display:flex;align-items:center;padding:0 8px;">tam</div>
+      </div>
+      <div style="display:grid;grid-template-columns:170px 1fr;align-items:center;gap:10px;">
+        <span class="text-cap" style="text-align:right;">User email</span>
+        <div class="field field-disabled" style="height:24px;display:flex;align-items:center;padding:0 8px;">ngoctam121191@gmail.com</div>
+      </div>
+      <div style="display:grid;grid-template-columns:170px 1fr;align-items:center;gap:10px;">
+        <span class="text-cap" style="text-align:right;">Credential helper</span>
+        <div class="field field-disabled" style="height:24px;display:flex;align-items:center;padding:0 8px;">osxkeychain</div>
+      </div>
+      <div style="display:grid;grid-template-columns:170px 1fr;align-items:center;gap:10px;">
+        <span class="text-cap" style="text-align:right;">Editor</span>
+        <div style="display:flex;gap:6px;"><div class="field field-disabled" style="flex:1;height:24px;display:flex;align-items:center;padding:0 8px;">vim</div><button class="btn btn-sm" disabled style="flex:none;">Browse</button></div>
+      </div>
+      <div style="display:grid;grid-template-columns:170px 1fr;align-items:center;gap:10px;">
+        <span class="text-cap" style="text-align:right;">Mergetool</span>
+        <div style="display:flex;gap:6px;"><div class="field field-disabled" style="flex:1;height:24px;"></div><button class="btn btn-sm" disabled style="flex:none;">Browse…</button></div>
+      </div>
+      <div style="display:grid;grid-template-columns:170px 1fr;align-items:center;gap:10px;">
+        <span class="text-cap" style="text-align:right;">Path to mergetool</span>
+        <div style="display:flex;gap:6px;"><div class="field field-disabled" style="flex:1;height:24px;"></div><button class="btn btn-sm" disabled style="flex:none;">Browse</button></div>
+      </div>
+      <div style="display:grid;grid-template-columns:170px 1fr;align-items:center;gap:10px;">
+        <span class="text-cap" style="text-align:right;">Mergetool command</span>
+        <div class="field field-disabled" style="height:24px;"></div>
+      </div>
+      <div style="display:grid;grid-template-columns:170px 1fr;align-items:center;gap:10px;">
+        <span class="text-cap" style="text-align:right;">Difftool</span>
+        <div style="display:flex;gap:6px;"><div class="field field-disabled" style="flex:1;height:24px;"></div><button class="btn btn-sm" disabled style="flex:none;">Browse…</button></div>
+      </div>
+      <div style="display:grid;grid-template-columns:170px 1fr;align-items:center;gap:10px;">
+        <span class="text-cap" style="text-align:right;">Path to difftool</span>
+        <div style="display:flex;gap:6px;"><div class="field field-disabled" style="flex:1;height:24px;"></div><button class="btn btn-sm" disabled style="flex:none;">Browse</button></div>
+      </div>
+      <div style="display:grid;grid-template-columns:170px 1fr;align-items:center;gap:10px;">
+        <span class="text-cap" style="text-align:right;">Difftool command</span>
+        <div class="field field-disabled" style="height:24px;"></div>
+      </div>
+      <div style="display:grid;grid-template-columns:170px 1fr;align-items:center;gap:10px;">
+        <span class="text-cap" style="text-align:right;">Path to commit template</span>
+        <div style="display:flex;gap:6px;"><div class="field field-disabled" style="flex:1;height:24px;display:flex;align-items:center;padding:0 8px;">/Users/tam/.stCommitMsg</div><button class="btn btn-sm" disabled style="flex:none;">Browse</button></div>
+      </div>
+      <div style="display:grid;grid-template-columns:170px 1fr;align-items:center;gap:10px;">
+        <span class="text-cap" style="text-align:right;">Line endings</span>
+        <div class="field field-disabled" style="width:260px;height:24px;display:flex;align-items:center;justify-content:space-between;padding:0 8px;">Not set<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:11px;height:11px;flex:none;"><path d="M6 9l6 6 6-6"/></svg></div>
+      </div>
+      <div style="display:grid;grid-template-columns:170px 1fr;align-items:center;gap:10px;">
+        <span class="text-cap" style="text-align:right;">Files content encoding</span>
+        <div class="field field-disabled" style="height:24px;"></div>
+      </div>
+    </div>
+    <div style="display:flex;justify-content:flex-end;gap:8px;padding:12px 26px;border-top:1px solid var(--separator);background:var(--window);">
+      <button class="btn btn-sm">Cancel</button>
+      <button class="btn btn-sm">Apply</button>
+      <button class="btn btn-sm btn-primary">OK</button>
+    </div>
+  </div>
+  <div class="templates-detail-spec" style="margin-top:6px;">Every field here is a real <code>git config</code> key (registry: <code>gitconfig</code> page) — read-only the moment "Effective" or "System" is the selected source (can't write to a merged view or the system file from here); switching to "Local for current repository" or "Global for all repositories" lifts <code>.field-disabled</code> so the row becomes editable. Footer reordered Cancel/Apply/OK (primary last) from the source's OK-first order, matching this system's own rule that the affirmative action is always right-most (see Sheet — form's README) — the one deliberate change here beyond adding a design that didn't exist before.</div>
+</div>
 </div></div>
-      <div class="card-readme"><p>The full Settings window: a nested nav rail, the General page with real settings and both banner kinds, a fully searchable Hotkeys table with a real conflicting-shortcut row, and the Scripts page's list+editor split mirroring Hotkeys' chrome.</p><p><strong>Gap 2 fixed:</strong> the Hotkeys table is real markup — search field, grid header, rows, kbd chips, a conflict-tinted row — not a raw <code>&lt;table&gt;</code>.</p><p><strong>Gap 3 fixed:</strong> General shows both <code>.settings-error</code> and <code>.settings-instant-note</code> in place, under their real class names.</p><p><strong>Two missing sub-levels added (review feedback):</strong> the real registry (<code>packages/core/src/features/settings/registry.ts</code>) nests pages via <code>SettingsPageDef.parent</code> (Appearance has Sorting/Colors/Fonts/Console as children; Advanced has Confirmations and Detailed) and groups each page's own fields under a <code>SettingsGroupDef.title</code> (General's real groups are Performance/Behaviour/Telemetry) — neither level existed here before, so the nav read as flat and every page's fields ran together undivided regardless of how the registry actually groups them. Fixed both: <strong>Confirmations</strong> is now nested under <strong>Advanced</strong> in the nav (it's really <code>parent: "advanced"</code>, not a flat sibling) via the new <code>.settings-nav-chevron</code> slot (empty on a childless row, the same down-chevron <code>.sidebar-section</code> already uses for an open category, shown here on the expanded Advanced row) plus <code>.settings-nav-row-child</code> for the indented leaf; and the <strong>General</strong> page's own fields are now split under <code>.settings-group-title</code> sub-headings (Behaviour, Editor) instead of one undivided list.</p><p><strong>Icon size pass (icon audit):</strong> this screen's dropdown carets/disclosure chevrons moved 10px → 11px for clarity; see the Icons card's README for the full audit.</p></div>
+      <div class="card-readme"><p>The full Settings window: a nested nav rail, the General page with real settings and both banner kinds, a fully searchable Hotkeys table with a real conflicting-shortcut row, and the Scripts page's list+editor split mirroring Hotkeys' chrome.</p><p><strong>Gap 2 fixed:</strong> the Hotkeys table is real markup — search field, grid header, rows, kbd chips, a conflict-tinted row — not a raw <code>&lt;table&gt;</code>.</p><p><strong>Gap 3 fixed:</strong> General shows both <code>.settings-error</code> and <code>.settings-instant-note</code> in place, under their real class names.</p><p><strong>Two missing sub-levels added (review feedback):</strong> the real registry (<code>packages/core/src/features/settings/registry.ts</code>) nests pages via <code>SettingsPageDef.parent</code> (Appearance has Sorting/Colors/Fonts/Console as children; Advanced has Confirmations and Detailed) and groups each page's own fields under a <code>SettingsGroupDef.title</code> (General's real groups are Performance/Behaviour/Telemetry) — neither level existed here before, so the nav read as flat and every page's fields ran together undivided regardless of how the registry actually groups them. Fixed both: <strong>Confirmations</strong> is now nested under <strong>Advanced</strong> in the nav (it's really <code>parent: "advanced"</code>, not a flat sibling) via the new <code>.settings-nav-chevron</code> slot (empty on a childless row, the same down-chevron <code>.sidebar-section</code> already uses for an open category, shown here on the expanded Advanced row) plus <code>.settings-nav-row-child</code> for the indented leaf; and the <strong>General</strong> page's own fields are now split under <code>.settings-group-title</code> sub-headings (Behaviour, Editor) instead of one undivided list.</p><p><strong>Icon size pass (icon audit):</strong> this screen's dropdown carets/disclosure chevrons moved 10px → 11px for clarity; see the Icons card's README for the full audit.</p><p><strong>Git &gt; Config page added (review request: refine the real screenshot of this page):</strong> the registry actually has two ROOT groups, <code>gitext</code> and a separate <code>git</code> (<code>packages/core/src/features/settings/registry.ts</code>), each with its own <code>icon:"GitLogo16"</code> — rendered here as two bold <code>.settings-nav-group</code> headers (Git Extensions, Git) instead of the one flat list this nav had before, with <strong>Config</strong> and <strong>Advanced</strong> nested under the new <strong>Git</strong> header the way the real app's tree actually shows them. <code>GitLogo16</code> is a raster brand asset, not one of this language's stroke glyphs, so each header gets a plain tinted diamond instead of an imported PNG or a redrawn fake logo.</p><p>Added the Config page itself in full, since the real page exists and works (<code>generic-page.tsx</code>, wired to real <code>git config</code> reads/writes) but had never been designed: the "Settings source" scope strip (<code>.settings-source</code>, real source <code>renderSourceStrip</code> — Effective/Local/Global/System as <code>.radio</code> options, the first first-class use of this system's existing radio component in this screen) sits above all 13 real fields in their real registry order (User name through Files content encoding), each with the Browse/Browse… button the source gives it (plain <code>Browse</code> for a <code>path</code> field, <code>Browse…</code> for the merge/diff-tool picker). Every field reads disabled here (<code>.field-disabled</code>, new) because Effective is the selected source — real behavior (<code>isReadOnly</code> in <code>generic-page.tsx</code>): you can't write to a merged view or the system file directly, only Local or Global. The one deliberate correction, beyond designing what didn't exist: the footer is reordered <strong>Cancel / Apply / OK</strong> (OK last, primary) from the real page's <strong>OK / Cancel / Apply</strong> — this system already has a firm rule that the affirmative action sits right-most (Sheet — form's README), and the source page was the one place still breaking it.</p></div>
     </section><section id="screen-sidebar-states" class="section">
       <h2>Screen — Sidebar states</h2>
       <p class="section-subtitle">Search field, empty Worktrees/Submodules, category-toggle footer</p>
