@@ -23,6 +23,11 @@ export interface GitRevision {
   /** Full message excluding notes. `undefined` when not loaded and the message is multi-line. */
   readonly body: string | undefined;
   readonly hasMultiLineMessage: boolean;
+  /**
+   * `body` holds only the first lines of the message (a list page trimmed by `previewRevisionBody`);
+   * read the commit itself for the full text. Absent/false = `body` is complete (or not loaded).
+   */
+  readonly isBodyTruncated?: boolean;
   /** `undefined` = not loaded yet; `""` = loaded and empty (Original: GitRevision.Notes). */
   readonly notes: string | undefined;
   readonly isAutostash: boolean;
@@ -66,6 +71,34 @@ export function getRevisionBody(revision: GitRevision): string | undefined {
     return revision.body;
   }
   return revision.hasMultiLineMessage ? undefined : revision.subject;
+}
+
+/** Lines and characters a list page keeps of each message: enough for the grid's hover preview. */
+export const BODY_PREVIEW_MAX_LINES = 8;
+export const BODY_PREVIEW_MAX_CHARS = 800;
+
+/**
+ * `revision` with its body cut to a short preview (flagged `isBodyTruncated` when anything was cut).
+ * A history page carries thousands of revisions and their full messages were most of its size
+ * (11 of 17 MB for 6000 rows of a large repository), all of it sent to the renderer on every load;
+ * views that need the whole message read that one commit when asked (see `isBodyTruncated`).
+ */
+export function previewRevisionBody(revision: GitRevision): GitRevision {
+  const body = revision.body;
+  if (body === undefined) {
+    return revision;
+  }
+  // Cut at the line limit first, then at the character limit, whichever is shorter
+  let end = 0;
+  for (let line = 0; line < BODY_PREVIEW_MAX_LINES && end !== -1; line += 1) {
+    end = body.indexOf("\n", line === 0 ? 0 : end + 1);
+  }
+  const lineCut = end === -1 ? body.length : end;
+  const cut = Math.min(lineCut, BODY_PREVIEW_MAX_CHARS);
+  if (cut >= body.length) {
+    return revision;
+  }
+  return { ...revision, body: body.slice(0, cut), isBodyTruncated: true };
 }
 
 /**

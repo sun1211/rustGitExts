@@ -2,7 +2,7 @@
  * `RevisionService` (architect §4.6): streaming history per filter, graph layout, "latest request
  * wins" cancellation (convention §11.3). Original counterpart drives `RevisionGridControl`.
  */
-import type { GitRevision } from "../domain/models/revision.js";
+import { previewRevisionBody, type GitRevision } from "../domain/models/revision.js";
 import { tryParseObjectId, type ObjectId } from "../domain/primitives.js";
 import { commands } from "../git/commands/index.js";
 import { layoutRevisionGraph, type GraphRow } from "../features/graph/index.js";
@@ -41,8 +41,11 @@ export class RevisionService {
     // Anything that could change the commit list (an operation, an external watcher tick, even a
     // plain focus refresh) invalidates the cache — reusing it is only safe when the *only*
     // difference between two calls is a bigger `maxCount` and nothing else happened in between.
-    bus?.onChanged(() => {
-      this.cache = undefined;
+    bus?.onChanged((event) => {
+      // Working-tree/index edits never change the commit list: keep the rows already read
+      if (event.reason !== "worktree") {
+        this.cache = undefined;
+      }
     });
   }
 
@@ -94,7 +97,9 @@ export class RevisionService {
     // Laying out the graph over rows already in memory is pure computation (no process spawn, no
     // IPC) — cheap enough to always redo in full rather than trying to cache/patch it too.
     const graph = layoutRevisionGraph(revisions, undefined, { priorityId: headId });
-    return headId === undefined ? { revisions, graph } : { revisions, graph, headId };
+    // The cache keeps full messages; only what is sent back is trimmed, when the caller asks
+    const sent = filter.previewBodies === true ? revisions.map(previewRevisionBody) : revisions;
+    return headId === undefined ? { revisions: sent, graph } : { revisions: sent, graph, headId };
   }
 
   /** HEAD's commit id; `undefined` on an unborn branch (nothing checked out to prioritize). */

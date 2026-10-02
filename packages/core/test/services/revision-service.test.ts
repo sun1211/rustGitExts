@@ -111,3 +111,42 @@ describe("RevisionService: HEAD resolved with the page", () => {
     expect(page?.headId).toBeUndefined();
   });
 });
+
+describe("RevisionService: what invalidates the loaded rows", () => {
+  it("keeps the loaded rows on a working-tree-only change, but re-reads after any other change", async () => {
+    const repository = new FakeGitRepository();
+    repository.revisionBatches = [makeRevisions(10)];
+    const bus = new RepoChangedBus();
+    const service = new RevisionService(repository, bus);
+
+    await service.getRevisions({ maxCount: 3 });
+    // An editor save / `git add`: history is unchanged, the same page needs no git call
+    bus.notify("repo", "worktree");
+    await service.getRevisions({ maxCount: 3 });
+    expect(repository.readRevisionCalls).toHaveLength(1);
+
+    // A commit, checkout or fetch (seen by the metadata watcher) must re-read from scratch
+    bus.notify("repo", "watcher");
+    await service.getRevisions({ maxCount: 3 });
+    expect(repository.readRevisionCalls).toHaveLength(2);
+    expect(repository.readRevisionCalls[1]).toEqual({ extraArgs: [], topoOrder: true, maxCount: 3 });
+  });
+});
+
+describe("RevisionService: previewBodies", () => {
+  it("sends trimmed bodies when asked, and the full ones otherwise (the cache keeps them whole)", async () => {
+    const repository = new FakeGitRepository();
+    const long = Array.from({ length: 30 }, (_, index) => `line ${index}`).join("\n");
+    repository.revisionBatches = [makeRevisions(2).map((revision) => ({ ...revision, body: long, hasMultiLineMessage: true }))];
+    const service = new RevisionService(repository);
+
+    const preview = await service.getRevisions({ maxCount: 2, previewBodies: true });
+    expect(preview?.revisions[0]?.isBodyTruncated).toBe(true);
+    expect(preview?.revisions[0]?.body?.split("\n")).toHaveLength(8);
+    expect(preview?.revisions[0]?.hasMultiLineMessage).toBe(true);
+
+    const full = await service.getRevisions({ maxCount: 2 });
+    expect(full?.revisions[0]?.body).toBe(long);
+    expect(full?.revisions[0]?.isBodyTruncated).toBeUndefined();
+  });
+});

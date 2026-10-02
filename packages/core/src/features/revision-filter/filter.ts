@@ -25,6 +25,11 @@ export interface RevisionFilter {
   /** `false` hides merge commits (`--no-merges`); `undefined`/`true` shows them. */
   readonly showMerges?: boolean;
   readonly maxCount?: number;
+  /**
+   * Trim each message to a short preview (`previewRevisionBody`). For big list views (the Browse
+   * grid) that only show subjects plus a hover preview; dialogs that work on full messages leave it off.
+   */
+  readonly previewBodies?: boolean;
 }
 
 function formatGitDate(date: Date): string {

@@ -4,7 +4,12 @@
  */
 import { EventBus, type Unsubscribe } from "./event-bus.js";
 
-export type RepoChangedReason = "operation" | "watcher" | "focus" | "manual";
+/**
+ * Why the repository may have changed. `worktree`: only working-tree files or the index changed
+ * (an editor save, `git add` in a terminal) — history and refs are untouched, so listeners that
+ * only depend on commits/refs (the revision list) can skip their reload.
+ */
+export type RepoChangedReason = "operation" | "watcher" | "worktree" | "focus" | "manual";
 
 export interface RepoChangedEvent {
   readonly repoId: string;

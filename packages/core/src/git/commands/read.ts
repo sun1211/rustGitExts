@@ -241,6 +241,17 @@ export function revParse(args: readonly string[]): GitCommand {
 }
 
 /**
+ * `git commit-graph write --reachable --no-progress`: git's own lookup file for the commit graph
+ * (what `git gc`/`git maintenance` write too). With it `git log --topo-order` streams from the top
+ * instead of sorting the whole history first — ~15× faster on a 70k-commit repository. Only adds a
+ * cache file under `objects/info`; refs, history and the working tree are untouched, so it is
+ * flagged as a read (no repo-changed event, no cache invalidation).
+ */
+export function writeCommitGraph(): GitCommand {
+  return readCommand(["commit-graph", "write", "--reachable", "--no-progress"]);
+}
+
+/**
  * `git am --show-current-patch=diff`: exits 0 only while a `git am` session is stopped mid-way (there is
  * no pseudo-ref for it, unlike merge/cherry-pick/revert/rebase), and 128 ("Resolve operation not in
  * progress") otherwise, so the exit code is the signal. The diff output is ignored.

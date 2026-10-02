@@ -18,10 +18,20 @@ export interface AsyncState<T> {
  * arrives (architect §7.2-§7.3: stores invalidate on repoChanged). "Latest request wins": a
  * response from a superseded call is dropped (convention §11.3).
  */
-export function useRepoQuery<T>(load: () => Promise<T>, deps: readonly unknown[]): AsyncState<T> & { readonly refetch: () => void } {
+export interface RepoQueryOptions {
+  /**
+   * Skip the reload when only working-tree files or the index changed (`repoChanged` with reason
+   * `worktree`): for data that depends on commits and refs alone, like the revision list, where a
+   * reload on every editor save re-read the whole history for nothing.
+   */
+  readonly ignoreWorktreeChanges?: boolean;
+}
+
+export function useRepoQuery<T>(load: () => Promise<T>, deps: readonly unknown[], options: RepoQueryOptions = {}): AsyncState<T> & { readonly refetch: () => void } {
   const client = useGitExtClient();
   const [state, setState] = useState<AsyncState<T>>({ data: undefined, isLoading: true, error: undefined });
   const requestId = useRef(0);
+  const ignoreWorktreeChanges = options.ignoreWorktreeChanges === true;
 
   const run = useCallback(() => {
     const myRequestId = (requestId.current += 1);
@@ -46,14 +56,23 @@ export function useRepoQuery<T>(load: () => Promise<T>, deps: readonly unknown[]
   }, [run]);
 
   useEffect(() => {
-    return client.subscribeToEvents((name) => {
-      if (name === "repoChanged") {
-        run();
+    return client.subscribeToEvents((name, payload) => {
+      if (name !== "repoChanged") {
+        return;
       }
+      if (ignoreWorktreeChanges && isWorktreeOnly(payload)) {
+        return;
+      }
+      run();
     });
-  }, [client, run]);
+  }, [client, run, ignoreWorktreeChanges]);
 
   return { ...state, refetch: run };
+}
+
+/** A `repoChanged` payload that says only working-tree files or the index changed. */
+function isWorktreeOnly(payload: unknown): boolean {
+  return typeof payload === "object" && payload !== null && (payload as { readonly reason?: unknown }).reason === "worktree";
 }
 
 export interface RevisionsResult {
@@ -66,7 +85,8 @@ export interface RevisionsResult {
 /** Streams (currently: fetches in one shot — architect §7.2 streaming lands with a real transport) history for `filter`. */
 export function useRevisions(filter: RevisionFilter): AsyncState<RevisionsResult> & { readonly refetch: () => void } {
   const client = useGitExtClient();
-  return useRepoQuery(() => client.services.getRevisions(filter), [client, JSON.stringify(filter)]);
+  // History only changes with commits/refs: a working-tree save must not re-read it
+  return useRepoQuery(() => client.services.getRevisions(filter), [client, JSON.stringify(filter)], { ignoreWorktreeChanges: true });
 }
 
 export function useStatus(): AsyncState<readonly GitItemStatus[]> & { readonly refetch: () => void } {
@@ -76,7 +96,7 @@ export function useStatus(): AsyncState<readonly GitItemStatus[]> & { readonly r
 
 export function useRefs(): AsyncState<readonly GitRef[]> & { readonly refetch: () => void } {
   const client = useGitExtClient();
-  return useRepoQuery(() => client.services.getRefs(), [client]);
+  return useRepoQuery(() => client.services.getRefs(), [client], { ignoreWorktreeChanges: true });
 }
 
 /** The repo's mid-operation state (clean/merging/rebasing/...) — drives the busy banner + conflict panel. */

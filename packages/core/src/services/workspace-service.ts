@@ -175,6 +175,19 @@ export class WorkspaceService {
     this.sessionClosed.emit(workingDir);
   }
 
+  /**
+   * No repository is current any more (the window shows the Dashboard), but every open session —
+   * every repo tab — stays alive, so switching back to one is instant. Unlike `closeRepository`,
+   * nothing is closed.
+   */
+  clearCurrent(): void {
+    if (this.currentRepoId === undefined) {
+      return;
+    }
+    this.currentRepoId = undefined;
+    this.currentChanged.emit(undefined);
+  }
+
   getCurrent(): RepositorySession | undefined {
     return this.currentRepoId === undefined ? undefined : this.sessions.get(this.currentRepoId);
   }
