@@ -599,14 +599,19 @@
 .settings-nav-row-child { padding-left: 34px; height: 28px; font-size: 12.5px; color: var(--label-2); }
 .settings-nav-row-child.settings-nav-row-on { color: var(--accent); }
 /* The registry has TWO root groups -- "gitext" (General…Advanced) and a separate "git" (Config,
-   git-advanced) -- rendered as two bold un-clickable headers, each with the source's own
-   icon:"GitLogo16" (the review screenshot's small red/orange mark). That PNG is a brand asset, not
-   one of this language's 24x24 stroke glyphs, so it's approximated here as a plain tinted diamond
-   rather than pulled in as a raster image or redrawn as a fake vector logo. Missing before: this
-   system's nav showed one flat list with no root grouping at all. */
+   git-advanced) -- rendered as two bold headers, each with the source's own icon:"GitLogo16" (the
+   review screenshot's small red/orange mark). Both roots are themselves real, clickable pages too
+   (settings-dialog.tsx `renderPage`: "gitext" opens the Checklist page, "git" shows its own
+   intro line), not just dividers, so this keeps the row/hover/active behavior every other nav row
+   has, just bolder. GitLogo16 is a raster brand asset, not one of this language's 24x24 stroke
+   glyphs, so it's approximated here as a plain tinted diamond rather than pulled in as a raster
+   image or redrawn as a fake vector logo. Missing before: this system's nav showed one flat list
+   with no root grouping at all. */
 .settings-nav-group { display: flex; align-items: center; gap: var(--space-8); height: 28px; padding: 0 10px;
-  font-size: 12.5px; font-weight: 700; color: var(--label); margin-top: 6px; }
+  border-radius: var(--radius-6); font-size: 12.5px; font-weight: 700; color: var(--label); margin-top: 6px; }
 .settings-nav-group:first-child { margin-top: 0; }
+.settings-nav-group:hover { background: var(--control-hover); }
+.settings-nav-group.settings-nav-row-on { background: var(--accent-tint); color: var(--accent); }
 .settings-nav-group-mark { width: 8px; height: 8px; border-radius: 2px; background: var(--warning); transform: rotate(45deg); flex: none; }
 /* The git-config pages' own scope selector ("Settings source: Effective / Local / Global / System"
    -- real source settings-dialog.tsx `renderSourceStrip`), missing a design until now. */
@@ -617,6 +622,12 @@
    (Effective or System, real source `isReadOnly` in generic-page.tsx) -- this system's .field had
    no disabled look at all before, so every git-config screenshot looked falsely editable. */
 .field-disabled { color: var(--label-3); background: var(--control); pointer-events: none; }
+/* The "Git Extensions" root page is really the Checklist (settings-dialog.tsx `renderPage`'s
+   "gitext" case) -- validates the handful of settings the app actually depends on, never designed
+   before since this system's nav treated that root as a plain unclickable label. */
+.checklist-row { display: flex; align-items: center; gap: 10px; height: 26px; font-size: 13px; }
+.check-ok { color: var(--success); flex: none; }
+.check-bad { color: var(--danger); flex: none; }
 
 /* Sub-heading inside a settings page's own content, for a page whose registry groups carry a
    `SettingsGroupDef.title` (e.g. General's real groups are Performance / Behaviour / Telemetry) --
@@ -2970,7 +2981,7 @@ Fixes #&lt;issue&gt;</div>
 <strong>Gap 5 fixed:</strong> Stash's body reuses the Panel + Picker row components used everywhere else in this system, instead of one-off <code>.stash-left/-new/-changed</code> classes with no rule anywhere.</p><p><strong>Stash/submodule/worktree icons swapped for clarity (review feedback)</strong> — see the Icons card's README for what changed and why.</p><p><strong>Icon size pass (icon audit):</strong> this screen's dropdown carets/disclosure chevrons moved 10px → 11px for clarity; see the Icons card's README for the full audit.</p></div>
     </section><section id="screen-settings" class="section">
       <h2>Screen — Settings</h2>
-      <p class="section-subtitle">Full nav rail (two root groups), General, Hotkeys, Scripts, Git &gt; Config — closes Gap #2, #3 and the Config page</p>
+      <p class="section-subtitle">Every real settings page, source-audited: Checklist, General, Appearance, Colors, Confirmations, Advanced, Browse window, Revision links, Hotkeys, Scripts, Git Config &amp; Advanced</p>
       <div class="card-stage"><div class="gx" style="padding:16px;background:var(--window);">
 <div class="card" style="width:920px;height:440px;display:flex;overflow:hidden;margin-bottom:20px;">
   <div style="width:190px;flex:none;background:var(--sidebar);border-right:1px solid var(--separator);padding:10px 6px;overflow:auto;">
@@ -2979,8 +2990,12 @@ Fixes #&lt;issue&gt;</div>
          headers (review screenshot), not one flat list. -->
     <div class="settings-nav-group"><span class="settings-nav-group-mark"></span>Git Extensions</div>
     <div class="settings-nav-row settings-nav-row-on"><span class="settings-nav-chevron"></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" style="width:17px;height:17px;flex:none;"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-1.8-.3 1.6 1.6 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.6 1.6 0 0 0-1-1.5 1.6 1.6 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.6 1.6 0 0 0 .3-1.8 1.6 1.6 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.6 1.6 0 0 0 1.5-1 1.6 1.6 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 1.8.3H9a1.6 1.6 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 1 1.5 1.6 1.6 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0-.3 1.8V9a1.6 1.6 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1Z"/></svg>General</div>
-    <div class="settings-nav-row"><span class="settings-nav-chevron"></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="width:17px;height:17px;flex:none;"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.4M12 19.1v2.4M4.6 4.6l1.7 1.7M17.7 17.7l1.7 1.7M2.5 12h2.4M19.1 12h2.4M4.6 19.4l1.7-1.7M17.7 6.3l1.7-1.7"/></svg>Appearance</div>
-    <div class="settings-nav-row"><span class="settings-nav-chevron"></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" style="width:17px;height:17px;flex:none;"><path d="M9 4v16M4 9h5M15 4v16M15 9h5"/></svg>Diff &amp; Blame</div>
+    <!-- Appearance now has a real child, Colors (`{id:"colors",parent:"appearance"}`), so it gets
+         the expanded-parent chevron. Colors wasn't in this nav at all before. -->
+    <div class="settings-nav-row"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="settings-nav-chevron"><path d="M6 9l6 6 6-6"/></svg><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="width:17px;height:17px;flex:none;"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.4M12 19.1v2.4M4.6 4.6l1.7 1.7M17.7 17.7l1.7 1.7M2.5 12h2.4M19.1 12h2.4M4.6 19.4l1.7-1.7M17.7 6.3l1.7-1.7"/></svg>Appearance</div>
+    <div class="settings-nav-row settings-nav-row-child"><svg viewBox="0 0 24 24" fill="none" stroke="none" style="width:14px;height:14px;flex:none;"><circle cx="7" cy="12" r="3" fill="currentColor"/><circle cx="12" cy="12" r="3" fill="currentColor"/><circle cx="17" cy="12" r="3" fill="currentColor"/></svg>Colors</div>
+    <!-- Revision links (`{id:"links",parent:"gitext"}`) was missing from this nav entirely. -->
+    <div class="settings-nav-row"><span class="settings-nav-chevron"></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="width:17px;height:17px;flex:none;"><path d="M10 13a5 5 0 0 0 7.54.54l2-2a5 5 0 0 0-7.07-7.07l-1 1"/><path d="M14 11a5 5 0 0 0-7.54-.54l-2 2a5 5 0 0 0 7.07 7.07l1-1"/></svg>Revision links</div>
     <div class="settings-nav-row"><span class="settings-nav-chevron"></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" style="width:17px;height:17px;flex:none;"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M15 4v16"/></svg>Hotkeys</div>
     <div class="settings-nav-row"><span class="settings-nav-chevron"></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" style="width:17px;height:17px;flex:none;"><path d="M4 12h7l-3-3m0 6 3-3M20 12h-7l3-3m0 6-3-3"/></svg>Scripts</div>
     <!-- Confirmations is a real child of Advanced (registry: `{ id: "confirmations", parent: "advanced" }`),
@@ -2995,32 +3010,18 @@ Fixes #&lt;issue&gt;</div>
   </div>
   <div style="flex:1;padding:20px 26px;overflow:auto;">
     <div class="text-title" style="margin-bottom:12px;">General</div>
-    <div class="settings-instant-note" style="margin-bottom:10px;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:15px;height:15px;flex:none;"><circle cx="12" cy="12" r="9"/><path d="M12 8h.01M11 12h1v5h1"/></svg>Changes on this page apply immediately.</div>
-    <div class="settings-error" style="margin-bottom:14px;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:16px;height:16px;flex:none;"><circle cx="12" cy="12" r="9"/><path d="M15 9l-6 6M9 9l6 6"/></svg>Could not read user.name from .git/config.</div>
+    <!-- Real registry (packages/core/src/features/settings/registry.ts): General has exactly 2
+         settings, both in one "Behaviour" group -- general.startWithRecent (boolean) and
+         git.defaultPullAction (choice). Earlier this page showed 4 invented fields across two
+         made-up groups; replaced with the real, complete field list. The instant-save banner
+         belongs to the "gitext" root (Checklist), not General -- settings-dialog.tsx only shows
+         it when `page.instantSave === true`, which General isn't -- so it moved there too. -->
     <div style="display:flex;flex-direction:column;gap:12px;">
-      <!-- General's real registry groups are titled Performance / Behaviour / Telemetry
-           (packages/core/src/features/settings/registry.ts) -- every page rendered as one
-           undivided field list before this, with no way to show that the registry groups its
-           settings under named sub-headings at all. Behaviour and Editor below are illustrative
-           groupings using this page's existing fields, not a literal port of the registry's field
-           list, but they demonstrate the same `SettingsGroupDef.title` sub-heading level. -->
       <div class="settings-group-title">Behaviour</div>
-      <div style="display:grid;grid-template-columns:150px 1fr;align-items:center;gap:8px;">
-        <span class="text-cap">Default clone location</span>
-        <div style="display:flex;gap:6px;"><div class="field" style="flex:1;height:26px;display:flex;align-items:center;padding:0 8px;">~/Developer</div><button class="btn btn-sm">Choose…</button></div>
-      </div>
-      <div style="display:grid;grid-template-columns:150px 1fr;align-items:center;gap:8px;">
-        <span class="text-cap">Startup</span>
-        <label style="display:flex;align-items:center;gap:8px;"><span class="checkbox checkbox-on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" style="width:12px;height:12px;flex:none;"><path d="M20 6 9 17l-5-5"/></svg></span><span class="text-body">Reopen the last repository on launch</span></label>
-      </div>
-      <div style="display:grid;grid-template-columns:150px 1fr;align-items:center;gap:8px;">
-        <span></span>
-        <label style="display:flex;align-items:center;gap:8px;"><span class="checkbox"></span><span class="text-body">Check for updates automatically</span></label>
-      </div>
-      <div class="settings-group-title">Editor</div>
-      <div style="display:grid;grid-template-columns:150px 1fr;align-items:center;gap:8px;">
-        <span class="text-cap">Editor</span>
-        <div class="field" style="width:220px;height:24px;display:flex;align-items:center;justify-content:space-between;padding:0 8px;">Visual Studio Code<svg viewBox="0 0 24 24" fill="none" stroke="var(--label-3)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:11px;height:11px;flex:none;"><path d="M6 9l6 6 6-6"/></svg></div>
+      <label style="display:flex;align-items:center;gap:8px;"><span class="checkbox"></span><span class="text-body">Open last working directory on startup</span></label>
+      <div style="display:grid;grid-template-columns:170px 1fr;align-items:center;gap:10px;">
+        <span class="text-cap" style="text-align:right;">Default Pull button action</span>
+        <div class="field" style="width:200px;height:24px;display:flex;align-items:center;justify-content:space-between;padding:0 8px;">Pull - merge<svg viewBox="0 0 24 24" fill="none" stroke="var(--label-3)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:11px;height:11px;flex:none;"><path d="M6 9l6 6 6-6"/></svg></div>
       </div>
     </div>
   </div>
@@ -3054,6 +3055,127 @@ Fixes #&lt;issue&gt;</div>
         <label style="display:flex;align-items:center;gap:8px;margin-left:70px;"><span class="checkbox checkbox-on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" style="width:12px;height:12px;flex:none;"><path d="M20 6 9 17l-5-5"/></svg></span><span class="text-body">Show in toolbar</span></label>
         <div style="flex:1;"></div>
         <div style="display:flex;justify-content:space-between;"><button class="btn btn-sm btn-danger">Remove Script</button><button class="btn btn-sm btn-primary">Save</button></div>
+      </div>
+    </div>
+  </div>
+</div>
+<div style="display:flex;gap:20px;align-items:flex-start;margin-top:20px;">
+  <div style="width:420px;flex:none;">
+    <div class="text-cap" style="margin-bottom:6px;">Git Extensions root page — Checklist (settings-dialog.tsx renders this for the "gitext" root itself; it's a real page, not just a nav divider)</div>
+    <div class="card" style="padding:16px 18px;">
+      <div class="settings-instant-note" style="margin-bottom:10px;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:15px;height:15px;flex:none;"><circle cx="12" cy="12" r="9"/><path d="M12 8h.01M11 12h1v5h1"/></svg>Changes on this page apply immediately.</div>
+      <div class="settings-error" style="margin-bottom:12px;"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:16px;height:16px;flex:none;"><circle cx="12" cy="12" r="9"/><path d="M15 9l-6 6M9 9l6 6"/></svg>Could not read user.name from .git/config.</div>
+      <div class="checklist-row"><span class="check-ok">✔</span><span style="flex:1;">Git is found and its version is supported</span><span class="text-cap">git version 2.43.0</span></div>
+      <div class="checklist-row"><span class="check-ok">✔</span><span style="flex:1;">User name and e-mail are configured</span><span class="text-cap">tam &lt;ngoctam121191@gmail.com&gt;</span></div>
+      <div class="checklist-row"><span class="check-bad">✖</span><span style="flex:1;">A merge tool is configured</span><span class="text-cap">not set</span></div>
+      <div class="checklist-row"><span class="check-bad">✖</span><span style="flex:1;">A diff tool is configured</span><span class="text-cap">not set</span></div>
+      <div class="checklist-row"><span class="check-ok">✔</span><span style="flex:1;">An editor is configured</span><span class="text-cap">vim</span></div>
+      <label style="display:flex;align-items:center;gap:8px;margin-top:8px;"><span class="checkbox checkbox-on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" style="width:12px;height:12px;flex:none;"><path d="M20 6 9 17l-5-5"/></svg></span><span class="text-body">Check settings at startup (disables automatically if all settings are correct)</span></label>
+    </div>
+  </div>
+  <div style="flex:1;">
+    <div class="text-cap" style="margin-bottom:6px;">Appearance page — 5 real fields (missing from this nav before)</div>
+    <div class="card" style="padding:16px 20px;display:flex;flex-direction:column;gap:10px;">
+      <div style="display:grid;grid-template-columns:230px 1fr;align-items:center;gap:10px;">
+        <span class="text-cap" style="text-align:right;">Date format</span>
+        <div class="field" style="width:220px;height:24px;display:flex;align-items:center;justify-content:space-between;padding:0 8px;">Relative (3 minutes ago)<svg viewBox="0 0 24 24" fill="none" stroke="var(--label-3)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:11px;height:11px;flex:none;"><path d="M6 9l6 6 6-6"/></svg></div>
+      </div>
+      <div style="display:grid;grid-template-columns:230px 1fr;align-items:center;gap:10px;">
+        <span class="text-cap" style="text-align:right;">Interface font size (px)</span>
+        <div class="field" style="width:60px;height:24px;display:flex;align-items:center;padding:0 8px;">13</div>
+      </div>
+      <div style="display:grid;grid-template-columns:230px 1fr;align-items:center;gap:10px;">
+        <span class="text-cap" style="text-align:right;">Interface style (macOS)</span>
+        <div>
+          <div class="field" style="width:260px;height:24px;display:flex;align-items:center;justify-content:space-between;padding:0 8px;">Native (macOS look and menu bar)<svg viewBox="0 0 24 24" fill="none" stroke="var(--label-3)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:11px;height:11px;flex:none;"><path d="M6 9l6 6 6-6"/></svg></div>
+          <div class="field-caption" style="max-width:280px;">Only affects macOS. Native uses the system menu bar, title bar and colors; Classic keeps the original Git Extensions layout.</div>
+        </div>
+      </div>
+      <div style="display:grid;grid-template-columns:230px 1fr;align-items:center;gap:10px;">
+        <span class="text-cap" style="text-align:right;">Dock badge (macOS)</span>
+        <div class="field" style="width:200px;height:24px;display:flex;align-items:center;justify-content:space-between;padding:0 8px;">Off<svg viewBox="0 0 24 24" fill="none" stroke="var(--label-3)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:11px;height:11px;flex:none;"><path d="M6 9l6 6 6-6"/></svg></div>
+      </div>
+      <div style="display:grid;grid-template-columns:230px 1fr;align-items:center;gap:10px;">
+        <span class="text-cap" style="text-align:right;">Notify when background operation finishes (macOS)</span>
+        <div class="field" style="width:260px;height:24px;display:flex;align-items:center;justify-content:space-between;padding:0 8px;">Only when GitExt is not the active app<svg viewBox="0 0 24 24" fill="none" stroke="var(--label-3)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:11px;height:11px;flex:none;"><path d="M6 9l6 6 6-6"/></svg></div>
+      </div>
+    </div>
+  </div>
+</div>
+<div style="display:flex;gap:20px;align-items:flex-start;margin-top:20px;">
+  <div style="flex:1;">
+    <div class="text-cap" style="margin-bottom:6px;">Colors page — child of Appearance; real registry checkboxes plus the page's own extra Theme group (ColorsPage wraps the generic list)</div>
+    <div class="card" style="padding:16px 20px;display:flex;flex-direction:column;gap:8px;">
+      <div class="settings-group-title">Revision graph</div>
+      <label style="display:flex;align-items:center;gap:8px;"><span class="checkbox checkbox-on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" style="width:12px;height:12px;flex:none;"><path d="M20 6 9 17l-5-5"/></svg></span><span class="text-body">Draw alternate background</span></label>
+      <label style="display:flex;align-items:center;gap:8px;"><span class="checkbox checkbox-on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" style="width:12px;height:12px;flex:none;"><path d="M20 6 9 17l-5-5"/></svg></span><span class="text-body">Draw non relatives graph gray</span></label>
+      <label style="display:flex;align-items:center;gap:8px;"><span class="checkbox checkbox-on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" style="width:12px;height:12px;flex:none;"><path d="M20 6 9 17l-5-5"/></svg></span><span class="text-body">Draw non relatives text gray</span></label>
+      <label style="display:flex;align-items:center;gap:8px;"><span class="checkbox checkbox-on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" style="width:12px;height:12px;flex:none;"><path d="M20 6 9 17l-5-5"/></svg></span><span class="text-body">Highlight authored revisions</span></label>
+      <label style="display:flex;align-items:center;gap:8px;"><span class="checkbox checkbox-on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" style="width:12px;height:12px;flex:none;"><path d="M20 6 9 17l-5-5"/></svg></span><span class="text-body">Fill git ref labels</span></label>
+      <div class="settings-group-title" style="margin-top:4px;">Theme</div>
+      <div style="display:grid;grid-template-columns:70px 1fr;align-items:center;gap:10px;">
+        <span class="text-cap" style="text-align:right;">Theme</span>
+        <div class="field" style="width:150px;height:24px;display:flex;align-items:center;justify-content:space-between;padding:0 8px;">System<svg viewBox="0 0 24 24" fill="none" stroke="var(--label-3)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:11px;height:11px;flex:none;"><path d="M6 9l6 6 6-6"/></svg></div>
+      </div>
+      <label style="display:flex;align-items:center;gap:8px;"><span class="checkbox"></span><span class="text-body">Colorblind</span></label>
+    </div>
+  </div>
+  <div style="flex:1;">
+    <div class="text-cap" style="margin-bottom:6px;">Confirmations page — child of Advanced; 3 real groups, 6 checkboxes</div>
+    <div class="card" style="padding:16px 20px;display:flex;flex-direction:column;gap:8px;">
+      <div class="settings-group-title">Commits</div>
+      <label style="display:flex;align-items:center;gap:8px;"><span class="checkbox checkbox-on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" style="width:12px;height:12px;flex:none;"><path d="M20 6 9 17l-5-5"/></svg></span><span class="text-body">Amend last commit</span></label>
+      <label style="display:flex;align-items:center;gap:8px;"><span class="checkbox checkbox-on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" style="width:12px;height:12px;flex:none;"><path d="M20 6 9 17l-5-5"/></svg></span><span class="text-body">Reset changes (discard uncommitted work)</span></label>
+      <label style="display:flex;align-items:center;gap:8px;"><span class="checkbox checkbox-on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" style="width:12px;height:12px;flex:none;"><path d="M20 6 9 17l-5-5"/></svg></span><span class="text-body">Clean untracked files</span></label>
+      <div class="settings-group-title" style="margin-top:4px;">Branches</div>
+      <label style="display:flex;align-items:center;gap:8px;"><span class="checkbox"></span><span class="text-body">Push a new branch for the remote</span></label>
+      <label style="display:flex;align-items:center;gap:8px;"><span class="checkbox checkbox-on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" style="width:12px;height:12px;flex:none;"><path d="M20 6 9 17l-5-5"/></svg></span><span class="text-body">Delete unmerged branches</span></label>
+      <label style="display:flex;align-items:center;gap:8px;"><span class="checkbox checkbox-on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" style="width:12px;height:12px;flex:none;"><path d="M20 6 9 17l-5-5"/></svg></span><span class="text-body">Force push</span></label>
+      <div class="settings-group-title" style="margin-top:4px;">Stash</div>
+      <label style="display:flex;align-items:center;gap:8px;"><span class="checkbox checkbox-on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" style="width:12px;height:12px;flex:none;"><path d="M20 6 9 17l-5-5"/></svg></span><span class="text-body">Drop stash</span></label>
+    </div>
+  </div>
+</div>
+<div style="display:flex;gap:20px;align-items:flex-start;margin-top:20px;">
+  <div style="width:260px;flex:none;display:flex;flex-direction:column;gap:14px;">
+    <div>
+      <div class="text-cap" style="margin-bottom:6px;">Advanced page — 2 real checkboxes, the second gated by the first</div>
+      <div class="card" style="padding:14px 16px;display:flex;flex-direction:column;gap:8px;">
+        <div class="settings-group-title">Updates</div>
+        <label style="display:flex;align-items:center;gap:8px;"><span class="checkbox"></span><span class="text-body">Check for updates weekly</span></label>
+        <label style="display:flex;align-items:center;gap:8px;" title="Enabled only once Check for updates weekly is on"><span class="checkbox checkbox-disabled"></span><span class="text-body" style="color:var(--label-3);">Check for release candidate versions</span></label>
+      </div>
+    </div>
+    <div>
+      <div class="text-cap" style="margin-bottom:6px;">Browse repository window page — 1 real field</div>
+      <div class="card" style="padding:14px 16px;">
+        <div class="settings-group-title">General</div>
+        <div style="display:grid;grid-template-columns:110px 1fr;align-items:center;gap:8px;margin-top:6px;">
+          <span class="text-cap" style="text-align:right;">Terminal app</span>
+          <div class="field" style="height:24px;display:flex;align-items:center;padding:0 8px;">Terminal</div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div style="flex:1;">
+    <div class="text-cap" style="margin-bottom:6px;">Git &gt; Advanced page — 8 real git-config checkboxes, shown with Local selected (editable) to contrast Config's Effective/disabled state below</div>
+    <div class="card" style="padding:16px 20px;">
+      <div class="settings-source" style="margin-bottom:10px;padding-bottom:10px;">
+        <span>Settings source:</span>
+        <label><span class="radio"></span><span class="text-body">Effective</span></label>
+        <label><span class="radio radio-on"></span><span class="text-body">Local for current repository</span></label>
+        <label><span class="radio"></span><span class="text-body">Global for all repositories</span></label>
+        <label><span class="radio"></span><span class="text-body">System</span></label>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px 18px;">
+        <label style="display:flex;align-items:center;gap:8px;"><span class="checkbox"></span><span class="text-body">Rebase local branch when pulling (instead of merge) [pull.rebase]</span></label>
+        <label style="display:flex;align-items:center;gap:8px;"><span class="checkbox"></span><span class="text-body">Prune remote branches during fetch [fetch.prune]</span></label>
+        <label style="display:flex;align-items:center;gap:8px;"><span class="checkbox"></span><span class="text-body">Automatically stash before doing a merge [merge.autostash]</span></label>
+        <label style="display:flex;align-items:center;gap:8px;"><span class="checkbox"></span><span class="text-body">Automatically stash before doing a rebase [rebase.autostash]</span></label>
+        <label style="display:flex;align-items:center;gap:8px;"><span class="checkbox"></span><span class="text-body">Automatically squash commits when doing an interactive rebase [rebase.autosquash]</span></label>
+        <label style="display:flex;align-items:center;gap:8px;"><span class="checkbox"></span><span class="text-body">Rebase also dependent branches [rebase.updaterefs]</span></label>
+        <label style="display:flex;align-items:center;gap:8px;"><span class="checkbox"></span><span class="text-body">Reuse recorded resolution of conflicted merges [rerere.enabled]</span></label>
+        <label style="display:flex;align-items:center;gap:8px;"><span class="checkbox"></span><span class="text-body">Automatically apply recorded resolution of conflicted merges [rerere.autoupdate]</span></label>
       </div>
     </div>
   </div>
@@ -3132,9 +3254,50 @@ Fixes #&lt;issue&gt;</div>
     </div>
   </div>
   <div class="templates-detail-spec" style="margin-top:6px;">Every field here is a real <code>git config</code> key (registry: <code>gitconfig</code> page) — read-only the moment "Effective" or "System" is the selected source (can't write to a merged view or the system file from here); switching to "Local for current repository" or "Global for all repositories" lifts <code>.field-disabled</code> so the row becomes editable. Footer reordered Cancel/Apply/OK (primary last) from the source's OK-first order, matching this system's own rule that the affirmative action is always right-most (see Sheet — form's README) — the one deliberate change here beyond adding a design that didn't exist before.</div>
+<div style="margin-top:20px;">
+  <div class="text-cap" style="margin-bottom:6px;">Revision links page — turns issue ids into clickable links (missing from this nav, never designed before)</div>
+  <div class="card" style="width:920px;display:flex;overflow:hidden;">
+    <div style="width:220px;flex:none;border-right:1px solid var(--separator);padding:12px;display:flex;flex-direction:column;">
+      <div class="text-sec" style="margin-bottom:10px;">Revision links turn issue ids in commit messages and branch names into clickable links.</div>
+      <div class="settings-nav-row settings-nav-row-on">GitHub issue<span class="text-cap" style="margin-left:auto;">GitHub</span></div>
+      <div class="settings-nav-row">Jira issue<span class="text-cap" style="margin-left:auto;">Jira</span></div>
+      <div style="flex:1;"></div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;"><button class="btn btn-sm">Add GitHub issue</button><button class="btn btn-sm">Add Jira issue</button><button class="btn btn-sm btn-danger">Remove</button></div>
+    </div>
+    <div style="flex:1;padding:16px 20px;display:flex;flex-direction:column;gap:10px;">
+      <div style="display:grid;grid-template-columns:120px 1fr;align-items:center;gap:8px;">
+        <span class="text-cap" style="text-align:right;">Name</span>
+        <div class="field" style="height:24px;display:flex;align-items:center;padding:0 8px;">GitHub issue</div>
+      </div>
+      <div style="display:grid;grid-template-columns:120px 1fr;align-items:center;gap:8px;">
+        <span class="text-cap" style="text-align:right;">Category</span>
+        <div class="field" style="height:24px;display:flex;align-items:center;padding:0 8px;">GitHub</div>
+      </div>
+      <label style="display:flex;align-items:center;gap:8px;margin-left:128px;"><span class="checkbox checkbox-on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" style="width:12px;height:12px;flex:none;"><path d="M20 6 9 17l-5-5"/></svg></span><span class="text-body">Enabled</span></label>
+      <div style="display:flex;gap:18px;align-items:center;margin-left:128px;">
+        <span class="text-cap">Search in</span>
+        <label style="display:flex;align-items:center;gap:6px;"><span class="checkbox checkbox-on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" style="width:12px;height:12px;flex:none;"><path d="M20 6 9 17l-5-5"/></svg></span><span class="text-body">Message</span></label>
+        <label style="display:flex;align-items:center;gap:6px;"><span class="checkbox"></span><span class="text-body">Local branch name</span></label>
+        <label style="display:flex;align-items:center;gap:6px;"><span class="checkbox"></span><span class="text-body">Remote branch name</span></label>
+      </div>
+      <div style="display:grid;grid-template-columns:120px 1fr;align-items:center;gap:8px;">
+        <span class="text-cap" style="text-align:right;">Search pattern</span>
+        <div class="field text-mono" style="height:24px;display:flex;align-items:center;padding:0 8px;">#\d+</div>
+      </div>
+      <div style="display:grid;grid-template-columns:120px 1fr;align-items:center;gap:8px;">
+        <span class="text-cap" style="text-align:right;">Nested pattern</span>
+        <div class="field text-mono" style="height:24px;"></div>
+      </div>
+      <div style="display:grid;grid-template-columns:120px 1fr;align-items:center;gap:8px;">
+        <span class="text-cap" style="text-align:right;">URL</span>
+        <div class="field text-mono" style="height:24px;display:flex;align-items:center;padding:0 8px;">https://github.com/OWNER/REPO/issues/{0}</div>
+      </div>
+    </div>
+  </div>
+</div>
 </div>
 </div></div>
-      <div class="card-readme"><p>The full Settings window: a nested nav rail, the General page with real settings and both banner kinds, a fully searchable Hotkeys table with a real conflicting-shortcut row, and the Scripts page's list+editor split mirroring Hotkeys' chrome.</p><p><strong>Gap 2 fixed:</strong> the Hotkeys table is real markup — search field, grid header, rows, kbd chips, a conflict-tinted row — not a raw <code>&lt;table&gt;</code>.</p><p><strong>Gap 3 fixed:</strong> General shows both <code>.settings-error</code> and <code>.settings-instant-note</code> in place, under their real class names.</p><p><strong>Two missing sub-levels added (review feedback):</strong> the real registry (<code>packages/core/src/features/settings/registry.ts</code>) nests pages via <code>SettingsPageDef.parent</code> (Appearance has Sorting/Colors/Fonts/Console as children; Advanced has Confirmations and Detailed) and groups each page's own fields under a <code>SettingsGroupDef.title</code> (General's real groups are Performance/Behaviour/Telemetry) — neither level existed here before, so the nav read as flat and every page's fields ran together undivided regardless of how the registry actually groups them. Fixed both: <strong>Confirmations</strong> is now nested under <strong>Advanced</strong> in the nav (it's really <code>parent: "advanced"</code>, not a flat sibling) via the new <code>.settings-nav-chevron</code> slot (empty on a childless row, the same down-chevron <code>.sidebar-section</code> already uses for an open category, shown here on the expanded Advanced row) plus <code>.settings-nav-row-child</code> for the indented leaf; and the <strong>General</strong> page's own fields are now split under <code>.settings-group-title</code> sub-headings (Behaviour, Editor) instead of one undivided list.</p><p><strong>Icon size pass (icon audit):</strong> this screen's dropdown carets/disclosure chevrons moved 10px → 11px for clarity; see the Icons card's README for the full audit.</p><p><strong>Git &gt; Config page added (review request: refine the real screenshot of this page):</strong> the registry actually has two ROOT groups, <code>gitext</code> and a separate <code>git</code> (<code>packages/core/src/features/settings/registry.ts</code>), each with its own <code>icon:"GitLogo16"</code> — rendered here as two bold <code>.settings-nav-group</code> headers (Git Extensions, Git) instead of the one flat list this nav had before, with <strong>Config</strong> and <strong>Advanced</strong> nested under the new <strong>Git</strong> header the way the real app's tree actually shows them. <code>GitLogo16</code> is a raster brand asset, not one of this language's stroke glyphs, so each header gets a plain tinted diamond instead of an imported PNG or a redrawn fake logo.</p><p>Added the Config page itself in full, since the real page exists and works (<code>generic-page.tsx</code>, wired to real <code>git config</code> reads/writes) but had never been designed: the "Settings source" scope strip (<code>.settings-source</code>, real source <code>renderSourceStrip</code> — Effective/Local/Global/System as <code>.radio</code> options, the first first-class use of this system's existing radio component in this screen) sits above all 13 real fields in their real registry order (User name through Files content encoding), each with the Browse/Browse… button the source gives it (plain <code>Browse</code> for a <code>path</code> field, <code>Browse…</code> for the merge/diff-tool picker). Every field reads disabled here (<code>.field-disabled</code>, new) because Effective is the selected source — real behavior (<code>isReadOnly</code> in <code>generic-page.tsx</code>): you can't write to a merged view or the system file directly, only Local or Global. The one deliberate correction, beyond designing what didn't exist: the footer is reordered <strong>Cancel / Apply / OK</strong> (OK last, primary) from the real page's <strong>OK / Cancel / Apply</strong> — this system already has a firm rule that the affirmative action sits right-most (Sheet — form's README), and the source page was the one place still breaking it.</p></div>
+      <div class="card-readme"><p>The full Settings window: every real page in the registry, source-audited. A nested nav rail with the real two root groups, General, Appearance, Colors, Confirmations, Advanced, Browse repository window, Revision links, a fully searchable Hotkeys table with a real conflicting-shortcut row, the Scripts page's list+editor split, and both Git pages (Config, Advanced).</p><p><strong>Gap 2 fixed:</strong> the Hotkeys table is real markup — search field, grid header, rows, kbd chips, a conflict-tinted row — not a raw <code>&lt;table&gt;</code>.</p><p><strong>Gap 3 fixed:</strong> <code>.settings-error</code> and <code>.settings-instant-note</code> are both in place under their real class names — on the Checklist page now (see "Full source audit" below for why it moved off General).</p><p><strong>Two missing sub-levels added (review feedback):</strong> the registry (<code>packages/core/src/features/settings/registry.ts</code>) nests pages via <code>SettingsPageDef.parent</code> and groups each page's own fields under a <code>SettingsGroupDef.title</code> — neither level existed here before, so the nav read as flat and every page's fields ran together undivided regardless of how the registry actually groups them. Fixed both: nav children are indented via <code>.settings-nav-row-child</code> under a parent with the expanded-parent <code>.settings-nav-chevron</code> (the same down-chevron <code>.sidebar-section</code> uses for an open category); and each page's own fields are split under real <code>.settings-group-title</code> sub-headings instead of one undivided list.</p><p><strong>Git &gt; Config page added (review request: refine the real screenshot of this page):</strong> the registry actually has two ROOT groups, <code>gitext</code> and a separate <code>git</code> (<code>packages/core/src/features/settings/registry.ts</code>), each with its own <code>icon:"GitLogo16"</code> — rendered here as two bold <code>.settings-nav-group</code> headers (Git Extensions, Git) instead of the one flat list this nav had before, with <strong>Config</strong> and <strong>Advanced</strong> nested under the new <strong>Git</strong> header the way the real app's tree actually shows them. <code>GitLogo16</code> is a raster brand asset, not one of this language's stroke glyphs, so each header gets a plain tinted diamond instead of an imported PNG or a redrawn fake logo.</p><p>Added the Config page itself in full, since the real page exists and works (<code>generic-page.tsx</code>, wired to real <code>git config</code> reads/writes) but had never been designed: the "Settings source" scope strip (<code>.settings-source</code>, real source <code>renderSourceStrip</code> — Effective/Local/Global/System as <code>.radio</code> options, the first first-class use of this system's existing radio component in this screen) sits above all 13 real fields in their real registry order (User name through Files content encoding), each with the Browse/Browse… button the source gives it (plain <code>Browse</code> for a <code>path</code> field, <code>Browse…</code> for the merge/diff-tool picker). Every field reads disabled here (<code>.field-disabled</code>, new) because Effective is the selected source — real behavior (<code>isReadOnly</code> in <code>generic-page.tsx</code>): you can't write to a merged view or the system file directly, only Local or Global. The one deliberate correction, beyond designing what didn't exist: the footer is reordered <strong>Cancel / Apply / OK</strong> (OK last, primary) from the real page's <strong>OK / Cancel / Apply</strong> — this system already has a firm rule that the affirmative action sits right-most (Sheet — form's README), and the source page was the one place still breaking it.</p><p><strong>Full source audit (chat request: "fetch other screen of setting and refine base on source code"):</strong> read the complete current <code>registry.ts</code> (317 lines) and the two React components that actually render these pages (<code>generic-page.tsx</code>, <code>custom-pages.tsx</code>) to find and fix every remaining gap between this screen and the real Settings window.</p><ul><li><strong>Stale content removed:</strong> "Diff &amp; Blame" was a nav row here that no longer exists in the registry at all — a real page by that name existed once, but commit <code>c834c6c</code> ("drop unused settings; show Refresh progress on its button") deleted it along with Sorting/Fonts/Console/Detailed/SSH/git-paths/plugins, none of which were ever wired to anything. Removed the stale row rather than leave a dead link in the design.</li><li><strong>General corrected:</strong> the real page has exactly 2 settings in one "Behaviour" group — <code>general.startWithRecent</code> and <code>git.defaultPullAction</code> — not the 4 invented fields across two made-up groups shown here before (that version was explicitly flagged "illustrative... not a literal port" in an earlier pass). Replaced with the real, complete field list.</li><li><strong>The instant-save banner moved:</strong> <code>settings-dialog.tsx</code> only shows <code>.settings-instant-note</code> when <code>page.instantSave === true</code>, which only the <code>gitext</code> root sets — not General, where this system had placed it. Moved to the Checklist page below, where it belongs; <code>.settings-error</code> moved with it (the config-read failure it illustrates fits a page that reads git config values to validate them, which Checklist does and General doesn't).</li><li><strong>Git Extensions root is a real page, not a label:</strong> <code>settings-dialog.tsx</code>'s <code>renderPage</code> opens the Checklist (<code>ChecklistPage</code>) for the <code>gitext</code> root and an intro line for the <code>git</code> root — both roots are genuinely clickable, so <code>.settings-nav-group</code> now hovers and can carry <code>.settings-nav-row-on</code> like any other row, not an inert divider. The Checklist's 5 real validation rows (<code>git</code>, <code>user</code>, <code>merge</code>, <code>diff</code>, <code>editor</code>) and its own "Check settings at startup" checkbox were never designed before.</li><li><strong>Six pages added that existed in code but nowhere in this design:</strong> <strong>Appearance</strong> (5 fields: date format, font size, interface style with its real restart-required hint text, dock badge, notification policy), <strong>Colors</strong> (the registry's 5 revision-graph checkboxes plus <code>ColorsPage</code>'s own extra Theme group — a theme <code>Select</code> and a Colorblind checkbox the registry itself doesn't list, since that component layers extra UI onto the generic page), <strong>Confirmations</strong> (all 6 real checkboxes across its 3 real groups: Commits/Branches/Stash), <strong>Advanced</strong> (<code>advanced.checkForUpdates</code> gating <code>advanced.checkForRc</code> — shown with the gated checkbox visibly disabled via <code>.checkbox-disabled</code>, new), <strong>Browse repository window</strong> (its one field, Terminal application), and <strong>Git › Advanced</strong> (all 8 real <code>git config</code> checkboxes, each carrying its real <code>[gitKey]</code> label suffix exactly as <code>gitBool()</code> builds it) — shown with <strong>Local for current repository</strong> selected instead of Effective, so this screen now demonstrates both real scope states (Config below stays Effective/disabled) rather than the same one twice.</li><li><strong>Revision links added:</strong> entirely missing from this nav before. Real source (<code>custom-pages.tsx</code> <code>RevisionLinksPage</code>, data shape in <code>packages/core/src/features/external-links/links.ts</code>) is a two-pane list+editor, not a plain field list — a list of user regex rules that turn issue ids into clickable links, each with Name/Category/Enabled/"Search in" targets/Search pattern/Nested pattern/URL. Shown with the two real starter templates (<code>LINK_TEMPLATES</code>): GitHub issue and Jira issue, GitHub issue selected with its exact real regex and URL template.</li><li><strong>Colors correctly re-parented:</strong> it's <code>{id:"colors", parent:"appearance"}</code>, a child of Appearance, not a flat sibling — Appearance now carries the expanded-parent chevron.</li></ul><p><strong>Icon size pass (icon audit):</strong> this screen's dropdown carets/disclosure chevrons moved 10px → 11px for clarity; see the Icons card's README for the full audit.</p></div>
     </section><section id="screen-sidebar-states" class="section">
       <h2>Screen — Sidebar states</h2>
       <p class="section-subtitle">Search field, empty Worktrees/Submodules, category-toggle footer</p>
