@@ -423,8 +423,12 @@ export function skipApplyMailbox(): GitCommand {
 }
 /** Marks a conflicted path as resolved (`git add`) so the operation can continue. */
 /** `git mergetool --no-prompt [-- <path>]`: hands the conflict to the user's configured external merge tool. */
-export function mergetool(path?: string): GitCommand {
+export function mergetool(path?: string, configOverrides: readonly string[] = []): GitCommand {
   const builder = new ArgumentBuilder();
+  // `-c key=value` per override goes before the subcommand (see `readToolConfig`)
+  for (const override of configOverrides) {
+    builder.add("-c").add(override);
+  }
   builder.add("mergetool").add("--no-prompt");
   if (path !== undefined) {
     builder.addPaths([path]);

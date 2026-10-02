@@ -8,6 +8,7 @@ import { commands, type MergeOptions, type RebaseOptions } from "../git/commands
 import type { OperationResult } from "../engines/git-repository.js";
 import type { GitRepository } from "../engines/git-repository.js";
 import type { Conflict } from "../domain/models/conflict.js";
+import { createConfigLookup, readToolConfig } from "../features/external-tools/index.js";
 import type { OperationService } from "./operation-service.js";
 
 export class MergeService {
@@ -138,8 +139,10 @@ export class ConflictService {
     return this.repository.getConflicts();
   }
   /** Opens the user's configured mergetool for `path` (or every conflict when omitted). */
-  startMergetool(path?: string, signal?: AbortSignal): Promise<OperationResult> {
-    return this.operations.execute(commands.mergetool(path), undefined, signal, { notifyOnFailure: true });
+  async startMergetool(path?: string, signal?: AbortSignal): Promise<OperationResult> {
+    // git ignores the generic `mergetool.path`/`.cmd` the settings page edits; pass them as `-c` overrides
+    const { overrides } = readToolConfig("mergetool", createConfigLookup(await this.repository.getConfigEntries()));
+    return this.operations.execute(commands.mergetool(path, overrides), undefined, signal, { notifyOnFailure: true });
   }
   /**
    * Resolves one conflicted path. "ours"/"theirs" checks out that side's content into the

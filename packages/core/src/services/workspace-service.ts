@@ -21,6 +21,7 @@ import { CheckoutService } from "./checkout-service.js";
 import { StashService } from "./stash-service.js";
 import { ResetService, CleanService } from "./reset-clean-service.js";
 import { RemoteService } from "./remote-service.js";
+import { ExternalToolsService } from "./external-tools-service.js";
 import { MergeService, RebaseService, CherryPickService, RevertService, ConflictService, ApplyMailboxService, BisectService } from "./merge-rebase-service.js";
 import { SubmoduleService, WorktreeService, SparseCheckoutService, ArchiveService, PatchService, MaintenanceService } from "./repo-tools-service.js";
 import { CredentialService } from "./credential-service.js";
@@ -53,6 +54,7 @@ export interface RepositorySession {
   readonly cherryPick: CherryPickService;
   readonly revert: RevertService;
   readonly conflicts: ConflictService;
+  readonly tools: ExternalToolsService;
   readonly applyMailbox: ApplyMailboxService;
   readonly bisect: BisectService;
   readonly submodules: SubmoduleService;
@@ -101,6 +103,7 @@ function buildSession(workingDir: string, repository: GitRepository, clock: Cloc
     cherryPick: new CherryPickService(operations),
     revert: new RevertService(operations),
     conflicts: new ConflictService(repository, operations),
+    tools: new ExternalToolsService(repository, operations),
     applyMailbox: new ApplyMailboxService(operations),
     bisect: new BisectService(operations),
     submodules: new SubmoduleService(repository, operations),

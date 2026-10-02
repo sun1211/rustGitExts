@@ -15,3 +15,4 @@ export * from "./window-chrome.js";
 export * from "./os-integration.js";
 export * from "./native-dialogs.js";
 export * from "./updates.js";
+export * from "./external-tools/index.js";

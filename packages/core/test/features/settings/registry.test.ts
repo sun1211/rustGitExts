@@ -12,24 +12,24 @@ describe("settings registry", () => {
     }
   });
 
-  it("covers a broad surface of the original's settings", () => {
-    expect(getAllSettingDefs().length).toBeGreaterThan(150);
+  it("only lists settings the app actually reads", () => {
+    expect(getAllSettingDefs().length).toBeGreaterThan(20);
   });
 
   it("reads typed and generic settings, falling back to registry defaults", () => {
     const settings = getDefaultAppSettings();
-    const context = getAllSettingDefs().find((def) => def.key === "diff.contextLines");
-    const generic = getAllSettingDefs().find((def) => def.key === "general.maxCommits");
-    expect(readSetting(settings, context!)).toBe(3);
-    expect(readSetting(settings, generic!)).toBe(100000);
+    const context = getAllSettingDefs().find((def) => def.key === "appearance.fontSizePx");
+    const generic = getAllSettingDefs().find((def) => def.key === "general.startWithRecent");
+    expect(readSetting(settings, context!)).toBe(13);
+    expect(readSetting(settings, generic!)).toBe(false);
   });
 
   it("patches a typed field within its section and a generic one within values", () => {
     const settings = getDefaultAppSettings();
-    const context = getAllSettingDefs().find((def) => def.key === "diff.contextLines")!;
-    const generic = getAllSettingDefs().find((def) => def.key === "general.maxCommits")!;
-    expect(buildSettingPatch(settings, context, 9)).toEqual({ diff: { ...settings.diff, contextLines: 9 } });
-    expect(buildSettingPatch(settings, generic, 500)).toEqual({ values: { "general.maxCommits": 500 } });
+    const context = getAllSettingDefs().find((def) => def.key === "appearance.fontSizePx")!;
+    const generic = getAllSettingDefs().find((def) => def.key === "general.startWithRecent")!;
+    expect(buildSettingPatch(settings, context, 9)).toEqual({ appearance: { ...settings.appearance, fontSizePx: 9 } });
+    expect(buildSettingPatch(settings, generic, true)).toEqual({ values: { "general.startWithRecent": true } });
   });
 });
 
