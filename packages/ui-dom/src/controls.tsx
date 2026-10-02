@@ -172,6 +172,8 @@ export interface RadioOption<T extends string> {
   readonly value: T;
   readonly label: string;
   readonly disabled?: boolean | undefined;
+  /** Shown after the label (e.g. a help icon). */
+  readonly addon?: ReactNode;
 }
 
 export interface RadioGroupProps<T extends string> {
@@ -218,6 +220,7 @@ function renderRadio<T extends string>(option: RadioOption<T>, name: string, pro
         onChange={() => props.onValueChange(option.value)}
       />
       <span>{stripMnemonic(option.label)}</span>
+      {option.addon}
     </label>
   );
 }

@@ -193,7 +193,7 @@ export const SETTINGS_PAGES: readonly SettingsPageDef[] = [
           gitStr("user.name", "User name"),
           gitStr("user.email", "User email"),
           gitStr("credential.helper", "Credential helper"),
-          gitStr("core.editor", "Editor", { kind: "path", hint: "Used by git when it asks for text (commit messages, interactive rebase) outside this app; the app's own operations never open it." }),
+          gitStr("core.editor", "Editor", { kind: "path" }),
           gitStr("merge.tool", "Mergetool", { tool: "mergetool" }),
           gitStr("mergetool.path", "Path to mergetool", { kind: "path" }),
           gitStr("mergetool.cmd", "Mergetool command"),
