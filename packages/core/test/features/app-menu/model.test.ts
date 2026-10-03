@@ -222,7 +222,7 @@ describe("menu context", () => {
       selectedCount: 1,
       hasFileSelected: false,
       filter: { branches: "all", showReflog: false, firstParentOnly: false },
-      layout: { showLeftPanel: true, showSplitView: true, commitInfoPosition: "below", columns: { graph: true, author: true, date: true, id: true, avatar: false } },
+      layout: { showLeftPanel: true, showSplitView: true, commitInfoPosition: "below", columns: { graph: true, author: true, date: true, id: true } },
       recents: [{ path: "/code/repo", isFavorite: false }],
       canCheckForUpdates: false,
       isDev: false,
@@ -246,7 +246,7 @@ describe("menu context", () => {
 });
 
 function emptyLayout() {
-  return { showLeftPanel: true, showSplitView: true, commitInfoPosition: "below" as const, columns: { graph: true, author: true, date: true, id: true, avatar: false } };
+  return { showLeftPanel: true, showSplitView: true, commitInfoPosition: "below" as const, columns: { graph: true, author: true, date: true, id: true } };
 }
 
 describe("hotkeyToAppCommand", () => {
@@ -296,7 +296,7 @@ describe("graph column toggle", () => {
   });
 
   it("shows the unchecked state when the column is hidden", () => {
-    const hidden = mac(repo({ columns: { graph: false, author: true, date: true, id: true, avatar: false } }));
+    const hidden = mac(repo({ columns: { graph: false, author: true, date: true, id: true } }));
     expect(find(buildMenuModel(MAC_MENU_SPEC, hidden, DEFAULT_HOTKEYS_MAC), "view", "columns", "col-graph").checked).toBe(false);
   });
 });

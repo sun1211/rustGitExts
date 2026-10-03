@@ -11,11 +11,7 @@ export const APP_COMMAND_IDS = [
   "app.settings",
   "app.quit",
   "app.commandLog",
-  "app.manual",
   "app.changelog",
-  "app.translate",
-  "app.donate",
-  "app.reportIssue",
   "app.shortcuts",
   "window.dashboard",
   // repository lifecycle

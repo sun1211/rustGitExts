@@ -10,7 +10,6 @@ export * from "./app-menu/index.js";
 export * from "./cli-verbs/index.js";
 export * from "./rebase-todo/index.js";
 export * from "./external-links/index.js";
-export * from "./avatars/index.js";
 export * from "./window-chrome.js";
 export * from "./os-integration.js";
 export * from "./native-dialogs.js";

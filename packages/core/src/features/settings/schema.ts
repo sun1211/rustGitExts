@@ -54,7 +54,6 @@ export type Confirmations = z.infer<typeof confirmationsSchema>;
 const appearanceSchema = z.object({
   theme: z.enum(THEME_NAMES).default("system"),
   locale: z.enum(LOCALES).default("en"),
-  showAuthorAvatars: z.boolean().default(true),
   dateFormat: z.enum(DATE_FORMATS).default("relative"),
   fontSizePx: z.number().int().min(10).max(24).default(13),
 });

@@ -30,7 +30,7 @@ export interface MenuContext {
   readonly showLeftPanel: boolean;
   readonly showLowerPane: boolean;
   readonly infoPosition: InfoPosition;
-  readonly columns: { readonly graph: boolean; readonly author: boolean; readonly date: boolean; readonly id: boolean; readonly avatar: boolean };
+  readonly columns: { readonly graph: boolean; readonly author: boolean; readonly date: boolean; readonly id: boolean };
   readonly recent: readonly MenuRecentEntry[];
   readonly favorites: readonly MenuRecentEntry[];
   readonly canCheckForUpdates: boolean;
@@ -55,7 +55,7 @@ export function emptyMenuContext(platform: PlatformName): MenuContext {
     showLeftPanel: true,
     showLowerPane: true,
     infoPosition: "below",
-    columns: { graph: true, author: true, date: true, id: true, avatar: false },
+    columns: { graph: true, author: true, date: true, id: true },
     recent: [],
     favorites: [],
     canCheckForUpdates: false,
@@ -104,7 +104,7 @@ export interface MenuContextInput {
     readonly showLeftPanel: boolean;
     readonly showSplitView: boolean;
     readonly commitInfoPosition: InfoPosition;
-    readonly columns: { readonly graph: boolean; readonly author: boolean; readonly date: boolean; readonly id: boolean; readonly avatar: boolean };
+    readonly columns: { readonly graph: boolean; readonly author: boolean; readonly date: boolean; readonly id: boolean };
   };
   readonly recents: readonly RecentSource[];
   readonly canCheckForUpdates: boolean;

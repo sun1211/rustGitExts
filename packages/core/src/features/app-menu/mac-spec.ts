@@ -90,7 +90,6 @@ export const MAC_MENU_SPEC: MenuSpec = [
           { id: "col-author", label: "Author", command: "view.column", args: ["author"], checked: (c) => c.columns.author, ...repo },
           { id: "col-date", label: "Date", command: "view.column", args: ["date"], checked: (c) => c.columns.date, ...repo },
           { id: "col-id", label: "Commit ID", command: "view.column", args: ["id"], checked: (c) => c.columns.id, ...repo },
-          { id: "col-avatar", label: "Avatars", command: "view.column", args: ["avatar"], checked: (c) => c.columns.avatar, ...repo },
         ],
       },
       sep("s2"),
@@ -301,13 +300,9 @@ export const MAC_MENU_SPEC: MenuSpec = [
     label: "Help",
     role: "help",
     items: [
-      { id: "manual", label: "GitExt User Manual", command: "app.manual" },
       { id: "shortcuts", label: "Keyboard Shortcuts…", command: "app.shortcuts" },
       sep("s1"),
       { id: "changelog", label: "Changelog", command: "app.changelog" },
-      { id: "translate", label: "Translate", command: "app.translate" },
-      { id: "donate", label: "Donate", command: "app.donate" },
-      { id: "report", label: "Report an Issue…", command: "app.reportIssue" },
     ],
   },
 ];
