@@ -131,7 +131,7 @@ describe.skipIf(process.platform !== "darwin")("my native feature (E2E)", () => 
    enabled state: `page.locator("[data-testid=dialog-ok]:not([disabled])").waitFor()`.
 6. **One suite = one app, tests in order.** State carries from test to test; write each test to leave the app clean (no open dialog,
    no half-finished merge) or `git merge --abort` etc. in the test.
-7. **Don't share global state between files.** Files run in parallel (4 at a time): each `makeRepo()` and each user-data dir is unique.
+7. **Don't share global state between files.** Files run in parallel (3 at a time): each `makeRepo()` and each user-data dir is unique.
 8. **Never touch the real Keychain or your real settings.** The harness uses a temp user-data dir and `--use-mock-keychain`.
 9. **Confirmations differ per layout.** Classic: click `[data-testid=confirm-dialog] [data-testid=dialog-ok]`. Native macOS:
    `stubMessageSheets(app, "confirm")` first, then check `recordedSheets(app)`.
@@ -224,3 +224,10 @@ icon has neither a mapping nor an entry in its "keep classic" list.
 Add a step to `e2e/visual/mac-visual.test.ts` ending in `await expectScreenshot(page, "my-screen")`,
 run `UPDATE_SNAPSHOTS=1 pnpm --filter @gitext/desktop test:visual`, look at the new PNG in
 `e2e/visual/__screenshots__/mac-darwin<N>/`, and commit it. Run the suite three times to be sure it is stable.
+
+## Race patterns that caused flakes (and the fix)
+
+- **Refresh after the row is there.** F5 returns the selection to HEAD once its reload lands, as it should for a user. A test that presses F5 and then clicks a row can have the click undone by the late jump. Refresh only while the thing you wait for is missing, then click once.
+- **Reading data on the first frame.** Dialogs load their lists when they open (`reset-another-branch` options, the staged list). Poll with `expect.poll`, never read once.
+- **`git status` from the test.** The `git()` helper runs with `GIT_OPTIONAL_LOCKS=0` so a polling `status` cannot hold `index.lock` while the app runs its own stash/checkout/commit, and it retries a mutation that meets the app's lock. Use the helper, not `execFileSync`.
+- **Menus built from refs.** A context menu is built from the refs loaded so far; if an earlier step created a ref, reopen the menu until the entry appears.

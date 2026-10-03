@@ -12,7 +12,7 @@
 | `pkill -f "pattern"` kills your own shell (exit 143) | The pattern also matches the shell's command line | Use a bracket: `pkill -f "[d]ist/main/index.mjs"` |
 | `check:e2e-coverage` fails | A new UI test id has no e2e test, or an allow-list entry is stale | Add a test; or allow-list with a reason; remove stale entries |
 | An `it.fails` test reports "Expect test to fail" | The defect was fixed | Change it to `it`, delete the row in `known-defects.md` |
-| Timeouts only when everything runs together | Too many Electron apps at once on a slow machine | The config caps at 4 (`maxForks`); lower it in `vitest.e2e.config.ts`, or run files individually. Do not simply raise timeouts |
+| Timeouts only when everything runs together | Too many Electron apps at once on a slow machine | The config caps at 3 (`maxForks`); lower it in `vitest.e2e.config.ts`, or run files individually. Do not simply raise timeouts |
 | A test passes alone but fails after another test in the same file | Tests in a file share one app and run in order; the previous test left a dialog open or a repository mid-operation | End every test clean: close what you opened (`Escape`), abort merges, wait for `state: "detached"` |
 | `strict mode violation: locator resolved to 2 elements` | The same dialog/element was opened twice (e.g. triggered by a key **and** a menu click) | Trigger it once; in native mode Playwright keys do not fire native accelerators |
 | Native-menu test: enabled state is wrong right after an action | The menu is rebuilt ~50-100 ms after app state changes | Use `expect.poll(...)` (see `native-menu.test.ts`), never a one-shot assertion |

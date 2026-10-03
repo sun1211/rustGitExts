@@ -199,3 +199,64 @@ describe("GitModule.getState applying-mailbox", () => {
     expect(await makeModule(runner).getState()).toEqual({ kind: "clean" });
   });
 });
+
+describe("GitModule read concurrency", () => {
+  /** A runner whose processes finish only when the test says so, recording how many ran at once. */
+  function makeGatedRunner() {
+    const finish: (() => void)[] = [];
+    let running = 0;
+    let peak = 0;
+    const runner = {
+      info: { gitVersion: "2.53.0", platform: "linux" as const },
+      run: () => {
+        running += 1;
+        peak = Math.max(peak, running);
+        const exit = new Promise<{ code: number }>((resolve) => {
+          finish.push(() => {
+            running -= 1;
+            resolve({ code: 0 });
+          });
+        });
+        return { stdout: (async function* () {})(), stderr: (async function* () {})(), exit, kill: () => undefined };
+      },
+    };
+    return { runner, finish, getPeak: () => peak };
+  }
+
+  it("runs at most 8 read commands at a time and starts the rest as slots free up", async () => {
+    const gate = makeGatedRunner();
+    const module = new GitModule({ runner: gate.runner as never, codec: identityTextCodec, workingDir: "/repo" });
+    // Distinct arguments so the command cache cannot merge them into one process
+    const pending = Array.from({ length: 12 }, (_unused, index) => module.getRevisions({ maxCount: index + 1 }));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(gate.finish).toHaveLength(8);
+    gate.finish.splice(0, 4).forEach((done) => done());
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    // Four slots freed, so the four waiting reads started: 4 still running + 4 new = 8 in flight, 12 started overall
+    expect(gate.finish).toHaveLength(8);
+    while (gate.finish.length > 0) {
+      gate.finish.shift()?.();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    }
+    await Promise.all(pending);
+    expect(gate.getPeak()).toBe(8);
+  });
+});
+
+describe("GitModule.getState pseudo-ref probe", () => {
+  it("asks for all four pseudo-refs in one cat-file --batch-check, names on stdin", async () => {
+    const runner = new FakeGitRunner([ok("MERGE_HEAD missing\nCHERRY_PICK_HEAD missing\nREVERT_HEAD missing\nREBASE_HEAD missing\n"), fail(1), fail(1)]);
+    await makeModule(runner).getState();
+    const probe = runner.calls.find((call) => call.argv.includes("cat-file"));
+    expect(probe?.argv).toContain("--batch-check");
+    expect(new TextDecoder().decode(probe?.stdin)).toBe("MERGE_HEAD\nCHERRY_PICK_HEAD\nREVERT_HEAD\nREBASE_HEAD\n");
+  });
+});
+
+describe("GitModule read environment", () => {
+  it("runs reads without optional locks so they cannot collide with a user's own mutation", async () => {
+    const runner = new FakeGitRunner([ok("main\n")]);
+    await makeModule(runner).getCurrentBranch();
+    expect(runner.calls[0]?.env).toEqual({ GIT_OPTIONAL_LOCKS: "0" });
+  });
+});

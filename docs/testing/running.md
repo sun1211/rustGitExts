@@ -141,5 +141,5 @@ As of this writing the workflows have not been run on GitHub yet.
 
 ## Speed and parallelism
 
-The runner starts up to **4 Electron apps at once** (`maxForks: 4` in `vitest.e2e.config.ts`). More than
+The runner starts up to **3 Electron apps at once** (`maxForks: 3` in `vitest.e2e.config.ts`). More than
 that makes timing-based waits flaky on a laptop. A full run takes about a minute on a recent Mac for the macOS suites alone; with all 40 files on Linux expect about 8 minutes.

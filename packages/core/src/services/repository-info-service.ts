@@ -36,6 +36,7 @@ export interface CommitDetails {
 
 const LOCAL_PREFIX = "refs/heads/";
 const REMOTE_PREFIX = "refs/remotes/";
+const TAG_PREFIX = "refs/tags/";
 
 export class RepositoryInfoService {
   private readonly repository: GitRepository;
@@ -57,12 +58,13 @@ export class RepositoryInfoService {
   }
 
   async getCommitDetails(objectId: ObjectId): Promise<CommitDetails> {
-    const [revision, describe, containing, tags] = await Promise.all([
+    const [revision, describe, containing] = await Promise.all([
       this.repository.getRevision(objectId),
       this.repository.getDescribe(objectId, { tags: true }),
-      this.repository.getBranchesContaining(objectId, true),
-      this.repository.getTagsContaining(objectId),
+      // Branches and tags from one `for-each-ref --contains` process instead of two history walks
+      this.repository.getRefsContaining(objectId),
     ]);
+    const tags = containing.filter((name) => name.startsWith(TAG_PREFIX)).map((name) => name.slice(TAG_PREFIX.length));
     return {
       revision,
       describe,

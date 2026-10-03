@@ -253,6 +253,10 @@ export class FakeGitRepository implements GitRepository {
     return Promise.resolve(this.branchesContaining);
   }
 
+  getRefsContaining(_objectId: string): Promise<readonly string[]> {
+    return Promise.resolve([...this.branchesContaining, ...this.tagsContaining.map((tag) => `refs/tags/${tag}`)]);
+  }
+
   getTagsContaining(_objectId: string): Promise<readonly string[]> {
     return Promise.resolve(this.tagsContaining);
   }

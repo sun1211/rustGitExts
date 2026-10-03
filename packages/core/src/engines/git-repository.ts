@@ -131,6 +131,8 @@ export interface GitRepository {
   getAheadBehind(branch: string, upstream: string): Promise<AheadBehind | undefined>;
   getBranchesContaining(objectId: string, includeRemote: boolean): Promise<readonly string[]>;
   getTagsContaining(objectId: string): Promise<readonly string[]>;
+  /** Full names of the branches, remote-tracking branches and tags containing the commit (one git process). */
+  getRefsContaining(objectId: string): Promise<readonly string[]>;
   getDescribe(revision: string, options?: { readonly tags?: boolean; readonly always?: boolean }): Promise<string | undefined>;
   /** Files and folders at `revision` (one level, or the whole tree when `recursive`). */
   getTree(revision: string, options?: { readonly recursive?: boolean; readonly path?: string }): Promise<readonly TreeEntry[]>;

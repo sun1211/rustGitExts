@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { diffFile, diffNameStatus, diffNumstat, getRefs, log, reflog, status, version } from "../../../src/git/commands/read.js";
+import { catFileBatchCheck, refsContaining, revListIds, diffFile, diffNameStatus, diffNumstat, getRefs, log, reflog, status, version } from "../../../src/git/commands/read.js";
 
 describe("read commands are read-only", () => {
   it("version/log/status/diff/getRefs never access the remote or change repo state", () => {
@@ -83,5 +83,31 @@ describe("diffNumstat", () => {
 
   it("reads the index with --cached", () => {
     expect(diffNumstat({ staged: true }).argv).toContain("--cached");
+  });
+});
+
+describe("revListIds", () => {
+  it("lists ids only, in the log's order, bounded by --max-count, paths after --", () => {
+    const cmd = revListIds({ topoOrder: true, firstParentOnly: true, maxCount: 500, extraArgs: ["HEAD"], paths: ["a.ts"] });
+    expect(cmd.kind).toBe("read");
+    expect(cmd.argv[0]).toBe("rev-list");
+    expect(cmd.argv).toEqual(expect.arrayContaining(["--first-parent", "--topo-order", "--max-count=500", "HEAD"]));
+    expect(cmd.argv.slice(-2)).toEqual(["--", "a.ts"]);
+  });
+});
+
+describe("catFileBatchCheck", () => {
+  it("reads object names from stdin and reports each on one line", () => {
+    const cmd = catFileBatchCheck();
+    expect(cmd.kind).toBe("read");
+    expect(cmd.argv).toEqual(expect.arrayContaining(["cat-file", "--batch-check"]));
+  });
+});
+
+describe("refsContaining", () => {
+  it("asks for branches, remote branches and tags in one for-each-ref", () => {
+    const cmd = refsContaining("abc");
+    expect(cmd.kind).toBe("read");
+    expect(cmd.argv).toEqual(["for-each-ref", "--contains", "abc", "--format=%(refname)", "refs/heads/", "refs/remotes/", "refs/tags/"]);
   });
 });

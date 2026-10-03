@@ -26,7 +26,7 @@ Record: date ______  commit ______  OS ______  git ______  Node ______  Electron
 
 ## 2. Every e2e suite, old and new
 
-Run all: `pnpm test:e2e` (builds, then runs all files, 4 at a time, ~8 minutes on 4 cores). Expect
+Run all: `pnpm test:e2e` (builds, then runs all files, 3 at a time, ~8 minutes on 4 cores). Expect
 **0 failed**; on Linux the macOS suites report *skipped* (69 tests). Tick each file when it is green; to
 re-run one: `cd apps/desktop && npx vitest run --config vitest.e2e.config.ts e2e/<file>`.
 

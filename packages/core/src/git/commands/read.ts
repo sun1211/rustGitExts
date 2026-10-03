@@ -185,6 +185,15 @@ export function branchesContaining(objectId: string, options: { readonly remote?
   return readCommand(builder.toArgv());
 }
 
+/**
+ * Full ref names of every local branch, remote-tracking branch and tag that contains `objectId`, in ONE process
+ * (`for-each-ref --contains`): the commit panel used to run `branch -a --contains` and `tag --contains`, each
+ * walking the same history, which on a repository with thousands of refs was the slowest part of selecting a commit.
+ */
+export function refsContaining(objectId: string): GitCommand {
+  return readCommand(["for-each-ref", "--contains", objectId, "--format=%(refname)", "refs/heads/", "refs/remotes/", "refs/tags/"]);
+}
+
 /** Names of the tags that contain `objectId`. */
 export function tagsContaining(objectId: string): GitCommand {
   return readCommand(["tag", "--contains", objectId]);

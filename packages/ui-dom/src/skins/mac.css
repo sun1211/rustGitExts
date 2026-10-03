@@ -693,7 +693,9 @@
    * `.ui-banner` (no tone suffix) is the info/default tone.
    */
   .ui-banner {
-    align-items: flex-start;
+    /* Centered, not top-pinned: a banner that carries a row of action buttons is taller than its text, and
+       flex-start made the buttons read "sunk" below the icon and message (design: Banner — operation strip) */
+    align-items: center;
     gap: 9px;
     min-height: 0;
     padding: 10px 12px;
@@ -706,7 +708,11 @@
   .ui-banner > .ui-icon {
     width: 15px !important;
     height: 15px !important;
-    margin-top: 1px;
+  }
+  .ui-banner-text {
+    /* A long message wraps inside its own column instead of crowding the buttons */
+    flex: 1;
+    min-width: 0;
   }
   .ui-banner-warning {
     color: var(--c-warning);
@@ -726,9 +732,15 @@
     color: var(--c-control-text);
     background: var(--c-control);
   }
+  /* The banner's own button colors are more specific than the generic disabled rule: restate it, so a disabled
+     Continue (conflicts remain) reads as disabled, as in the design */
+  .ui-banner .ui-button:disabled {
+    color: var(--c-label-tertiary);
+  }
   .ui-banner-actions {
     align-items: center;
     gap: 6px;
+    flex: none;
   }
 
   /* ---- Menus drawn in the page (popovers, split-button menus; context menus are native) ---- */

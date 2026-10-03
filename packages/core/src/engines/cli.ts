@@ -174,6 +174,10 @@ export class CliGitRepository implements GitRepository {
     return this.module.getBranchesContaining(objectId, includeRemote);
   }
 
+  getRefsContaining(objectId: string): Promise<readonly string[]> {
+    return this.module.getRefsContaining(objectId);
+  }
+
   getTagsContaining(objectId: string): Promise<readonly string[]> {
     return this.module.getTagsContaining(objectId);
   }

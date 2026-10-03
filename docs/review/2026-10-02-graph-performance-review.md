@@ -249,9 +249,16 @@ Measured on `metamask-mobile` (7k refs) by counting and timing the git processes
 | Open | ~34 read processes at once; the history, the one the user waits for, finished last | Per-repository read limiter (`MAX_CONCURRENT_READS = 8`); mutations and network commands are never limited. 4 was tried and made a stage-then-commit click race with the status refresh, so it is 8 |
 | Refresh / operations | One action raised several `repoChanged` events, each reloading every query | `useRepoQuery`: explicit events (refresh, operation, focus) reload at once; file-watcher bursts share one trailing reload (250 ms) |
 | Jump to HEAD | Widened the page one step at a time, re-reading the history each time | `locateRevision` asks `rev-list` where the commit sits, then loads exactly that many rows in one read; the first selection waits for it instead of reading the newest commit's details only to drop them |
+| Commit details | `branch -a --contains` and `tag --contains`: two history walks per selected commit (0.9 s on 7k refs) | One `for-each-ref --contains` over heads, remotes and tags (`getRefsContaining`): 0.16 s |
+| Locks | A background read could refresh the index and hold `index.lock`, so a user's own stash/checkout failed with "Unable to create index.lock" | Every read command runs with `GIT_OPTIONAL_LOCKS=0` (same as `--no-optional-locks`) |
+| Branch click | A Refresh's or the open-time return to HEAD, still waiting for its data, fired after the click and pulled the selection back | A branch/tag click cancels pending automatic jumps |
+| Commit & push | Stage followed at once by Commit said "no staged changes" while the list had not caught up | Commit asks git for the staged files before refusing |
+| `git grep`, blame, file history | Measured: grep 0.13 s warm (the 1 s was a cold disk cache), blame 0.7 s, `log --follow` 0.18 s | No change needed |
 | Dashboard | One `git` process per recent repository, all at once, for the current branch | The branch is read from `.git/HEAD` (worktree and submodule pointer files followed); git is only asked for unusual layouts; at most 6 repositories at a time |
 
-Test notes: `e2e/revision-dialogs`, `toolbars` and `native-diff` now wait for asynchronously loaded data instead of reading it on the first frame; `ui-dom` native-menu tests expect the item `key`. The e2e suites were flaky on `main` already (the left-panel stash test fails about 1 run in 8 there).
+Banner: the operation strip (merge/rebase/cherry-pick/revert/am/bisect) follows the design's "Banner — operation strip": content is centered (the buttons no longer sit lower than the icon and text), the text column wraps without crowding the buttons, and the bisect dot strip shares the text's line.
+
+Test notes: unit tests now cover the read limiter, the pseudo-ref probe, `revListIds`, `catFileBatchCheck`, `refsContaining`, the read environment, the repoChanged coalescing and the Dashboard HEAD-file lookup. The e2e runner uses 3 workers (as fast as 4 here, and steadier). `e2e/revision-dialogs`, `toolbars` and `native-diff` now wait for asynchronously loaded data instead of reading it on the first frame; `ui-dom` native-menu tests expect the item `key`. The e2e suites were flaky on `main` already (the left-panel stash test fails about 1 run in 8 there).
 
 ---
 

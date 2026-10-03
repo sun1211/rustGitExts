@@ -48,6 +48,9 @@ import { parseGitVersion, type GitVersion } from "./version.js";
 /** How many read-only git processes one repository runs at the same time (see `GitModule.execute`). */
 const MAX_CONCURRENT_READS = 8;
 
+/** Environment for read commands: git takes no optional locks (see `GitModule.execute`). */
+const READ_ENV: Readonly<Record<string, string>> = { GIT_OPTIONAL_LOCKS: "0" };
+
 /** A minimal FIFO async semaphore: at most `limit` holders; the rest wait their turn in arrival order. */
 class ReadSlots {
   private free: number;
@@ -130,6 +133,10 @@ export class GitModule {
         stdin: options.stdin,
         interactive: options.interactive,
         onStderr: options.onStderr,
+        // A read must never take git's "optional" locks (e.g. `submodule status` or `diff` refreshing the index
+        // writes `index.lock`): a user's own stash/checkout/commit running at the same moment would fail with
+        // "Unable to create index.lock". Same as `git --no-optional-locks`, for every read command
+        env: isLimited ? READ_ENV : undefined,
       });
     } finally {
       if (isLimited) {
@@ -325,6 +332,12 @@ export class GitModule {
   /** Branch ref names containing `objectId` (`refs/heads/x`, and `refs/remotes/...` when `includeRemote`). */
   async getBranchesContaining(objectId: string, includeRemote: boolean): Promise<readonly string[]> {
     const result = await this.execute(commands.branchesContaining(objectId, { remote: includeRemote }), { acceptExitCodes: [128] });
+    return result.stdout.split("\n").filter((line) => line.length > 0);
+  }
+
+  /** Full ref names (heads, remotes, tags) that contain the commit, from one process. */
+  async getRefsContaining(objectId: string): Promise<readonly string[]> {
+    const result = await this.execute(commands.refsContaining(objectId), { acceptExitCodes: [128] });
     return result.stdout.split("\n").filter((line) => line.length > 0);
   }
 

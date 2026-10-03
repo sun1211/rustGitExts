@@ -71,3 +71,45 @@ describe("useOperation", () => {
     await waitFor(() => expect(result.current.error?.message).toBe("nope"));
   });
 });
+
+describe("useStatus repoChanged coalescing", () => {
+  const settle = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+  it("reloads at once for an explicit event, even right after a watcher burst started", async () => {
+    const getStatus = vi.fn().mockResolvedValue([]);
+    const { client, emit } = makeClient({ getStatus });
+    const { result } = renderHook(() => useStatus(), { wrapper: wrapper(client) });
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+    emit("repoChanged", { reason: "watcher" });
+    await waitFor(() => expect(getStatus).toHaveBeenCalledTimes(2));
+    // Inside the watcher window: a Refresh must not wait for it
+    emit("repoChanged", { reason: "manual" });
+    await waitFor(() => expect(getStatus).toHaveBeenCalledTimes(3));
+  });
+
+  it("merges a burst of watcher events into one leading and one trailing reload", async () => {
+    const getStatus = vi.fn().mockResolvedValue([]);
+    const { client, emit } = makeClient({ getStatus });
+    const { result } = renderHook(() => useStatus(), { wrapper: wrapper(client) });
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+    for (let index = 0; index < 5; index += 1) {
+      emit("repoChanged", { reason: "watcher" });
+    }
+    await settle(400);
+    // Mount + the first event + one trailing reload for the other four
+    expect(getStatus).toHaveBeenCalledTimes(3);
+  });
+
+  it("does not reload after a lone watcher event once its window has passed", async () => {
+    const getStatus = vi.fn().mockResolvedValue([]);
+    const { client, emit } = makeClient({ getStatus });
+    const { result } = renderHook(() => useStatus(), { wrapper: wrapper(client) });
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+    emit("repoChanged", { reason: "watcher" });
+    await settle(400);
+    expect(getStatus).toHaveBeenCalledTimes(2);
+  });
+});
