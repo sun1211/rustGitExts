@@ -1,36 +1,6 @@
 /** Script definitions (architect §4.3 `features/scripts`, Appendix D). Reduced from the original's full settings-XML `ScriptInfo` shape — the fields the desktop Scripts UI and `ScriptsService` need. */
 import { z } from "zod";
-
-/** `Before*` events can cancel the operation (architect Appendix D); `After*` and the menu-bar entry cannot. */
-export const SCRIPT_EVENTS = [
-  "BeforeCommit",
-  "AfterCommit",
-  "BeforePull",
-  "AfterPull",
-  "BeforePush",
-  "AfterPush",
-  "BeforeCheckout",
-  "AfterCheckout",
-  "BeforeMerge",
-  "AfterMerge",
-  "BeforeFetch",
-  "AfterFetch",
-  "ShowInUserMenuBar",
-] as const;
-export type ScriptEvent = (typeof SCRIPT_EVENTS)[number];
-
-export const CANCELLABLE_SCRIPT_EVENTS: ReadonlySet<ScriptEvent> = new Set([
-  "BeforeCommit",
-  "BeforePull",
-  "BeforePush",
-  "BeforeCheckout",
-  "BeforeMerge",
-  "BeforeFetch",
-]);
-
-export function isCancellableScriptEvent(event: ScriptEvent): boolean {
-  return CANCELLABLE_SCRIPT_EVENTS.has(event);
-}
+import { SCRIPT_EVENTS } from "./events.js";
 
 export const scriptDefinitionSchema = z.object({
   id: z.string(),
