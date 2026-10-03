@@ -10,7 +10,8 @@ Two automatic checks keep this page honest:
   not allow-listed with a reason in `e2e/coverage-allowlist.json` (no display needed; run it in CI and before a PR).
 - Every open defect would have an `it.fails` test (none open now), see [`known-defects.md`](known-defects.md).
 
-Legend: **classic** = Windows/Linux layout (runs everywhere); **mac** = macOS-only suites (skipped elsewhere).
+Legend: **classic** = Windows/Linux layout (runs everywhere); **mac** = macOS-only suites (skipped elsewhere). Shared suites
+also run in the native layout with `GITEXT_E2E_LAYOUT=native` (see [`overview.md`](overview.md)).
 "Also" lists suites that touch the element incidentally.
 
 ## 1. App shell, menus, toolbars
@@ -19,6 +20,11 @@ Legend: **classic** = Windows/Linux layout (runs everywhere); **mac** = macOS-on
 |---|---|---|
 | Menu strip: Start, Dashboard, Repository, Commands, Navigate, View, Tools, Help. Every entry's presence, shortcut text, what it opens or does, enabled/checked state, hiding on the Dashboard, gating during a merge | `menu-strip.test.ts` (classic) | table-driven, one test per command |
 | Native menu bar (structure, accelerators, enabled state, clicks, recents) | `native-menu.test.ts` (mac) | |
+| Native toolbar: sidebar toggle, repository and branch popovers, filter field and kinds, Fetch split menu, Push/Commit badges, Refresh, Finder, Settings | `native-toolbar.test.ts` (mac) | counterpart of `toolbars.test.ts` |
+| About, Changelog and Command log as their own windows | `native-windows.test.ts` (mac) | counterpart of the DOM dialogs in `app-dialogs.test.ts` |
+| Native Dashboard: card, rows, search, Pinned rail, missing folder | `native-dashboard.test.ts` (mac) | counterpart of `dashboard.test.ts` |
+| Native diff toolbar: layout, context, entire file, whitespace, wrap, Stage all | `native-diff.test.ts` (mac) | counterpart of the classic diff toolbar tests in `lower-pane.test.ts` |
+| Every shared suite in the native layout | `GITEXT_E2E_LAYOUT=native` run of all suites (mac) | grid, graph, lower pane, dialogs, settings, flows; classic-chrome tests are skipped there |
 | Main toolbar: Refresh, layout toggles, info position, working directory (+ menu, recent settings), branch (+ menu), Pull split (Pull / merge / rebase / Fetch / all / prune), Push (↑↓ badge), Commit (count), Stash split, File Explorer, Git bash, Settings, toolbar context menu, busy indicator | `toolbars.test.ts`, `credentials.test.ts` (busy) | classic |
 | Filter toolbar: advanced filter split, reflog, branch scope, branch filter, text filter + kind (message/author/committer/diff), first parent, every field of the Advanced filter dialog, Reset filters | `toolbars.test.ts`, `browse.test.ts` | |
 | Scripts toolbar (appears, runs, hide/show) | `toolbars.test.ts` | |

@@ -7,6 +7,8 @@
 export interface NativeMenuItem {
   /** Returned when the user picks the item. */
   readonly id: string;
+  /** The menu entry's own stable id (`checkout`, `copy`), when it has one: automation finds items by it. */
+  readonly key?: string;
   readonly label?: string;
   readonly enabled?: boolean;
   readonly checked?: boolean;
@@ -57,6 +59,7 @@ function sanitizeItem(raw: unknown, depth: number, budget: { remaining: number }
   const children = candidate["children"] === undefined ? undefined : sanitizeList(candidate["children"], depth + 1, budget);
   return {
     id: candidate["id"],
+    ...(typeof candidate["key"] === "string" ? { key: candidate["key"].slice(0, MAX_LABEL) } : {}),
     label: typeof candidate["label"] === "string" ? candidate["label"].slice(0, MAX_LABEL) : "",
     enabled: candidate["enabled"] !== false,
     ...(candidate["checked"] === true ? { checked: true } : {}),

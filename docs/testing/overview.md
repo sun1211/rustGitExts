@@ -50,8 +50,19 @@ Linux and by macOS users who choose it) and a **Native** macOS layout.
 
 - `launchApp()` starts in **Classic** by default on every OS (`GITEXT_INTERFACE_STYLE=classic`), so
   the bulk of the suites test the same UI everywhere.
-- A suite that tests the native layout starts with `launchApp({ GITEXT_INTERFACE_STYLE: "native" })`
-  and is wrapped in `describe.skipIf(process.platform !== "darwin")`.
+- A suite that tests the native layout on purpose starts with `launchApp({ GITEXT_INTERFACE_STYLE: "native" })`
+  and is wrapped in `describe.skipIf(process.platform !== "darwin")` (`native-toolbar`, `native-dashboard`,
+  `native-windows`, `native-diff`, `native-menu`, `native-ui`, `mac-design`, `mac-components`).
+- **Run everything in the native layout:** `GITEXT_E2E_LAYOUT=native pnpm --filter @gitext/desktop test:e2e` starts
+  every shared suite in the native layout. Run the whole suite twice (classic, then native) on a Mac.
+- Shared suites reach layout-specific UI through the helpers in `e2e/support/layout.ts` (re-exported by `ui.ts`):
+  `chooseMenu` / `chooseMenuId` (menu strip or the native menu item running the same command),
+  `popupItem` / `popupIds` / `popupCheckedIds` (a DOM menu entry or the stubbed native context menu's item, by the entry's
+  stable id), `expectAheadBadge` / `expectBehindBadge` / `expectCommitBadge`, `checkoutBranchFromToolbar`,
+  `switchToRecentRepository`, `stashFromToolbar`, `openRepositoryViaDialog`, `textFilterInput`, `openFindBar`, and
+  `deleteBranchPrompt` (dialog vs confirmation sheet).
+- A test that only makes sense in one layout is marked `skipIf(isNativeLayout)` with a comment naming the native
+  counterpart (the classic menu strip, toolbars, group captions on the Dashboard, the DOM About/Command log dialogs).
 
 ## Environment variables the app understands (for tests)
 

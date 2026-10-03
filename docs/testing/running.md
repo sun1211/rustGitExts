@@ -65,12 +65,20 @@ pnpm --filter @gitext/desktop test              # desktop unit tests
 pnpm --filter @gitext/core test:browser         # core in Chromium
 ```
 
+## macOS: the whole suite in the native layout
+
+```sh
+pnpm --filter @gitext/desktop test:e2e                          # classic layout
+GITEXT_E2E_LAYOUT=native pnpm --filter @gitext/desktop test:e2e # the same suites in the native macOS layout
+```
+
 ## macOS-only suites
 
 | Command | What |
 |---|---|
 | `npx vitest run --config vitest.e2e.config.ts e2e/native-menu.test.ts` | The native menu bar: structure, accelerators, enabled/checked state |
 | `npx vitest run --config vitest.e2e.config.ts e2e/native-ui.test.ts` | Native window/UI: toolbar, colors, context menus, sheets, popover, Quick Look, open-file, drag |
+| `npx vitest run --config vitest.e2e.config.ts e2e/native-toolbar.test.ts e2e/native-dashboard.test.ts e2e/native-windows.test.ts e2e/native-diff.test.ts` | The native toolbar, Dashboard, utility windows and diff toolbar |
 | `pnpm --filter @gitext/desktop test:visual` | Screenshot comparison (see below) |
 | `pnpm --filter @gitext/desktop dist:mac:dir` then `npx vitest run --config vitest.e2e.config.ts e2e/packaged-app.test.ts` | The packaged app (needs the unpacked build first) |
 

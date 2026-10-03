@@ -42,6 +42,7 @@ export function toNativeMenu(entries: readonly MenuEntry[]): NativeMenuPlan {
       }
       return {
         id,
+        ...(entry.id === undefined ? {} : { key: entry.id }),
         label: stripMnemonic(entry.label),
         enabled: entry.disabled !== true,
         ...(entry.checked === true ? { checked: true } : {}),
