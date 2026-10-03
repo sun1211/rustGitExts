@@ -116,6 +116,13 @@ describe("getCommit", () => {
   });
 });
 
+describe("untrusted input from the webview", () => {
+  it("refuses a commit id that is not hex, so nothing option-like reaches git", async () => {
+    await expect(host.browse.getCommit("--output=/tmp/x")).rejects.toThrow(/Not a commit id/);
+    await expect(host.browse.getCommit("main")).rejects.toThrow(/Not a commit id/);
+  });
+});
+
 describe("working tree", () => {
   it("combines staged, unstaged and untracked changes once per file", async () => {
     fixture.write("README.md", "# demo\nmore\n");

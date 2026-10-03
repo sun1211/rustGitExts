@@ -3,6 +3,7 @@ import { join } from "node:path";
 import * as vscode from "vscode";
 import type { RepositorySession } from "@gitext/core/services";
 import type { FileTarget } from "../../shared/service-contract.js";
+import { isSafeRelativePath } from "../../shared/service-contract.js";
 import { planDiff, type DiffSide } from "./diff-plan.js";
 import { buildGitextQuery, EMPTY_REF, GITEXT_SCHEME } from "./uri-codec.js";
 
@@ -49,6 +50,9 @@ export async function openChangedFile(session: RepositorySession, target: FileTa
 
 /** Opens the file as it is in the working tree (the "Open File" action). */
 export async function openWorkingFile(session: RepositorySession, relativePath: string): Promise<void> {
+  if (!isSafeRelativePath(relativePath)) {
+    throw new Error("Refusing to open a path outside the repository.");
+  }
   await vscode.commands.executeCommand(
     "vscode.open",
     vscode.Uri.file(join(session.workingDir, relativePath)),

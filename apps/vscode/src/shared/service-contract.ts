@@ -189,3 +189,19 @@ export const COMMAND_PREFIX = "gitext.";
 export function isAllowedWebviewCommand(commandId: string): boolean {
   return commandId.startsWith(COMMAND_PREFIX);
 }
+
+/** A full or abbreviated object id (hex). Anything else (a ref name, an option-like string) is not a commit id. */
+export function isObjectIdLike(value: string): boolean {
+  return /^[0-9a-f]{7,64}$/i.test(value);
+}
+
+/**
+ * A repository-relative path that cannot leave the repository: not absolute, no drive letter, no `..` or
+ * empty segment. The webview supplies these, and the host never trusts them to be well-formed.
+ */
+export function isSafeRelativePath(path: string): boolean {
+  if (path.length === 0 || path.startsWith("/") || path.startsWith("\\") || /^[A-Za-z]:/.test(path)) {
+    return false;
+  }
+  return path.split(/[\\/]/).every((segment) => segment !== ".." && segment !== "");
+}

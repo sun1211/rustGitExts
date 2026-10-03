@@ -361,8 +361,8 @@ describe("commands through VS Code UI", () => {
 
   it("copies the hash from the context menu", async () => {
     await activate(makeContext());
-    await fake.state.commands.get("gitext.copyCommitHash")?.({ id: "abc123" });
-    expect(fake.state.clipboard).toBe("abc123");
+    await fake.state.commands.get("gitext.copyCommitHash")?.({ id: "abc1234" });
+    expect(fake.state.clipboard).toBe("abc1234");
   });
 
   it("selects the active repository from the tree click and opens Browse", async () => {

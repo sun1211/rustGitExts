@@ -38,6 +38,7 @@ marked **manual** need a real VS Code window (the automated suites use an in-mem
 - [x] Cherry-pick and revert with merge-parent choice and confirmation; merge; reset (hard needs a modal confirmation) [real-git tests]
 - [x] Continue / abort an operation in progress (abort confirmed; continue refused while conflicts remain) [real-git tests]
 - [x] One operation at a time per repository [real-git tests]
+- [x] Webview-supplied commit ids must be hex and paths must stay inside the repository (commands, file opening, diffs) [unit tests]
 - [x] Progress notification with cancel; failures show the first git error line, URLs redacted
 - [x] Credentials: prompt through VS Code, remembered in Secret Storage, cancel fails cleanly, no secret in the log [HTTPS end-to-end test]
 - [x] Works without Node on PATH (askpass helper uses VS Code's Node) [askpass tests]

@@ -3,7 +3,7 @@
  * (`file-opener.ts`) turns each side into a real `Uri`. Both sides of a commit diff are `gitext:`
  * documents so they open read-only; a working-tree side is the real file so it stays editable.
  */
-import type { FileTarget } from "../../shared/service-contract.js";
+import { isObjectIdLike, isSafeRelativePath, type FileTarget } from "../../shared/service-contract.js";
 
 export type DiffSide =
   | { readonly kind: "empty" }
@@ -26,7 +26,19 @@ function baseName(path: string): string {
   return slash === -1 ? path : path.slice(slash + 1);
 }
 
+/** Throws for a target whose commit id or paths could escape what a diff may show (the webview is not trusted). */
+export function assertSafeTarget(target: FileTarget): void {
+  const paths = [target.file.path, ...(target.file.oldPath === undefined ? [] : [target.file.oldPath])];
+  if (!paths.every(isSafeRelativePath)) {
+    throw new Error("Refusing to open a path outside the repository.");
+  }
+  if (target.kind === "commit" && !isObjectIdLike(target.commitId)) {
+    throw new Error("Refusing to open a file at something that is not a commit id.");
+  }
+}
+
 export function planDiff(target: FileTarget): DiffPlan {
+  assertSafeTarget(target);
   const file = target.file;
   const name = baseName(file.path);
   if (target.kind === "commit") {

@@ -20,7 +20,7 @@ import type {
   RevisionRequest,
   VsCodeServices,
 } from "../../shared/service-contract.js";
-import { isAllowedWebviewCommand } from "../../shared/service-contract.js";
+import { isAllowedWebviewCommand, isObjectIdLike } from "../../shared/service-contract.js";
 import {
   groupRefsByCommit,
   toChangedFiles,
@@ -173,6 +173,10 @@ export function createBrowseServices(deps: BrowseServicesDeps): VsCodeServices {
     },
 
     async getCommit(id: string): Promise<CommitDetailModel> {
+      // An id from the webview is spliced into git arguments (`<id>^`): only hex ids are accepted
+      if (!isObjectIdLike(id)) {
+        throw new Error("Not a commit id.");
+      }
       const session = requireSession(deps);
       const [details, files, branch] = await Promise.all([
         session.info.getCommitDetails(id as ObjectId),

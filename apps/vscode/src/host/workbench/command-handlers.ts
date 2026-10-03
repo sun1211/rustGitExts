@@ -16,6 +16,7 @@ import type { InteractiveHooks } from "@gitext/core/interfaces";
 import type { OperationResult } from "@gitext/core/engines";
 import type { RepositorySession } from "@gitext/core/services";
 import { canAbortOperation, canContinueOperation, hasUnresolvedConflicts } from "@gitext/core/domain";
+import { isObjectIdLike } from "../../shared/service-contract.js";
 import type { CommandUi, PickItem } from "./command-ui.js";
 import { validateRefName } from "./command-ui.js";
 import type { OperationOutcome, OperationRunner } from "../services/operation-runner.js";
@@ -82,6 +83,11 @@ export class GitExtCommands {
   private commitIdOf(arg: CommitCommandArg | undefined): string | undefined {
     if (arg?.id === undefined) {
       this.env.ui.error("GitExt: select a commit in the Browse panel first.");
+      return undefined;
+    }
+    // The id comes from a webview context menu: never splice anything but a hex id into git arguments
+    if (!isObjectIdLike(arg.id)) {
+      this.env.ui.error("GitExt: that is not a commit id.");
       return undefined;
     }
     return arg.id;

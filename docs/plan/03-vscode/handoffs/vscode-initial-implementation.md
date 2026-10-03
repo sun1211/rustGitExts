@@ -9,7 +9,7 @@
 - **Host** (`src/host`): `ExtensionHost` composition root; `create-services` (core + node runner stack: logging → askpass-safe → node); `RepositoryRegistry` (discovery, active repo, session, watcher, fan-out); `OperationRunner`; `GitExtCommands` (all git actions, vscode-free, driven by `CommandUi`); VS Code bindings (`register-commands`, `vscode-ui`, `status-bar`, `repositories-view`, `content-provider`, `file-opener`); `BrowsePanelManager` + `html` (strict CSP).
 - **Shared** (`src/shared`): the typed `VsCodeServices` contract, `PostMessageTransport`, date/initials/file-tree/graph-geometry helpers.
 - **Webview** (`src/webview`): React screen built from the design's own classes (`design.css` generated from `docs/design/design-system.html`); toolbar, virtualized revision grid + graph, commit details split, changed files List/Tree.
-- **Tests** (`test`, 200+): pure helpers, real-git fixtures through core (browse services, every command, in-progress operations, HTTPS credential flow end to end), activation against an in-memory `vscode`, jsdom webview tests over the real protocol transport.
+- **Tests** (`test`, 216): pure helpers, real-git fixtures through core (browse services, every command, in-progress operations, HTTPS credential flow end to end), activation against an in-memory `vscode`, jsdom webview tests over the real protocol transport.
 
 ## Design fidelity
 

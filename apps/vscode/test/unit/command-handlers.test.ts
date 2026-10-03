@@ -224,6 +224,13 @@ describe("branches, tags and checkout", () => {
     expect(fixture.git("rev-parse", "v0.1^{commit}")).toBe(target);
   });
 
+  it("refuses an id that is not a hex object id (context-menu arguments come from a webview)", async () => {
+    expect(await host.commands.checkoutRevision({ id: "--detach" })).toBeUndefined();
+    expect(await host.commands.createTagAt({ id: "main; rm -rf /" })).toBeUndefined();
+    expect(host.ui.errors).toEqual(["GitExt: that is not a commit id.", "GitExt: that is not a commit id."]);
+    expect(fixture.git("rev-parse", "--abbrev-ref", "HEAD")).toBe("main");
+  });
+
   it("explains when a context command has no commit", async () => {
     expect(await host.commands.checkoutRevision(undefined)).toBeUndefined();
     expect(host.ui.errors[0]).toMatch(/select a commit/);

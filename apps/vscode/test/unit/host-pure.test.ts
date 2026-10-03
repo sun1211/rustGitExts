@@ -24,7 +24,11 @@ import { splitUpstream } from "../../src/host/workbench/command-handlers.js";
 import { validateRefName } from "../../src/host/workbench/command-ui.js";
 import { summarizeFailure } from "../../src/host/services/operation-runner.js";
 import { Emitter } from "../../src/host/events.js";
-import type { ChangedFileModel } from "../../src/shared/service-contract.js";
+import {
+  isObjectIdLike,
+  isSafeRelativePath,
+  type ChangedFileModel,
+} from "../../src/shared/service-contract.js";
 import type { GitItemStatus } from "@gitext/core/domain";
 
 describe("PostMessageTransport", () => {
@@ -152,21 +156,21 @@ describe("diff plan", () => {
     expect(plan.title).toBe("login.ts (abcdef1^ ↔ abcdef1)");
   });
   it("uses an empty left side for an added file and an empty right side for a deleted one", () => {
-    expect(planDiff({ kind: "commit", commitId: "c1", file: file({ kind: "added" }) }).left).toEqual({
+    expect(planDiff({ kind: "commit", commitId: "c1c1c1c", file: file({ kind: "added" }) }).left).toEqual({
       kind: "empty",
     });
-    expect(planDiff({ kind: "commit", commitId: "c1", file: file({ kind: "deleted" }) }).right).toEqual({
+    expect(planDiff({ kind: "commit", commitId: "c1c1c1c", file: file({ kind: "deleted" }) }).right).toEqual({
       kind: "empty",
     });
   });
   it("reads the old path on the left for a rename", () => {
     const plan = planDiff({
       kind: "commit",
-      commitId: "c1",
+      commitId: "c1c1c1c",
       file: file({ kind: "renamed", oldPath: "old/name.ts", path: "new/name.ts" }),
     });
-    expect(plan.left).toEqual({ kind: "git", ref: "c1^", path: "old/name.ts" });
-    expect(plan.right).toEqual({ kind: "git", ref: "c1", path: "new/name.ts" });
+    expect(plan.left).toEqual({ kind: "git", ref: "c1c1c1c^", path: "old/name.ts" });
+    expect(plan.right).toEqual({ kind: "git", ref: "c1c1c1c", path: "new/name.ts" });
   });
   it("compares the index with the real working file for an unstaged change (so it stays editable)", () => {
     const plan = planDiff({ kind: "worktree", file: file({}) });
@@ -180,6 +184,52 @@ describe("diff plan", () => {
   });
   it("uses an empty left side for an untracked file", () => {
     expect(planDiff({ kind: "worktree", file: file({ kind: "untracked" }) }).left).toEqual({ kind: "empty" });
+  });
+});
+
+describe("input validation for webview-supplied values", () => {
+  it("accepts hex ids of 7 to 64 characters only", () => {
+    expect(isObjectIdLike("abc1234")).toBe(true);
+    expect(isObjectIdLike("A4D51834F5B0000000000000000000000000000A")).toBe(true);
+    for (const bad of ["", "abc123", "--output=x", "main", "abc123g", "a".repeat(65), "abc1234 --evil"]) {
+      expect(isObjectIdLike(bad), bad).toBe(false);
+    }
+  });
+  it("accepts repository-relative paths and rejects anything that could leave the repository", () => {
+    for (const good of ["a.ts", "src/auth/login.ts", "dir with space/file.md", ".github/workflows/ci.yml"]) {
+      expect(isSafeRelativePath(good), good).toBe(true);
+    }
+    for (const bad of [
+      "",
+      "/etc/passwd",
+      "../x",
+      "a/../../x",
+      "a//b",
+      "C:\\Windows\\x",
+      "\\\\server\\share",
+      "a/..",
+    ]) {
+      expect(isSafeRelativePath(bad), bad).toBe(false);
+    }
+  });
+  it("refuses to plan a diff for an escaping path or a non-hex commit id", () => {
+    const file = (path: string): ChangedFileModel => ({
+      path,
+      oldPath: undefined,
+      kind: "modified",
+      added: 1,
+      removed: 0,
+      isStaged: false,
+    });
+    expect(() => planDiff({ kind: "worktree", file: file("../../etc/passwd") })).toThrow(
+      /outside the repository/,
+    );
+    expect(() => planDiff({ kind: "commit", commitId: "--evil", file: file("a.ts") })).toThrow(
+      /not a commit id/,
+    );
+    expect(() =>
+      planDiff({ kind: "commit", commitId: "abc1234", file: { ...file("a.ts"), oldPath: "/abs" } }),
+    ).toThrow(/outside the repository/);
   });
 });
 

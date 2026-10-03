@@ -67,11 +67,6 @@
         "view": "gitext.repositories",
         "contents": "No git repository was found in this workspace.\n[Open repository](command:gitext.openRepository)",
         "when": "gitext.gitFound && !gitext.hasRepo"
-      },
-      {
-        "view": "gitext.repositories",
-        "contents": "Browse the history of the active repository.\n[Open GitExt](command:gitext.browse)",
-        "when": "gitext.gitFound && gitext.hasRepo && gitext.repoCount == 0"
       }
     ],
     "commands": [
