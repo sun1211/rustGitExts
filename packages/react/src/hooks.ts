@@ -13,6 +13,9 @@ export interface AsyncState<T> {
   readonly error: Error | undefined;
 }
 
+/** After a reload starts, further events within this window share one trailing reload. */
+const REPO_CHANGED_COALESCE_MS = 250;
+
 /**
  * Runs `load()` on mount and whenever `deps` change, and again every time a `repoChanged` event
  * arrives (architect §7.2-§7.3: stores invalidate on repoChanged). "Latest request wins": a
@@ -56,18 +59,49 @@ export function useRepoQuery<T>(load: () => Promise<T>, deps: readonly unknown[]
   }, [run]);
 
   useEffect(() => {
-    return client.subscribeToEvents((name, payload) => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let pending = false;
+    const off = client.subscribeToEvents((name, payload) => {
       if (name !== "repoChanged") {
         return;
       }
       if (ignoreWorktreeChanges && isWorktreeOnly(payload)) {
         return;
       }
-      run();
+      // An explicit request (Refresh, a finished operation, window focus) reloads at once and also covers any
+      // watcher reload still waiting: it must never be held back by an earlier burst
+      if (!isWatcherEvent(payload)) {
+        pending = false;
+        run();
+        return;
+      }
+      // The file watcher raises bursts (one per file an operation wrote, often after the operation's own event).
+      // The first reloads at once; the rest arriving within the window make a single trailing reload
+      if (timer === undefined) {
+        run();
+        timer = setTimeout(() => {
+          timer = undefined;
+          if (pending) {
+            pending = false;
+            run();
+          }
+        }, REPO_CHANGED_COALESCE_MS);
+      } else {
+        pending = true;
+      }
     });
+    return () => {
+      clearTimeout(timer);
+      off();
+    };
   }, [client, run, ignoreWorktreeChanges]);
 
   return { ...state, refetch: run };
+}
+
+/** A `repoChanged` payload raised by the file watcher (as opposed to an explicit refresh or operation). */
+function isWatcherEvent(payload: unknown): boolean {
+  return typeof payload === "object" && payload !== null && (payload as { readonly reason?: unknown }).reason === "watcher";
 }
 
 /** A `repoChanged` payload that says only working-tree files or the index changed. */

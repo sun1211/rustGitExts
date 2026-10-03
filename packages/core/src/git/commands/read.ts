@@ -48,6 +48,24 @@ export function log(options: LogOptions = {}): GitCommand {
   return readCommand(builder.toArgv());
 }
 
+/**
+ * `git rev-list [--topo-order] ...`: just the commit ids, in the order `log` would print them. Used to find
+ * where one commit sits in a history without reading any commit's message (with a commit-graph file it is
+ * ~10× cheaper than the same `log`).
+ */
+export function revListIds(options: LogOptions = {}): GitCommand {
+  const builder = new GitArgumentBuilder("rev-list");
+  builder
+    .addWhen(options.firstParentOnly === true, "--first-parent")
+    .addWhen(options.topoOrder === true, "--topo-order")
+    .addWhen(options.maxCount !== undefined, `--max-count=${options.maxCount}`)
+    .addRange(options.extraArgs ?? []);
+  if (options.paths !== undefined && options.paths.length > 0) {
+    builder.addPaths(options.paths);
+  }
+  return readCommand(builder.toArgv());
+}
+
 export interface StatusOptions {
   /** Background/watcher-triggered reads must not block on `index.lock` (convention §11.3). */
   readonly noOptionalLocks?: boolean;
@@ -233,6 +251,14 @@ export function catFile(objectId: string): GitCommand {
 /** `git merge-base` between two or more revisions. */
 export function mergeBase(revisions: readonly string[]): GitCommand {
   return readCommand(["merge-base", ...revisions]);
+}
+
+/**
+ * `git cat-file --batch-check`: names on stdin, one answer line each (`<name> missing`, or `<id> <type> <size>`).
+ * Lets "which of these refs exist?" be one process instead of one `rev-parse --verify` per ref.
+ */
+export function catFileBatchCheck(): GitCommand {
+  return readCommand(["cat-file", "--batch-check"]);
 }
 
 /** `git rev-parse` for revision resolution, ref existence checks, and top-level path lookups. */

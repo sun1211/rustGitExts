@@ -239,6 +239,22 @@ Opening a repository may add or refresh `.git/objects/info/commit-graph`, the sa
 
 ---
 
+## 5b. Round 2: the other flows (open, refresh, Dashboard)
+
+Measured on `metamask-mobile` (7k refs) by counting and timing the git processes each flow starts.
+
+| Flow | Finding | Fix |
+|---|---|---|
+| Repository state (`getState`) | 5–7 git processes per call (one per pseudo-ref such as `MERGE_HEAD`) | One `cat-file --batch-check` for the four pseudo-refs (`GitModule.refsExist`) |
+| Open | ~34 read processes at once; the history, the one the user waits for, finished last | Per-repository read limiter (`MAX_CONCURRENT_READS = 8`); mutations and network commands are never limited. 4 was tried and made a stage-then-commit click race with the status refresh, so it is 8 |
+| Refresh / operations | One action raised several `repoChanged` events, each reloading every query | `useRepoQuery`: explicit events (refresh, operation, focus) reload at once; file-watcher bursts share one trailing reload (250 ms) |
+| Jump to HEAD | Widened the page one step at a time, re-reading the history each time | `locateRevision` asks `rev-list` where the commit sits, then loads exactly that many rows in one read; the first selection waits for it instead of reading the newest commit's details only to drop them |
+| Dashboard | One `git` process per recent repository, all at once, for the current branch | The branch is read from `.git/HEAD` (worktree and submodule pointer files followed); git is only asked for unusual layouts; at most 6 repositories at a time |
+
+Test notes: `e2e/revision-dialogs`, `toolbars` and `native-diff` now wait for asynchronously loaded data instead of reading it on the first frame; `ui-dom` native-menu tests expect the item `key`. The e2e suites were flaky on `main` already (the left-panel stash test fails about 1 run in 8 there).
+
+---
+
 ## 6. Changed files
 
 | Area | Files |

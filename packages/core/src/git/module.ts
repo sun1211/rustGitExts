@@ -45,6 +45,37 @@ import {
 import type { RelativePath } from "../domain/primitives.js";
 import { parseGitVersion, type GitVersion } from "./version.js";
 
+/** How many read-only git processes one repository runs at the same time (see `GitModule.execute`). */
+const MAX_CONCURRENT_READS = 8;
+
+/** A minimal FIFO async semaphore: at most `limit` holders; the rest wait their turn in arrival order. */
+class ReadSlots {
+  private free: number;
+  private readonly waiting: (() => void)[] = [];
+
+  constructor(limit: number) {
+    this.free = limit;
+  }
+
+  async acquire(): Promise<void> {
+    if (this.free > 0) {
+      this.free -= 1;
+      return;
+    }
+    await new Promise<void>((resolve) => this.waiting.push(resolve));
+  }
+
+  release(): void {
+    const next = this.waiting.shift();
+    if (next === undefined) {
+      this.free += 1;
+      return;
+    }
+    // The slot passes straight to the next waiter
+    next();
+  }
+}
+
 export interface GitModuleDeps {
   readonly runner: GitRunner;
   readonly codec: TextCodec;
@@ -60,6 +91,7 @@ export class GitModule {
   private readonly codec: TextCodec;
   private readonly encoding: string;
   private readonly cache = new CommandCache();
+  private readonly readSlots = new ReadSlots(MAX_CONCURRENT_READS);
 
   constructor(deps: GitModuleDeps) {
     this.runner = deps.runner;
@@ -80,15 +112,30 @@ export class GitModule {
       readonly onStderr?: ((text: string) => void) | undefined;
     } = {},
   ) {
-    const result = await runGit(this.runner, this.codec, command, {
-      cwd: this.workingDir,
-      encoding: this.encoding,
-      signal: options.signal,
-      acceptExitCodes: options.acceptExitCodes,
-      stdin: options.stdin,
-      interactive: options.interactive,
-      onStderr: options.onStderr,
-    });
+    // Opening a repository fires 30+ read commands at once (history, refs, status, overview probes). Run all at
+    // once on a large repository they fight for CPU and disk, so the one the user is waiting for (the history)
+    // finishes last; a few at a time they finish sooner and the first rows appear earlier. Only plain reads are
+    // limited: a user's own mutation or a network operation never waits behind background reads.
+    const isLimited = command.kind === "read";
+    if (isLimited) {
+      await this.readSlots.acquire();
+    }
+    let result;
+    try {
+      result = await runGit(this.runner, this.codec, command, {
+        cwd: this.workingDir,
+        encoding: this.encoding,
+        signal: options.signal,
+        acceptExitCodes: options.acceptExitCodes,
+        stdin: options.stdin,
+        interactive: options.interactive,
+        onStderr: options.onStderr,
+      });
+    } finally {
+      if (isLimited) {
+        this.readSlots.release();
+      }
+    }
     // Invalidate the read-only cache for any command that can have changed refs/index/worktree.
     if (command.changesRepoState) {
       this.cache.invalidate();
@@ -143,11 +190,10 @@ export class GitModule {
    * (Phase 5) takes an optional `FileSystem` to fill these in; here they default to 0/false.
    */
   async getState(): Promise<RepoState> {
-    const [mergeHead, cherryPickHead, revertHead, rebaseHead, isBisecting] = await Promise.all([
-      this.refExists("MERGE_HEAD"),
-      this.refExists("CHERRY_PICK_HEAD"),
-      this.refExists("REVERT_HEAD"),
-      this.refExists("REBASE_HEAD"),
+    // The four in-progress markers answer from one `cat-file --batch-check` (was one spawn each: a state
+    // refresh ran 5–7 git processes, ~60 ms apiece on a large repository)
+    const [[mergeHead, cherryPickHead, revertHead, rebaseHead], isBisecting] = await Promise.all([
+      this.refsExist(["MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "REBASE_HEAD"]),
       this.isBisecting(),
     ]);
 
@@ -173,9 +219,12 @@ export class GitModule {
     return { kind: "clean" };
   }
 
-  private async refExists(ref: string): Promise<boolean> {
-    const result = await this.execute(commands.revParse(["--verify", "-q", ref]), { acceptExitCodes: [1, 128] });
-    return result.exitCode === 0;
+  /** For each of `names` (pseudo-refs like `MERGE_HEAD`), whether it resolves to an object, in order, with one process. */
+  private async refsExist(names: readonly string[]): Promise<readonly boolean[]> {
+    const result = await this.execute(commands.catFileBatchCheck(), { stdin: new TextEncoder().encode(`${names.join("\n")}\n`), acceptExitCodes: [1, 128] });
+    const lines = result.stdout.split("\n");
+    // A missing name answers "<name> missing"; anything else is an object line
+    return names.map((_name, index) => lines[index] !== undefined && lines[index] !== "" && !lines[index].endsWith(" missing"));
   }
 
   /** A patch (`git am`) that stopped half-way, e.g. because its hunks do not apply: the UI offers Continue / Skip / Abort. */

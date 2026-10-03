@@ -102,6 +102,22 @@ export class RevisionService {
     return headId === undefined ? { revisions: sent, graph } : { revisions: sent, graph, headId };
   }
 
+  /**
+   * The position (0-based) of `objectId` in the history `filter` describes, looking at most `searchLimit`
+   * commits deep, or `undefined` when it is not there. Lets a view that must show one commit (the checked-out
+   * one after opening a repository) load the right number of rows in one read instead of growing the page
+   * and re-reading until the commit turns up.
+   */
+  async locate(filter: RevisionFilter, objectId: ObjectId, searchLimit: number): Promise<number | undefined> {
+    // Same query as the page (so the same order), but as many ids as `searchLimit` instead of the page's `maxCount`
+    const result = await this.repository.execute(commands.revListIds({ ...buildLogOptionsFromFilter(filter), maxCount: searchLimit }));
+    if (result.kind !== "succeeded") {
+      return undefined;
+    }
+    const index = result.stdout.split("\n").indexOf(objectId);
+    return index === -1 ? undefined : index;
+  }
+
   /** HEAD's commit id; `undefined` on an unborn branch (nothing checked out to prioritize). */
   private async resolveHead(): Promise<ObjectId | undefined> {
     const result = await this.repository.execute(commands.revParse(["--verify", "--quiet", "HEAD^{commit}"]));

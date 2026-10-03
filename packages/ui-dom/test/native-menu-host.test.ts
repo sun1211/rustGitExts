@@ -12,10 +12,10 @@ describe("toNativeMenu", () => {
     ];
     const plan = toNativeMenu(entries);
     expect(plan.items).toEqual([
-      { id: "0", label: "Copy", enabled: true },
+      { id: "0", key: "a", label: "Copy", enabled: true },
       { id: "1", type: "separator" },
-      { id: "2", label: "Show", enabled: true, checked: true, type: "checkbox" },
-      { id: "3", label: "More", enabled: true, children: [{ id: "3.0", label: "Deep", enabled: false }] },
+      { id: "2", key: "b", label: "Show", enabled: true, checked: true, type: "checkbox" },
+      { id: "3", key: "c", label: "More", enabled: true, children: [{ id: "3.0", key: "d", label: "Deep", enabled: false }] },
     ]);
     expect(JSON.stringify(plan.items)).not.toContain("onSelect");
   });
@@ -36,6 +36,6 @@ describe("toNativeMenu", () => {
   });
 
   it("marks unchecked check items as checkboxes too (so the OS reserves the check column)", () => {
-    expect(toNativeMenu([{ id: "x", label: "X", checked: false }]).items[0]).toEqual({ id: "0", label: "X", enabled: true, type: "checkbox" });
+    expect(toNativeMenu([{ id: "x", label: "X", checked: false }]).items[0]).toEqual({ id: "0", key: "x", label: "X", enabled: true, type: "checkbox" });
   });
 });

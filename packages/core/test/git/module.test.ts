@@ -81,19 +81,23 @@ describe("GitModule refs freshness", () => {
   });
 });
 
+/** The `cat-file --batch-check` answer for MERGE_HEAD, CHERRY_PICK_HEAD, REVERT_HEAD, REBASE_HEAD: `present` marks the ones that exist. */
+function batch(present: readonly boolean[]) {
+  const names = ["MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "REBASE_HEAD"];
+  return ok(names.map((name, index) => (present[index] === true ? `${"a".repeat(40)} commit 200` : `${name} missing`)).join("\n") + "\n");
+}
+const NONE = [false, false, false, false];
+
 describe("GitModule.getState", () => {
   it("returns clean when no operation pseudo-refs exist and no bisect is in progress", async () => {
-    const runner = new FakeGitRunner([fail(1), fail(1), fail(1), fail(1), fail(1), fail(128)]);
+    const runner = new FakeGitRunner([batch(NONE), fail(1), fail(128)]);
     expect(await makeModule(runner).getState()).toEqual({ kind: "clean" });
   });
 
   it("returns merging with conflicts when MERGE_HEAD exists and files are unmerged", async () => {
     const h = "a".repeat(40);
     const runner = new FakeGitRunner([
-      ok(h), // MERGE_HEAD exists
-      fail(1), // CHERRY_PICK_HEAD
-      fail(1), // REVERT_HEAD
-      fail(1), // REBASE_HEAD
+      batch([true, false, false, false]), // MERGE_HEAD exists; the other three markers do not (one process)
       fail(1), // bisect log (not bisecting)
       ok(`100644 ${h} 2\tconflict.txt\0`), // ls-files --stage
     ]);
@@ -103,7 +107,7 @@ describe("GitModule.getState", () => {
   it("returns bisecting as soon as 'bisect start' has run, before any good/bad mark exists", async () => {
     // `bisect log` exits 0 the moment a session is active, even with no marks yet — the only
     // reliable signal, since `refs/bisect/*` don't exist until the first mark.
-    const runner = new FakeGitRunner([fail(1), fail(1), fail(1), fail(1), ok("git bisect start\n")]);
+    const runner = new FakeGitRunner([batch(NONE), ok("git bisect start\n")]);
     expect(await makeModule(runner).getState()).toEqual({ kind: "bisecting" });
   });
 });
@@ -184,14 +188,14 @@ describe("GitModule.getRevision notes", () => {
 });
 
 describe("GitModule.getState applying-mailbox", () => {
-  // getState probes MERGE_HEAD, CHERRY_PICK_HEAD, REVERT_HEAD, REBASE_HEAD, bisect, then `am`
+  // getState probes the four markers in one batch, then bisect, then `am`
   const missing = fail(1);
   it("reports applying-mailbox when `git am --show-current-patch` succeeds", async () => {
-    const runner = new FakeGitRunner([missing, missing, missing, missing, missing, ok("diff --git a b\n"), ok("")]);
+    const runner = new FakeGitRunner([batch(NONE), missing, ok("diff --git a b\n"), ok("")]);
     expect(await makeModule(runner).getState()).toEqual({ kind: "applying-mailbox", hasConflicts: false });
   });
   it("is clean when no `git am` session is in progress (exit 128)", async () => {
-    const runner = new FakeGitRunner([missing, missing, missing, missing, missing, fail(128, "Resolve operation not in progress")]);
+    const runner = new FakeGitRunner([batch(NONE), missing, fail(128, "Resolve operation not in progress")]);
     expect(await makeModule(runner).getState()).toEqual({ kind: "clean" });
   });
 });

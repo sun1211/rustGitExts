@@ -150,3 +150,20 @@ describe("RevisionService: previewBodies", () => {
     expect(full?.revisions[0]?.isBodyTruncated).toBeUndefined();
   });
 });
+
+describe("RevisionService.locate", () => {
+  it("finds a commit's position with one id-only listing (no messages read)", async () => {
+    const repository = new FakeGitRepository();
+    const revisions = makeRevisions(10);
+    repository.executeResults = [{ kind: "succeeded", stdout: `${revisions.map((revision) => revision.objectId).join("\n")}\n`, stderr: "", exitCode: 0 }];
+    const service = new RevisionService(repository);
+    expect(await service.locate({ allBranches: true }, revisions[6]?.objectId as never, 5000)).toBe(6);
+    expect(repository.executedCommands[0]?.argv).toEqual(["rev-list", "--topo-order", "--max-count=5000", "--all"]);
+  });
+
+  it("answers undefined for a commit outside the search window", async () => {
+    const repository = new FakeGitRepository();
+    repository.executeResults = [{ kind: "succeeded", stdout: "a".repeat(40) + "\n", stderr: "", exitCode: 0 }];
+    expect(await new RevisionService(repository).locate({}, "b".repeat(40) as never, 100)).toBeUndefined();
+  });
+});
