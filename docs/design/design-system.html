@@ -443,9 +443,14 @@
    Also styles the two settings-page-specific banner usages under their real class names
    (Gap #3 — these had zero rules anywhere before), as an application of the same banner
    look rather than a new component. */
-.banner { display: flex; gap: var(--space-9); align-items: flex-start; padding: 10px 12px;
+/* align-items: center (review feedback, Banner — operation strip card): flex-start plus the
+   icon's old 1px nudge was a fine approximation while every .banner was icon+single-line-text,
+   but once a banner carries a taller .banner-actions row of buttons, flex-start pins everything
+   to the row's top instead of centering on the tallest item -- the buttons read "sunk" below the
+   icon/text. Centering fixes both: no top-pinning, and the icon no longer needs its own nudge. */
+.banner { display: flex; gap: var(--space-9); align-items: center; padding: 10px 12px;
   border-radius: var(--radius-8); font-size: 12.5px; border: 1px solid transparent; }
-.banner svg { width: 15px; height: 15px; flex: none; margin-top: 1px; }
+.banner svg { width: 15px; height: 15px; flex: none; }
 .banner-info { background: var(--accent-tint); color: var(--accent-strong); }
 .banner-warning { background: var(--warning-tint); color: var(--warning); border-color: var(--warning-border); }
 .banner-danger { background: var(--danger-tint); color: var(--danger); border-color: var(--danger-border); }
@@ -1065,7 +1070,7 @@ a { color: inherit; }
       <div class="card-stage"><div class="gx" style="padding:20px;">
 <div style="display:flex;flex-direction:column;gap:10px;">
   <div class="banner banner-danger">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="width:15px;height:15px;flex:none;margin-top:1px;"><circle cx="12" cy="12" r="9"/><path d="M15 9l-6 6M9 9l6 6"/></svg>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="width:15px;height:15px;flex:none;"><circle cx="12" cy="12" r="9"/><path d="M15 9l-6 6M9 9l6 6"/></svg>
     <div class="banner-text"><b>Merge in progress</b> — there are unresolved merge conflicts. Resolve them before continuing.</div>
     <div class="banner-actions">
       <button class="btn btn-sm">Resolve…</button>
@@ -1074,7 +1079,7 @@ a { color: inherit; }
     </div>
   </div>
   <div class="banner banner-warning">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="width:15px;height:15px;flex:none;margin-top:1px;"><circle cx="12" cy="12" r="9"/><path d="M15 9l-6 6M9 9l6 6"/></svg>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="width:15px;height:15px;flex:none;"><circle cx="12" cy="12" r="9"/><path d="M15 9l-6 6M9 9l6 6"/></svg>
     <div class="banner-text"><b>Rebase in progress (step 2 of 4)</b> — there are unresolved merge conflicts. Resolve them before continuing.</div>
     <div class="banner-actions">
       <button class="btn btn-sm">Resolve…</button>
@@ -1084,7 +1089,7 @@ a { color: inherit; }
     </div>
   </div>
   <div class="banner banner-info">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:15px;height:15px;flex:none;margin-top:1px;"><circle cx="12" cy="12" r="9"/><path d="M12 8h.01M11 12h1v5h1"/></svg>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:15px;height:15px;flex:none;"><circle cx="12" cy="12" r="9"/><path d="M12 8h.01M11 12h1v5h1"/></svg>
     <div class="banner-text" style="display:flex;align-items:center;">
       <span class="bisect-progress"><span class="bisect-dot bisect-dot-good"></span><span class="bisect-progress-line"></span><span class="bisect-dot bisect-dot-current"></span><span class="bisect-progress-line"></span><span class="bisect-dot bisect-dot-bad"></span></span>
       <span><b>Bisect in progress</b> — mark the checked-out revision, or pick one in the list.</span>
@@ -1097,7 +1102,7 @@ a { color: inherit; }
     </div>
   </div>
   <div class="banner banner-success">
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="width:15px;height:15px;flex:none;margin-top:1px;"><path d="M20 6 9 17l-5-5"/></svg>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="width:15px;height:15px;flex:none;"><path d="M20 6 9 17l-5-5"/></svg>
     <div class="banner-text"><b>Rebase complete</b> — all 4 commits were reapplied cleanly onto main.</div>
   </div>
 </div>
@@ -2691,7 +2696,7 @@ Fixes #&lt;issue&gt;</div>
       <button class="btn btn-icon" title="Settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" style="width:15px;height:15px;flex:none;"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.6 1.6 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.6 1.6 0 0 0-1.8-.3 1.6 1.6 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.6 1.6 0 0 0-1-1.5 1.6 1.6 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.6 1.6 0 0 0 .3-1.8 1.6 1.6 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.6 1.6 0 0 0 1.5-1 1.6 1.6 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.6 1.6 0 0 0 1.8.3H9a1.6 1.6 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.6 1.6 0 0 0 1 1.5 1.6 1.6 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.6 1.6 0 0 0-.3 1.8V9a1.6 1.6 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.6 1.6 0 0 0-1.5 1Z"/></svg></button>
     </div>
     <div class="banner banner-danger">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="width:15px;height:15px;flex:none;margin-top:1px;"><circle cx="12" cy="12" r="9"/><path d="M15 9l-6 6M9 9l6 6"/></svg>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="width:15px;height:15px;flex:none;"><circle cx="12" cy="12" r="9"/><path d="M15 9l-6 6M9 9l6 6"/></svg>
       <div class="banner-text"><b>Merge in progress</b> — there are unresolved merge conflicts. Resolve them before continuing.</div>
       <div class="banner-actions">
         <button class="btn btn-sm">Resolve…</button>
