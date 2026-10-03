@@ -34,6 +34,7 @@ It describes a rebuild of **Git Extensions** (WinForms/.NET, Windows-only) with 
 | Web | `apps/web` | React DOM SPA / PWA | **GitExt Agent** (`apps/server`) → system `git`; or in-browser engine (reduced) | Full with agent; reduced without | Second |
 | Mobile (iOS, Android) | `apps/mobile` | React Native (native views) | In-process JS engine (reduced), or **GitExt Agent** over the network (full) | Core daily workflow; full with agent | Third |
 | Agent / server | `apps/server` | none (headless Node) | Node → system `git` | Full (it *is* the full engine) | With web |
+| VS Code extension | `apps/vscode` | Native VS Code surfaces + React webviews (revision grid) | Extension host (Node) → system `git`, through `@gitext/core` | Core daily workflow first, then parity per `docs/plan/03-vscode` | In progress |
 
 **The central problem:** Git Extensions drives the real `git` executable. That works on desktop and on a server. It **does not work in a browser or on iOS/Android**, where no `git` binary can be spawned. The architecture answers this in two ways:
 

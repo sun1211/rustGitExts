@@ -1,0 +1,2281 @@
+/*
+ * GitExt design tokens and component styles, copied (rules unchanged, prettier-formatted) from docs/design/design-system.html
+ * (the <style> block up to the doc-page chrome) so the VS Code webview renders the design's own
+ * classes (.toolbar, .toolbar-pill, .btn, .grid-row, .ref-badge, .tree-row ...) pixel for pixel.
+ * Regenerate with apps/vscode/scripts/sync-design-css.mjs when the design system changes.
+ * Light tokens live on :root, dark on :root[data-theme="dark"] (set by theme.ts from VS Code's theme kind).
+ */
+
+:root {
+  --window: #f6f8fa;
+  --content: #ffffff;
+  --content-raised: #ffffff;
+  --sidebar: rgba(246, 248, 250, 0.78);
+  --separator: rgba(209, 217, 224, 0.55);
+  --separator-strong: #d1d9e0;
+  --control: #ffffff;
+  --control-hover: rgba(31, 35, 40, 0.05);
+  --control-active: rgba(31, 35, 40, 0.09);
+  --overlay: rgba(31, 35, 40, 0.32);
+  --label: rgba(31, 35, 40, 0.92);
+  --label-2: rgba(31, 35, 40, 0.74);
+  --label-3: rgba(31, 35, 40, 0.56);
+  --label-4: rgba(129, 139, 152, 0.12);
+  --accent: #0969da;
+  --accent-strong: #0757ba;
+  --accent-tint: rgba(9, 105, 218, 0.1);
+  --accent-tint-strong: rgba(9, 105, 218, 0.18);
+  --on-accent: #ffffff;
+  --selection: #0969da;
+  --selection-tint: rgba(9, 105, 218, 0.13);
+  --selection-inactive: #e6eaef;
+  --focus: rgba(9, 105, 218, 0.45);
+  --danger: #d1242f;
+  --danger-tint: rgba(209, 36, 47, 0.1);
+  --danger-border: rgba(209, 36, 47, 0.3);
+  --warning: #9a6700;
+  --warning-tint: rgba(154, 103, 0, 0.14);
+  --warning-border: rgba(154, 103, 0, 0.3);
+  --success: #1a7f37;
+  --success-tint: rgba(26, 127, 55, 0.12);
+  /* GitHub Primer diff palette (light): opaque hex, not tinted rgba, so the row/word colors match
+     GitHub exactly instead of drifting with whatever sits behind them. */
+  --diff-add-bg: #dafbe1;
+  --diff-add-bg-strong: #abf2bc;
+  --diff-add-fg: #28a745;
+  --diff-del-bg: #ffebe9;
+  --diff-del-bg-strong: #ffd7d5;
+  --diff-del-fg: #d73a49;
+  --diff-hunk-bg: #ddf4ff;
+  --diff-hunk-fg: #0969da;
+  --diff-gutter-bg: #f6f8fa;
+  --diff-gutter-fg: #6a737d;
+  --branch-local: #1a7f37;
+  --branch-remote: #0969da;
+  --tag: #805900;
+  --lane-1: #0969da;
+  --lane-2: #8250df;
+  --lane-3: #d1242f;
+  --lane-4: #bc4c00;
+  --lane-5: #1a7f37;
+  --lane-6: #bf4b8a;
+  --lane-7: #c4432b;
+  --lane-8: #57606a;
+  --family-main-bg: #dafbe1;
+  --family-main-text: #1a7f37;
+  --family-develop-bg: #ddf4ff;
+  --family-develop-text: #0969da;
+  --family-feature-bg: #fbefff;
+  --family-feature-text: #8250df;
+  --family-release-bg: #fff8c5;
+  --family-release-text: #9a6700;
+  --family-hotfix-bg: #ffebe9;
+  --family-hotfix-text: #d1242f;
+  --family-bugfix-bg: #fff1e5;
+  --family-bugfix-text: #bc4c00;
+  --family-chore-bg: #eaeef2;
+  --family-chore-text: #57606a;
+  --family-refactor-bg: #fff0eb;
+  --family-refactor-text: #c4432b;
+  --family-docs-bg: #ffeff7;
+  --family-docs-text: #bf4b8a;
+  --shadow-1: 0 1px 2px rgba(20, 20, 22, 0.08);
+  --shadow-2: 0 4px 16px rgba(20, 20, 22, 0.12);
+  --shadow-3: 0 16px 44px rgba(20, 20, 22, 0.22);
+  --space-2: 2px;
+  --space-4: 4px;
+  --space-5: 5px;
+  --space-6: 6px;
+  --space-7: 7px;
+  --space-8: 8px;
+  --space-9: 9px;
+  --space-10: 10px;
+  --space-12: 12px;
+  --space-14: 14px;
+  --space-18: 18px;
+  --space-20: 20px;
+  --radius-2: 2px;
+  --radius-4: 4px;
+  --radius-5: 5px;
+  --radius-6: 6px;
+  --radius-7: 7px;
+  --radius-8: 8px;
+  --radius-9: 9px;
+  --radius-10: 10px;
+  --radius-12: 12px;
+  --radius-full: 9999px;
+  --layer-base: 0;
+  --layer-sticky: 10;
+  --layer-popover: 100;
+  --layer-sheet-scrim: 200;
+  --layer-sheet: 210;
+  --layer-toast: 300;
+  --font-ui: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --window: #0d1117;
+    --content: #161b22;
+    --content-raised: #1c2430;
+    --sidebar: rgba(13, 17, 23, 0.8);
+    --separator: rgba(230, 237, 243, 0.09);
+    --separator-strong: rgba(230, 237, 243, 0.15);
+    --control: #1c2430;
+    --control-hover: rgba(230, 237, 243, 0.07);
+    --control-active: rgba(230, 237, 243, 0.12);
+    --overlay: rgba(1, 4, 9, 0.6);
+    --label: rgba(230, 237, 243, 0.92);
+    --label-2: rgba(230, 237, 243, 0.65);
+    --label-3: rgba(230, 237, 243, 0.42);
+    --label-4: rgba(139, 148, 158, 0.16);
+    --accent: #1f6feb;
+    --accent-strong: #388bfd;
+    --accent-tint: rgba(88, 166, 255, 0.16);
+    --accent-tint-strong: rgba(88, 166, 255, 0.26);
+    --on-accent: #ffffff;
+    --selection: #58a6ff;
+    --selection-tint: rgba(88, 166, 255, 0.18);
+    --selection-inactive: #30363d;
+    --focus: rgba(88, 166, 255, 0.5);
+    --danger: #f85149;
+    --danger-tint: rgba(248, 81, 73, 0.14);
+    --danger-border: rgba(248, 81, 73, 0.32);
+    --warning: #e3b341;
+    --warning-tint: rgba(227, 179, 65, 0.14);
+    --warning-border: rgba(227, 179, 65, 0.32);
+    --success: #3fb950;
+    --success-tint: rgba(63, 185, 80, 0.14);
+    --diff-add-bg: rgba(63, 185, 80, 0.14);
+    --diff-add-bg-strong: rgba(63, 185, 80, 0.32);
+    --diff-add-fg: #3fb950;
+    --diff-del-bg: rgba(248, 81, 73, 0.13);
+    --diff-del-bg-strong: rgba(248, 81, 73, 0.3);
+    --diff-del-fg: #f85149;
+    --diff-hunk-bg: #1f354d;
+    --diff-hunk-fg: #79c0ff;
+    --diff-gutter-bg: #161b22;
+    --diff-gutter-fg: var(--label-3);
+    --branch-local: #3fb950;
+    --branch-remote: #58a6ff;
+    --tag: #d4a72c;
+    --lane-1: #58a6ff;
+    --lane-2: #a371f7;
+    --lane-3: #f85149;
+    --lane-4: #db6d28;
+    --lane-5: #3fb950;
+    --lane-6: #db61a2;
+    --lane-7: #f78166;
+    --lane-8: #8b949e;
+    --family-main-bg: rgba(63, 185, 80, 0.16);
+    --family-main-text: #3fb950;
+    --family-develop-bg: rgba(88, 166, 255, 0.16);
+    --family-develop-text: #58a6ff;
+    --family-feature-bg: rgba(163, 113, 247, 0.16);
+    --family-feature-text: #a371f7;
+    --family-release-bg: rgba(227, 179, 65, 0.16);
+    --family-release-text: #e3b341;
+    --family-hotfix-bg: rgba(248, 81, 73, 0.16);
+    --family-hotfix-text: #f85149;
+    --family-bugfix-bg: rgba(219, 109, 40, 0.16);
+    --family-bugfix-text: #db6d28;
+    --family-chore-bg: rgba(139, 148, 158, 0.16);
+    --family-chore-text: #8b949e;
+    --family-refactor-bg: rgba(247, 129, 102, 0.16);
+    --family-refactor-text: #f78166;
+    --family-docs-bg: rgba(219, 97, 162, 0.16);
+    --family-docs-text: #db61a2;
+    --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.4);
+    --shadow-2: 0 6px 20px rgba(0, 0, 0, 0.45);
+    --shadow-3: 0 20px 50px rgba(0, 0, 0, 0.55);
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --window: #0d1117;
+  --content: #161b22;
+  --content-raised: #1c2430;
+  --sidebar: rgba(13, 17, 23, 0.8);
+  --separator: rgba(230, 237, 243, 0.09);
+  --separator-strong: rgba(230, 237, 243, 0.15);
+  --control: #1c2430;
+  --control-hover: rgba(230, 237, 243, 0.07);
+  --control-active: rgba(230, 237, 243, 0.12);
+  --overlay: rgba(1, 4, 9, 0.6);
+  --label: rgba(230, 237, 243, 0.92);
+  --label-2: rgba(230, 237, 243, 0.65);
+  --label-3: rgba(230, 237, 243, 0.42);
+  --label-4: rgba(139, 148, 158, 0.16);
+  --accent: #1f6feb;
+  --accent-strong: #388bfd;
+  --accent-tint: rgba(88, 166, 255, 0.16);
+  --accent-tint-strong: rgba(88, 166, 255, 0.26);
+  --on-accent: #ffffff;
+  --selection: #58a6ff;
+  --selection-tint: rgba(88, 166, 255, 0.18);
+  --selection-inactive: #30363d;
+  --focus: rgba(88, 166, 255, 0.5);
+  --danger: #f85149;
+  --danger-tint: rgba(248, 81, 73, 0.14);
+  --danger-border: rgba(248, 81, 73, 0.32);
+  --warning: #e3b341;
+  --warning-tint: rgba(227, 179, 65, 0.14);
+  --warning-border: rgba(227, 179, 65, 0.32);
+  --success: #3fb950;
+  --success-tint: rgba(63, 185, 80, 0.14);
+  --diff-add-bg: rgba(63, 185, 80, 0.14);
+  --diff-add-bg-strong: rgba(63, 185, 80, 0.32);
+  --diff-add-fg: #3fb950;
+  --diff-del-bg: rgba(248, 81, 73, 0.13);
+  --diff-del-bg-strong: rgba(248, 81, 73, 0.3);
+  --diff-del-fg: #f85149;
+  --diff-hunk-bg: #1f354d;
+  --diff-hunk-fg: #79c0ff;
+  --diff-gutter-bg: #161b22;
+  --diff-gutter-fg: var(--label-3);
+  --branch-local: #3fb950;
+  --branch-remote: #58a6ff;
+  --tag: #d4a72c;
+  --lane-1: #58a6ff;
+  --lane-2: #a371f7;
+  --lane-3: #f85149;
+  --lane-4: #db6d28;
+  --lane-5: #3fb950;
+  --lane-6: #db61a2;
+  --lane-7: #f78166;
+  --lane-8: #8b949e;
+  --family-main-bg: rgba(63, 185, 80, 0.16);
+  --family-main-text: #3fb950;
+  --family-develop-bg: rgba(88, 166, 255, 0.16);
+  --family-develop-text: #58a6ff;
+  --family-feature-bg: rgba(163, 113, 247, 0.16);
+  --family-feature-text: #a371f7;
+  --family-release-bg: rgba(227, 179, 65, 0.16);
+  --family-release-text: #e3b341;
+  --family-hotfix-bg: rgba(248, 81, 73, 0.16);
+  --family-hotfix-text: #f85149;
+  --family-bugfix-bg: rgba(219, 109, 40, 0.16);
+  --family-bugfix-text: #db6d28;
+  --family-chore-bg: rgba(139, 148, 158, 0.16);
+  --family-chore-text: #8b949e;
+  --family-refactor-bg: rgba(247, 129, 102, 0.16);
+  --family-refactor-text: #f78166;
+  --family-docs-bg: rgba(219, 97, 162, 0.16);
+  --family-docs-text: #db61a2;
+  --shadow-1: 0 1px 2px rgba(0, 0, 0, 0.4);
+  --shadow-2: 0 6px 20px rgba(0, 0, 0, 0.45);
+  --shadow-3: 0 20px 50px rgba(0, 0, 0, 0.55);
+  color-scheme: dark;
+}
+.text-title-lg {
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif;
+  font-size: 22px;
+  line-height: 26px;
+  font-weight: 650;
+  letter-spacing: -0.2px;
+}
+.text-title {
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif;
+  font-size: 16px;
+  line-height: 22px;
+  font-weight: 600;
+  letter-spacing: -0.1px;
+}
+.text-body-md {
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 600;
+}
+.text-body {
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif;
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 400;
+}
+.text-sec {
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 400;
+}
+.text-cap {
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 400;
+}
+.text-header {
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 600;
+  letter-spacing: 0.5px;
+}
+.text-mono {
+  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 400;
+}
+
+/* GitExt design system — canonical component styles.
+   Loaded after tokens.css in every preview. Depends only on tokens.css custom properties
+   (--window, --label, --accent, --space-*, --radius-*, --shadow-*, --layer-*) plus the
+   generated .text-* type classes. No component here duplicates another: every visual
+   pattern used more than once in the source mockups was collapsed into exactly one of
+   these rules (see each component's README for which duplicate it replaces). */
+
+* {
+  box-sizing: border-box;
+}
+.gx {
+  font-family: var(--font-ui, -apple-system, BlinkMacSystemFont, sans-serif);
+  color: var(--label);
+  -webkit-font-smoothing: antialiased;
+}
+.gx,
+.gx * {
+  box-sizing: border-box;
+}
+:root {
+  --font-ui: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif;
+  --font-mono: ui-monospace, "SF Mono", Menlo, monospace;
+}
+
+/* ============ Buttons ============
+   ONE component for every button in the app, in three explicit sizes — small (26px), medium
+   (32px, the default — `.btn` alone), large (40px) — plus a matching three-size icon-only
+   scale. Bumped from 22/28/34px after a size review found the original scale read as too
+   small; every screen's inline icon sizes were bumped by the same ratio alongside this file.
+   Fixes: btn-icon + btn-sm used to combine into a non-square 26x22 button (source order
+   bug) — the three btn-icon-* sizes are each their own explicit rule now, never combined with
+   a text-button size class. The split-button divider used to be copy-pasted inline styles in
+   3 places — btn-split below is the one reusable markup for it. */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-6);
+  height: 32px;
+  padding: 0 14px;
+  font-family: var(--font-ui);
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--label);
+  background: var(--control);
+  border: 1px solid var(--separator-strong);
+  border-radius: var(--radius-7);
+  box-shadow: var(--shadow-1);
+  white-space: nowrap;
+  cursor: default;
+  user-select: none;
+}
+.btn svg,
+.btn .gx-icon {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+.btn:hover {
+  background: var(--control-hover);
+}
+.btn:active {
+  background: var(--control-active);
+}
+.btn:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--focus);
+}
+.btn-primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--on-accent);
+  box-shadow: 0 1px 3px rgba(6, 112, 224, 0.35);
+}
+[data-theme="dark"] .btn-primary {
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
+}
+.btn-primary:hover {
+  background: var(--accent-strong);
+  border-color: var(--accent-strong);
+}
+/* Danger now gets the same color-matched shadow treatment as primary, instead of silently
+   falling back to the neutral shadow-1 (source inconsistency #12). */
+.btn-danger {
+  background: var(--danger);
+  border-color: var(--danger);
+  color: var(--on-accent);
+  box-shadow: 0 1px 3px rgba(209, 41, 61, 0.35);
+}
+[data-theme="dark"] .btn-danger {
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4);
+}
+.btn-danger:hover {
+  filter: brightness(0.94);
+}
+.btn-flat {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
+.btn-flat:hover {
+  background: var(--control-hover);
+}
+/* Size scale — small / medium (default) / large */
+.btn-sm {
+  height: 26px;
+  padding: 0 11px;
+  font-size: 13px;
+  border-radius: var(--radius-6);
+}
+.btn-sm svg,
+.btn-sm .gx-icon {
+  width: 14px;
+  height: 14px;
+}
+.btn-md {
+  height: 32px;
+  padding: 0 14px;
+  font-size: 14px;
+  border-radius: var(--radius-7);
+}
+.btn-lg {
+  height: 40px;
+  padding: 0 18px;
+  font-size: 15px;
+  border-radius: var(--radius-8);
+}
+.btn-lg svg,
+.btn-lg .gx-icon {
+  width: 19px;
+  height: 19px;
+}
+/* Icon-only buttons — same three sizes, always square, never combined with a text-button size class.
+   Each size declares display/align-items/justify-content itself (not only inherited from .btn) so
+   the icon still centers correctly on the handful of instances that used btn-icon-sm alone, without
+   the .btn base class — a real centering bug a review found (icon rendered flush left instead of
+   centered, since justify-content has no effect without a flex container). */
+.btn-icon-sm {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border-radius: var(--radius-6);
+}
+.btn-icon-sm svg,
+.btn-icon-sm .gx-icon {
+  width: 15px;
+  height: 15px;
+}
+.btn-icon,
+.btn-icon-md {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border-radius: var(--radius-7);
+}
+/* Was missing (icon review): -sm and -lg each size their own glyph, but plain .btn-icon never did,
+   leaving every one of its ~60 usages to set the svg's width/height inline by hand -- exactly the
+   gap one of them fell through (shipped as "width:2px;height:2px", effectively invisible). */
+.btn-icon svg,
+.btn-icon .gx-icon,
+.btn-icon-md svg,
+.btn-icon-md .gx-icon {
+  width: 15px;
+  height: 15px;
+}
+.btn-icon-lg {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border-radius: var(--radius-8);
+}
+.btn-icon-lg svg,
+.btn-icon-lg .gx-icon {
+  width: 20px;
+  height: 20px;
+}
+/* border-color reset added (found via the new mid-merge Commit button, a .btn-primary also
+   disabled): .btn-primary/.btn-danger each set their own border-color, which this rule never
+   overrode, so a disabled primary/danger button kept a stray accent-colored border around its
+   otherwise-grayed-out fill -- the sheet-form "Create Branch" disabled button had this bug too. */
+.btn[disabled],
+.btn-disabled {
+  color: var(--label-3);
+  box-shadow: none;
+  background: var(--control);
+  border-color: var(--separator-strong);
+  pointer-events: none;
+}
+/* Split button: one first-class pattern for "primary action + attached menu chevron",
+   replacing 3 copies of the same inline-styled divider found in the source. */
+.btn-split {
+  padding-right: 8px;
+}
+.btn-split-div {
+  width: 1px;
+  height: 14px;
+  margin: 0 2px;
+  background: var(--separator-strong);
+  flex: none;
+}
+.btn-split-chevron {
+  width: 10px;
+  height: 10px;
+  flex: none;
+  color: var(--label-2);
+}
+.btn-primary .btn-split-div,
+.btn-danger .btn-split-div {
+  background: rgba(255, 255, 255, 0.35);
+}
+.btn-primary .btn-split-chevron,
+.btn-danger .btn-split-chevron {
+  color: var(--on-accent);
+  opacity: 0.85;
+}
+
+/* ============ Text fields ============
+   Exactly two official heights (24 default, 22 compact) — the source had four ad hoc heights
+   (24 base, 26 in its own gallery, 22 in the filter bar) with no named variant for any of them. */
+.field {
+  height: 24px;
+  padding: 0 8px;
+  font-size: 13px;
+  color: var(--label);
+  background: var(--content);
+  border: 1px solid var(--separator-strong);
+  border-radius: var(--radius-6);
+  box-shadow: inset 0 1px 1px rgba(0, 0, 0, 0.03);
+}
+[data-theme="dark"] .field {
+  box-shadow: none;
+}
+.field::placeholder {
+  color: var(--label-3);
+}
+.field:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--focus);
+}
+.field-error {
+  border-color: var(--danger);
+  box-shadow: 0 0 0 3px var(--danger-tint);
+}
+.field-caption {
+  margin-top: 4px;
+  font-size: 11px;
+  color: var(--label-2);
+}
+.field-caption-error {
+  color: var(--danger);
+}
+.field-sm {
+  height: 22px;
+  font-size: 12px;
+}
+.field-search {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-6);
+  background: var(--content);
+}
+.field-search svg,
+.field-search .gx-icon {
+  width: 13px;
+  height: 13px;
+  color: var(--label-3);
+  flex: none;
+}
+.field-search input {
+  border: none;
+  background: transparent;
+  outline: none;
+  font-size: 13px;
+  color: var(--label);
+  width: 100%;
+}
+.field-search input::placeholder {
+  color: var(--label-3);
+}
+
+/* ============ Checkbox & radio ============
+   Radio is now a first-class component. The source faked it by inline-overriding the checkbox
+   to border-radius:50% with a hand-drawn inner dot — every radio in this system uses .radio. */
+.checkbox {
+  width: 15px;
+  height: 15px;
+  border-radius: var(--radius-4);
+  border: 1.4px solid var(--label-3);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--content);
+  flex: none;
+}
+.checkbox-on {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+.checkbox-on svg {
+  width: 10px;
+  height: 10px;
+  color: var(--on-accent);
+}
+.checkbox-disabled {
+  opacity: 0.4;
+}
+.radio {
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  border: 1.4px solid var(--label-3);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--content);
+  flex: none;
+}
+.radio-on {
+  border-color: var(--accent);
+}
+.radio-on::after {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.radio-disabled {
+  opacity: 0.4;
+}
+
+/* ============ Segmented control ============ */
+.segmented {
+  display: inline-flex;
+  background: var(--label-4);
+  border-radius: var(--radius-7);
+  padding: 2px;
+  gap: var(--space-2);
+}
+.segmented-item {
+  height: 26px;
+  padding: 0 13px;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-5);
+  border-radius: var(--radius-5);
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--label-2);
+}
+.segmented-item svg {
+  width: 14px;
+  height: 14px;
+}
+.segmented-item-on {
+  background: var(--content);
+  color: var(--label);
+  box-shadow: var(--shadow-1);
+}
+
+/* ============ Tabs ============
+   .tabbar is now the ONLY tab pattern. The source defined this class but never used it,
+   building an ad hoc inline-styled duplicate (.ui-tabs) instead — retired. */
+.tabbar {
+  display: flex;
+  gap: var(--space-2);
+  border-bottom: 1px solid var(--separator);
+}
+.tabbar-item {
+  height: 32px;
+  padding: 0 14px;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-6);
+  font-size: 12.5px;
+  color: var(--label-2);
+  border-bottom: 2px solid transparent;
+}
+.tabbar-item svg {
+  width: 14px;
+  height: 14px;
+}
+.tabbar-item-on {
+  color: var(--label);
+  font-weight: 600;
+  border-bottom-color: var(--accent);
+}
+
+/* ============ Tooltip ============ */
+.tooltip {
+  position: relative;
+  display: inline-block;
+  background: rgba(30, 30, 33, 0.94);
+  color: #fff;
+  font-size: 11.5px;
+  padding: 4px 8px;
+  border-radius: var(--radius-5);
+  box-shadow: var(--shadow-2);
+}
+.tooltip::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 100%;
+  transform: translateX(-50%);
+  border: 5px solid transparent;
+  border-top-color: rgba(30, 30, 33, 0.94);
+}
+.tooltip-above::after {
+  top: auto;
+  bottom: 100%;
+  transform: translateX(-50%) rotate(180deg);
+}
+
+/* ============ Badges, chips, dots ============
+   badge-success/-warning added: the source only ever produced these by inline-overriding
+   background/color on the base badge (e.g. the M/A/D file-status letters) — now real modifiers. */
+.badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 5px;
+  border-radius: var(--radius-8);
+  font-size: 10px;
+  font-weight: 700;
+  background: var(--label-4);
+  color: var(--label-2);
+}
+.badge-accent {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.badge-danger {
+  background: var(--danger-tint);
+  color: var(--danger);
+}
+.badge-success {
+  background: var(--success-tint);
+  color: var(--success);
+}
+.badge-warning {
+  background: var(--warning-tint);
+  color: var(--warning);
+}
+.badge-on-accent {
+  background: rgba(255, 255, 255, 0.28);
+  color: var(--on-accent);
+}
+
+.ref-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-4);
+  height: 18px;
+  padding: 0 7px 0 6px;
+  border-radius: var(--radius-9);
+  font-size: 11px;
+  font-weight: 600;
+  font-family: var(--font-ui);
+  white-space: nowrap;
+  flex: none;
+}
+.ref-badge svg {
+  width: 11px;
+  height: 11px;
+}
+.ref-local {
+  background: color-mix(in srgb, var(--branch-local) 16%, transparent);
+  color: var(--branch-local);
+}
+.ref-remote {
+  background: color-mix(in srgb, var(--branch-remote) 16%, transparent);
+  color: var(--branch-remote);
+}
+.ref-tag {
+  background: color-mix(in srgb, var(--tag) 18%, transparent);
+  color: var(--tag);
+}
+.ref-head {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+/* Branch-family badges (resolved decision — see README "Branch-family colors"): used for ref
+   badges only (sidebar, grid, details), always paired with the branch name text so two same-
+   family siblings stay disambiguated. Graph lines keep the lane-hash palette above. */
+.ref-family-main {
+  background: var(--family-main-bg);
+  color: var(--family-main-text);
+}
+.ref-family-develop {
+  background: var(--family-develop-bg);
+  color: var(--family-develop-text);
+}
+.ref-family-feature {
+  background: var(--family-feature-bg);
+  color: var(--family-feature-text);
+}
+.ref-family-release {
+  background: var(--family-release-bg);
+  color: var(--family-release-text);
+}
+.ref-family-hotfix {
+  background: var(--family-hotfix-bg);
+  color: var(--family-hotfix-text);
+}
+.ref-family-bugfix {
+  background: var(--family-bugfix-bg);
+  color: var(--family-bugfix-text);
+}
+.ref-family-chore {
+  background: var(--family-chore-bg);
+  color: var(--family-chore-text);
+}
+.ref-family-refactor {
+  background: var(--family-refactor-bg);
+  color: var(--family-refactor-text);
+}
+.ref-family-docs {
+  background: var(--family-docs-bg);
+  color: var(--family-docs-text);
+}
+
+.chip-hash {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--label-2);
+  background: var(--label-4);
+  border-radius: var(--radius-4);
+  padding: 1px 6px;
+}
+.dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  display: inline-block;
+  flex: none;
+}
+/* One keyboard-shortcut chip, used standalone or inside a menu row — the source had two
+   (.kbd, .menu-kbd) that only differed in a hover rule; the hover rule is now scoped instead. */
+.kbd {
+  font-family: var(--font-ui);
+  font-size: 11px;
+  color: var(--label-3);
+  background: var(--label-4);
+  border-radius: var(--radius-4);
+  padding: 1px 6px;
+}
+.menu-item:hover .kbd,
+.menu-item-active .kbd {
+  background: rgba(255, 255, 255, 0.2);
+  color: rgba(255, 255, 255, 0.85);
+}
+
+/* ============ Banners ============
+   Also styles the two settings-page-specific banner usages under their real class names
+   (Gap #3 — these had zero rules anywhere before), as an application of the same banner
+   look rather than a new component. */
+/* align-items: center (review feedback, Banner — operation strip card): flex-start plus the
+   icon's old 1px nudge was a fine approximation while every .banner was icon+single-line-text,
+   but once a banner carries a taller .banner-actions row of buttons, flex-start pins everything
+   to the row's top instead of centering on the tallest item -- the buttons read "sunk" below the
+   icon/text. Centering fixes both: no top-pinning, and the icon no longer needs its own nudge. */
+.banner {
+  display: flex;
+  gap: var(--space-9);
+  align-items: center;
+  padding: 10px 12px;
+  border-radius: var(--radius-8);
+  font-size: 12.5px;
+  border: 1px solid transparent;
+}
+.banner svg {
+  width: 15px;
+  height: 15px;
+  flex: none;
+}
+.banner-info {
+  background: var(--accent-tint);
+  color: var(--accent-strong);
+}
+.banner-warning {
+  background: var(--warning-tint);
+  color: var(--warning);
+  border-color: var(--warning-border);
+}
+.banner-danger {
+  background: var(--danger-tint);
+  color: var(--danger);
+  border-color: var(--danger-border);
+}
+.banner-success {
+  background: var(--success-tint);
+  color: var(--success);
+}
+/* The real top-of-window operation strip (review trigger: a screenshot of the real app's "Merge
+   in progress" banner) -- same .banner look, extended rather than replaced, for the one real usage
+   that also carries action buttons: `packages/ui-dom/src/controls.tsx` Banner, rendered by
+   `browse/banners.tsx` directly below the toolbar. See the "Banner — operation strip" card. */
+.banner-text {
+  flex: 1;
+  min-width: 0;
+}
+.banner-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+}
+/* Bisect's own good/current/bad dot timeline, folded into the info-tone banner above (real source
+   comment, apps/desktop/.../mac.css: "no core API exposes the full bisect log, so no per-step
+   history" -- just the three fixed markers, never a per-step trail). */
+.bisect-progress {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-right: 10px;
+  flex: none;
+}
+.bisect-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  flex: none;
+}
+.bisect-dot-good {
+  background: var(--success);
+}
+.bisect-dot-current {
+  background: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-tint);
+}
+.bisect-dot-bad {
+  background: var(--danger);
+}
+.bisect-progress-line {
+  width: 20px;
+  height: 2px;
+  background: var(--separator-strong);
+}
+.settings-error {
+  display: flex;
+  gap: var(--space-9);
+  align-items: flex-start;
+  padding: 10px 12px;
+  border-radius: var(--radius-8);
+  font-size: 12.5px;
+  background: var(--danger-tint);
+  color: var(--danger);
+  border: 1px solid var(--danger-border);
+}
+.settings-instant-note {
+  display: flex;
+  gap: var(--space-6);
+  align-items: flex-start;
+  padding: 8px 10px;
+  border-radius: var(--radius-6);
+  font-size: 11.5px;
+  background: var(--accent-tint);
+  color: var(--accent-strong);
+}
+
+/* ============ Toast ============
+   Tone variants added (Gap #13 — theme.css had one undifferentiated .toast; tone lived only
+   as one-off inline SVG stroke colors). A 3px left bar carries the tone so it also reads for
+   users who don't rely on icon color alone. */
+.toast {
+  display: flex;
+  align-items: center;
+  gap: var(--space-9);
+  background: var(--content-raised);
+  border: 1px solid var(--separator);
+  border-left: 3px solid var(--label-3);
+  border-radius: var(--radius-10);
+  box-shadow: var(--shadow-3);
+  padding: 10px 14px;
+  font-size: 12.5px;
+  backdrop-filter: blur(24px);
+}
+.toast svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+.toast-info {
+  border-left-color: var(--accent);
+}
+.toast-info svg {
+  color: var(--accent);
+}
+.toast-success {
+  border-left-color: var(--success);
+}
+.toast-success svg {
+  color: var(--success);
+}
+.toast-warning {
+  border-left-color: var(--warning);
+}
+.toast-warning svg {
+  color: var(--warning);
+}
+.toast-error {
+  border-left-color: var(--danger);
+}
+.toast-error svg {
+  color: var(--danger);
+}
+.toast-close {
+  margin-left: auto;
+  flex: none;
+}
+
+/* ============ Menu / context menu / popover ============
+   Popover now has a real caret (source note: "no arrow/caret pointing at trigger"). */
+.menu {
+  background: var(--content-raised);
+  border: 1px solid var(--separator);
+  border-radius: var(--radius-9);
+  box-shadow: var(--shadow-3);
+  padding: 5px;
+  backdrop-filter: blur(24px);
+}
+.menu-item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  height: 24px;
+  padding: 0 8px;
+  border-radius: var(--radius-5);
+  font-size: 12.5px;
+  color: var(--label);
+}
+.menu-item svg {
+  width: 13px;
+  height: 13px;
+  color: var(--label-2);
+  flex: none;
+}
+.menu-item:hover,
+.menu-item-active {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+.menu-item:hover svg,
+.menu-item-active svg {
+  color: var(--on-accent);
+}
+.menu-item-danger {
+  color: var(--danger);
+}
+.menu-item-danger:hover {
+  background: var(--danger);
+  color: var(--on-accent);
+}
+.menu-item-danger:hover svg {
+  color: var(--on-accent);
+}
+.menu-sep {
+  height: 1px;
+  background: var(--separator);
+  margin: 5px 2px;
+}
+.popover {
+  position: relative;
+}
+.popover-body {
+  margin-top: 8px;
+}
+.popover-body::before {
+  content: "";
+  position: absolute;
+  top: -6px;
+  left: 16px;
+  width: 12px;
+  height: 12px;
+  background: var(--content-raised);
+  border-left: 1px solid var(--separator);
+  border-top: 1px solid var(--separator);
+  transform: rotate(45deg);
+}
+/* A popover anchored to the trigger's right edge (right:0 on .popover-body, used when the trigger
+   sits at the end of a toolbar and the menu would otherwise run off-screen) needs its caret on the
+   right too — the default left:16px caret otherwise points at whatever sits to the trigger's left,
+   which a review flagged as looking like the wrong button opened the menu. */
+.popover-body-right::before {
+  left: auto;
+  right: 16px;
+}
+
+/* ============ Avatar ============
+   Explicit size modifiers replace 3 one-off inline overrides in the source (20 / 22 / 34px). */
+.avatar {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 10px;
+  font-weight: 700;
+  color: #fff;
+  flex: none;
+}
+.avatar-sm {
+  width: 20px;
+  height: 20px;
+  font-size: 9px;
+}
+.avatar-lg {
+  width: 34px;
+  height: 34px;
+  font-size: 13px;
+}
+.avatar-overflow {
+  background: var(--label-4);
+  color: var(--label-2);
+}
+
+/* ============ Progress & loading ============
+   .progress is a real class — the source hand-duplicated this exact markup in two files. */
+.progress {
+  height: 6px;
+  border-radius: var(--radius-2);
+  background: var(--label-4);
+  overflow: hidden;
+}
+.progress-fill {
+  height: 100%;
+  background: var(--accent);
+  border-radius: var(--radius-2);
+}
+.spinner {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 2px solid var(--label-4);
+  border-top-color: var(--accent);
+  animation: gx-spin 0.8s linear infinite;
+  flex: none;
+}
+@keyframes gx-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.skeleton {
+  background: linear-gradient(90deg, var(--label-4) 25%, var(--separator-strong) 37%, var(--label-4) 63%);
+  background-size: 400% 100%;
+  border-radius: var(--radius-5);
+  animation: gx-shimmer 1.4s ease infinite;
+}
+@keyframes gx-shimmer {
+  0% {
+    background-position: 100% 50%;
+  }
+  100% {
+    background-position: 0 50%;
+  }
+}
+
+/* ============ Empty state ============ */
+.empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  text-align: center;
+  color: var(--label-2);
+  padding: 24px;
+}
+.empty-state svg {
+  width: 34px;
+  height: 34px;
+  color: var(--label-3);
+}
+.empty-state-inline {
+  display: flex;
+  align-items: center;
+  gap: var(--space-7);
+  padding: 0 10px;
+  height: 25px;
+  color: var(--label-3);
+  font-size: 12.5px;
+}
+
+/* ============ Surfaces: card, hairline ============ */
+.card {
+  background: var(--content);
+  border: 1px solid var(--separator);
+  border-radius: var(--radius-10);
+}
+.hr {
+  height: 1px;
+  background: var(--separator);
+  border: none;
+}
+.scrollless {
+  scrollbar-width: none;
+}
+.scrollless::-webkit-scrollbar {
+  display: none;
+}
+
+/* ============ Toolbar ============
+   toolbar-pill-labeled formalizes the filter bar's "Branches: All ▾" sub-pattern, which the
+   source built once and never cataloged. toolbar-pill-pressed formalizes the branch-popover
+   trigger's open/active look (Gap #7), instead of leaving it an un-styled raw <button>. */
+.toolbar {
+  display: flex;
+  align-items: center;
+  background: var(--window);
+  border-bottom: 1px solid var(--separator);
+  height: 52px;
+  padding: 0 14px 0 78px;
+}
+.toolbar-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-6);
+  height: 30px;
+  padding: 0 10px;
+  border-radius: var(--radius-7);
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--label);
+  background: transparent;
+  max-width: 220px;
+}
+.toolbar-pill:hover {
+  background: var(--control-hover);
+}
+.toolbar-pill svg {
+  width: 15px;
+  height: 15px;
+  color: var(--label-2);
+  flex: none;
+}
+/* A repo or branch name can run longer than the pill — icon and chevron stay put (flex:none),
+   only the name truncates with an ellipsis; the pill's native title attribute shows the full
+   name on hover, so nothing is ever silently cut off with no way to read it. */
+.toolbar-pill-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+.toolbar-pill-pressed {
+  background: var(--control);
+  border: 1px solid var(--separator-strong);
+}
+.toolbar-pill-labeled {
+  background: var(--label-4);
+  flex-direction: column;
+  align-items: flex-start;
+  height: auto;
+  padding: 3px 10px;
+  gap: 0;
+}
+.toolbar-pill-labeled .toolbar-pill-caption {
+  font-size: 10px;
+  color: var(--label-3);
+}
+.toolbar-pill-labeled .toolbar-pill-value {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--label);
+}
+.toolbar-sep {
+  width: 1px;
+  align-self: stretch;
+  margin: 8px 4px;
+  background: var(--separator);
+}
+.filter-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  height: 38px;
+  padding: 0 14px;
+  background: var(--content);
+  border-bottom: 1px solid var(--separator);
+}
+
+/* ============ Sidebar ============ */
+.sidebar {
+  background: var(--sidebar);
+  backdrop-filter: blur(20px);
+  border-right: 1px solid var(--separator);
+  width: 240px;
+  padding: 10px 0;
+}
+.sidebar-section {
+  display: flex;
+  align-items: center;
+  gap: var(--space-5);
+  height: 24px;
+  padding: 0 10px;
+  margin-top: 8px;
+}
+.sidebar-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-7);
+  height: 29px;
+  padding: 0 10px 0 18px;
+  border-radius: var(--radius-6);
+  margin: 0 6px;
+  font-size: 13.5px;
+  color: var(--label);
+}
+.sidebar-row svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  color: var(--label-2);
+}
+.sidebar-row:hover {
+  background: var(--control-hover);
+}
+.sidebar-row-active {
+  background: var(--accent-tint);
+  color: var(--accent);
+  font-weight: 600;
+}
+.sidebar-row-active svg {
+  color: var(--accent);
+}
+.sidebar-row-current {
+  font-weight: 600;
+}
+.sidebar-row-current .sidebar-row-dot {
+  background: var(--accent);
+}
+/* ============ Repo tab list (vertical tabs, sidebar) ============
+   Revised again (review feedback: "with tab we have clear vision, but like this need more clearly
+   like tab"): reusing .sidebar-row for the open-repos list made it read as just another flat list,
+   indistinguishable from BRANCHES/REMOTES below it -- nothing said "these are switchable views."
+   Restyled as vertical tabs instead: gapped, rounded chips with the active one raised onto its own
+   surface (the Arc/Edge vertical-tab-strip convention), which reads as switchable at a glance the
+   way a flat list never does. */
+.repo-tab-list {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 6px 8px 10px;
+}
+.repo-tab {
+  display: flex;
+  align-items: center;
+  gap: var(--space-7);
+  height: 32px;
+  padding: 0 10px;
+  border-radius: var(--radius-8);
+  font-size: 13px;
+  color: var(--label-2);
+}
+.repo-tab svg {
+  width: 15px;
+  height: 15px;
+  flex: none;
+  color: var(--label-3);
+}
+.repo-tab:hover {
+  background: var(--control-hover);
+}
+.repo-tab-active {
+  background: var(--content);
+  color: var(--label);
+  font-weight: 600;
+  box-shadow: var(--shadow-1);
+}
+.repo-tab-active svg {
+  color: var(--accent);
+}
+.repo-tab-close {
+  margin-left: auto;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  color: inherit;
+  opacity: 0.55;
+}
+.repo-tab-close svg {
+  width: 10px;
+  height: 10px;
+  flex: none;
+  color: inherit;
+}
+.repo-tab-close:hover {
+  opacity: 1;
+  background: rgba(127, 127, 127, 0.25);
+}
+.repo-tab-add {
+  color: var(--label-3);
+  border: 1px dashed var(--separator-strong);
+}
+.repo-tab-add:hover {
+  background: var(--control-hover);
+  color: var(--label-2);
+}
+
+/* ============ Settings nav row ============
+   The real registry (packages/core/src/features/settings/registry.ts) nests pages via
+   `SettingsPageDef.parent` -- Appearance has Sorting/Colors/Fonts/Console as children, Advanced
+   has Confirmations and Detailed (which itself nests Browse/Commit/Diff/Blame) -- rendered by a
+   real TreeView with expand/collapse twisties, not the flat list this system had (Gap found in
+   review: a flat nav can't show that a page has sub-pages at all). `.settings-nav-chevron` is a
+   fixed-width slot on every top-level row so rows with and without children still align: a
+   childless row leaves it empty, an expanded parent shows the same down-chevron already used for
+   an open section in `.sidebar-section`, for one consistent "this can expand" glyph system-wide. */
+.settings-nav-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  height: 34px;
+  padding: 0 10px;
+  border-radius: var(--radius-6);
+  font-size: 13.5px;
+  color: var(--label);
+}
+.settings-nav-row svg {
+  width: 17px;
+  height: 17px;
+  color: var(--label-2);
+  flex: none;
+}
+.settings-nav-row:hover {
+  background: var(--control-hover);
+}
+.settings-nav-row-on {
+  background: var(--accent-tint);
+  color: var(--accent);
+  font-weight: 600;
+}
+.settings-nav-row-on svg {
+  color: var(--accent);
+}
+.settings-nav-chevron {
+  width: 10px;
+  height: 10px;
+  flex: none;
+  color: var(--label-3);
+}
+.settings-nav-row-child {
+  padding-left: 34px;
+  height: 28px;
+  font-size: 12.5px;
+  color: var(--label-2);
+}
+.settings-nav-row-child.settings-nav-row-on {
+  color: var(--accent);
+}
+/* The registry has TWO root groups -- "gitext" (General…Advanced) and a separate "git" (Config,
+   git-advanced) -- rendered as two bold headers, each with the source's own icon:"GitLogo16" (the
+   review screenshot's small red/orange mark). Both roots are themselves real, clickable pages too
+   (settings-dialog.tsx `renderPage`: "gitext" opens the Checklist page, "git" shows its own
+   intro line), not just dividers, so this keeps the row/hover/active behavior every other nav row
+   has, just bolder. GitLogo16 is a raster brand asset, not one of this language's 24x24 stroke
+   glyphs, so it's approximated here as a plain tinted diamond rather than pulled in as a raster
+   image or redrawn as a fake vector logo. Missing before: this system's nav showed one flat list
+   with no root grouping at all. */
+.settings-nav-group {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  height: 28px;
+  padding: 0 10px;
+  border-radius: var(--radius-6);
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--label);
+  margin-top: 6px;
+}
+.settings-nav-group:first-child {
+  margin-top: 0;
+}
+.settings-nav-group:hover {
+  background: var(--control-hover);
+}
+.settings-nav-group.settings-nav-row-on {
+  background: var(--accent-tint);
+  color: var(--accent);
+}
+.settings-nav-group-mark {
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  background: var(--warning);
+  transform: rotate(45deg);
+  flex: none;
+}
+/* The git-config pages' own scope selector ("Settings source: Effective / Local / Global / System"
+   -- real source settings-dialog.tsx `renderSourceStrip`), missing a design until now. Revised
+   (review feedback): stacked vertically instead of in a row -- 4 options plus a label read
+   cramped shoulder to shoulder, and "Local for current repository"/"Global for all repositories"
+   are long enough that wrapping mid-row looked accidental. Each option carries its own "?"
+   .help-icon (review feedback: moved off the shared label, where one combined tooltip covering
+   all four scopes forced a hover-and-read-the-whole-thing step even for someone who only needed
+   one of them) -- now hovering "Local" explains only Local, etc. This system had no
+   help-affordance pattern at all before this strip. */
+.settings-source {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 7px;
+  padding-bottom: 12px;
+  margin-bottom: 14px;
+  border-bottom: 1px solid var(--separator);
+  font-size: 12.5px;
+  color: var(--label-2);
+}
+.settings-source-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+  color: var(--label);
+}
+.settings-source label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+.help-icon {
+  display: inline-flex;
+  align-items: center;
+  color: var(--label-3);
+  cursor: help;
+  flex: none;
+}
+.help-icon:hover {
+  color: var(--label-2);
+}
+.help-icon svg {
+  width: 14px;
+  height: 14px;
+  flex: none;
+}
+/* A git-config field reads back disabled whenever its scope can't be written to directly
+   (Effective or System, real source `isReadOnly` in generic-page.tsx) -- this system's .field had
+   no disabled look at all before, so every git-config screenshot looked falsely editable. */
+.field-disabled {
+  color: var(--label-3);
+  background: var(--control);
+  pointer-events: none;
+}
+/* The "Git Extensions" root page is really the Checklist (settings-dialog.tsx `renderPage`'s
+   "gitext" case) -- validates the handful of settings the app actually depends on, never designed
+   before since this system's nav treated that root as a plain unclickable label. */
+.checklist-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 26px;
+  font-size: 13px;
+}
+.check-ok {
+  display: inline-flex;
+  align-items: center;
+  color: var(--success);
+  flex: none;
+}
+.check-bad {
+  display: inline-flex;
+  align-items: center;
+  color: var(--danger);
+  flex: none;
+}
+
+/* Sub-heading inside a settings page's own content, for a page whose registry groups carry a
+   `SettingsGroupDef.title` (e.g. General's real groups are Performance / Behaviour / Telemetry) --
+   previously undesigned, so every page rendered as one undivided field list regardless of how
+   many named groups the registry actually gives it. */
+.settings-group-title {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.4px;
+  text-transform: uppercase;
+  color: var(--label-3);
+  margin: 14px 0 2px;
+}
+.settings-group-title:first-child {
+  margin-top: 0;
+}
+
+/* ============ Grid / list rows ============
+   grid-multiline + grid-subject added: the revision grid's commit-message column had zero
+   rules anywhere in the source (Gap #6) — a wrapped subject line plus a dimmed second line
+   (body preview) is now a real pattern, not an ad hoc single-line assumption. */
+.grid-header {
+  display: flex;
+  height: 30px;
+  align-items: center;
+  border-bottom: 1px solid var(--separator);
+  background: var(--content);
+  position: sticky;
+  top: 0;
+  z-index: var(--layer-sticky);
+}
+.grid-header-cell {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--label-3);
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+  padding: 0 10px;
+}
+.grid-row {
+  display: flex;
+  align-items: center;
+  height: 32px;
+  border-bottom: 1px solid transparent;
+  padding: 0 10px;
+  gap: var(--space-8);
+}
+.grid-row:hover {
+  background: var(--control-hover);
+}
+.grid-row-selected {
+  background: var(--selection-tint);
+}
+.grid-row-selected .text-body {
+  color: var(--label);
+}
+.grid-multiline {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+  padding: 4px 0;
+}
+.grid-subject {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.grid-subject-body {
+  font-size: 11px;
+  color: var(--label-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* ============ Picker row ============
+   ONE canonical selectable-list row, replacing four names the source used for the identical
+   pattern: .pick-row, .master-row, .choose-commit-list-row, .branch-selector-row. */
+.picker-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  height: 30px;
+  padding: 0 10px;
+  border-radius: var(--radius-6);
+  font-size: 12.5px;
+  color: var(--label);
+}
+.picker-row:hover {
+  background: var(--control-hover);
+}
+.picker-row-selected {
+  background: var(--selection-tint);
+}
+.picker-row-selected.picker-row-nav {
+  background: var(--accent-tint);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+/* ============ Tree row ============ */
+.tree-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-6);
+  height: 24px;
+  border-radius: var(--radius-5);
+  font-size: 12.5px;
+  padding: 0 10px;
+}
+.tree-row svg {
+  width: 14px;
+  height: 14px;
+  flex: none;
+}
+.tree-row:hover {
+  background: var(--control-hover);
+}
+.tree-row-selected {
+  background: var(--selection-tint);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+/* ============ Diff ============
+   .diff-check / .stage-bar / .ctx-expand added for Area 11 (per-line staging — previously
+   design-only, now a real, reusable pattern). .text-viewer-* rules make the file-tree tab's
+   text viewer (Gap #10) a real, named consumer of the same gutter/code pattern as the diff
+   view, instead of an unstyled component reinventing it. */
+.diff-line {
+  display: flex;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 19px;
+}
+.diff-check {
+  width: 26px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.diff-gutter {
+  width: 42px;
+  flex: none;
+  text-align: right;
+  padding-right: 8px;
+  color: var(--diff-gutter-fg);
+  background: var(--diff-gutter-bg);
+  user-select: none;
+}
+.diff-mark {
+  width: 18px;
+  flex: none;
+  text-align: center;
+  user-select: none;
+}
+.diff-add {
+  background: var(--diff-add-bg);
+}
+.diff-add .diff-mark,
+.diff-add .diff-code {
+  color: var(--diff-add-fg);
+}
+.diff-add .diff-gutter {
+  background: color-mix(in srgb, var(--diff-add-bg) 60%, var(--diff-gutter-bg));
+}
+.diff-del {
+  background: var(--diff-del-bg);
+}
+.diff-del .diff-mark,
+.diff-del .diff-code {
+  color: var(--diff-del-fg);
+}
+.diff-del .diff-gutter {
+  background: color-mix(in srgb, var(--diff-del-bg) 60%, var(--diff-gutter-bg));
+}
+.diff-hunk {
+  background: var(--diff-hunk-bg);
+  color: var(--diff-hunk-fg);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  padding: 3px 12px;
+}
+.diff-word-add {
+  background: var(--diff-add-bg-strong);
+  border-radius: var(--radius-2);
+}
+.diff-word-del {
+  background: var(--diff-del-bg-strong);
+  border-radius: var(--radius-2);
+  text-decoration: line-through;
+  text-decoration-color: var(--diff-del-fg);
+}
+.diff-code {
+  white-space: pre;
+  color: var(--label);
+}
+.ctx-expand {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  padding: 4px 12px;
+}
+.ctx-expand .hr {
+  flex: 1;
+}
+.ctx-btn {
+  width: 18px;
+  height: 18px;
+  border-radius: var(--radius-4);
+  border: 1px solid var(--separator-strong);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--content);
+  color: var(--label-2);
+  flex: none;
+}
+.stage-bar {
+  position: sticky;
+  bottom: 12px;
+  z-index: var(--layer-toast);
+  align-self: center;
+  display: flex;
+  align-items: center;
+  gap: var(--space-10);
+  background: var(--accent);
+  color: var(--on-accent);
+  padding: 8px 14px;
+  border-radius: var(--radius-9);
+  box-shadow: var(--shadow-3);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+.text-viewer-content {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 19px;
+  background: var(--content);
+}
+.text-viewer-line {
+  display: flex;
+}
+.text-viewer-number {
+  width: 48px;
+  flex: none;
+  text-align: right;
+  padding-right: 10px;
+  color: var(--label-3);
+  background: var(--diff-gutter-bg);
+  user-select: none;
+}
+.text-viewer-code {
+  white-space: pre;
+  color: var(--label);
+  padding-left: 10px;
+}
+
+/* ============ Rebase todo & merge conflict ============ */
+.todo-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  height: 28px;
+  padding: 0 8px;
+  border-radius: var(--radius-6);
+  border: 1px solid transparent;
+}
+.todo-row:hover {
+  background: var(--control-hover);
+}
+.todo-row-drop {
+  opacity: 0.5;
+  text-decoration: line-through;
+}
+.todo-handle {
+  color: var(--label-3);
+  flex: none;
+  cursor: grab;
+}
+.todo-verb {
+  font-size: 10.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.3px;
+  padding: 2px 7px;
+  border-radius: var(--radius-5);
+  width: 62px;
+  text-align: center;
+  flex: none;
+}
+.todo-verb-pick {
+  background: var(--accent-tint);
+  color: var(--accent);
+}
+.todo-verb-squash,
+.todo-verb-fixup {
+  background: var(--warning-tint);
+  color: var(--warning);
+}
+.todo-verb-drop {
+  background: var(--danger-tint);
+  color: var(--danger);
+}
+.todo-verb-reword,
+.todo-verb-edit {
+  background: var(--label-4);
+  color: var(--label-2);
+}
+.conflict-ours {
+  background: var(--diff-add-bg);
+}
+.conflict-theirs {
+  background: var(--diff-del-bg);
+}
+.conflict-marker {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--label-2);
+  background: var(--diff-hunk-bg);
+  padding: 2px 12px;
+}
+
+/* ============ Sheet / panel / window (the 3 dialog kinds) ============
+   Sheet = a small floating card (form, confirm, progress, credential prompt).
+   Panel = a large master-detail tool window (Submodules, Worktrees, Stash, Bisect, Patches,
+   File History) — promoted here from a per-screen "tool-window" pattern into a base kind,
+   since COVERAGE.md confirms 5+ real dialogs already share it via resolvePresentation().
+   Window = a top-level macOS window with its own traffic-light gutter (About, Changelog,
+   Donate, Check for Updates, Command log) — never a sheet, because macOS draws real window
+   chrome for these, not an attached sheet. */
+.sheet {
+  background: var(--window);
+  border-radius: var(--radius-12);
+  box-shadow: var(--shadow-3);
+  border: 1px solid var(--separator);
+  overflow: hidden;
+  z-index: var(--layer-sheet);
+}
+.sheet-scrim {
+  position: fixed;
+  inset: 0;
+  background: var(--overlay);
+  z-index: var(--layer-sheet-scrim);
+}
+.sheet-header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  padding: 18px 20px 2px;
+}
+.sheet-body {
+  padding: 12px 20px;
+}
+.sheet-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-8);
+  padding: 14px 20px 18px;
+}
+.sheet-footer-split {
+  justify-content: space-between;
+}
+.sheet-confirm-icon {
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-9);
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--danger-tint);
+  color: var(--danger);
+}
+
+.panel {
+  background: var(--window);
+  border-radius: var(--radius-12);
+  box-shadow: var(--shadow-3);
+  border: 1px solid var(--separator);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  z-index: var(--layer-sheet);
+}
+.panel-header {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 38px;
+  border-bottom: 1px solid var(--separator);
+  font-size: 13px;
+  font-weight: 600;
+  position: relative;
+}
+.panel-body {
+  flex: 1;
+  display: flex;
+  min-height: 0;
+}
+.panel-rail {
+  width: 220px;
+  flex: none;
+  border-right: 1px solid var(--separator);
+  overflow: auto;
+  padding: 8px;
+}
+.panel-detail {
+  flex: 1;
+  overflow: auto;
+  padding: 16px 20px;
+}
+.panel-toolbar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  height: 40px;
+  padding: 0 14px;
+  border-bottom: 1px solid var(--separator);
+}
+.panel-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-8);
+  padding: 12px 16px;
+  border-top: 1px solid var(--separator);
+}
+/* The mac skin hides the real Dialog's "x" for both sheets and panels ("no x, like macOS") --
+   fine for a sheet, whose footer always carries Cancel, but a panel's footer is just its own
+   primary actions (Save, Pop, Use Template…), so a panel had no visible dismissal at all besides
+   Escape. Real macOS floating panels (not a true separate window, so no traffic lights) put a
+   small round close control at the top corner instead -- .panel-header already had the
+   position:relative for exactly this, unused until now. */
+.panel-close {
+  position: absolute;
+  right: 7px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--label-3);
+}
+.panel-close:hover {
+  background: var(--control-hover);
+  color: var(--label);
+}
+.panel-close svg {
+  width: 12px;
+  height: 12px;
+  flex: none;
+}
+
+.util-window {
+  background: var(--window);
+  border-radius: 10px;
+  box-shadow: var(--shadow-3);
+  border: 1px solid var(--separator);
+  overflow: hidden;
+  z-index: var(--layer-sheet);
+}
+.util-titlebar {
+  height: 28px;
+  padding-left: 78px;
+  display: flex;
+  align-items: center;
+  background: var(--window);
+}
+.util-body {
+  padding: 20px 24px;
+  text-align: center;
+}
+.util-body-left {
+  text-align: left;
+}
+
+/* Credential prompt (Gap #9 — a real dialog with no design anywhere before this). A Sheet-form
+   with one explicit addition: the trust/host explanation line under the fields. */
+.credential-prompt-text {
+  font-size: 12px;
+  color: var(--label-2);
+  line-height: 1.5;
+  margin-bottom: 4px;
+}
+
+/* About content table (Gap #12 — the About window shell existed, its Licenses/Credits content
+   never did). A definition list, not a raw HTML <table>, so rows can wrap on narrow windows. */
+.about-table {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  text-align: left;
+}
+.about-table-row {
+  display: flex;
+  gap: var(--space-10);
+  padding: 6px 0;
+  border-bottom: 1px solid var(--separator);
+  font-size: 12px;
+}
+.about-table-row:last-child {
+  border-bottom: none;
+}
+.about-table-key {
+  width: 120px;
+  flex: none;
+  color: var(--label-2);
+}
+.about-table-value {
+  flex: 1;
+  color: var(--label);
+}
+
+/* History dialog — Commit tab (Gap #11 — the source rendered the message body as a raw <pre>). */
+.history-commit-tab {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
+  padding: 16px 20px;
+}
+.history-commit-header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+}
+.history-commit-body {
+  white-space: pre-wrap;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--label);
+}
+
+/* Commit summary card (Gap #8b — the "picked commit" summary had a filled state design but no
+   empty state anywhere). */
+.commit-summary {
+  display: flex;
+  align-items: center;
+  gap: var(--space-10);
+  padding: 8px 10px;
+  border-radius: var(--radius-9);
+  background: var(--content);
+  border: 1px solid var(--separator);
+}
+.commit-summary-empty {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-10);
+  padding: 8px 10px;
+  border-radius: var(--radius-9);
+  border: 1px dashed var(--separator-strong);
+  color: var(--label-2);
+  font-size: 12.5px;
+}
+.commit-summary-refs {
+  display: flex;
+  gap: var(--space-4);
+  flex-wrap: wrap;
+  margin-top: 4px;
+}
+
+/* Commit-message templates picker (Gap #4 — do not confuse with the base-component reference
+   sheet also historically called "Templates" in the source docs; this is the feature). */
+.templates-layout {
+  display: flex;
+  height: 360px;
+}
+.templates-list {
+  width: 220px;
+  flex: none;
+  border-right: 1px solid var(--separator);
+  overflow: auto;
+  padding: 8px;
+}
+.templates-detail {
+  flex: 1;
+  padding: 16px 20px;
+  overflow: auto;
+}
+.templates-detail-spec {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--label-2);
+  background: var(--label-4);
+  border-radius: var(--radius-6);
+  padding: 8px 10px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+}
+
+/* Dashboard search + list (Gap #1). */
+.dashboard-search {
+  margin-bottom: 8px;
+}
+.dashboard-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.dashboard-empty {
+  padding: 24px 10px;
+}
+.dashboard-error {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  padding: 10px 12px;
+  border-radius: var(--radius-8);
+  background: var(--danger-tint);
+  color: var(--danger);
+  font-size: 12.5px;
+}
+
+/* ============ Reference-sheet layout helpers ============
+   Ported verbatim from theme.css's own bottom section ("classes used by imported artboards"):
+   the icon-reference grid, and a labeled-swatch layout for showing several states of one
+   component side by side. Kept under their original names since the old design docs (and this
+   system's own Icons/Text field/Checkbox cards) build on them directly. */
+.icell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+}
+.ibox {
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius-9);
+  background: var(--label-4);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.ibox svg {
+  width: 17px;
+  height: 17px;
+  color: var(--label);
+}
+.igrid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 12px 4px;
+}
+.isec {
+  margin-top: 14px;
+}
+.sw {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 7px;
+}
+.sw .text-cap {
+  color: var(--label-3);
+}
+.sec {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 18px 22px;
+}
+/* The labeled icon+text chip used throughout this system's legend rows (branch/tag/status swatches). */
+.legend-chip {
+  padding: 6px 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}

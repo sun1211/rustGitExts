@@ -1,0 +1,218 @@
+/*
+ * Layout glue for the single-view VS Code screen (design-system.html "Screen — VS Code extension").
+ * Everything visual comes from design.css; this file only sizes the root to the webview and adds the few
+ * rules the static design mockup did not need (popover positioning, scrolling regions, focus ring).
+ */
+html,
+body {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  overflow: hidden;
+}
+body {
+  background: var(--content);
+  color: var(--label);
+  font-family: var(--font-ui);
+}
+#root {
+  height: 100%;
+}
+
+.vsc-root {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-width: 520px;
+  background: var(--content);
+  overflow: hidden;
+}
+.vsc-grid-area {
+  display: flex;
+  flex-direction: column;
+  min-height: 120px;
+  overflow: hidden;
+  border-bottom: 1px solid var(--separator);
+}
+.vsc-grid-area-fill {
+  flex: 1;
+  border-bottom: none;
+}
+.vsc-scroll {
+  flex: 1;
+  overflow: auto;
+  position: relative;
+  outline: none;
+}
+.vsc-scroll:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--focus);
+}
+
+.vsc-details-header {
+  height: 30px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  padding: 0 14px;
+  border-bottom: 1px solid var(--separator);
+  background: var(--window);
+}
+.vsc-details-body {
+  flex: 1;
+  display: flex;
+  min-height: 0;
+}
+.vsc-details-left {
+  width: 420px;
+  flex: none;
+  border-right: 1px solid var(--separator);
+  padding: 14px 18px;
+  overflow: auto;
+}
+.vsc-details-right {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.vsc-files-header {
+  height: 34px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  padding: 0 14px;
+  border-bottom: 1px solid var(--separator);
+}
+.vsc-files-body {
+  flex: 1;
+  overflow: auto;
+  padding: 6px 8px;
+}
+.vsc-files-footer {
+  padding: 8px 14px;
+  border-top: 1px solid var(--separator);
+  display: flex;
+  justify-content: space-between;
+  flex: none;
+}
+
+.vsc-splitter {
+  height: 5px;
+  flex: none;
+  margin-top: -3px;
+  cursor: row-resize;
+  position: relative;
+  z-index: 5;
+}
+.vsc-splitter:hover,
+.vsc-splitter-active {
+  background: var(--focus);
+}
+
+.vsc-popover-body {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  z-index: 100;
+  width: 240px;
+}
+.vsc-popover-body-right {
+  left: auto;
+  right: 0;
+}
+.vsc-menu-scroll {
+  max-height: 280px;
+  overflow: auto;
+}
+.vsc-menu-item-indent {
+  padding-left: 21px;
+}
+.vsc-popover-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+}
+
+.vsc-clickable {
+  cursor: pointer;
+}
+.vsc-grow {
+  flex: 1;
+  overflow: hidden;
+  min-width: 0;
+}
+.vsc-ellipsis {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.vsc-center {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.vsc-spinner-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.vsc-toolbar {
+  gap: 8px;
+  padding: 0 14px;
+  flex: none;
+}
+.vsc-banner {
+  margin: 8px 14px 0;
+  flex: none;
+}
+button.btn,
+button.toolbar-pill {
+  font-family: var(--font-ui);
+}
+.vsc-row-time {
+  width: 90px;
+  flex: none;
+}
+.vsc-link {
+  color: var(--accent);
+  text-decoration: none;
+  cursor: pointer;
+  background: none;
+  border: none;
+  padding: 0;
+  font: inherit;
+}
+.vsc-link:hover {
+  text-decoration: underline;
+}
+.vsc-tree-folder-label {
+  color: var(--label);
+}
+.vsc-staged-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--success);
+  flex: none;
+}
+
+/* The design draws pills as <div>s; ours are <button>s, so drop the browser's button chrome (the pressed variant keeps its design border) */
+button.toolbar-pill:not(.toolbar-pill-pressed) {
+  border: 0;
+}
+button.toolbar-pill {
+  cursor: default;
+  text-align: left;
+}
+button.toolbar-pill:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--focus);
+}
+button.toolbar-pill:disabled {
+  color: var(--label-3);
+}
+button.chip-hash {
+  font-family: var(--font-mono);
+  cursor: pointer;
+}

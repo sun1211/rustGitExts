@@ -101,6 +101,27 @@ module.exports = {
       to: { path: "^apps/(?!\\1)([^/]+)/src" },
     },
     {
+      name: "vscode-webview-is-browser-only",
+      comment: "apps/vscode webview code must not import vscode, Node built-ins, core, or the host side (plan 03 §5.1)",
+      severity: "error",
+      from: { path: "^apps/vscode/src/webview" },
+      to: { path: ["^vscode$", "^node:", "^@gitext/core", "^apps/vscode/src/host"] },
+    },
+    {
+      name: "vscode-shared-is-pure",
+      comment: "apps/vscode shared code is used by both sides: no vscode, node, React, or either side's code",
+      severity: "error",
+      from: { path: "^apps/vscode/src/shared" },
+      to: { path: ["^vscode$", "^node:", "^react", "^apps/vscode/src/(host|webview)"] },
+    },
+    {
+      name: "vscode-host-no-ui",
+      comment: "apps/vscode host code must not import React or the webview side",
+      severity: "error",
+      from: { path: "^apps/vscode/src/host" },
+      to: { path: ["^react", "^apps/vscode/src/webview"] },
+    },
+    {
       name: "no-circular",
       severity: "warn",
       from: {},

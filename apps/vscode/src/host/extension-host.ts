@@ -1,0 +1,336 @@
+/**
+ * `ExtensionHost`: the one composition root (G3 "one host, many views"). It builds core's services,
+ * discovers repositories, and wires every VS Code surface (commands, Browse panel, trees, status bar,
+ * content provider, context keys) to the same `RepositoryRegistry`. Nothing else constructs services.
+ */
+import { join } from "node:path";
+import * as vscode from "vscode";
+import type { RepositorySession } from "@gitext/core/services";
+import { createBrowseServices } from "./services/browse-services.js";
+import { computeBrowseState, EMPTY_STATE } from "./services/browse-state.js";
+import { OperationRunner } from "./services/operation-runner.js";
+import { CredentialPrompter } from "./composition/credential-prompter.js";
+import { createHostServices, GitNotFoundError, type HostServices } from "./composition/create-services.js";
+import { Emitter } from "./events.js";
+import { discoverRepositories } from "./repositories/discovery.js";
+import { RepositoryRegistry } from "./repositories/repository-registry.js";
+import { BROWSE_VIEW_TYPE, BrowsePanelManager, type HostEvent } from "./webviews/browse-panel.js";
+import { GitExtCommands } from "./workbench/command-handlers.js";
+import { GitextContentProvider } from "./workbench/content-provider.js";
+import { openChangedFile, openWorkingFile } from "./workbench/file-opener.js";
+import { registerCommands } from "./workbench/register-commands.js";
+import { RepositoriesTreeProvider } from "./workbench/repositories-view.js";
+import { StatusBar } from "./workbench/status-bar.js";
+import { VsCodeCommandUi, VsCodeOperationUi, VsCodePromptUi } from "./workbench/vscode-ui.js";
+import {
+  HOST_EVENTS,
+  type BrowseStateModel,
+  type FileTarget,
+  type RepoChangedPayload,
+} from "../shared/service-contract.js";
+
+const ACTIVE_REPO_KEY = "gitext.activeRepository";
+const SECRET_PREFIX = "gitext.credential:";
+/** Coalesces bursts of repository events (a checkout touches HEAD, refs, index) into one state refresh. */
+const STATE_DEBOUNCE_MS = 120;
+
+export class ExtensionHost implements vscode.Disposable {
+  private readonly context: vscode.ExtensionContext;
+  private readonly output: vscode.LogOutputChannel;
+  private readonly disposables: vscode.Disposable[] = [];
+  private readonly events = new Emitter<HostEvent>();
+  private readonly statusBar = new StatusBar();
+  private readonly tree = new RepositoriesTreeProvider();
+  private services: HostServices | undefined;
+  private registry: RepositoryRegistry | undefined;
+  private runner: OperationRunner | undefined;
+  private panel: BrowsePanelManager | undefined;
+  private stateTimer: ReturnType<typeof setTimeout> | undefined;
+  /** Repositories opened by hand (outside the workspace folders): kept across re-discovery. */
+  private readonly manualRepos = new Set<string>();
+
+  constructor(context: vscode.ExtensionContext) {
+    this.context = context;
+    this.output = vscode.window.createOutputChannel("GitExt", { log: true });
+  }
+
+  async start(): Promise<void> {
+    this.disposables.push(this.output, this.statusBar);
+    this.setContext("gitext.gitFound", false);
+    this.setContext("gitext.hasRepo", false);
+    this.setContext("gitext.repoCount", 0);
+    this.setContext("gitext.repoState", "clean");
+    this.setContext("gitext.browseFocused", false);
+
+    await this.createServices();
+    this.registerWorkbench();
+
+    // Restricted Mode: git hooks and config can run code, so nothing touches a repository until the folder is trusted
+    if (vscode.workspace.isTrusted) {
+      await this.discover();
+    } else {
+      void vscode.window.showInformationMessage(
+        "GitExt is paused in Restricted Mode. Trust this workspace to browse its repositories.",
+      );
+      this.disposables.push(
+        vscode.workspace.onDidGrantWorkspaceTrust(() => {
+          void this.discover();
+        }),
+      );
+    }
+  }
+
+  dispose(): void {
+    if (this.stateTimer !== undefined) {
+      clearTimeout(this.stateTimer);
+    }
+    this.panel?.dispose();
+    this.registry?.dispose();
+    for (const disposable of this.disposables.splice(0)) {
+      disposable.dispose();
+    }
+  }
+
+  private config(): vscode.WorkspaceConfiguration {
+    return vscode.workspace.getConfiguration("gitext");
+  }
+
+  private setContext(key: string, value: unknown): void {
+    void vscode.commands.executeCommand("setContext", key, value);
+  }
+
+  private async createServices(): Promise<void> {
+    try {
+      const storageDir = this.context.globalStorageUri.fsPath;
+      this.services = await createHostServices({
+        storageDir,
+        gitPath: this.config().get<string>("git.path", ""),
+        platform: process.platform,
+        // The askpass helper runs VS Code's own Node (`ELECTRON_RUN_AS_NODE=1`), so users need no Node on PATH
+        nodePath: process.execPath,
+        logSink: { appendLine: (line) => this.output.appendLine(line) },
+      });
+      this.setContext("gitext.gitFound", true);
+      this.output.appendLine(`GitExt using ${this.services.git.version} (${this.services.git.path})`);
+    } catch (error) {
+      const message =
+        error instanceof GitNotFoundError
+          ? error.message
+          : `GitExt could not start: ${error instanceof Error ? error.message : String(error)}`;
+      this.output.error(message);
+      void vscode.window.showErrorMessage(message, "Open Settings").then((choice) => {
+        if (choice === "Open Settings") {
+          void vscode.commands.executeCommand("workbench.action.openSettings", "gitext.git.path");
+        }
+      });
+    }
+  }
+
+  private getSession(): RepositorySession | undefined {
+    return this.registry?.activeSession;
+  }
+
+  private registerWorkbench(): void {
+    const services = this.services;
+    const ui = new VsCodeCommandUi();
+    const operationUi = new VsCodeOperationUi(this.output, () =>
+      this.config().get<boolean>("outputChannel.showOnError", true),
+    );
+    this.runner = new OperationRunner(operationUi);
+    const prompter =
+      services === undefined
+        ? undefined
+        : new CredentialPrompter(new VsCodePromptUi(), {
+            get: async (key) => this.context.secrets.get(`${SECRET_PREFIX}${key}`),
+            set: async (key, value) => this.context.secrets.store(`${SECRET_PREFIX}${key}`, value),
+            delete: async (key) => this.context.secrets.delete(`${SECRET_PREFIX}${key}`),
+          });
+
+    if (services !== undefined) {
+      this.registry = new RepositoryRegistry(services.workspace, {
+        get: () => this.context.workspaceState.get<string>(ACTIVE_REPO_KEY),
+        set: (path) => void this.context.workspaceState.update(ACTIVE_REPO_KEY, path),
+      });
+      this.disposables.push(
+        { dispose: this.registry.onDidChangeActive.subscribe(() => this.scheduleState()) },
+        { dispose: this.registry.onDidChangeRepositories.subscribe(() => this.scheduleState()) },
+        {
+          dispose: this.registry.onDidChangeRepo.subscribe((change) => {
+            const payload: RepoChangedPayload = { historyChanged: change.reason !== "worktree" };
+            this.events.emit({ name: HOST_EVENTS.repoChanged, payload });
+            this.scheduleState();
+          }),
+        },
+        { dispose: this.runner.onDidChangeBusy.subscribe(() => this.scheduleState()) },
+      );
+      this.disposables.push(
+        new GitextContentProvider(
+          () => this.services?.workspace,
+          (line) => this.output.appendLine(line),
+        ).register(),
+      );
+    }
+
+    const commands = new GitExtCommands({
+      ui,
+      runner: this.runner,
+      hooks: () => prompter?.createInteractiveHooks() ?? {},
+      getSession: () => this.getSession(),
+    });
+
+    const browseServices = createBrowseServices({
+      getSession: () => this.getSession(),
+      getState: () => this.computeState(),
+      selectRepository: (path) => this.registry?.setActive(path),
+      openFile: async (session, target) => {
+        try {
+          await openChangedFile(session, target);
+        } catch (error) {
+          void vscode.window.showErrorMessage(
+            `GitExt: could not open ${target.file.path}: ${error instanceof Error ? error.message : String(error)}`,
+          );
+        }
+      },
+      executeCommand: async (commandId, args) => {
+        await vscode.commands.executeCommand(commandId, ...args);
+      },
+    });
+    this.panel = new BrowsePanelManager({
+      extensionUri: this.context.extensionUri,
+      services: browseServices,
+      events: this.events,
+      onFocusChanged: (focused) => this.setContext("gitext.browseFocused", focused),
+    });
+
+    this.disposables.push(
+      registerCommands({
+        commands,
+        browse: () => this.panel?.show(),
+        refresh: () => this.registry?.notifyManualRefresh(),
+        selectActiveRepository: (path) => this.selectActiveRepository(path, ui),
+        openRepository: () => this.openRepository(ui),
+        showOutput: () => this.output.show(),
+        openFileChange: (target, mode) => this.openFileChange(target, mode),
+      }),
+      vscode.window.registerWebviewPanelSerializer(BROWSE_VIEW_TYPE, this.panel),
+      vscode.window.registerTreeDataProvider("gitext.repositories", this.tree),
+      vscode.workspace.onDidChangeWorkspaceFolders(() => void this.discover()),
+      vscode.workspace.onDidChangeConfiguration((event) => {
+        if (
+          event.affectsConfiguration("gitext.statusBar") ||
+          event.affectsConfiguration("gitext.repositoryScan")
+        ) {
+          void this.discover();
+        }
+      }),
+    );
+  }
+
+  private async discover(): Promise<void> {
+    const registry = this.registry;
+    if (registry === undefined) {
+      return;
+    }
+    const roots = (vscode.workspace.workspaceFolders ?? []).map((folder) => folder.uri.fsPath);
+    const found = await discoverRepositories(roots, {
+      maxDepth: this.config().get<number>("repositoryScanMaxDepth", 1),
+      ignoredFolders: this.config().get<string[]>("repositoryScanIgnoredFolders", ["node_modules"]),
+    });
+    // A repository opened by hand (outside the workspace folders) stays in the list
+    const manual = registry.repos.filter(
+      (repo) => !found.some((entry) => entry.path === repo.path) && this.manualRepos.has(repo.path),
+    );
+    registry.setRepositories([...found, ...manual]);
+    if (found.length > 0 && this.config().get<boolean>("browse.openOnStartup", false)) {
+      this.panel?.show();
+    }
+  }
+
+  private async openRepository(ui: VsCodeCommandUi): Promise<void> {
+    const folder = await ui.pickFolder("Open a git repository");
+    if (folder === undefined || this.registry === undefined) {
+      return;
+    }
+    const found = await discoverRepositories([folder], { maxDepth: 0, ignoredFolders: [] });
+    const repo = found[0];
+    if (repo === undefined) {
+      ui.error(`GitExt: "${folder}" is not a git repository.`);
+      return;
+    }
+    this.manualRepos.add(repo.path);
+    this.registry.setRepositories([...this.registry.repos.filter((entry) => entry.path !== repo.path), repo]);
+    this.registry.setActive(repo.path);
+    this.panel?.show();
+  }
+
+  private async selectActiveRepository(path: string | undefined, ui: VsCodeCommandUi): Promise<void> {
+    const registry = this.registry;
+    if (registry === undefined) {
+      return;
+    }
+    let target = path;
+    if (target === undefined) {
+      target = await ui.pick(
+        "Select active repository",
+        registry.repos.map((repo) => ({ label: repo.name, description: repo.path, value: repo.path })),
+      );
+    }
+    if (target !== undefined) {
+      registry.setActive(target);
+      // Choosing a row in the Repositories tree also shows its history
+      this.panel?.show();
+    }
+  }
+
+  private async openFileChange(target: FileTarget | undefined, mode: "changes" | "file"): Promise<void> {
+    const session = this.getSession();
+    if (session === undefined || target === undefined) {
+      return;
+    }
+    if (mode === "file") {
+      await openWorkingFile(session, target.file.path);
+      return;
+    }
+    await openChangedFile(session, target);
+  }
+
+  private async computeState(): Promise<BrowseStateModel> {
+    const registry = this.registry;
+    if (registry === undefined) {
+      return { ...EMPTY_STATE, gitFound: false };
+    }
+    return computeBrowseState({
+      gitFound: true,
+      repos: registry.repos.map((repo) => ({ path: repo.path, name: repo.name })),
+      activeRepo: registry.activeRepo,
+      session: registry.activeSession,
+      busy: registry.activeRepo === undefined ? undefined : this.runner?.busyLabel(registry.activeRepo),
+    });
+  }
+
+  private scheduleState(): void {
+    if (this.stateTimer !== undefined) {
+      clearTimeout(this.stateTimer);
+    }
+    this.stateTimer = setTimeout(() => {
+      this.stateTimer = undefined;
+      void this.publishState();
+    }, STATE_DEBOUNCE_MS);
+  }
+
+  private async publishState(): Promise<void> {
+    const state = await this.computeState();
+    this.events.emit({ name: HOST_EVENTS.stateChanged, payload: state });
+    this.statusBar.update(state, this.config().get<boolean>("statusBar.enabled", true));
+    this.tree.update(state.repos, state.activeRepo);
+    this.setContext("gitext.hasRepo", state.activeRepo !== undefined);
+    this.setContext("gitext.repoCount", state.repos.length);
+    this.setContext("gitext.repoState", state.repoState);
+    this.setContext("gitext.isDetached", state.isDetached);
+  }
+}
+
+/** Location of the bundled webview assets, for tests and documentation. */
+export function webviewDistPath(extensionPath: string): string {
+  return join(extensionPath, "dist", "webview");
+}
