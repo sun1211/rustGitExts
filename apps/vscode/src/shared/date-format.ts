@@ -1,51 +1,38 @@
+const MINUTE = 60;
+const HOUR = 3600;
+const DAY = 86400;
+
+function plural(count: number, unit: string): string {
+  return count === 1 ? `1 ${unit} ago` : `${count} ${unit}s ago`;
+}
+
 /**
- * Relative dates for the revision grid, matching the design screen ("10:41 AM", "Yesterday",
- * "Mon", "3 months ago"). Pure: `now` and `locale` are parameters so tests are deterministic.
+ * The revision grid's date cell: "3 minutes ago" style, the desktop's default "relative" date format
+ * (same thresholds), so the two grids read the same. Pure: `now` is a parameter so tests are deterministic.
+ * No date (0) is an empty cell, as in the desktop.
  */
-
-const DAY_MS = 24 * 60 * 60 * 1000;
-
-function startOfDay(date: Date): number {
-  return new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
-}
-
-/** Whole calendar days between `date` and `now` (0 = same calendar day). */
-function calendarDaysAgo(date: Date, now: Date): number {
-  return Math.round((startOfDay(now) - startOfDay(date)) / DAY_MS);
-}
-
-/** Grid cell text for a unix-seconds timestamp; `undefined`/0 means "no date" and renders as an em dash. */
-export function formatGridDate(
-  unixSeconds: number | undefined,
-  now: Date = new Date(),
-  locale?: string,
-): string {
+export function formatRelativeDate(unixSeconds: number | undefined, now: Date = new Date()): string {
   if (unixSeconds === undefined || unixSeconds <= 0) {
-    return "—";
+    return "";
   }
-  const date = new Date(unixSeconds * 1000);
-  const days = calendarDaysAgo(date, now);
-  // Future timestamps (clock skew) read as "today" rather than a negative age
-  if (days <= 0) {
-    return date.toLocaleTimeString(locale, { hour: "numeric", minute: "2-digit" });
+  // A timestamp in the future (clock skew) reads as "0 seconds ago" rather than a negative age
+  const seconds = Math.max(0, Math.round(now.getTime() / 1000 - unixSeconds));
+  if (seconds < MINUTE) {
+    return plural(seconds, "second");
   }
-  if (days === 1) {
-    return "Yesterday";
+  if (seconds < HOUR) {
+    return plural(Math.floor(seconds / MINUTE), "minute");
   }
-  // Within the last week: the weekday name is shorter than "4 days ago" and what the design shows
-  if (days < 7) {
-    return date.toLocaleDateString(locale, { weekday: "short" });
+  if (seconds < DAY) {
+    return plural(Math.floor(seconds / HOUR), "hour");
   }
-  if (days < 30) {
-    const weeks = Math.floor(days / 7);
-    return weeks === 1 ? "1 week ago" : `${weeks} weeks ago`;
+  if (seconds < DAY * 30) {
+    return plural(Math.floor(seconds / DAY), "day");
   }
-  const months = Math.floor(days / 30);
-  if (months < 12) {
-    return months === 1 ? "1 month ago" : `${months} months ago`;
+  if (seconds < DAY * 365) {
+    return plural(Math.floor(seconds / (DAY * 30)), "month");
   }
-  const years = Math.floor(days / 365);
-  return years <= 1 ? "1 year ago" : `${years} years ago`;
+  return plural(Math.floor(seconds / (DAY * 365)), "year");
 }
 
 /** "committed Mon, Jan 12 at 10:41 AM" for the commit details header. */
@@ -57,4 +44,29 @@ export function formatDetailDate(unixSeconds: number, locale?: string): string {
   const day = date.toLocaleDateString(locale, { weekday: "short", month: "short", day: "numeric" });
   const time = date.toLocaleTimeString(locale, { hour: "numeric", minute: "2-digit" });
   return `${day} at ${time}`;
+}
+
+/**
+ * The grid's date cell in the desktop's chosen format (`appearance.dateFormat`): relative ("3 hours ago"),
+ * ISO ("2026-01-14 10:41:00", local time) or the locale's own. No date (0) is an empty cell.
+ */
+export function formatGridDate(
+  unixSeconds: number | undefined,
+  format: "relative" | "iso" | "locale",
+  now: Date = new Date(),
+): string {
+  if (unixSeconds === undefined || unixSeconds <= 0) {
+    return "";
+  }
+  if (format === "relative") {
+    return formatRelativeDate(unixSeconds, now);
+  }
+  const date = new Date(unixSeconds * 1000);
+  if (format === "iso") {
+    // Date and time both local (the desktop takes the date from `toISOString`, which is UTC: a commit made
+    // late in the evening would show the next day there)
+    const pad = (value: number): string => String(value).padStart(2, "0");
+    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${date.toTimeString().slice(0, 8)}`;
+  }
+  return date.toLocaleString();
 }

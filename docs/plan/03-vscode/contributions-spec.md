@@ -61,6 +61,11 @@ and asks for anything missing through QuickPick. `enablement` uses the context k
 | Repo tools | `manageSubmodules`, `updateSubmodules`, `syncSubmodules`, `manageWorktrees`, `createWorktree`, `openWorktree`, `sparseCheckout`, `editGitignore`, `editInfoExclude`, `editGitattributes`, `editMailmap`, `editGitConfig`, `compressDatabase`, `deleteIndexLock` | V4-13 |
 | Settings & tools | `openSettings`, `openRepositorySettings`, `runScript`, `openDifftool`, `openTerminal`, `revealInOS`, `checkEnvironment`, `showCommandLog`, `showOutput`, `about`, `showChangelog`, `reportIssue` | V1-08, V5-* |
 
+**Added by the Browse main window (V3-02/04/05/06/07):** `copyShortHash`, `copyCommitMessage`, `copyCommitAuthor`,
+`copyCommitDate`, `copyRefName`, `copyCommitInfo`, `checkoutBranchAt`, `mergeInto`, `pushBranch`, `createStash`,
+`compareSelected`, `compareToBranch`, `compareWithCurrent`, `compareToWorkingDirectory`, `copyFilePath`,
+`copyFullFilePath`. The grid menu's submenus are `gitext.grid.copy`, `.advanced`, `.navigate`, `.view`, `.compare`.
+
 ### Menus (where commands appear)
 
 | Menu location | Content | Card |
@@ -90,7 +95,8 @@ and asks for anything missing through QuickPick. `enablement` uses the context k
 | `gitext.browseFocused` | bool | a Browse panel is active (for keybindings) |
 | `gitext.blameActive` | bool | blame annotations on in the active editor |
 | `viewItem` values | string | `branch`, `branch.current`, `branch.folder`, `remote`, `remoteBranch`, `tag`, `stash`, `submodule`, `worktree`, `worktree.current`, `repo.recent`, `repo.pinned`, `repo.category` |
-| `webviewSection` values | string | `grid.commit`, `grid.commit.multi`, `grid.artificial`, `files.worktree`, `files.index`, `files.commit`, `commitInfo` |
+| `webviewSection` values | string | `grid.commit`, `grid.commit.multi`, `grid.artificial` (Uncommitted changes), `grid.index` (Staged changes), `files.worktree`, `files.index`, `files.commit`, `files.range` (two commits compared), `files.tree` (File tree tab), `commitInfo` |
+| Grid row keys (in `data-vscode-context`) | bool | `hasLocalBranch`, `hasOtherLocalBranch`, `hasOtherBranch`, `hasTag`, `hasRef`, `isHead`, `isMerge`; file rows: `isUntracked`, `isDeleted` |
 
 ## 5. Default keybindings (V5-03)
 

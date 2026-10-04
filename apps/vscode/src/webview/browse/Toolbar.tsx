@@ -1,21 +1,31 @@
 /**
- * The toolbar of the design screen: repo pill, branch pill, filter field, Fetch / Push / Commit, then
- * Refresh, Filter options and Settings. No sidebar toggle and no commit counter: the design drops both
- * because VS Code's own views already provide navigation. Every action is a `gitext.*` command (G4).
+ * The Browse toolbar, laid out as the desktop's macOS main toolbar (`toolbars.tsx` `buildMacMainItems`): repo
+ * pill, branch pill (whose popover also holds the branch scope, branch filter, reflog and first-parent switches,
+ * as the desktop's), then the filter field, Fetch (with Pull in its menu), Push, Commit and Stash, the
+ * utilities (Refresh, Reveal in file explorer, Terminal, Command log), the Filter options funnel and Settings.
+ * Every action is a `gitext.*` command (G4); the filter itself is view state.
  */
 import { useState, type ChangeEvent, type KeyboardEvent, type MouseEvent, type ReactElement } from "react";
-import type { BranchOptionModel, BrowseStateModel } from "../../shared/service-contract.js";
-import { Icon } from "../icons.js";
-import type { ViewState } from "../view-state.js";
+import {
+  DEFAULT_REVISION_FILTER,
+  type BranchOptionModel,
+  type BranchScope,
+  type BrowseStateModel,
+  type RevisionFilterModel,
+  type TextFilterKind,
+} from "../../shared/service-contract.js";
+import { Icon, type IconName } from "../icons.js";
 import { menuItemClass, Popover } from "./Popover.js";
 
 export interface ToolbarProps {
   readonly state: BrowseStateModel;
-  readonly view: ViewState;
-  onViewChange(patch: Partial<ViewState>): void;
+  readonly filter: RevisionFilterModel;
+  onFilterChange(patch: Partial<RevisionFilterModel>): void;
   onCommand(commandId: string, ...args: readonly unknown[]): void;
   onSelectRepository(path: string): void;
   loadBranches(): Promise<readonly BranchOptionModel[]>;
+  /** Opens the advanced filter sheet. */
+  onAdvancedFilter(): void;
 }
 
 function pillClass(isOpen: boolean): string {
@@ -31,6 +41,41 @@ function branchLabel(state: BrowseStateModel): string {
     return "—";
   }
   return state.isDetached ? "detached HEAD" : (state.branch ?? "—");
+}
+
+function renderCheck(checked: boolean): ReactElement | undefined {
+  return checked ? <Icon name="checkBold" size={15} /> : undefined;
+}
+
+/** A menu row running a `gitext.*` command, then closing the menu. */
+function commandItem(
+  props: ToolbarProps,
+  close: () => void,
+  label: string,
+  commandId: string,
+  icon?: IconName,
+): ReactElement {
+  return (
+    <div
+      key={commandId}
+      className="menu-item"
+      role="menuitem"
+      onClick={() => {
+        props.onCommand(commandId);
+        close();
+      }}
+    >
+      {renderMenuIcon(icon)}
+      {label}
+    </div>
+  );
+}
+
+function renderMenuIcon(icon: IconName | undefined): ReactElement | undefined {
+  if (icon === undefined) {
+    return <span className="vsc-menu-icon-space" />;
+  }
+  return <Icon name={icon} size={15} />;
 }
 
 // ---- Repository pill ----
@@ -58,10 +103,6 @@ function renderRepoItem(
   );
 }
 
-function renderCheck(checked: boolean): ReactElement | undefined {
-  return checked ? <Icon name="checkBold" size={15} /> : undefined;
-}
-
 function RepoPill(props: ToolbarProps): ReactElement {
   const name = activeRepoName(props.state);
   return (
@@ -84,17 +125,7 @@ function RepoPill(props: ToolbarProps): ReactElement {
         <>
           {props.state.repos.map((repo) => renderRepoItem(props, close, repo))}
           <div className="menu-sep" />
-          <div
-            className="menu-item"
-            role="menuitem"
-            onClick={() => {
-              props.onCommand("gitext.openRepository");
-              close();
-            }}
-          >
-            <Icon name="folder" size={15} />
-            Open Repository…
-          </div>
+          {commandItem(props, close, "Open Repository…", "gitext.openRepository", "folder")}
         </>
       )}
     />
@@ -108,11 +139,7 @@ function renderAheadBadge(state: BrowseStateModel): ReactElement | undefined {
     return undefined;
   }
   return (
-    <span
-      className="badge badge-accent"
-      style={{ height: "14px", minWidth: "14px", fontSize: "9px", flex: "none" }}
-      title={`${state.ahead} commit(s) to push`}
-    >
+    <span className="badge badge-accent vsc-pill-badge" title={`${state.ahead} commit(s) to push`}>
       {state.ahead}↑
     </span>
   );
@@ -123,11 +150,7 @@ function renderBehindBadge(state: BrowseStateModel): ReactElement | undefined {
     return undefined;
   }
   return (
-    <span
-      className="badge"
-      style={{ height: "14px", minWidth: "14px", fontSize: "9px", flex: "none" }}
-      title={`${state.behind} commit(s) to pull`}
-    >
+    <span className="badge vsc-pill-badge" title={`${state.behind} commit(s) to pull`}>
       {state.behind}↓
     </span>
   );
@@ -144,7 +167,10 @@ function renderBranchItem(props: ToolbarProps, close: () => void, branch: Branch
       className={menuItemClass(branch.isCurrent)}
       role="menuitem"
       onClick={() => {
-        props.onCommand("gitext.checkoutBranch", branch.name);
+        // Picking the current branch again does nothing, as the desktop's popover
+        if (!branch.isCurrent) {
+          props.onCommand("gitext.checkoutBranch", branch.name);
+        }
         close();
       }}
     >
@@ -166,11 +192,67 @@ function renderBranchSection(
   return (
     <>
       <div className="menu-sep" />
-      <div className="text-cap" style={{ padding: "2px 8px", color: "var(--label-3)" }}>
-        {heading}
-      </div>
+      <div className="text-cap vsc-menu-heading">{heading}</div>
       {branches.map((branch) => renderBranchItem(props, close, branch))}
     </>
+  );
+}
+
+/** One of the branch-scope rows (All branches / Current branch only / Filtered branches); the active one is checked. */
+function renderScopeRow(props: ToolbarProps, scope: BranchScope, label: string): ReactElement {
+  const checked = props.filter.scope === scope;
+  return (
+    <div
+      key={scope}
+      className={menuItemClass(checked)}
+      role="menuitemradio"
+      aria-checked={checked}
+      data-testid={`scope-${scope}`}
+      onClick={() => props.onFilterChange({ scope })}
+    >
+      {renderCheck(checked)}
+      {label}
+    </div>
+  );
+}
+
+/** The branch filter field, shown while "Filtered branches" is the scope (desktop branch popover). */
+function renderBranchFilterField(props: ToolbarProps): ReactElement | undefined {
+  if (props.filter.scope !== "filtered") {
+    return undefined;
+  }
+  return (
+    <div className="field field-search vsc-menu-field">
+      <Icon name="branch" size={14} />
+      <input
+        placeholder="Branch filter (names or expressions)"
+        value={props.filter.branchFilter}
+        aria-label="Branch filter"
+        data-testid="branch-filter"
+        onChange={(event) => props.onFilterChange({ branchFilter: event.target.value })}
+      />
+    </div>
+  );
+}
+
+/** A yes/no row (Show reflog, Show only first parent), checked while on. */
+function renderToggleRow(
+  checked: boolean,
+  label: string,
+  testId: string,
+  onToggle: () => void,
+): ReactElement {
+  return (
+    <div
+      className={menuItemClass(checked)}
+      role="menuitemcheckbox"
+      aria-checked={checked}
+      data-testid={testId}
+      onClick={onToggle}
+    >
+      {renderCheck(checked)}
+      {label}
+    </div>
   );
 }
 
@@ -183,16 +265,7 @@ function BranchMenu(
   const remotes = matching.filter((branch) => branch.isRemote);
   return (
     <>
-      <div
-        className="field field-search"
-        style={{
-          marginBottom: "5px",
-          padding: "0 6px",
-          border: "1px solid var(--separator-strong)",
-          borderRadius: "5px",
-          height: "22px",
-        }}
-      >
+      <div className="field field-search vsc-menu-field">
         <Icon name="search" size={14} />
         <input
           placeholder="Search branches…"
@@ -207,17 +280,20 @@ function BranchMenu(
         {renderBranchSection(props, props.close, remotes, "Remote branches")}
       </div>
       <div className="menu-sep" />
-      <div
-        className="menu-item"
-        role="menuitem"
-        onClick={() => {
-          props.onCommand("gitext.createBranch");
-          props.close();
-        }}
-      >
-        <Icon name="plus" size={15} />
-        New Branch…
-      </div>
+      {commandItem(props, props.close, "New Branch…", "gitext.createBranch", "plus")}
+      {commandItem(props, props.close, "Checkout…", "gitext.checkoutBranch", "branch")}
+      <div className="menu-sep" />
+      {renderScopeRow(props, "all", "All branches")}
+      {renderScopeRow(props, "current", "Current branch only")}
+      {renderScopeRow(props, "filtered", "Filtered branches")}
+      {renderBranchFilterField(props)}
+      <div className="menu-sep" />
+      {renderToggleRow(props.filter.reflog, "Show reflog", "toggle-reflog", () =>
+        props.onFilterChange({ reflog: !props.filter.reflog }),
+      )}
+      {renderToggleRow(props.filter.firstParentOnly, "Show only first parent", "toggle-first-parent", () =>
+        props.onFilterChange({ firstParentOnly: !props.filter.firstParentOnly }),
+      )}
     </>
   );
 }
@@ -227,15 +303,16 @@ function BranchPill(props: ToolbarProps): ReactElement {
   const label = branchLabel(props.state);
   return (
     <Popover
-      width={230}
+      width={250}
       onOpen={() => void props.loadBranches().then(setBranches, () => setBranches([]))}
       renderTrigger={(isOpen, toggle) => (
         <button
           className={pillClass(isOpen)}
-          title={label}
+          title="Switch branch"
           onClick={toggle}
           disabled={props.state.activeRepo === undefined}
           aria-haspopup="menu"
+          data-testid="branch-pill"
         >
           <Icon name="branch" size={16} color="var(--branch-local)" />
           <span className="text-body-md toolbar-pill-text">{label}</span>
@@ -249,58 +326,10 @@ function BranchPill(props: ToolbarProps): ReactElement {
   );
 }
 
-// ---- Fetch / Push / Commit ----
+// ---- Fetch / Push / Commit / Stash ----
 
 function isIdle(state: BrowseStateModel): boolean {
   return state.activeRepo !== undefined && state.busy === undefined;
-}
-
-function FetchButton(props: ToolbarProps): ReactElement {
-  const disabled = !isIdle(props.state);
-  const menuItem = (close: () => void, label: string, commandId: string): ReactElement => (
-    <div
-      className="menu-item"
-      role="menuitem"
-      onClick={() => {
-        props.onCommand(commandId);
-        close();
-      }}
-    >
-      {label}
-    </div>
-  );
-  return (
-    <Popover
-      width={200}
-      renderTrigger={(_isOpen, toggle) => (
-        <button
-          className="btn btn-split btn-sm"
-          disabled={disabled}
-          title="Fetch (click the arrow for more)"
-          onClick={(event: MouseEvent<HTMLButtonElement>) =>
-            handleSplitClick(event, toggle, () => props.onCommand("gitext.fetch"))
-          }
-        >
-          <Icon name="download" size={14} />
-          <span>Fetch</span>
-          <span data-part="menu" style={{ display: "contents" }}>
-            <span className="btn-split-div" />
-            <Icon name="chevronDown" size={10} />
-          </span>
-        </button>
-      )}
-      renderBody={(close) => (
-        <>
-          {menuItem(close, "Fetch", "gitext.fetch")}
-          {menuItem(close, "Fetch all remotes", "gitext.fetchAll")}
-          {menuItem(close, "Fetch all and prune", "gitext.fetchPruneAll")}
-          <div className="menu-sep" />
-          {menuItem(close, "Pull (merge)", "gitext.pull")}
-          {menuItem(close, "Pull (rebase)", "gitext.pullRebase")}
-        </>
-      )}
-    />
-  );
 }
 
 /** A click on the divider or arrow opens the menu; anywhere else runs the button's main action. */
@@ -317,20 +346,102 @@ export function handleSplitClick(
   primary();
 }
 
-function renderPushBadge(state: BrowseStateModel): ReactElement | undefined {
-  return state.ahead > 0 ? (
-    <span className="badge" style={{ marginLeft: "2px" }}>
-      {state.ahead}
+function renderCountBadge(count: number, prefix: string, className: string): ReactElement | undefined {
+  if (count === 0) {
+    return undefined;
+  }
+  return (
+    <span className={className} style={{ marginLeft: "2px" }}>
+      {prefix}
+      {count}
     </span>
-  ) : undefined;
+  );
 }
 
-function renderCommitBadge(state: BrowseStateModel): ReactElement | undefined {
-  return state.changedCount > 0 ? (
-    <span className="badge badge-on-accent" style={{ marginLeft: "2px" }}>
-      {state.changedCount}
-    </span>
-  ) : undefined;
+/** A split button: the face runs `commandId`, the arrow opens `renderMenu`. */
+function SplitButton(props: {
+  readonly toolbar: ToolbarProps;
+  readonly label: string;
+  readonly icon: IconName;
+  readonly title: string;
+  readonly commandId: string;
+  readonly badge: ReactElement | undefined;
+  readonly testId: string;
+  readonly renderMenu: (close: () => void) => ReactElement;
+}): ReactElement {
+  return (
+    <Popover
+      width={220}
+      renderTrigger={(_isOpen, toggle) => (
+        <button
+          className="btn btn-split btn-sm"
+          disabled={!isIdle(props.toolbar.state)}
+          title={props.title}
+          data-testid={props.testId}
+          onClick={(event: MouseEvent<HTMLButtonElement>) =>
+            handleSplitClick(event, toggle, () => props.toolbar.onCommand(props.commandId))
+          }
+        >
+          <Icon name={props.icon} size={14} />
+          <span>{props.label}</span>
+          {props.badge}
+          <span data-part="menu" style={{ display: "contents" }}>
+            <span className="btn-split-div" />
+            <Icon name="chevronDown" size={10} />
+          </span>
+        </button>
+      )}
+      renderBody={props.renderMenu}
+    />
+  );
+}
+
+function FetchButton(props: ToolbarProps): ReactElement {
+  return (
+    <SplitButton
+      toolbar={props}
+      label="Fetch"
+      icon="download"
+      title="Fetch from the remotes (click the arrow for Pull)"
+      commandId="gitext.fetch"
+      testId="fetch-button"
+      badge={renderCountBadge(props.state.behind, "↓", "badge")}
+      renderMenu={(close) => (
+        <>
+          {commandItem(props, close, "Pull - merge", "gitext.pull")}
+          {commandItem(props, close, "Pull - rebase", "gitext.pullRebase")}
+          <div className="menu-sep" />
+          {commandItem(props, close, "Fetch", "gitext.fetch")}
+          {commandItem(props, close, "Fetch all", "gitext.fetchAll")}
+          {commandItem(props, close, "Fetch and prune all", "gitext.fetchPruneAll")}
+        </>
+      )}
+    />
+  );
+}
+
+function StashButton(props: ToolbarProps): ReactElement {
+  return (
+    <SplitButton
+      toolbar={props}
+      label="Stash"
+      icon="archive"
+      title="Stash changes (click the arrow for more)"
+      commandId="gitext.stash"
+      testId="stash-button"
+      badge={renderCountBadge(props.state.stashCount, "", "badge")}
+      renderMenu={(close) => (
+        <>
+          {commandItem(props, close, "Stash", "gitext.stash")}
+          {commandItem(props, close, "Stash staged", "gitext.stashStaged")}
+          {commandItem(props, close, "Stash pop", "gitext.stashPop")}
+          <div className="menu-sep" />
+          {commandItem(props, close, "Manage stashes…", "gitext.manageStashes")}
+          {commandItem(props, close, "Create a stash…", "gitext.createStash")}
+        </>
+      )}
+    />
+  );
 }
 
 // ---- Filter field and options ----
@@ -338,27 +449,19 @@ function renderCommitBadge(state: BrowseStateModel): ReactElement | undefined {
 function FilterField(props: ToolbarProps): ReactElement {
   const clearOnEscape = (event: KeyboardEvent<HTMLInputElement>): void => {
     if (event.key === "Escape") {
-      props.onViewChange({ filterText: "" });
+      props.onFilterChange({ text: "" });
     }
   };
   return (
-    <div
-      className="field field-search"
-      style={{
-        width: "190px",
-        padding: "0 8px",
-        border: "1px solid var(--separator-strong)",
-        borderRadius: "6px",
-        height: "30px",
-      }}
-    >
+    <div className="field field-search vsc-toolbar-search">
       <Icon name="funnel" size={15} />
       <input
         placeholder="Filter commits, files…"
-        value={props.view.filterText}
+        value={props.filter.text}
         aria-label="Filter commits"
+        data-testid="toolbar-search"
         onChange={(event: ChangeEvent<HTMLInputElement>) =>
-          props.onViewChange({ filterText: event.target.value })
+          props.onFilterChange({ text: event.target.value })
         }
         onKeyDown={clearOnEscape}
       />
@@ -366,56 +469,91 @@ function FilterField(props: ToolbarProps): ReactElement {
   );
 }
 
-function renderOption(label: string, checked: boolean, onToggle: () => void): ReactElement {
-  return (
-    <div className={menuItemClass(checked)} role="menuitemcheckbox" aria-checked={checked} onClick={onToggle}>
-      {renderCheck(checked)}
-      {label}
-    </div>
-  );
-}
+const TEXT_KINDS: readonly { readonly kind: TextFilterKind; readonly label: string }[] = [
+  { kind: "message", label: "Message" },
+  { kind: "author", label: "Author" },
+  { kind: "committer", label: "Committer" },
+  { kind: "diff", label: "Diff contains (slow)" },
+];
 
+/**
+ * The funnel at the end of the toolbar (desktop "Filter options"): what the filter field matches, then reset
+ * path / reset all, then the advanced filter.
+ */
 function FilterOptions(props: ToolbarProps): ReactElement {
-  const { view } = props;
   return (
     <Popover
-      width={200}
+      width={220}
       alignRight
       renderTrigger={(_isOpen, toggle) => (
-        <button className="btn btn-icon-sm" title="Filter options" onClick={toggle} aria-haspopup="menu">
+        <button
+          className="btn btn-icon-sm"
+          title="Filter options"
+          onClick={toggle}
+          aria-haspopup="menu"
+          data-testid="filter-options"
+        >
           <Icon name="funnel" size={14} />
         </button>
       )}
       renderBody={(close) => (
         <>
-          {renderOption("All branches", view.allBranches, () =>
-            props.onViewChange({ allBranches: !view.allBranches }),
-          )}
-          {renderOption("First parent only", view.firstParentOnly, () =>
-            props.onViewChange({ firstParentOnly: !view.firstParentOnly }),
-          )}
-          {renderOption("Hide merge commits", view.hideMerges, () =>
-            props.onViewChange({ hideMerges: !view.hideMerges }),
-          )}
+          <div className="text-cap vsc-menu-heading">Filter by</div>
+          {TEXT_KINDS.map((entry) => renderKindRow(props, entry.kind, entry.label))}
           <div className="menu-sep" />
           <div
             className="menu-item vsc-menu-item-indent"
             role="menuitem"
             onClick={() => {
-              props.onViewChange({
-                filterText: "",
-                allBranches: false,
-                firstParentOnly: false,
-                hideMerges: false,
-              });
+              props.onFilterChange({ pathFilter: "" });
               close();
             }}
           >
-            Reset filters
+            Reset path filter
+          </div>
+          <div
+            className="menu-item vsc-menu-item-indent"
+            role="menuitem"
+            data-testid="reset-filters"
+            onClick={() => {
+              props.onFilterChange(DEFAULT_REVISION_FILTER);
+              close();
+            }}
+          >
+            Reset revision filters
+          </div>
+          <div className="menu-sep" />
+          <div
+            className="menu-item vsc-menu-item-indent"
+            role="menuitem"
+            data-testid="advanced-filter"
+            onClick={() => {
+              props.onAdvancedFilter();
+              close();
+            }}
+          >
+            Advanced filter…
           </div>
         </>
       )}
     />
+  );
+}
+
+function renderKindRow(props: ToolbarProps, kind: TextFilterKind, label: string): ReactElement {
+  const checked = props.filter.textKind === kind;
+  return (
+    <div
+      key={kind}
+      className={menuItemClass(checked)}
+      role="menuitemradio"
+      aria-checked={checked}
+      data-testid={`kind-${kind}`}
+      onClick={() => props.onFilterChange({ textKind: kind })}
+    >
+      {renderCheck(checked)}
+      {label}
+    </div>
   );
 }
 
@@ -428,6 +566,20 @@ function renderBusy(state: BrowseStateModel): ReactElement | undefined {
       <span className="spinner" />
       {state.busy}
     </span>
+  );
+}
+
+function iconButton(props: ToolbarProps, title: string, icon: IconName, commandId: string): ReactElement {
+  return (
+    <button
+      className="btn btn-icon-sm"
+      title={title}
+      aria-label={title}
+      disabled={props.state.activeRepo === undefined}
+      onClick={() => props.onCommand(commandId)}
+    >
+      <Icon name={icon} size={14} />
+    </button>
   );
 }
 
@@ -449,7 +601,7 @@ export function Toolbar(props: ToolbarProps): ReactElement {
       >
         <Icon name="upload" size={14} />
         <span>Push</span>
-        {renderPushBadge(state)}
+        {renderCountBadge(state.ahead, "", "badge")}
       </button>
       <button
         className="btn btn-primary btn-sm"
@@ -459,26 +611,24 @@ export function Toolbar(props: ToolbarProps): ReactElement {
       >
         <Icon name="check" size={14} />
         <span>Commit</span>
-        {renderCommitBadge(state)}
+        {renderCountBadge(state.changedCount, "", "badge badge-on-accent")}
       </button>
+      <StashButton {...props} />
       <div className="toolbar-sep" />
       {renderBusy(state)}
-      <button
-        className="btn btn-icon-sm"
-        title="Refresh"
-        disabled={state.activeRepo === undefined}
-        onClick={() => props.onCommand("gitext.refresh")}
-      >
-        <Icon name="refresh" size={14} />
-      </button>
+      {iconButton(props, "Refresh", "refresh", "gitext.refresh")}
+      {/* {iconButton(props, "Reveal in file explorer", "reveal", "gitext.revealInOS")} */}
+      {/* {iconButton(props, "Open in terminal", "terminal", "gitext.openTerminal")} */}
+      {/* {iconButton(props, "Command log", "log", "gitext.showCommandLog")} */}
       <FilterOptions {...props} />
-      <button
+      {/* <button
         className="btn btn-icon-sm"
         title="Settings"
+        aria-label="Settings"
         onClick={() => props.onCommand("gitext.openSettings")}
       >
         <Icon name="settings" size={14} />
-      </button>
+      </button> */}
     </div>
   );
 }

@@ -2,10 +2,11 @@
 import { describe, expect, it } from "vitest";
 import { bindTheme, themeFromBodyClasses } from "../../src/webview/theme.js";
 import { DEFAULT_VIEW_STATE, MIN_DETAILS_HEIGHT, parseViewState } from "../../src/webview/view-state.js";
-import { keyTarget, visibleRange } from "../../src/webview/browse/RevisionGrid.js";
+import { getColumnWidth, keyTarget, visibleRange } from "../../src/webview/browse/RevisionGrid.js";
 import { refBadgeClass } from "../../src/webview/browse/RefBadges.js";
 import { handleSplitClick } from "../../src/webview/browse/Toolbar.js";
 import { fileTargetOf } from "../../src/webview/browse/ChangedFiles.js";
+import { isInside } from "../../src/webview/browse/FileTree.js";
 import { file } from "../support/fake-services.js";
 
 describe("theme bridge", () => {
@@ -15,6 +16,24 @@ describe("theme bridge", () => {
     expect(themeFromBodyClasses("vscode-high-contrast")).toBe("dark");
     expect(themeFromBodyClasses("vscode-high-contrast-light")).toBe("light");
     expect(themeFromBodyClasses("")).toBe("dark");
+  });
+
+  it("writes the graph colors through the CSSOM, because the webview CSP blocks injected <style> blocks", async () => {
+    const body = document.createElement("body");
+    const root = document.documentElement;
+    body.className = "vscode-dark";
+    const stop = bindTheme(body, root);
+    const dark = root.style.getPropertyValue("--gitext-app-graph-non-relative-branch");
+    expect(dark).not.toBe("");
+    expect(root.style.getPropertyValue("--gitext-app-graph-branch-1")).not.toBe("");
+    expect(root.style.getPropertyValue("--gitext-branch-family-main")).not.toBe("");
+    // No <style> element: `style-src` has no 'unsafe-inline', so it would be dropped in a real webview
+    expect(document.getElementById("gitext-theme-vars")).toBeNull();
+    // The gray follows the theme (a light gray on light, a darker one on dark)
+    body.className = "vscode-light";
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(root.style.getPropertyValue("--gitext-app-graph-non-relative-branch")).not.toBe(dark);
+    stop();
   });
 
   it("restyles live when VS Code switches theme (Dark+ → Light+ → High Contrast) without a reload", async () => {
@@ -42,24 +61,57 @@ describe("view state parsing", () => {
     expect(parseViewState("x")).toEqual(DEFAULT_VIEW_STATE);
   });
   it("keeps valid fields, drops wrongly typed ones and clamps the panel height", () => {
+    const parsed = parseViewState({
+      filter: {
+        text: "a",
+        textKind: "author",
+        scope: "filtered",
+        branchFilter: "main",
+        reflog: true,
+        advanced: { since: "2026-01-01", limit: 5 },
+      },
+      detailsHeight: 10,
+      filesMode: "tree",
+      detailsTab: "tree",
+      selectedIds: ["abc", 3, "def"],
+      columns: { widths: { author: 200, date: 1 }, hidden: ["id", "nope"] },
+    });
+    expect(parsed).toMatchObject({
+      detailsHeight: MIN_DETAILS_HEIGHT,
+      filesMode: "tree",
+      detailsTab: "tree",
+      selectedIds: ["abc", "def"],
+      filter: {
+        text: "a",
+        textKind: "author",
+        scope: "filtered",
+        branchFilter: "main",
+        reflog: true,
+        advanced: { since: "2026-01-01", limit: 5 },
+      },
+    });
+    // A too-narrow width is raised to the minimum; an unknown column is dropped
+    expect(parsed.columns).toEqual({ widths: { author: 200, date: 40, id: 70 }, hidden: ["id"] });
+    expect(parseViewState({ filter: { textKind: "x", scope: "everything" }, filesMode: "grid" })).toEqual(
+      DEFAULT_VIEW_STATE,
+    );
+  });
+
+  it("carries over the first version's flat filter and single selection", () => {
     expect(
       parseViewState({
-        filterText: "a",
-        allBranches: true,
-        detailsHeight: 10,
-        filesMode: "tree",
+        filterText: "fix",
+        allBranches: false,
+        firstParentOnly: true,
+        hideMerges: true,
         selectedId: "abc",
       }),
     ).toMatchObject({
-      filterText: "a",
-      allBranches: true,
-      detailsHeight: MIN_DETAILS_HEIGHT,
-      filesMode: "tree",
-      selectedId: "abc",
+      selectedIds: ["abc"],
+      filter: { text: "fix", scope: "current", firstParentOnly: true, advanced: { hideMerges: true } },
     });
-    expect(parseViewState({ filterText: 3, allBranches: "yes", filesMode: "grid" })).toEqual(
-      DEFAULT_VIEW_STATE,
-    );
+    // The desktop's default is every branch
+    expect(parseViewState({ filterText: "" }).filter.scope).toBe("all");
   });
 });
 
@@ -93,10 +145,29 @@ describe("grid helpers", () => {
     );
     expect(refBadgeClass({ name: "x", kind: "local", isCurrent: false })).toBe("ref-badge ref-local");
   });
-  it("builds file targets for commits and for the working tree", () => {
+  it("builds file targets for commits (against a parent), the working tree and a range", () => {
     const changed = file({ path: "a.ts" });
-    expect(fileTargetOf("abc", changed)).toEqual({ kind: "commit", commitId: "abc", file: changed });
-    expect(fileTargetOf(undefined, changed)).toEqual({ kind: "worktree", file: changed });
+    expect(fileTargetOf({ kind: "commit", commitId: "abc" }, changed)).toEqual({
+      kind: "commit",
+      commitId: "abc",
+      file: changed,
+    });
+    expect(fileTargetOf({ kind: "commit", commitId: "abc", parentId: "def" }, changed)).toEqual({
+      kind: "commit",
+      commitId: "abc",
+      parentId: "def",
+      file: changed,
+    });
+    expect(fileTargetOf({ kind: "worktree", staged: false }, changed)).toEqual({
+      kind: "worktree",
+      file: changed,
+    });
+    expect(fileTargetOf({ kind: "range", fromId: "a1", toId: "b2" }, changed)).toEqual({
+      kind: "range",
+      fromId: "a1",
+      toId: "b2",
+      file: changed,
+    });
   });
   it("routes a split-button click to the menu only when the arrow area was hit", () => {
     const inside = document.createElement("span");
@@ -116,5 +187,27 @@ describe("grid helpers", () => {
       () => calls.push("primary"),
     );
     expect(calls).toEqual(["menu", "primary"]);
+  });
+});
+
+describe("graph column width", () => {
+  it("fits the lanes, but by default takes at most 40% of the panel", () => {
+    expect(getColumnWidth(undefined, 88, 34, 1200)).toBe(88);
+    expect(getColumnWidth(undefined, 1300, 34, 1000)).toBe(400);
+  });
+  it("uses the user's width, never below one lane", () => {
+    expect(getColumnWidth(250, 1300, 34, 1000)).toBe(250);
+    expect(getColumnWidth(10, 1300, 34, 1000)).toBe(34);
+  });
+});
+
+describe("file tree entries", () => {
+  it("keeps only the folder's own children, never the folder itself (no endless nesting)", () => {
+    expect(isInside("README.md", "")).toBe(true);
+    expect(isInside("src/app.ts", "")).toBe(false);
+    expect(isInside("src/app.ts", "src")).toBe(true);
+    expect(isInside("src", "src")).toBe(false);
+    expect(isInside("src/a/b.ts", "src")).toBe(false);
+    expect(isInside("srcx/app.ts", "src")).toBe(false);
   });
 });

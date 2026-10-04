@@ -26,34 +26,80 @@ function baseName(path: string): string {
   return slash === -1 ? path : path.slice(slash + 1);
 }
 
-/** Throws for a target whose commit id or paths could escape what a diff may show (the webview is not trusted). */
+/** The paths and commit ids a target names (each must pass the safety checks). */
+function partsOf(target: FileTarget): { readonly paths: readonly string[]; readonly ids: readonly string[] } {
+  switch (target.kind) {
+    case "revision":
+      return { paths: [target.path], ids: [target.commitId] };
+    case "commit":
+      return {
+        paths: filePaths(target.file),
+        ids: [target.commitId, ...(target.parentId === undefined ? [] : [target.parentId])],
+      };
+    case "range":
+      return { paths: filePaths(target.file), ids: [target.fromId, target.toId] };
+    case "worktree":
+      return { paths: filePaths(target.file), ids: [] };
+  }
+}
+
+function filePaths(file: { readonly path: string; readonly oldPath: string | undefined }): readonly string[] {
+  return [file.path, ...(file.oldPath === undefined ? [] : [file.oldPath])];
+}
+
+/** Throws for a target whose commit ids or paths could escape what a diff may show (the webview is not trusted). */
 export function assertSafeTarget(target: FileTarget): void {
-  const paths = [target.file.path, ...(target.file.oldPath === undefined ? [] : [target.file.oldPath])];
+  const { paths, ids } = partsOf(target);
   if (!paths.every(isSafeRelativePath)) {
     throw new Error("Refusing to open a path outside the repository.");
   }
-  if (target.kind === "commit" && !isObjectIdLike(target.commitId)) {
+  if (!ids.every(isObjectIdLike)) {
     throw new Error("Refusing to open a file at something that is not a commit id.");
   }
 }
 
+/** Both sides of a change between revision `before` and revision `after` (a missing side is empty). */
+function betweenRevisions(
+  file: { readonly path: string; readonly oldPath: string | undefined; readonly kind: string },
+  before: string,
+  after: string,
+  title: string,
+): DiffPlan {
+  const left: DiffSide = { kind: "git", ref: before, path: file.oldPath ?? file.path };
+  const right: DiffSide = { kind: "git", ref: after, path: file.path };
+  if (file.kind === "added" || file.kind === "untracked") {
+    return { left: { kind: "empty" }, right, title };
+  }
+  if (file.kind === "deleted") {
+    return { left, right: { kind: "empty" }, title };
+  }
+  return { left, right, title };
+}
+
+/** The file of a `revision` target, opened read-only (the File tree tab): no diff, one side. */
+export function planRevisionFile(target: FileTarget & { readonly kind: "revision" }): DiffSide {
+  assertSafeTarget(target);
+  return { kind: "git", ref: target.commitId, path: target.path };
+}
+
 export function planDiff(target: FileTarget): DiffPlan {
   assertSafeTarget(target);
+  if (target.kind === "revision") {
+    throw new Error("A file of the tree has no diff; open it instead.");
+  }
   const file = target.file;
   const name = baseName(file.path);
+  if (target.kind === "range") {
+    const title = `${name} (${target.fromId.slice(0, 7)} ↔ ${target.toId.slice(0, 7)})`;
+    return betweenRevisions(file, target.fromId, target.toId, title);
+  }
   if (target.kind === "commit") {
     const id = target.commitId;
     const short = id.slice(0, 7);
-    const title = `${name} (${short}^ ↔ ${short})`;
-    const before: DiffSide = { kind: "git", ref: `${id}^`, path: file.oldPath ?? file.path };
-    const after: DiffSide = { kind: "git", ref: id, path: file.path };
-    if (file.kind === "added" || file.kind === "untracked") {
-      return { left: { kind: "empty" }, right: after, title };
-    }
-    if (file.kind === "deleted") {
-      return { left: before, right: { kind: "empty" }, title };
-    }
-    return { left: before, right: after, title };
+    // A merge commit viewed against another parent than the first
+    const before = target.parentId ?? `${id}^`;
+    const beforeLabel = target.parentId === undefined ? `${short}^` : target.parentId.slice(0, 7);
+    return betweenRevisions(file, before, id, `${name} (${beforeLabel} ↔ ${short})`);
   }
   // Working tree. A change that is staged only compares HEAD with the index
   if (file.isStaged) {

@@ -1,26 +1,29 @@
 /** A scripted `VsCodeServices` host for webview tests, served over the protocol's in-process transport. */
 import { createInProcessTransportPair, publishEvent, serveServices, type ServiceMap } from "@gitext/protocol";
+import type { GraphRow } from "@gitext/core/features";
 import { vi } from "vitest";
 import { createRuntime, type WebviewRuntime } from "../../src/webview/runtime.js";
-import type {
-  BranchOptionModel,
-  BrowseStateModel,
-  ChangedFileModel,
-  ChangedFilesModel,
-  CommitDetailModel,
-  GraphRowModel,
-  GridRowModel,
-  RevisionPageModel,
-  RevisionRequest,
-  VsCodeServices,
+import {
+  DEFAULT_APPEARANCE,
+  type AppearanceModel,
+  type BranchOptionModel,
+  type BrowseStateModel,
+  type ChangedFileModel,
+  type ChangedFilesModel,
+  type CommitDetailModel,
+  type GridRowModel,
+  type RevisionPageModel,
+  type RevisionRequest,
+  type VsCodeServices,
 } from "../../src/shared/service-contract.js";
 
 export const NOW = new Date(2026, 0, 14, 15, 0, 0);
 const unix = (month: number, day: number, hour = 10, minute = 41): number =>
   new Date(2026, month, day, hour, minute).getTime() / 1000;
 
-export function graph(patch: Partial<GraphRowModel> = {}): GraphRowModel {
+export function graph(objectId: string, patch: Partial<GraphRow> = {}): GraphRow {
   return {
+    objectId: objectId as GraphRow["objectId"],
     lane: 0,
     parentLanes: [0],
     laneCount: 1,
@@ -38,8 +41,17 @@ export function graph(patch: Partial<GraphRowModel> = {}): GraphRowModel {
 export const MERGE_ID = "a4d51834f5b0000000000000000000000000000a";
 export const FEATURE_ID = "9c21ab40000000000000000000000000000000b1";
 
+/** The fields a test rarely cares about, with plausible values. */
+export const ROW_DEFAULTS = {
+  bodyPreview: "",
+  bodyTruncated: false,
+  committer: "A. Kim",
+  commitUnixTime: 0,
+} as const;
+
 export const ROWS: readonly GridRowModel[] = [
   {
+    ...ROW_DEFAULTS,
     id: MERGE_ID,
     shortId: "a4d5183",
     subject: "Merge pull request #482 from acme/feature/login-page",
@@ -50,10 +62,11 @@ export const ROWS: readonly GridRowModel[] = [
       { name: "main", kind: "local", isCurrent: true, family: "main" },
       { name: "v2.4.0", kind: "tag", isCurrent: false },
     ],
-    parentCount: 2,
-    graph: graph({ parentLanes: [0, 1], laneCount: 2, parentColors: [0, 1] }),
+    parentIds: [FEATURE_ID, "2f18c6e0000000000000000000000000000000c2"],
+    graph: graph(MERGE_ID, { parentLanes: [0, 1], laneCount: 2, parentColors: [0, 1] }),
   },
   {
+    ...ROW_DEFAULTS,
     id: FEATURE_ID,
     shortId: "9c21ab4",
     subject: "Polish login contrast ratios",
@@ -61,8 +74,8 @@ export const ROWS: readonly GridRowModel[] = [
     authorEmail: "silva@example.com",
     authorUnixTime: unix(0, 13),
     refs: [{ name: "feature/login-page", kind: "local", isCurrent: false, family: "feature" }],
-    parentCount: 1,
-    graph: graph({
+    parentIds: ["2f18c6e0000000000000000000000000000000c2"],
+    graph: graph(FEATURE_ID, {
       lane: 1,
       parentLanes: [1],
       laneCount: 2,
@@ -73,6 +86,7 @@ export const ROWS: readonly GridRowModel[] = [
     }),
   },
   {
+    ...ROW_DEFAULTS,
     id: "2f18c6e0000000000000000000000000000000c2",
     shortId: "2f18c6e",
     subject: "Bump changelog for v2.4",
@@ -80,8 +94,8 @@ export const ROWS: readonly GridRowModel[] = [
     authorEmail: "kim@example.com",
     authorUnixTime: unix(0, 12),
     refs: [],
-    parentCount: 1,
-    graph: graph(),
+    parentIds: [],
+    graph: graph("2f18c6e0000000000000000000000000000000c2"),
   },
 ];
 
@@ -116,6 +130,7 @@ export function commitDetail(patch: Partial<CommitDetailModel> = {}): CommitDeta
     authorEmail: "kim@example.com",
     authorUnixTime: unix(0, 12),
     committerName: "A. Kim",
+    committerEmail: "kim@example.com",
     committerUnixTime: unix(0, 12),
     parents: [
       { id: "2f18c6e0000000000000000000000000000000c2", shortId: "2f18c6e" },
@@ -127,6 +142,10 @@ export function commitDetail(patch: Partial<CommitDetailModel> = {}): CommitDeta
       { name: "main", kind: "local", isCurrent: true, family: "main" },
       { name: "v2.4.0", kind: "tag", isCurrent: false },
     ],
+    notes: "",
+    describe: undefined,
+    links: [],
+    parentIndex: 0,
     files: FILES,
     ...patch,
   };
@@ -145,6 +164,11 @@ export const STATE: BrowseStateModel = {
   ahead: 2,
   behind: 0,
   changedCount: 3,
+  unstagedCount: 3,
+  stagedCount: 0,
+  hasConflicts: false,
+  stashCount: 0,
+  rebaseStep: undefined,
   repoState: "clean",
   busy: undefined,
 };
@@ -161,8 +185,11 @@ export interface FakeHost {
   commit: CommitDetailModel;
   working: ChangedFilesModel;
   hasMore: boolean;
+  /** The checked-out commit; defaults to the first row. May sit beyond the first page (the HEAD jump). */
+  headId: string | undefined;
   /** Set to make `getRevisions` reject. */
   revisionError: string | undefined;
+  appearance: AppearanceModel;
   readonly spies: {
     readonly getRevisions: ReturnType<typeof vi.fn<(request: RevisionRequest) => void>>;
     readonly getCommit: ReturnType<typeof vi.fn<(id: string) => void>>;
@@ -170,6 +197,11 @@ export interface FakeHost {
     readonly openFile: ReturnType<typeof vi.fn<(target: unknown) => void>>;
     readonly selectRepository: ReturnType<typeof vi.fn<(path: string) => void>>;
     readonly getBranches: ReturnType<typeof vi.fn<() => void>>;
+    readonly locateRevision: ReturnType<typeof vi.fn<(id: string, searchLimit: number) => void>>;
+    readonly setSelection: ReturnType<typeof vi.fn<(ids: readonly string[]) => void>>;
+    readonly getFilesBetween: ReturnType<typeof vi.fn<(fromId: string, toId: string) => void>>;
+    readonly getTree: ReturnType<typeof vi.fn<(id: string, path: string) => void>>;
+    readonly openLink: ReturnType<typeof vi.fn<(url: string) => void>>;
   };
   /** Pushes a host event to the webview. */
   emit(name: string, payload: unknown): void;
@@ -178,7 +210,9 @@ export interface FakeHost {
 }
 
 export function createFakeHost(
-  patch: Partial<Pick<FakeHost, "state" | "rows" | "commit" | "working" | "hasMore">> = {},
+  patch: Partial<
+    Pick<FakeHost, "state" | "rows" | "commit" | "working" | "hasMore" | "headId" | "appearance">
+  > = {},
   initialViewState?: unknown,
 ): FakeHost {
   const [hostTransport, webviewTransport] = createInProcessTransportPair();
@@ -204,7 +238,9 @@ export function createFakeHost(
       totalRemoved: 0,
     },
     hasMore: patch.hasMore ?? false,
+    headId: patch.headId,
     revisionError: undefined,
+    appearance: patch.appearance ?? DEFAULT_APPEARANCE,
     spies: {
       getRevisions: vi.fn(),
       getCommit: vi.fn(),
@@ -212,6 +248,11 @@ export function createFakeHost(
       openFile: vi.fn(),
       selectRepository: vi.fn(),
       getBranches: vi.fn(),
+      locateRevision: vi.fn(),
+      setSelection: vi.fn(),
+      getFilesBetween: vi.fn(),
+      getTree: vi.fn(),
+      openLink: vi.fn(),
     },
     emit: (name, payload) => publishEvent(hostTransport, name, payload),
     runtime: undefined as never,
@@ -224,12 +265,38 @@ export function createFakeHost(
       if (host.revisionError !== undefined) {
         throw new Error(host.revisionError);
       }
-      return { rows: host.rows, hasMore: host.hasMore, maxLanes: 2, headId: host.rows[0]?.id };
+      // Pages like the real host: the first `maxCount` rows of the history
+      return {
+        rows: host.rows.slice(0, request.maxCount),
+        hasMore: host.hasMore || host.rows.length > request.maxCount,
+        headId: host.headId ?? host.rows[0]?.id,
+      };
     },
-    getCommit: async (id) => {
+    locateRevision: async (_request, id, searchLimit) => {
+      host.spies.locateRevision(id, searchLimit);
+      const index = host.rows.findIndex((row) => row.id === id);
+      return index === -1 || index >= searchLimit ? undefined : index;
+    },
+    getCommit: async (id, parentIndex) => {
       host.spies.getCommit(id);
-      return { ...host.commit, id };
+      return { ...host.commit, id, parentIndex: parentIndex ?? 0 };
     },
+    getFilesBetween: async (fromId, toId) => {
+      host.spies.getFilesBetween(fromId, toId);
+      return FILES;
+    },
+    getTree: async (id, path) => {
+      host.spies.getTree(id, path);
+      return path === ""
+        ? [
+            { path: "src", name: "src", kind: "tree" },
+            { path: "README.md", name: "README.md", kind: "blob" },
+          ]
+        : [{ path: `${path}/app.ts`, name: "app.ts", kind: "blob" }];
+    },
+    getAppearance: async () => host.appearance,
+    setSelection: async (ids) => host.spies.setSelection(ids),
+    openLink: async (url) => host.spies.openLink(url),
     getWorkingChanges: async () => host.working,
     getBranches: async () => {
       host.spies.getBranches();

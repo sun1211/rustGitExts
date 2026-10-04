@@ -12,6 +12,21 @@ interface IconSpec {
 }
 
 const SPECS = {
+  archive: { paths: ["M3 5h18v4H3Z", "M5 9v10h14V9", "M10 13h4"], strokeWidth: 1.7 },
+  terminal: { paths: ["M4 6l5 6-5 6", "M12 18h8"], strokeWidth: 1.8 },
+  reveal: {
+    paths: ["M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v2", "M3 7v11a2 2 0 0 0 2 2h7", "M21 21l-1.8-1.8"],
+    circles: [[17, 17, 3]],
+    strokeWidth: 1.7,
+  },
+  log: {
+    paths: ["M5 5a2 2 0 0 1 2-2h12v16H7a2 2 0 0 0-2 2Z", "M5 19V5", "M9 8h6", "M9 12h6"],
+    strokeWidth: 1.7,
+  },
+  tree: { paths: ["M3 4h7v5H3Z", "M14 15h7v5h-7Z", "M6.5 9v8.5H14"], strokeWidth: 1.7 },
+  tag: { paths: ["M3 12V4h8l10 10-8 8Z"], circles: [[7.5, 7.5, 1.5]], strokeWidth: 1.7 },
+  commitNode: { paths: ["M3 12h5.5", "M15.5 12H21"], circles: [[12, 12, 3.5]], strokeWidth: 1.8 },
+
   folder: {
     paths: [
       "M3 6.5A2.5 2.5 0 0 1 5.5 4h4L12 6.5h6A2.5 2.5 0 0 1 20.5 9v8A2.5 2.5 0 0 1 18 19.5H5.5A2.5 2.5 0 0 1 3 17Z",

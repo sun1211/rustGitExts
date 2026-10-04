@@ -13,7 +13,21 @@
 
 ## Design fidelity
 
-Rendered the built webview in Chromium next to the design card (light, dark, Tree mode, uncommitted selection). Differences accepted: avatar colors derive from the author's e-mail (the design hard-codes two); the checked-out commit's subject is bold (as in the design's HEAD row).
+The first pass followed the design card; it drifted from the desktop's Browse window. Revised to match the **desktop** (the reference users compare against):
+
+- **Graph:** `webview/browse/graph/graph-cell.tsx` is the desktop's `graph-cell.tsx` unchanged (mac geometry: 18px lanes, round nodes, squares for commits carrying a ref, haloed HEAD). `graph-model.ts` is a port of the desktop grid's highlight, span, bridge and uncommitted-row logic over the webview's row type. With "All branches", only HEAD and its ancestors keep their lane colors; every other branch's lines, nodes and row text are gray (`computeRelatives` / `computeGraphHighlight`). Tested against real git in `test/unit/graph-model.test.ts`.
+- **Uncommitted row** sits directly above the checked-out commit (not always on top), connected to HEAD as in the desktop.
+- **Colors:** `theme.ts` writes the graph and branch-family variables from `@gitext/tokens` for the VS Code theme kind, the same source the desktop uses.
+- **Avatars and dates:** initials and lane-colour hashing and the relative date format ("3 hours ago") are the desktop's rules. Avatar pictures (GitHub/Gravatar) are not fetched: the webview makes no network requests.
+- Plain-weight HEAD subject, as in the desktop.
+
+- **HEAD jump** (desktop `browse-window.tsx`): with "All branches" HEAD often sorts below the first page; nothing can be dimmed without it, so every branch stayed colored. The feed now locates HEAD (`locateRevision` → core `revisions.locate`), loads down to it in one read (1000-row pages, ≤5 extra), and opens on HEAD's row. Graph colors are set through the CSSOM because the webview CSP drops injected `<style>` blocks.
+- **Graph column** resizable (persisted), sideways graph scroll with edge fades; default capped to 40% of the panel.
+- Full gap list: `docs/plan/03-vscode/desktop-parity-review.md`.
+
+- **Main window pass (V3-02/04/05/06/07/10, parts of V4):** see `docs/plan/03-vscode/desktop-parity-review.md`. New host modules: `services/revision-request.ts` (the desktop's filter mapping, input validation), `workbench/browse-commands.ts` (grid / toolbar / pane / file commands behind a `WorkbenchActions` port, tested against real git). Webview: `grid/*` (entries, selection, context data, find, hover card, header), `Banners.tsx`, `AdvancedFilterSheet.tsx`, `FileTree.tsx`. Commands reach the grid through the `browseRequest` host event (reveal, navigate, find, filter).
+
+Contract change: rows carry core's `GraphRow` and `parentIds`; `GraphRowModel`, `maxLanes` and `shared/graph-geometry.ts` are gone. The webview reaches core only through `src/shared/graph-core.ts`, a narrow allow-list of pure graph functions (the `vscode-webview-is-browser-only` rule still blocks every other core import). This copy of the desktop's drawing code is a candidate to hoist into `@gitext/ui-dom` later (needs a card: plan 03 may not edit `packages/*`).
 
 ## Verification run
 

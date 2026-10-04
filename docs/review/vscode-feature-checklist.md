@@ -3,29 +3,24 @@
 Tick-box list for `apps/vscode` (plan `docs/plan/03-vscode`). Automated coverage is named in brackets; items
 marked **manual** need a real VS Code window (the automated suites use an in-memory `vscode` stand-in).
 
-## Browse panel (design: "Screen — VS Code extension")
+## Browse panel (the desktop's main window, mac skin; full table in `docs/plan/03-vscode/desktop-parity-review.md`)
 
-- [x] Single view, no sidebar, full-width grid, message + changed files split at the bottom (visual check against the design in light and dark)
-- [x] Toolbar: repo pill, branch pill with ↑ahead, filter field, Fetch (split), Push (count), Commit (count), Refresh, Filter options, Settings [webview tests]
-- [x] No sidebar toggle and no commit counter text [webview tests]
-- [x] Revision grid columns: graph, message with ref badges, avatar, author, date, id [webview tests]
-- [x] "Uncommitted changes" row with file count; hidden when clean [webview tests]
-- [x] HEAD badge, branch-family colors, remote and tag badges; checked-out commit in heavier weight
-- [x] Graph drawn from core's lane layout (merge curves, pass-through lanes, joins) [graph-geometry tests, webview tests]
-- [x] Keyboard: arrows, Home/End, PageUp/PageDown move the selection [webview tests]
-- [x] Virtualized rows; next page requested near the end [webview tests]
-- [x] COMMIT DETAILS bar with close; closing gives the space to the grid; selecting a row reopens it
-- [x] Message pane: avatar, author, date, hash, parents (click selects), message card, Contained in
-- [x] CHANGED FILES: List/Tree toggle, +/- counts, status badges, totals footer
-- [x] Clicking a file opens VS Code's diff editor; the pane never renders a diff [extension tests]
-- [x] Working-tree files open Index ↔ Working Tree with the real, editable file on the right [extension tests]
-- [x] Filter by message, author or hash; options: all branches, first parent, hide merges
-- [x] Operation strip with Continue / Abort while a merge/rebase/etc. is in progress
-- [x] Empty states: git not found, no repository, no commits, history error with Retry
-- [x] Selection, files mode, filters and panel height survive hide/reload (view state + serializer)
-- [x] Theme follows VS Code (Light, Dark, High Contrast) without reload [theme tests]
+- [x] Toolbar: repo pill, branch pill (search, New Branch…, Checkout…, scope all/current/filtered + branch filter, reflog, first parent), filter field, Fetch (Pull in menu), Push, Commit, Stash split, Refresh, Reveal, Terminal, Command log, Filter options, Settings [webview tests]
+- [x] Graph: desktop drawing; only HEAD's history colored, other branches gray (HEAD loaded by the HEAD jump) [graph-model tests, webview tests, real-repo render]
+- [x] "Uncommitted changes" and "Staged changes" rows above HEAD, each with its own files [webview tests]
+- [x] Selection: click, Ctrl/Cmd, Shift, Shift+arrows, Ctrl/Cmd+A, keys; find bar (Ctrl/Cmd+F) [webview tests]
+- [x] Hover card; columns resizable and hideable (header right-click); graph column resizable, sideways scroll [webview tests]
+- [x] Appearance settings: non-relatives gray (graph/text), zebra rows, authored tint, date format [webview tests]
+- [x] Filters: message/author/committer/diff keeping the graph, path, advanced filter sheet, reset, Clear Filter empty state [webview + revision-request tests]
+- [x] Commit tab: committer, parents/children chips, notes, contained in + Show all, derives from, links; File tree tab; two commits compared; merge per-parent diff [webview tests]
+- [x] Grid, file and commit-pane commands run against real git [browse-commands tests]
+- [x] Banners: rebase step, Resolve…, Continue disabled while conflicts, Skip, Abort; bisect Good/Bad/Skip/Stop [webview tests]
+- [x] Selection, filter, layout (details tab/height, files mode, graph and column widths, hidden columns) persisted [view-state tests]
+- [x] Theme follows VS Code; graph colors set through the CSSOM (CSP blocks `<style>`) [theme tests]
 - [ ] **manual** Panel restores after "Developer: Reload Window"
-- [ ] **manual** Native context menu on a commit row shows the GitExt entries; file rows show Open Changes / Open File
+- [ ] **manual** Native context menus: commit (single / multi / bisecting / detached), working rows, file rows, commit pane — entries and when-rules
+- [ ] **manual** Keybindings while the panel is focused: F5 / Cmd+R, Ctrl/Cmd+G, Ctrl/Cmd+F, Ctrl/Cmd+Shift+C / R
+- [ ] **manual** Compare opens one multi-file diff editor; Resolve… opens the conflicted file
 - [ ] **manual** 100k-commit repository scrolls smoothly (perf budget is plan card V6-04)
 
 ## Commands and safety

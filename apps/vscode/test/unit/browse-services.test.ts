@@ -1,3 +1,4 @@
+import { DEFAULT_REVISION_FILTER } from "../../src/shared/service-contract.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createFixture, pushFromAnotherClone, type Fixture } from "../support/fixture-repo.js";
 import { createRealHost, type RealHost } from "../support/real-host.js";
@@ -11,7 +12,7 @@ beforeEach(async () => {
 });
 afterEach(() => fixture.cleanup());
 
-const request = { text: "", allBranches: false, firstParentOnly: false, hideMerges: false, maxCount: 100 };
+const request = { ...DEFAULT_REVISION_FILTER, scope: "current" as const, maxCount: 100 };
 
 describe("getRevisions", () => {
   it("lists the current branch in topological order (children first) with refs and a graph per row", async () => {
@@ -30,13 +31,13 @@ describe("getRevisions", () => {
     );
     expect(head?.refs.find((ref) => ref.name === "main")?.isCurrent).toBe(true);
     // The merge commit has two parents and its graph row bends toward a second lane
-    expect(head?.parentCount).toBe(2);
-    expect(head?.graph.parentLanes).toHaveLength(2);
-    expect(page.maxLanes).toBeGreaterThan(1);
+    expect(head?.parentIds).toHaveLength(2);
+    expect(head?.graph?.parentLanes).toHaveLength(2);
+    expect(head?.graph?.objectId).toBe(head?.id);
   });
 
   it("maps a conventional branch name to its family color", async () => {
-    const page = await host.browse.getRevisions({ ...request, allBranches: true });
+    const page = await host.browse.getRevisions({ ...request, scope: "all" });
     const feature = page.rows.flatMap((row) => row.refs).find((ref) => ref.name === "feature/login");
     expect(feature?.family).toBe("feature");
   });
@@ -47,27 +48,78 @@ describe("getRevisions", () => {
     expect(page.hasMore).toBe(true);
   });
 
-  it("hides merge commits on request", async () => {
-    const page = await host.browse.getRevisions({ ...request, hideMerges: true });
+  it("locates a commit's position in the same history the grid pages through (the HEAD jump)", async () => {
+    const page = await host.browse.getRevisions(request);
+    const target = page.rows[3];
+    expect(await host.browse.locateRevision(request, target?.id ?? "", 100)).toBe(3);
+    // Not within the searched depth, not a hex id, or a nonsense depth: nothing found, nothing run
+    expect(await host.browse.locateRevision(request, target?.id ?? "", 2)).toBeUndefined();
+    expect(await host.browse.locateRevision(request, "--all", 100)).toBeUndefined();
+    expect(await host.browse.locateRevision(request, target?.id ?? "", -1)).toBeUndefined();
+  });
+
+  it("hides merge commits through the advanced filter", async () => {
+    const page = await host.browse.getRevisions({ ...request, advanced: { hideMerges: true } });
     expect(page.rows.map((row) => row.subject)).not.toContain("Merge branch 'feature/login'");
   });
 
-  it("filters by message text with a flat graph", async () => {
+  it("filters by message in one query and keeps the graph (the desktop's filter)", async () => {
     const page = await host.browse.getRevisions({ ...request, text: "changelog" });
     expect(page.rows.map((row) => row.subject)).toEqual(["Bump changelog"]);
-    expect(page.maxLanes).toBe(1);
-    expect(page.rows[0]?.graph.parentLanes).toEqual([]);
+    // Still laid out: lanes and the active-branch dimming survive filtering
+    expect(page.rows[0]?.graph?.objectId).toBe(page.rows[0]?.id);
   });
 
-  it("filters by author name", async () => {
-    const page = await host.browse.getRevisions({ ...request, text: "Kim" });
-    expect(page.rows.length).toBe(5);
+  it("filters by author, committer or diff content, one field at a time", async () => {
+    expect(
+      (await host.browse.getRevisions({ ...request, text: "Kim", textKind: "author" })).rows,
+    ).toHaveLength(5);
+    expect(
+      (await host.browse.getRevisions({ ...request, text: "Kim", textKind: "message" })).rows,
+    ).toHaveLength(0);
+    expect(
+      (await host.browse.getRevisions({ ...request, text: "A. Kim", textKind: "committer" })).rows,
+    ).toHaveLength(5);
+    const diff = await host.browse.getRevisions({ ...request, text: "logout", textKind: "diff" });
+    expect(diff.rows.map((row) => row.subject)).toEqual(["Login form"]);
   });
 
-  it("finds a commit by (abbreviated) hash", async () => {
-    const full = fixture.git("rev-parse", "HEAD~2");
-    const page = await host.browse.getRevisions({ ...request, text: full.slice(0, 8) });
-    expect(page.rows.map((row) => row.id)).toEqual([full]);
+  it("shows one branch with the branch filter and refuses option-like branch names", async () => {
+    const page = await host.browse.getRevisions({
+      ...request,
+      scope: "filtered",
+      branchFilter: "feature/login",
+    });
+    expect(page.rows.map((row) => row.subject)).toEqual(["Login form", "Add auth module", "Initial commit"]);
+    await expect(
+      host.browse.getRevisions({ ...request, scope: "filtered", branchFilter: "--output=x" }),
+    ).rejects.toThrow(/not a branch name/);
+  });
+
+  it("filters by path, refusing a path outside the repository", async () => {
+    const page = await host.browse.getRevisions({ ...request, pathFilter: "CHANGELOG.md" });
+    expect(page.rows.map((row) => row.subject)).toEqual(["Bump changelog"]);
+    await expect(host.browse.getRevisions({ ...request, pathFilter: "../secret" })).rejects.toThrow(
+      /inside the repository/,
+    );
+  });
+
+  it("applies the advanced filter: dates, author, limit", async () => {
+    const since = await host.browse.getRevisions({ ...request, advanced: { since: "2026-01-04" } });
+    expect(since.rows.map((row) => row.subject)).toEqual(["Merge branch 'feature/login'", "Bump changelog"]);
+    const limited = await host.browse.getRevisions({ ...request, advanced: { limit: 2 } });
+    expect(limited.rows).toHaveLength(2);
+    // The limit caps the history: no "load more" past it
+    expect(limited.hasMore).toBe(false);
+    await expect(host.browse.getRevisions({ ...request, advanced: { since: "last week" } })).rejects.toThrow(
+      /date like/,
+    );
+  });
+
+  it("lists the reflog without a graph", async () => {
+    const page = await host.browse.getRevisions({ ...request, reflog: true });
+    expect(page.rows.length).toBeGreaterThan(0);
+    expect(page.rows.every((row) => row.graph === undefined)).toBe(true);
   });
 
   it("returns an empty page for text that matches nothing", async () => {

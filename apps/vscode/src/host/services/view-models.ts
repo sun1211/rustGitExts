@@ -11,9 +11,9 @@ import type {
   ChangedFilesModel,
   CommitDetailModel,
   FileChangeKind,
-  GraphRowModel,
   GridRefModel,
   GridRowModel,
+  RevisionLinkModel,
   RevisionPageModel,
 } from "../../shared/service-contract.js";
 
@@ -78,35 +78,6 @@ export function toGridRefs(
   );
 }
 
-export function toGraphRowModel(row: GraphRow): GraphRowModel {
-  return {
-    lane: row.lane,
-    parentLanes: row.parentLanes,
-    laneCount: row.laneCount,
-    isBranchTip: row.isBranchTip,
-    passThroughLanes: row.passThroughLanes,
-    nodeColor: row.nodeColor,
-    parentColors: row.parentColors,
-    passThroughColors: row.passThroughColors,
-    joinLanes: row.joinLanes,
-    joinColors: row.joinColors,
-  };
-}
-
-/** A graph row with no edges: used when a text filter hides most commits, so lanes would dangle. */
-export const FLAT_GRAPH_ROW: GraphRowModel = {
-  lane: 0,
-  parentLanes: [],
-  laneCount: 1,
-  isBranchTip: true,
-  passThroughLanes: [],
-  nodeColor: 0,
-  parentColors: [],
-  passThroughColors: [],
-  joinLanes: [],
-  joinColors: [],
-};
-
 /**
  * Groups refs by the commit they point at. `git log` does not decorate revisions with their refs, so the
  * grid joins the ref list on object id. An annotated tag's own object id is the tag object, not a commit:
@@ -134,7 +105,7 @@ export type RefsByCommit = ReadonlyMap<string, readonly GitRef[]>;
 
 export function toGridRow(
   revision: GitRevision,
-  graph: GraphRowModel,
+  graph: GraphRow | undefined,
   currentBranch: string | undefined,
   refsByCommit: RefsByCommit,
 ): GridRowModel {
@@ -146,48 +117,41 @@ export function toGridRow(
     authorEmail: revision.authorEmail ?? "",
     authorUnixTime: revision.authorUnixTime,
     refs: toGridRefs([...revision.refs, ...(refsByCommit.get(revision.objectId) ?? [])], currentBranch),
-    parentCount: revision.parentIds?.length ?? 0,
+    parentIds: revision.parentIds ?? [],
     graph,
+    bodyPreview: bodyPreviewOf(revision),
+    bodyTruncated: revision.isBodyTruncated === true,
+    committer: revision.committer ?? "",
+    commitUnixTime: revision.commitUnixTime,
   };
 }
 
-/** Rows plus the layout of a core `RevisionPage`; `pageSize` decides `hasMore`. */
+/** The message after its subject line, for the hover card (the page already trimmed bodies to a preview). */
+export function bodyPreviewOf(revision: GitRevision): string {
+  if (revision.body === undefined) {
+    return "";
+  }
+  return splitMessage(revision.body).body;
+}
+
+/**
+ * Rows plus the layout of a core `RevisionPage`; `pageSize` decides `hasMore`. `withGraph: false` (the reflog,
+ * whose entries are not one history) leaves every row without lanes, as the desktop does.
+ */
 export function toRevisionPageModel(
   page: RevisionPage,
   currentBranch: string | undefined,
   pageSize: number,
   refsByCommit: RefsByCommit,
+  withGraph = true,
 ): RevisionPageModel {
-  const rows = page.revisions.map((revision, index) => {
-    const graph = page.graph[index];
-    return toGridRow(
-      revision,
-      graph === undefined ? FLAT_GRAPH_ROW : toGraphRowModel(graph),
-      currentBranch,
-      refsByCommit,
-    );
-  });
+  const rows = page.revisions.map((revision, index) =>
+    toGridRow(revision, withGraph ? page.graph[index] : undefined, currentBranch, refsByCommit),
+  );
   return {
     rows,
     hasMore: page.revisions.length >= pageSize,
-    maxLanes: rows.reduce((max, row) => Math.max(max, row.graph.laneCount), 1),
     headId: page.headId,
-  };
-}
-
-/** A filtered result: revisions in the given order with a flat graph (no lanes), `hasMore` from the caller. */
-export function toFlatRevisionPageModel(
-  revisions: readonly GitRevision[],
-  currentBranch: string | undefined,
-  headId: string | undefined,
-  hasMore: boolean,
-  refsByCommit: RefsByCommit,
-): RevisionPageModel {
-  return {
-    rows: revisions.map((revision) => toGridRow(revision, FLAT_GRAPH_ROW, currentBranch, refsByCommit)),
-    hasMore,
-    maxLanes: 1,
-    headId,
   };
 }
 
@@ -250,12 +214,16 @@ export function splitMessage(message: string): { readonly subject: string; reado
   return { subject: message.slice(0, newline).trim(), body: message.slice(newline + 1).trim() };
 }
 
-const CONTAINED_IN_LIMIT = 10;
+export interface CommitDetailExtras {
+  readonly links: readonly RevisionLinkModel[];
+  readonly parentIndex: number;
+}
 
 export function toCommitDetail(
   details: CommitDetails,
   files: ChangedFilesModel,
   currentBranch: string | undefined,
+  extras: CommitDetailExtras = { links: [], parentIndex: 0 },
 ): CommitDetailModel | undefined {
   const revision = details.revision;
   if (revision === undefined) {
@@ -274,7 +242,7 @@ export function toCommitDetail(
     }),
     ...details.remoteBranches.map((name): GridRefModel => ({ name, kind: "remote", isCurrent: false })),
     ...details.tags.map((name): GridRefModel => ({ name, kind: "tag", isCurrent: false })),
-  ].slice(0, CONTAINED_IN_LIMIT);
+  ];
   return {
     id: revision.objectId,
     shortId: shortId(revision.objectId, DETAIL_SHORT_ID_LENGTH),
@@ -282,11 +250,16 @@ export function toCommitDetail(
     authorEmail: revision.authorEmail ?? "",
     authorUnixTime: revision.authorUnixTime,
     committerName: revision.committer ?? "",
+    committerEmail: revision.committerEmail ?? "",
     committerUnixTime: revision.commitUnixTime,
     parents: (revision.parentIds ?? []).map((id) => ({ id, shortId: shortId(id) })),
     subject: subject.length > 0 ? subject : revision.subject,
     body,
     containedIn,
+    notes: revision.notes?.trim() ?? "",
+    describe: details.describe,
+    links: extras.links,
+    parentIndex: extras.parentIndex,
     files,
   };
 }

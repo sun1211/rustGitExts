@@ -17,13 +17,17 @@ import { RepositoryRegistry } from "./repositories/repository-registry.js";
 import { BROWSE_VIEW_TYPE, BrowsePanelManager, type HostEvent } from "./webviews/browse-panel.js";
 import { GitExtCommands } from "./workbench/command-handlers.js";
 import { GitextContentProvider } from "./workbench/content-provider.js";
-import { openChangedFile, openWorkingFile } from "./workbench/file-opener.js";
+import { BrowseCommands, type WorkbenchActions } from "./workbench/browse-commands.js";
+import type { DiffPlan } from "./workbench/diff-plan.js";
+import { openChangedFile, openWorkingFile, sideUri } from "./workbench/file-opener.js";
+import { buildGitextQuery, GITEXT_SCHEME } from "./workbench/uri-codec.js";
 import { registerCommands } from "./workbench/register-commands.js";
 import { RepositoriesTreeProvider } from "./workbench/repositories-view.js";
 import { StatusBar } from "./workbench/status-bar.js";
 import { VsCodeCommandUi, VsCodeOperationUi, VsCodePromptUi } from "./workbench/vscode-ui.js";
 import {
   HOST_EVENTS,
+  type BrowseRequest,
   type BrowseStateModel,
   type FileTarget,
   type RepoChangedPayload,
@@ -48,6 +52,8 @@ export class ExtensionHost implements vscode.Disposable {
   private stateTimer: ReturnType<typeof setTimeout> | undefined;
   /** Repositories opened by hand (outside the workspace folders): kept across re-discovery. */
   private readonly manualRepos = new Set<string>();
+  /** The Browse grid's selection, primary first: what palette commands and keybindings act on. */
+  private selection: readonly string[] = [];
 
   constructor(context: vscode.ExtensionContext) {
     this.context = context;
@@ -178,6 +184,14 @@ export class ExtensionHost implements vscode.Disposable {
       getSession: () => this.getSession(),
     });
 
+    const workbench = this.createWorkbenchActions();
+    const browseCommands = new BrowseCommands({
+      ui,
+      runner: this.runner,
+      workbench,
+      getSession: () => this.getSession(),
+    });
+
     const browseServices = createBrowseServices({
       getSession: () => this.getSession(),
       getState: () => this.computeState(),
@@ -187,12 +201,19 @@ export class ExtensionHost implements vscode.Disposable {
           await openChangedFile(session, target);
         } catch (error) {
           void vscode.window.showErrorMessage(
-            `GitExt: could not open ${target.file.path}: ${error instanceof Error ? error.message : String(error)}`,
+            `GitExt: could not open ${target.kind === "revision" ? target.path : target.file.path}: ${error instanceof Error ? error.message : String(error)}`,
           );
         }
       },
       executeCommand: async (commandId, args) => {
         await vscode.commands.executeCommand(commandId, ...args);
+      },
+      getSettings: () => this.services?.settings.getSettings(),
+      setSelection: (ids) => {
+        this.selection = ids;
+      },
+      openExternal: async (url) => {
+        await vscode.env.openExternal(vscode.Uri.parse(url));
       },
     });
     this.panel = new BrowsePanelManager({
@@ -205,6 +226,7 @@ export class ExtensionHost implements vscode.Disposable {
     this.disposables.push(
       registerCommands({
         commands,
+        browseCommands,
         browse: () => this.panel?.show(),
         refresh: () => this.registry?.notifyManualRefresh(),
         selectActiveRepository: (path) => this.selectActiveRepository(path, ui),
@@ -224,6 +246,58 @@ export class ExtensionHost implements vscode.Disposable {
         }
       }),
     );
+  }
+
+  /** The VS Code side of the Browse window that `BrowseCommands` drives. */
+  private createWorkbenchActions(): WorkbenchActions {
+    return {
+      browse: (request: BrowseRequest) => {
+        // A palette command may run while the panel is closed: open it, then ask the grid
+        this.panel?.show();
+        this.events.emit({ name: HOST_EVENTS.browseRequest, payload: request });
+      },
+      selection: () => this.selection,
+      openDiffs: async (session, title, plans: readonly DiffPlan[]) => {
+        const repo = session.workingDir;
+        // `vscode.changes`: one multi-file diff editor, each entry [resource, original, modified]
+        const resources = plans.map((plan) => {
+          const right = sideUri(plan.right, repo);
+          const left = sideUri(plan.left, repo);
+          return [plan.right.kind === "empty" ? left : right, left, right];
+        });
+        await vscode.commands.executeCommand("vscode.changes", title, resources);
+      },
+      openRevisionFile: async (session, ref, path, line) => {
+        const uri = vscode.Uri.from({
+          scheme: GITEXT_SCHEME,
+          path: `/${path}`,
+          query: buildGitextQuery(session.workingDir, ref),
+        });
+        const position = line === undefined ? undefined : new vscode.Position(Math.max(0, line - 1), 0);
+        await vscode.window.showTextDocument(uri, {
+          preview: true,
+          ...(position === undefined ? {} : { selection: new vscode.Range(position, position) }),
+        });
+      },
+      pickSaveFile: async (title, defaultPath, filters) => {
+        const chosen = await vscode.window.showSaveDialog({
+          title,
+          defaultUri: vscode.Uri.file(defaultPath),
+          filters: Object.fromEntries(
+            Object.entries(filters).map(([name, extensions]) => [name, [...extensions]]),
+          ),
+        });
+        return chosen?.fsPath;
+      },
+      openTerminal: (cwd) => {
+        vscode.window.createTerminal({ name: "GitExt", cwd }).show();
+      },
+      revealInOS: async (path) => {
+        await vscode.commands.executeCommand("revealFileInOS", vscode.Uri.file(path));
+      },
+      showCommandLog: () => this.output.show(),
+      openWorkingFile: (session, path) => openWorkingFile(session, path),
+    };
   }
 
   private async discover(): Promise<void> {
@@ -288,7 +362,8 @@ export class ExtensionHost implements vscode.Disposable {
       return;
     }
     if (mode === "file") {
-      await openWorkingFile(session, target.file.path);
+      // "Open file" of a commit or a tree entry is the working copy of that path
+      await openWorkingFile(session, target.kind === "revision" ? target.path : target.file.path);
       return;
     }
     await openChangedFile(session, target);
@@ -327,6 +402,8 @@ export class ExtensionHost implements vscode.Disposable {
     this.setContext("gitext.repoCount", state.repos.length);
     this.setContext("gitext.repoState", state.repoState);
     this.setContext("gitext.isDetached", state.isDetached);
+    this.setContext("gitext.hasConflicts", state.hasConflicts);
+    this.setContext("gitext.hasStash", state.stashCount > 0);
   }
 }
 

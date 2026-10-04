@@ -15,25 +15,57 @@ import type { ChangedFileModel, ChangedFilesModel, FileTarget } from "../../shar
 import { Icon } from "../icons.js";
 import type { FilesMode } from "../view-state.js";
 
+/** Whose files these are: a commit (against one parent), the working tree or index, or two commits. */
+export type FilesSource =
+  | { readonly kind: "commit"; readonly commitId: string; readonly parentId?: string | undefined }
+  | { readonly kind: "worktree"; readonly staged: boolean }
+  | { readonly kind: "range"; readonly fromId: string; readonly toId: string };
+
 export interface ChangedFilesProps {
   readonly files: ChangedFilesModel;
   readonly mode: FilesMode;
-  /** Set for a commit's files; `undefined` means working-tree files. */
-  readonly commitId: string | undefined;
+  readonly source: FilesSource;
+  /** A merge commit's parents: the header offers "Diff against parent N" (desktop's per-parent tabs). */
+  readonly parents?: readonly string[];
+  readonly parentIndex?: number;
+  onParentChange?(index: number): void;
   onModeChange(mode: FilesMode): void;
   onOpenFile(target: FileTarget): void;
 }
 
-export function fileTargetOf(commitId: string | undefined, file: ChangedFileModel): FileTarget {
-  return commitId === undefined ? { kind: "worktree", file } : { kind: "commit", commitId, file };
+export function fileTargetOf(source: FilesSource, file: ChangedFileModel): FileTarget {
+  switch (source.kind) {
+    case "worktree":
+      return { kind: "worktree", file };
+    case "range":
+      return { kind: "range", fromId: source.fromId, toId: source.toId, file };
+    case "commit":
+      return source.parentId === undefined
+        ? { kind: "commit", commitId: source.commitId, file }
+        : { kind: "commit", commitId: source.commitId, parentId: source.parentId, file };
+  }
 }
 
-function contextOf(target: FileTarget): string {
-  return JSON.stringify({
-    webviewSection: "files",
-    fileTarget: target,
+/** The file list's section for VS Code's context menu (contributions-spec §4) and the flags its `when`s read. */
+export function fileContext(source: FilesSource, file: ChangedFileModel): Record<string, unknown> {
+  return {
+    webviewSection: sectionOf(source, file),
+    fileTarget: fileTargetOf(source, file),
+    isUntracked: file.kind === "untracked",
+    isDeleted: file.kind === "deleted",
     preventDefaultContextMenuItems: true,
-  });
+  };
+}
+
+function sectionOf(source: FilesSource, file: ChangedFileModel): string {
+  if (source.kind === "worktree") {
+    return file.isStaged ? "files.index" : "files.worktree";
+  }
+  return source.kind === "range" ? "files.range" : "files.commit";
+}
+
+function contextOf(source: FilesSource, file: ChangedFileModel): string {
+  return JSON.stringify(fileContext(source, file));
 }
 
 function fileTitle(file: ChangedFileModel): string {
@@ -67,7 +99,7 @@ function renderFileRow(
   label: string,
   indent: number | undefined,
 ): ReactElement {
-  const target = fileTargetOf(props.commitId, file);
+  const target = fileTargetOf(props.source, file);
   const style = indent === undefined ? undefined : { paddingLeft: `${indent}px` };
   return (
     <div
@@ -76,7 +108,7 @@ function renderFileRow(
       style={style}
       title={fileTitle(file)}
       data-testid={`file-${file.path}`}
-      data-vscode-context={contextOf(target)}
+      data-vscode-context={contextOf(props.source, file)}
       onClick={() => props.onOpenFile(target)}
     >
       <Icon name="file" size={16} color="var(--label-3)" />
@@ -177,6 +209,45 @@ function segmentClass(isOn: boolean): string {
   return isOn ? "segmented-item segmented-item-on" : "segmented-item";
 }
 
+/** "CHANGED FILES", or "a1b2c3d → e4f5a6b" while two commits are compared. */
+function headerTitle(source: FilesSource): string {
+  if (source.kind === "range") {
+    return `${source.fromId.slice(0, 7)} → ${source.toId.slice(0, 7)}`;
+  }
+  return "CHANGED FILES";
+}
+
+/** A merge commit's "Diff against: Parent 1 | Parent 2" switch (desktop's per-parent diff tabs). */
+function renderParentPicker(props: ChangedFilesProps): ReactElement | undefined {
+  const parents = props.parents ?? [];
+  const onChange = props.onParentChange;
+  if (parents.length < 2 || onChange === undefined) {
+    return undefined;
+  }
+  const current = props.parentIndex ?? 0;
+  return (
+    <div
+      className="segmented vsc-parent-picker"
+      role="group"
+      aria-label="Diff against parent"
+      data-testid="parent-picker"
+    >
+      {parents.map((parent, index) => (
+        <span
+          key={parent}
+          className={segmentClass(index === current)}
+          role="button"
+          title={`Diff against ${parent.slice(0, 7)}`}
+          aria-pressed={index === current}
+          onClick={() => onChange(index)}
+        >
+          Parent {index + 1}
+        </span>
+      ))}
+    </div>
+  );
+}
+
 function renderSummary(count: number): string {
   return count === 1 ? "1 file changed" : `${count} files changed`;
 }
@@ -186,11 +257,12 @@ export function ChangedFiles(props: ChangedFilesProps): ReactElement {
   return (
     <div className="vsc-details-right">
       <div className="vsc-files-header">
-        <span className="text-header">CHANGED FILES</span>
+        <span className="text-header">{headerTitle(props.source)}</span>
         <span className="text-cap" style={{ marginLeft: "8px" }}>
           {count}
         </span>
         <div style={{ flex: 1 }} />
+        {renderParentPicker(props)}
         <div className="segmented" style={{ padding: "1px" }} role="group" aria-label="File view">
           <span
             className={segmentClass(props.mode === "list")}

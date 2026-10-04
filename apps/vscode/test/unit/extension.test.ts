@@ -9,6 +9,7 @@ import {
   HOST_EVENTS,
   type BrowseStateModel,
   type VsCodeServices,
+  DEFAULT_REVISION_FILTER,
 } from "../../src/shared/service-contract.js";
 import { createFixture, type Fixture } from "../support/fixture-repo.js";
 import { fake, resetVscodeFake, Uri, type FakePanel } from "../support/vscode-fake.js";
@@ -200,13 +201,7 @@ describe("Browse panel", () => {
       upstream: "origin/main",
       repoState: "clean",
     });
-    const page = await services.getRevisions({
-      text: "",
-      allBranches: false,
-      firstParentOnly: false,
-      hideMerges: false,
-      maxCount: 50,
-    });
+    const page = await services.getRevisions({ ...DEFAULT_REVISION_FILTER, scope: "current", maxCount: 50 });
     expect(page.rows[0]?.subject).toBe("Merge branch 'feature/login'");
     const commit = await services.getCommit(page.rows[1]?.id ?? "");
     expect(commit.subject).toBe("Login form");
@@ -224,13 +219,7 @@ describe("Browse panel", () => {
 
   it("opens VS Code's diff editor with gitext: documents the content provider can serve", async () => {
     const { services } = await openBrowse();
-    const page = await services.getRevisions({
-      text: "",
-      allBranches: false,
-      firstParentOnly: false,
-      hideMerges: false,
-      maxCount: 50,
-    });
+    const page = await services.getRevisions({ ...DEFAULT_REVISION_FILTER, scope: "current", maxCount: 50 });
     const addAuth = page.rows.find((row) => row.subject === "Add auth module");
     const commit = await services.getCommit(addAuth?.id ?? "");
     const login = commit.files.files.find((file) => file.path === "src/auth/login.ts");

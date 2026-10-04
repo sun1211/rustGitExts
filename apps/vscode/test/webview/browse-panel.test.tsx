@@ -3,13 +3,16 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { afterEach, describe, expect, it } from "vitest";
 import { App } from "../../src/webview/App.js";
 import { HOST_EVENTS } from "../../src/shared/service-contract.js";
+import { MAX_HEAD_JUMP_PAGES, PAGE_SIZE } from "../../src/webview/browse/hooks.js";
 import {
   commitDetail,
   createFakeHost,
+  graph,
   FEATURE_ID,
   MERGE_ID,
   NOW,
   ROWS,
+  ROW_DEFAULTS,
   STATE,
   type FakeHost,
 } from "../support/fake-services.js";
@@ -60,7 +63,38 @@ describe("toolbar (design: repo pill, branch pill, filter, Fetch/Push/Commit, Re
     expect(toolbar.querySelector(".field-search")).not.toBeNull();
     expect(toolbar.querySelector(".btn-split")).not.toBeNull();
     expect(toolbar.querySelector(".toolbar-sep")).not.toBeNull();
-    expect(toolbar.querySelectorAll(".btn-icon-sm").length).toBe(3);
+    // Refresh, Reveal in file explorer, Terminal, Command log, Filter options, Settings (desktop's utilities)
+    expect(toolbar.querySelectorAll(".btn-icon-sm").length).toBe(6);
+  });
+
+  it("runs the desktop's utility buttons: reveal, terminal, command log", async () => {
+    const host = await mounted();
+    const toolbar = screen.getByRole("toolbar");
+    fireEvent.click(within(toolbar).getByTitle("Reveal in file explorer"));
+    fireEvent.click(within(toolbar).getByTitle("Open in terminal"));
+    fireEvent.click(within(toolbar).getByTitle("Command log"));
+    await waitFor(() =>
+      expect(host.spies.runCommand.mock.calls.map((call) => call[0])).toEqual([
+        "gitext.revealInOS",
+        "gitext.openTerminal",
+        "gitext.showCommandLog",
+      ]),
+    );
+  });
+
+  it("stashes from the Stash button and offers the other stash actions in its menu", async () => {
+    const host = await mounted(createFakeHost({ state: { ...STATE, stashCount: 2 } }));
+    const stash = screen.getByTestId("stash-button");
+    expect(within(stash).getByText("2")).toBeTruthy();
+    fireEvent.click(stash);
+    await waitFor(() => expect(host.spies.runCommand).toHaveBeenCalledWith("gitext.stash"));
+    fireEvent.click(stash.querySelector("[data-part='menu'] svg") as Element);
+    const menu = await screen.findByRole("menu");
+    for (const label of ["Stash", "Stash staged", "Stash pop", "Manage stashes…", "Create a stash…"]) {
+      expect(within(menu).getByText(label)).toBeTruthy();
+    }
+    fireEvent.click(within(menu).getByText("Manage stashes…"));
+    await waitFor(() => expect(host.spies.runCommand).toHaveBeenCalledWith("gitext.manageStashes"));
   });
 
   it("runs the gitext commands behind each button", async () => {
@@ -86,17 +120,17 @@ describe("toolbar (design: repo pill, branch pill, filter, Fetch/Push/Commit, Re
     const split = screen.getByRole("button", { name: /^Fetch/ });
     fireEvent.click(split.querySelector("[data-part='menu'] svg") as Element);
     const menu = await screen.findByRole("menu");
-    for (const label of ["Fetch all remotes", "Fetch all and prune", "Pull (merge)", "Pull (rebase)"]) {
+    for (const label of ["Pull - merge", "Pull - rebase", "Fetch", "Fetch all", "Fetch and prune all"]) {
       expect(within(menu).getByText(label)).toBeTruthy();
     }
-    fireEvent.click(within(menu).getByText("Pull (rebase)"));
+    fireEvent.click(within(menu).getByText("Pull - rebase"));
     await waitFor(() => expect(host.spies.runCommand).toHaveBeenCalledWith("gitext.pullRebase"));
     expect(screen.queryByRole("menu")).toBeNull();
   });
 
   it("lists branches in the branch menu, checks one out by name, and offers New Branch", async () => {
     const host = await mounted();
-    fireEvent.click(within(screen.getByRole("toolbar")).getByTitle("main"));
+    fireEvent.click(screen.getByTestId("branch-pill"));
     const menu = await screen.findByRole("menu");
     await within(menu).findByText("feature/login-page");
     expect(host.spies.getBranches).toHaveBeenCalled();
@@ -109,7 +143,7 @@ describe("toolbar (design: repo pill, branch pill, filter, Fetch/Push/Commit, Re
 
   it("filters the branch list as you type and creates a branch", async () => {
     const host = await mounted();
-    fireEvent.click(within(screen.getByRole("toolbar")).getByTitle("main"));
+    fireEvent.click(screen.getByTestId("branch-pill"));
     const menu = await screen.findByRole("menu");
     await within(menu).findByText("feature/login-page");
     fireEvent.change(within(menu).getByLabelText("Search branches"), { target: { value: "origin" } });
@@ -129,11 +163,11 @@ describe("toolbar (design: repo pill, branch pill, filter, Fetch/Push/Commit, Re
 
   it("closes a menu on Escape and on an outside click", async () => {
     await mounted();
-    fireEvent.click(within(screen.getByRole("toolbar")).getByTitle("main"));
+    fireEvent.click(screen.getByTestId("branch-pill"));
     await screen.findByRole("menu");
     fireEvent.keyDown(window, { key: "Escape" });
     expect(screen.queryByRole("menu")).toBeNull();
-    fireEvent.click(within(screen.getByRole("toolbar")).getByTitle("main"));
+    fireEvent.click(screen.getByTestId("branch-pill"));
     fireEvent.click(await screen.findByTestId("popover-scrim"));
     expect(screen.queryByRole("menu")).toBeNull();
   });
@@ -185,9 +219,178 @@ describe("revision grid (design columns and cells)", () => {
     expect(row.querySelector("circle[stroke-dasharray]")).not.toBeNull();
   });
 
+  it("draws only the active branch in color: a commit not reachable from HEAD is gray with dimmed text", async () => {
+    const SIDE_ID = "5de0000000000000000000000000000000000d5";
+    const side = {
+      ...ROW_DEFAULTS,
+      id: SIDE_ID,
+      shortId: "5de0000",
+      subject: "Experiment on a side branch",
+      author: "J. Silva",
+      authorEmail: "silva@example.com",
+      authorUnixTime: ROWS[2]?.authorUnixTime ?? 0,
+      refs: [{ name: "experiment", kind: "local" as const, isCurrent: false }],
+      parentIds: [],
+      // Its own lane (2), a branch tip with no parent in the loaded page
+      graph: graph(SIDE_ID, { lane: 2, laneCount: 3, parentLanes: [], isBranchTip: true }),
+    };
+    await mounted(createFakeHost({ rows: [ROWS[0] as (typeof ROWS)[number], ...ROWS.slice(1), side] }));
+
+    const sideRow = screen.getByTestId(`row-${SIDE_ID}`);
+    expect(sideRow.className).toContain("grid-row-nonrelative");
+    // Its node uses the theme's gray, not one of the seven lane colors
+    expect(sideRow.querySelector("svg")?.innerHTML).toContain("graph-non-relative-branch");
+    // HEAD and the commits merged into it keep their colors and normal text
+    expect(screen.getByTestId(`row-${MERGE_ID}`).className).not.toContain("nonrelative");
+    expect(screen.getByTestId(`row-${FEATURE_ID}`).className).not.toContain("nonrelative");
+  });
+
   it("hides the Uncommitted row when the tree is clean", async () => {
-    await mounted(createFakeHost({ state: { ...STATE, changedCount: 0 } }));
+    await mounted(createFakeHost({ state: { ...STATE, changedCount: 0, unstagedCount: 0 } }));
     expect(screen.queryByTestId("row-worktree")).toBeNull();
+  });
+
+  it("shows a Staged changes row under Uncommitted changes, both above HEAD (desktop's two rows)", async () => {
+    await mounted(createFakeHost({ state: { ...STATE, unstagedCount: 2, stagedCount: 1 } }));
+    const rows = [...screen.getByTestId("grid-scroll").querySelectorAll("[data-testid^='row-']")].map((row) =>
+      row.getAttribute("data-testid"),
+    );
+    expect(rows.slice(0, 3)).toEqual(["row-worktree", "row-index", `row-${MERGE_ID}`]);
+    expect(within(screen.getByTestId("row-index")).getByText("Staged changes")).toBeTruthy();
+    expect(within(screen.getByTestId("row-index")).getByText("1 file")).toBeTruthy();
+    const context = JSON.parse(
+      screen.getByTestId("row-index").getAttribute("data-vscode-context") ?? "{}",
+    ) as Record<string, unknown>;
+    expect(context["webviewSection"]).toBe("grid.index");
+  });
+
+  it("selects several rows with Ctrl/Cmd and Shift, and hands the whole selection to the context menu", async () => {
+    const host = await mounted();
+    fireEvent.click(screen.getByTestId(`row-${MERGE_ID}`));
+    fireEvent.click(screen.getByTestId("row-2f18c6e0000000000000000000000000000000c2"), { shiftKey: true });
+    for (const id of [MERGE_ID, FEATURE_ID, "2f18c6e0000000000000000000000000000000c2"]) {
+      expect(screen.getByTestId(`row-${id}`).className).toContain("grid-row-selected");
+    }
+    const context = JSON.parse(
+      screen.getByTestId(`row-${FEATURE_ID}`).getAttribute("data-vscode-context") ?? "{}",
+    ) as Record<string, unknown>;
+    expect(context["webviewSection"]).toBe("grid.commit.multi");
+    expect(context["ids"]).toHaveLength(3);
+    // The host keeps the selection for palette commands and keybindings
+    await waitFor(() => expect(host.spies.setSelection.mock.calls.at(-1)?.[0]).toHaveLength(3));
+    // Ctrl/Cmd toggles one row out again
+    fireEvent.click(screen.getByTestId(`row-${FEATURE_ID}`), { metaKey: true });
+    expect(screen.getByTestId(`row-${FEATURE_ID}`).className).not.toContain("grid-row-selected");
+  });
+
+  it("gives commit rows the flags the context menu's when-clauses read", async () => {
+    await mounted();
+    const head = JSON.parse(
+      screen.getByTestId(`row-${MERGE_ID}`).getAttribute("data-vscode-context") ?? "{}",
+    ) as Record<string, unknown>;
+    expect(head).toMatchObject({
+      hasLocalBranch: true,
+      hasOtherLocalBranch: false,
+      hasTag: true,
+      hasRef: true,
+      isHead: true,
+      isMerge: true,
+    });
+    const feature = JSON.parse(
+      screen.getByTestId(`row-${FEATURE_ID}`).getAttribute("data-vscode-context") ?? "{}",
+    ) as Record<string, unknown>;
+    expect(feature).toMatchObject({
+      hasLocalBranch: true,
+      hasOtherLocalBranch: true,
+      hasOtherBranch: true,
+      hasTag: false,
+      isHead: false,
+      isMerge: false,
+    });
+  });
+
+  it("finds a commit with Ctrl/Cmd+F: Enter selects the next match, Escape closes", async () => {
+    await mounted();
+    const list = screen.getByTestId("grid-scroll");
+    fireEvent.keyDown(list, { key: "f", metaKey: true });
+    const input = await screen.findByTestId("find-input");
+    fireEvent.change(input, { target: { value: "changelog" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(screen.getByTestId("row-2f18c6e0000000000000000000000000000000c2").className).toContain(
+      "grid-row-selected",
+    );
+    fireEvent.change(input, { target: { value: "no such commit" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(screen.getByTestId("find-bar").querySelector(".field-error")).not.toBeNull();
+    fireEvent.keyDown(input, { key: "Escape" });
+    expect(screen.queryByTestId("find-bar")).toBeNull();
+  });
+
+  it("opens the find bar when VS Code's Find in List command asks for it", async () => {
+    const host = await mounted();
+    host.emit(HOST_EVENTS.browseRequest, { kind: "find" });
+    expect(await screen.findByTestId("find-input")).toBeTruthy();
+  });
+
+  it("shows the commit hover card after resting on a message", async () => {
+    await mounted(
+      createFakeHost({
+        rows: ROWS.map((row, index) =>
+          index === 1
+            ? { ...row, bodyPreview: "Better contrast\n- for **buttons**", bodyTruncated: true }
+            : row,
+        ),
+      }),
+    );
+    const message = screen.getByTestId(`row-${FEATURE_ID}`).querySelector(".grid-message") as HTMLElement;
+    fireEvent.mouseEnter(message);
+    const card = await screen.findByTestId("hover-card", {}, { timeout: 2000 });
+    expect(within(card).getByText("Polish login contrast ratios")).toBeTruthy();
+    expect(within(card).getByText("buttons").tagName).toBe("STRONG");
+    expect(card.textContent).toContain("…");
+    fireEvent.mouseLeave(message);
+    await waitFor(() => expect(screen.queryByTestId("hover-card")).toBeNull());
+  });
+
+  it("hides and resizes columns from the header (column chooser on right-click)", async () => {
+    const host = await mounted();
+    fireEvent.contextMenu(screen.getByTestId("header-date"));
+    const chooser = await screen.findByTestId("column-chooser");
+    fireEvent.click(within(chooser).getByText("Date"));
+    await waitFor(() => expect(screen.queryByTestId("header-date")).toBeNull());
+    expect(screen.getByTestId(`row-${MERGE_ID}`).querySelector(".vsc-cell-date")).toBeNull();
+    fireEvent.mouseDown(screen.getByTestId("resize-author"), { clientX: 500 });
+    fireEvent.mouseMove(window, { clientX: 450 });
+    fireEvent.mouseUp(window);
+    await waitFor(() =>
+      expect(
+        (host.saved.value as { columns: { widths: { author: number }; hidden: string[] } }).columns,
+      ).toMatchObject({
+        widths: { author: 178 },
+        hidden: ["date"],
+      }),
+    );
+  });
+
+  it("follows the desktop's appearance settings: zebra rows, authored tint, ISO dates, no dimming when off", async () => {
+    await mounted(
+      createFakeHost({
+        appearance: {
+          dimGraph: false,
+          dimText: false,
+          alternateRows: true,
+          authorEmail: "silva@example.com",
+          dateFormat: "iso",
+        },
+      }),
+    );
+    await waitFor(() =>
+      expect(screen.getByTestId(`row-${FEATURE_ID}`).className).toContain("grid-row-authored"),
+    );
+    expect(screen.getByTestId(`row-${MERGE_ID}`).className).not.toContain("grid-row-authored");
+    // Index 0 is the working row; every other row is tinted
+    expect(screen.getByTestId("row-worktree").className).toContain("grid-row-alt");
+    expect(within(screen.getByTestId(`row-${MERGE_ID}`)).getByText(/^2026-01-14 10:41:00$/)).toBeTruthy();
   });
 
   it("renders a commit row like the design: graph, HEAD + branch badge, subject, avatar, author, date, id", async () => {
@@ -199,10 +402,10 @@ describe("revision grid (design columns and cells)", () => {
     expect(within(row).getByText("Merge pull request #482 from acme/feature/login-page")).toBeTruthy();
     expect(within(row).getByText("AK").className).toContain("avatar");
     expect(within(row).getByText("A. Kim")).toBeTruthy();
-    expect(within(row).getByText("10:41 AM")).toBeTruthy();
-    expect(within(row).getByText("a4d5183").className).toContain("text-mono");
-    // A merge node is the larger ringed circle
-    expect(row.querySelector("svg circle[r='4.5']")).not.toBeNull();
+    expect(within(row).getByText("4 hours ago")).toBeTruthy();
+    expect(within(row).getByText("a4d5183").className).toContain("grid-id");
+    // The checked-out commit carries refs: the desktop's larger haloed rounded square
+    expect(row.querySelector("svg rect[width='18']")).not.toBeNull();
   });
 
   it("colors a conventional branch with its family and keeps plain commits badge-free", async () => {
@@ -218,12 +421,14 @@ describe("revision grid (design columns and cells)", () => {
   it("draws the graph from lanes: lane x positions and colors come from the layout", async () => {
     await mounted();
     const featureCell = screen.getByTestId(`row-${FEATURE_ID}`).querySelector("svg") as SVGElement;
-    expect(featureCell.getAttribute("viewBox")).toBe("0 0 40 30");
-    const nodes = featureCell.querySelectorAll("circle");
-    expect(nodes[0]?.getAttribute("cx")).toBe("28");
-    expect(nodes[0]?.getAttribute("fill")).toBe("var(--lane-2)");
-    // The pass-through lane 0 is a full-height line
-    expect(featureCell.querySelector("line[x1='14'][y1='0'][y2='30']")).not.toBeNull();
+    // Two 18px lanes plus the desktop's 8px padding either side
+    expect(featureCell.getAttribute("viewBox")).toBe("0 0 52 32");
+    // The feature commit carries a ref: a rounded square in lane 1 (x = 8 + 18 + 9)
+    const node = featureCell.querySelector("rect") as SVGRectElement;
+    expect(Number(node.getAttribute("x")) + Number(node.getAttribute("width")) / 2).toBe(35);
+    // Everything is on the active branch here, so lines keep their lane color; lane 0 passes straight through
+    expect(featureCell.innerHTML).not.toContain("non-relative");
+    expect(featureCell.querySelector("path[d='M 17 0 V 32']")).not.toBeNull();
   });
 
   it("marks the selected row and exposes context data for the native context menu", async () => {
@@ -278,7 +483,7 @@ describe("revision grid (design columns and cells)", () => {
   });
 
   it("asks for the next page when scrolled near the end", async () => {
-    const many = Array.from({ length: 500 }, (_, index) => ({
+    const many = Array.from({ length: PAGE_SIZE }, (_, index) => ({
       ...ROWS[2]!,
       id: `c${String(index).padStart(39, "0")}`,
       shortId: `c${index}`,
@@ -287,24 +492,108 @@ describe("revision grid (design columns and cells)", () => {
     const host = createFakeHost({ rows: many, hasMore: true });
     render(<App runtime={host.runtime} now={() => NOW} />);
     await screen.findByText("Commit 0");
-    expect(host.spies.getRevisions.mock.calls[0]?.[0]).toMatchObject({ maxCount: 500 });
+    expect(host.spies.getRevisions.mock.calls[0]?.[0]).toMatchObject({ maxCount: PAGE_SIZE });
     const list = screen.getByTestId("grid-scroll");
     Object.defineProperty(list, "clientHeight", { value: 400, configurable: true });
-    list.scrollTop = 500 * 32;
+    list.scrollTop = PAGE_SIZE * 32;
     fireEvent.scroll(list);
     await waitFor(() =>
       expect(
         host.spies.getRevisions.mock.calls.some(
-          (call) => (call[0] as { maxCount: number }).maxCount === 1000,
+          (call) => (call[0] as { maxCount: number }).maxCount === 2 * PAGE_SIZE,
         ),
       ).toBe(true),
     );
   });
 
-  it("shows an empty state for a repository without commits", async () => {
-    const host = createFakeHost({ rows: [], state: { ...STATE, changedCount: 0 } });
+  // "All branches" in a big repository: newer branch tips sort first, so HEAD can sit far below the first page
+  function deepHistory(length: number): readonly (typeof ROWS)[number][] {
+    return Array.from({ length }, (_, index) => {
+      const id = `d${String(index).padStart(39, "0")}`;
+      return {
+        ...ROWS[2]!,
+        id,
+        shortId: `d${index}`,
+        subject: `Deep ${index}`,
+        parentIds: [],
+        graph: graph(id, { isBranchTip: true, parentLanes: [], parentColors: [] }),
+      };
+    });
+  }
+
+  it("loads down to HEAD when it sorts below the first page, then selects it (the desktop's HEAD jump)", async () => {
+    const history = deepHistory(PAGE_SIZE * 2 + 500);
+    const headIndex = PAGE_SIZE + 500;
+    const headId = history[headIndex]!.id;
+    const host = createFakeHost({ rows: history, headId, state: { ...STATE, changedCount: 0 } });
     render(<App runtime={host.runtime} now={() => NOW} />);
-    await screen.findByText("No commits to show.");
+
+    // Located once, at most five pages past what is loaded, and loaded in one read rounded to whole pages
+    await waitFor(() =>
+      expect(host.spies.locateRevision).toHaveBeenCalledWith(headId, PAGE_SIZE * (1 + MAX_HEAD_JUMP_PAGES)),
+    );
+    await waitFor(() =>
+      expect(host.spies.getRevisions.mock.calls.some((call) => call[0].maxCount === 2 * PAGE_SIZE)).toBe(
+        true,
+      ),
+    );
+    // HEAD is loaded and selected (its details are read); the graph can now tell the active branch from the others
+    await waitFor(() => expect(host.spies.getCommit).toHaveBeenCalledWith(headId));
+    // …and the grid scrolled down to its row
+    expect((screen.getByTestId("grid-scroll") as HTMLElement).scrollTop).toBeGreaterThan(0);
+    expect(host.spies.locateRevision).toHaveBeenCalledTimes(1);
+    // The newest commit was never selected (its details were never read) while HEAD was on its way
+    expect(host.spies.getCommit).not.toHaveBeenCalledWith(history[0]!.id);
+  });
+
+  it("keeps a very wide graph to a share of the panel, scrolls it sideways, and lets the user resize it", async () => {
+    // Forty parallel lanes (a repository with many open branches): wider than 40% of the panel
+    const wide = ROWS.map((row) => ({ ...row, graph: graph(row.id, { lane: 39, laneCount: 40 }) }));
+    const host = createFakeHost({ rows: wide });
+    render(<App runtime={host.runtime} now={() => NOW} />);
+    await screen.findByTestId(`row-${MERGE_ID}`);
+    const viewport = screen
+      .getByTestId(`row-${MERGE_ID}`)
+      .querySelector(".graph-scroll-viewport") as HTMLElement;
+    const content = viewport.querySelector(".graph-scroll-content") as HTMLElement;
+    // The SVG keeps every lane: 40 plus the uncommitted row's own lane beside HEAD (41 × 18 + 16); the column
+    // shows 40% of the panel (1200px before layout is measured), with a fade on the hidden side
+    expect(content.style.width).toBe("754px");
+    expect(viewport.style.width).toBe("480px");
+    expect(viewport.querySelector(".graph-scroll-fade-right")).not.toBeNull();
+
+    // Shift+wheel scrolls the graph sideways (plain vertical wheeling is left to the row list)
+    fireEvent.wheel(viewport, { deltaY: 40, shiftKey: true });
+    expect(content.style.transform).toBe("translateX(-40px)");
+
+    // Dragging the header's edge resizes the column; the width is remembered in the view state
+    const handle = screen.getByTestId("graph-resize");
+    fireEvent.mouseDown(handle, { clientX: 100 });
+    fireEvent.mouseMove(window, { clientX: 400 });
+    fireEvent.mouseUp(window);
+    await waitFor(() => expect((host.saved.value as { graphWidth?: number }).graphWidth).toBe(780));
+    // A double-click fits the lanes again
+    fireEvent.doubleClick(handle);
+    await waitFor(() => expect((host.saved.value as { graphWidth?: number }).graphWidth).toBeUndefined());
+  });
+
+  it("gives up once when HEAD is out of reach and selects the newest commit", async () => {
+    const history = deepHistory(PAGE_SIZE * 8);
+    const headId = history[PAGE_SIZE * 7]!.id;
+    const host = createFakeHost({ rows: history, headId, state: { ...STATE, changedCount: 0 } });
+    render(<App runtime={host.runtime} now={() => NOW} />);
+    await waitFor(() =>
+      expect(screen.getByTestId(`row-${history[0]!.id}`).className).toContain("grid-row-selected"),
+    );
+    expect(host.spies.locateRevision).toHaveBeenCalledTimes(1);
+    // Nothing widened: only the first page was read
+    expect(host.spies.getRevisions.mock.calls.every((call) => call[0].maxCount === PAGE_SIZE)).toBe(true);
+  });
+
+  it("shows an empty state for a repository without commits", async () => {
+    const host = createFakeHost({ rows: [], state: { ...STATE, changedCount: 0, unstagedCount: 0 } });
+    render(<App runtime={host.runtime} now={() => NOW} />);
+    await screen.findByText("No commits.");
   });
 
   it("reports a history error with a Retry that asks again", async () => {
@@ -331,6 +620,73 @@ describe("revision grid (design columns and cells)", () => {
   });
 });
 
+describe("requests from commands (Go to commit, parent/child, filter for branch)", () => {
+  it("selects a commit a command reveals, and reports one the filter leaves out", async () => {
+    const host = await mounted();
+    host.emit(HOST_EVENTS.browseRequest, { kind: "reveal", id: FEATURE_ID });
+    await waitFor(() =>
+      expect(screen.getByTestId(`row-${FEATURE_ID}`).className).toContain("grid-row-selected"),
+    );
+    host.emit(HOST_EVENTS.browseRequest, { kind: "reveal", id: "f".repeat(40) });
+    expect(await screen.findByText("That revision is not in the list with the current filter.")).toBeTruthy();
+  });
+
+  it("loads deeper history to reveal a commit below the loaded page", async () => {
+    const history = Array.from({ length: PAGE_SIZE + 200 }, (_, index) => {
+      const id = `e${String(index).padStart(39, "0")}`;
+      return {
+        ...ROWS[2]!,
+        id,
+        shortId: `e${index}`,
+        subject: `Old ${index}`,
+        parentIds: [],
+        graph: graph(id, { isBranchTip: true, parentLanes: [], parentColors: [] }),
+      };
+    });
+    const host = createFakeHost({ rows: history, state: { ...STATE, unstagedCount: 0, changedCount: 0 } });
+    render(<App runtime={host.runtime} now={() => NOW} />);
+    await screen.findByTestId(`row-${history[0]!.id}`);
+    const target = history[PAGE_SIZE + 100]!.id;
+    host.emit(HOST_EVENTS.browseRequest, { kind: "reveal", id: target });
+    await waitFor(() => expect(host.spies.locateRevision).toHaveBeenCalledWith(target, expect.any(Number)));
+    await waitFor(() => expect(host.spies.getCommit).toHaveBeenCalledWith(target));
+  });
+
+  it("goes to the parent, the child and HEAD of the selection", async () => {
+    const host = await mounted();
+    fireEvent.click(screen.getByTestId(`row-${FEATURE_ID}`));
+    host.emit(HOST_EVENTS.browseRequest, { kind: "navigate", to: "child" });
+    await waitFor(() =>
+      expect(screen.getByTestId(`row-${MERGE_ID}`).className).toContain("grid-row-selected"),
+    );
+    host.emit(HOST_EVENTS.browseRequest, { kind: "navigate", to: "parent" });
+    await waitFor(() =>
+      expect(screen.getByTestId(`row-${FEATURE_ID}`).className).toContain("grid-row-selected"),
+    );
+    fireEvent.click(screen.getByTestId("row-2f18c6e0000000000000000000000000000000c2"));
+    host.emit(HOST_EVENTS.browseRequest, { kind: "navigate", to: "head" });
+    await waitFor(() =>
+      expect(screen.getByTestId(`row-${MERGE_ID}`).className).toContain("grid-row-selected"),
+    );
+  });
+
+  it("filters for a branch and opens the advanced filter on request", async () => {
+    const host = await mounted();
+    host.emit(HOST_EVENTS.browseRequest, {
+      kind: "filter",
+      filter: { scope: "filtered", branchFilter: "feature/login-page" },
+    });
+    await waitFor(() =>
+      expect(host.spies.getRevisions.mock.calls.at(-1)?.[0]).toMatchObject({
+        scope: "filtered",
+        branchFilter: "feature/login-page",
+      }),
+    );
+    host.emit(HOST_EVENTS.browseRequest, { kind: "advancedFilter" });
+    expect(await screen.findByTestId("advanced-filter-sheet")).toBeTruthy();
+  });
+});
+
 describe("filter", () => {
   it("sends the typed text to the host (debounced) and Escape clears it", async () => {
     const host = await mounted();
@@ -345,29 +701,80 @@ describe("filter", () => {
     await waitFor(() => expect((input as HTMLInputElement).value).toBe(""));
   });
 
-  it("passes the filter options from the funnel menu and resets them", async () => {
+  it("picks what the filter matches from the funnel menu and resets every filter", async () => {
     const host = await mounted();
-    fireEvent.click(screen.getByTitle("Filter options"));
-    const menu = await screen.findByRole("menu");
-    fireEvent.click(within(menu).getByText("All branches"));
-    fireEvent.click(within(menu).getByText("Hide merge commits"));
-    await waitFor(() =>
-      expect(
-        host.spies.getRevisions.mock.calls.some(
-          (call) =>
-            (call[0] as { allBranches: boolean; hideMerges: boolean }).allBranches &&
-            (call[0] as { hideMerges: boolean }).hideMerges,
-        ),
-      ).toBe(true),
-    );
-    fireEvent.click(within(menu).getByText("Reset filters"));
+    fireEvent.click(screen.getByTestId("filter-options"));
+    fireEvent.click(await screen.findByTestId("kind-author"));
+    fireEvent.change(screen.getByLabelText("Filter commits"), { target: { value: "Kim" } });
     await waitFor(() =>
       expect(host.spies.getRevisions.mock.calls.at(-1)?.[0]).toMatchObject({
-        allBranches: false,
-        hideMerges: false,
-        text: "",
+        text: "Kim",
+        textKind: "author",
       }),
     );
+    fireEvent.click(screen.getByTestId("reset-filters"));
+    await waitFor(() =>
+      expect(host.spies.getRevisions.mock.calls.at(-1)?.[0]).toMatchObject({
+        text: "",
+        textKind: "message",
+        scope: "all",
+      }),
+    );
+  });
+
+  it("sets the branch scope, branch filter, reflog and first parent from the branch pill (desktop popover)", async () => {
+    const host = await mounted();
+    fireEvent.click(screen.getByTestId("branch-pill"));
+    fireEvent.click(await screen.findByTestId("scope-filtered"));
+    fireEvent.change(await screen.findByTestId("branch-filter"), { target: { value: "feature/login-page" } });
+    fireEvent.click(screen.getByTestId("toggle-first-parent"));
+    await waitFor(() =>
+      expect(host.spies.getRevisions.mock.calls.at(-1)?.[0]).toMatchObject({
+        scope: "filtered",
+        branchFilter: "feature/login-page",
+        firstParentOnly: true,
+      }),
+    );
+    fireEvent.click(screen.getByTestId("toggle-reflog"));
+    await waitFor(() =>
+      expect(host.spies.getRevisions.mock.calls.at(-1)?.[0]).toMatchObject({ reflog: true }),
+    );
+    // The reflog is not the checked-out history: no working-tree rows over it
+    await waitFor(() => expect(screen.queryByTestId("row-worktree")).toBeNull());
+  });
+
+  it("applies the advanced filter (and clears the toolbar text, as the desktop)", async () => {
+    const host = await mounted();
+    fireEvent.change(screen.getByLabelText("Filter commits"), { target: { value: "fix" } });
+    fireEvent.click(screen.getByTestId("filter-options"));
+    fireEvent.click(await screen.findByTestId("advanced-filter"));
+    const sheet = await screen.findByTestId("advanced-filter-sheet");
+    fireEvent.change(within(sheet).getByTestId("filter-since"), { target: { value: "yesterday" } });
+    expect((within(sheet).getByTestId("filter-apply") as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(within(sheet).getByTestId("filter-since"), { target: { value: "2026-01-01" } });
+    fireEvent.change(within(sheet).getByTestId("filter-author"), { target: { value: "Kim" } });
+    fireEvent.change(within(sheet).getByTestId("filter-path"), { target: { value: "src" } });
+    fireEvent.click(within(sheet).getByTestId("filter-hide-merges"));
+    fireEvent.click(within(sheet).getByTestId("filter-apply"));
+    await waitFor(() =>
+      expect(host.spies.getRevisions.mock.calls.at(-1)?.[0]).toMatchObject({
+        text: "",
+        pathFilter: "src",
+        advanced: { since: "2026-01-01", author: "Kim", hideMerges: true },
+      }),
+    );
+    expect(screen.queryByTestId("advanced-filter-sheet")).toBeNull();
+  });
+
+  it("says when a filter matches nothing and clears it from the empty grid", async () => {
+    const host = createFakeHost({ rows: [], state: { ...STATE, changedCount: 0, unstagedCount: 0 } });
+    mount(host);
+    await screen.findByRole("toolbar");
+    fireEvent.change(screen.getByLabelText("Filter commits"), { target: { value: "zzz" } });
+    const empty = await screen.findByTestId("grid-filter-empty");
+    expect(within(empty).getByText('No commits match "zzz"')).toBeTruthy();
+    fireEvent.click(within(empty).getByText("Clear Filter"));
+    await waitFor(() => expect((screen.getByLabelText("Filter commits") as HTMLInputElement).value).toBe(""));
   });
 });
 
@@ -377,13 +784,112 @@ describe("commit details (bottom split: message left, changed files right)", () 
     await screen.findByTestId("commit-info");
   }
 
-  it("shows the COMMIT DETAILS header with a close button and both panes at once", async () => {
+  it("shows the Commit and File tree tabs with a close button, the commit pane and its files at once", async () => {
     const host = await mounted();
     await openCommit(host);
     const panel = screen.getByTestId("details-panel");
-    expect(within(panel).getByText("COMMIT DETAILS")).toBeTruthy();
+    expect(within(panel).getByTestId("tab-commit").getAttribute("aria-selected")).toBe("true");
+    expect(within(panel).getByTestId("tab-tree")).toBeTruthy();
     expect(within(panel).getByTitle("Close panel")).toBeTruthy();
     expect(within(panel).getByText("CHANGED FILES")).toBeTruthy();
+  });
+
+  it("browses the commit's whole tree in the File tree tab and opens a file read-only", async () => {
+    const host = await mounted();
+    await openCommit(host);
+    fireEvent.click(screen.getByTestId("tab-tree"));
+    const tree = await screen.findByTestId("file-tree");
+    await within(tree).findByText("README.md");
+    expect(host.spies.getTree).toHaveBeenCalledWith(MERGE_ID, "");
+    // A folder is read when it opens
+    fireEvent.click(within(tree).getByTestId("tree-src"));
+    await within(tree).findByText("app.ts");
+    expect(host.spies.getTree).toHaveBeenCalledWith(MERGE_ID, "src");
+    fireEvent.click(within(tree).getByText("app.ts"));
+    await waitFor(() =>
+      expect(host.spies.openFile).toHaveBeenCalledWith({
+        kind: "revision",
+        commitId: MERGE_ID,
+        path: "src/app.ts",
+      }),
+    );
+    const context = JSON.parse(
+      within(tree).getByTestId("tree-src/app.ts").getAttribute("data-vscode-context") ?? "{}",
+    ) as Record<string, unknown>;
+    expect(context["webviewSection"]).toBe("files.tree");
+  });
+
+  it("compares two selected commits: the files changed between them, older → newer", async () => {
+    const host = await mounted();
+    fireEvent.click(screen.getByTestId(`row-${MERGE_ID}`));
+    fireEvent.click(screen.getByTestId("row-2f18c6e0000000000000000000000000000000c2"), { metaKey: true });
+    await screen.findByTestId("range-info");
+    // The lower row is the older commit
+    expect(host.spies.getFilesBetween).toHaveBeenCalledWith(
+      "2f18c6e0000000000000000000000000000000c2",
+      MERGE_ID,
+    );
+    expect(screen.getByText("2f18c6e → a4d5183")).toBeTruthy();
+    fireEvent.click(screen.getByTestId("file-src/routes/guard.ts"));
+    await waitFor(() =>
+      expect(host.spies.openFile.mock.calls.at(-1)?.[0]).toMatchObject({
+        kind: "range",
+        fromId: "2f18c6e0000000000000000000000000000000c2",
+        toId: MERGE_ID,
+      }),
+    );
+  });
+
+  it("views a merge commit against each parent", async () => {
+    const host = await mounted();
+    await openCommit(host);
+    const picker = await screen.findByTestId("parent-picker");
+    fireEvent.click(within(picker).getByText("Parent 2"));
+    await waitFor(() =>
+      expect(within(screen.getByTestId("parent-picker")).getByText("Parent 2").className).toContain(
+        "segmented-item-on",
+      ),
+    );
+    fireEvent.click(screen.getByTestId("file-src/routes/guard.ts"));
+    await waitFor(() =>
+      expect(host.spies.openFile.mock.calls.at(-1)?.[0]).toMatchObject({
+        kind: "commit",
+        commitId: MERGE_ID,
+        parentId: FEATURE_ID,
+      }),
+    );
+  });
+
+  it("shows the committer, notes, branches with Show all, Derives from and the revision links", async () => {
+    const many = Array.from({ length: 12 }, (_, index) => ({
+      name: `topic-${index}`,
+      kind: "local" as const,
+      isCurrent: false,
+    }));
+    const host = createFakeHost({
+      commit: commitDetail({
+        committerName: "Bot",
+        committerUnixTime: commitDetail().authorUnixTime + 60,
+        notes: "Reviewed by QA",
+        describe: "v2.3.0-4-ga4d5183",
+        containedIn: many,
+        links: [{ caption: "#482", url: "https://example.com/pr/482" }],
+      }),
+    });
+    await mounted(host);
+    await openCommit(host);
+    const info = screen.getByTestId("commit-info");
+    expect(within(info).getByTestId("commit-info-committer").textContent).toContain("committed by Bot");
+    expect(within(info).getByTestId("commit-info-notes").textContent).toContain("Reviewed by QA");
+    expect(within(info).getByText("v2.3.0-4-ga4d5183")).toBeTruthy();
+    const branches = within(info).getByTestId("commit-info-branches");
+    expect(within(branches).queryByText("topic-11")).toBeNull();
+    fireEvent.click(within(branches).getByText("Show all (12)"));
+    expect(within(info).getByText("topic-11")).toBeTruthy();
+    fireEvent.click(within(info).getByText("#482"));
+    await waitFor(() => expect(host.spies.openLink).toHaveBeenCalledWith("https://example.com/pr/482"));
+    const context = JSON.parse(info.getAttribute("data-vscode-context") ?? "{}") as Record<string, unknown>;
+    expect(context).toMatchObject({ webviewSection: "commitInfo", id: MERGE_ID });
   });
 
   it("renders the message pane like the design: avatar, author, date, hash, parents, message card, contained in", async () => {
@@ -392,7 +898,7 @@ describe("commit details (bottom split: message left, changed files right)", () 
     const info = screen.getByTestId("commit-info");
     expect(within(info).getByText("AK").className).toContain("avatar-lg");
     expect(within(info).getByText("A. Kim").tagName).toBe("A");
-    expect(within(info).getByText(/committed Mon, Jan 12 at 10:41 AM/)).toBeTruthy();
+    expect(within(info).getByText(/committed .*12.*10:41/i)).toBeTruthy();
     expect(within(info).getByText("a4d51834f5b").className).toContain("chip-hash");
     expect(within(info).getByText("2f18c6e")).toBeTruthy();
     expect(within(info).getByText("9c21ab4")).toBeTruthy();
@@ -473,18 +979,22 @@ describe("commit details (bottom split: message left, changed files right)", () 
     await openCommit(host);
     const context = JSON.parse(
       screen.getByTestId("file-src/routes/guard.ts").getAttribute("data-vscode-context") ?? "{}",
-    ) as { webviewSection: string; fileTarget: { kind: string } };
-    expect(context.webviewSection).toBe("files");
+    ) as { webviewSection: string; fileTarget: { kind: string }; isUntracked: boolean };
+    expect(context.webviewSection).toBe("files.commit");
     expect(context.fileTarget.kind).toBe("commit");
+    expect(context.isUntracked).toBe(false);
   });
 
-  it("closing the panel gives the space to the grid; selecting a row brings it back", async () => {
+  it("closing the panel gives the space to the grid; Show details or a double-click brings it back", async () => {
     const host = await mounted();
     await openCommit(host);
     fireEvent.click(screen.getByTitle("Close panel"));
     expect(screen.queryByTestId("details-panel")).toBeNull();
     expect(screen.getByTestId("grid-scroll")).toBeTruthy();
-    fireEvent.click(screen.getByTestId(`row-${FEATURE_ID}`));
+    fireEvent.click(screen.getByTestId("reopen-details"));
+    await screen.findByTestId("details-panel");
+    fireEvent.click(screen.getByTitle("Close panel"));
+    fireEvent.doubleClick(screen.getByTestId(`row-${FEATURE_ID}`));
     await screen.findByTestId("details-panel");
   });
 
@@ -494,18 +1004,34 @@ describe("commit details (bottom split: message left, changed files right)", () 
     host.commit = commitDetail();
     render(<App runtime={host.runtime} now={() => NOW} />);
     await screen.findByTestId(`row-${MERGE_ID}`);
-    // The default selection is the working tree: its panel shows Commit… and the uncommitted files
+    // The default selection is HEAD's row, as the desktop opens; the uncommitted row lists the working tree
+    await waitFor(() => expect(host.spies.getCommit).toHaveBeenCalledWith(MERGE_ID));
+    fireEvent.click(screen.getByTestId("row-worktree"));
     const info = await screen.findByTestId("commit-info");
     expect(within(info).getByText("Uncommitted changes")).toBeTruthy();
-    expect(within(info).getByText(/3 files have changes/)).toBeTruthy();
+    expect(within(info).getByText(/2 files have changes/)).toBeTruthy();
   });
 
-  it("lists working-tree files with staged markers and untracked badge, and Commit… runs the command", async () => {
-    const host = await mounted();
+  it("lists unstaged files on the Uncommitted row and staged ones on the Staged row; Commit… runs the command", async () => {
+    const host = await mounted(createFakeHost({ state: { ...STATE, unstagedCount: 2, stagedCount: 1 } }));
+    fireEvent.click(screen.getByTestId("row-index"));
+    await screen.findByText("staged.ts");
+    expect(screen.queryByText("README.md")).toBeNull();
+    expect(screen.getByTitle("Staged")).toBeTruthy();
+    const staged = JSON.parse(
+      screen.getByTestId("file-staged.ts").getAttribute("data-vscode-context") ?? "{}",
+    ) as Record<string, unknown>;
+    expect(staged["webviewSection"]).toBe("files.index");
+    fireEvent.click(screen.getByTestId("row-worktree"));
     await screen.findByText("README.md");
     expect(screen.getByText("new.txt")).toBeTruthy();
-    expect(screen.getByTitle("Staged")).toBeTruthy();
+    expect(screen.queryByText("staged.ts")).toBeNull();
     const untracked = screen.getByTestId("file-new.txt");
+    const flags = JSON.parse(untracked.getAttribute("data-vscode-context") ?? "{}") as Record<
+      string,
+      unknown
+    >;
+    expect(flags).toMatchObject({ webviewSection: "files.worktree", isUntracked: true });
     expect(within(untracked).getByText("?")).toBeTruthy();
     fireEvent.click(within(screen.getByTestId("commit-info")).getByText("Commit…"));
     await waitFor(() => expect(host.spies.runCommand).toHaveBeenCalledWith("gitext.commit"));
@@ -539,7 +1065,8 @@ describe("states", () => {
   it("shows the operation strip with Continue and Abort while a merge is in progress", async () => {
     const host = await mounted(createFakeHost({ state: { ...STATE, repoState: "merging" } }));
     const banner = screen.getByText(/Merge in progress/).closest(".banner") as HTMLElement;
-    expect(banner.className).toContain("banner-warning");
+    // A paused operation is informational; only unresolved conflicts make it a danger banner (desktop)
+    expect(banner.className).toContain("banner-info");
     fireEvent.click(within(banner).getByText("Continue"));
     fireEvent.click(within(banner).getByText("Abort"));
     await waitFor(() => expect(host.spies.runCommand).toHaveBeenCalledTimes(2));
@@ -547,6 +1074,42 @@ describe("states", () => {
       "gitext.continueOperation",
       "gitext.abortOperation",
     ]);
+  });
+
+  it("offers Resolve… and disables Continue while conflicts remain, and Skip during a rebase", async () => {
+    const host = await mounted(
+      createFakeHost({
+        state: { ...STATE, repoState: "rebasing", hasConflicts: true, rebaseStep: { step: 2, total: 5 } },
+      }),
+    );
+    const banner = screen.getByTestId("repo-state-banner");
+    expect(banner.className).toContain("banner-danger");
+    expect(within(banner).getByText("Rebase in progress (step 2 of 5)")).toBeTruthy();
+    expect((within(banner).getByText("Continue") as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(within(banner).getByText("Resolve…"));
+    fireEvent.click(within(banner).getByText("Skip"));
+    await waitFor(() =>
+      expect(host.spies.runCommand.mock.calls.map((call) => call[0])).toEqual([
+        "gitext.resolveConflicts",
+        "gitext.skipOperation",
+      ]),
+    );
+  });
+
+  it("shows the bisect banner with Good, Bad, Skip and Stop bisect", async () => {
+    const host = await mounted(createFakeHost({ state: { ...STATE, repoState: "bisecting" } }));
+    const banner = screen.getByTestId("bisect-banner");
+    for (const label of ["Good", "Bad", "Skip", "Stop bisect"]) {
+      fireEvent.click(within(banner).getByText(label));
+    }
+    await waitFor(() =>
+      expect(host.spies.runCommand.mock.calls.map((call) => call[0])).toEqual([
+        "gitext.bisectGood",
+        "gitext.bisectBad",
+        "gitext.bisectSkip",
+        "gitext.bisectStop",
+      ]),
+    );
   });
 
   it("shows no strip for a clean repository", async () => {
@@ -563,7 +1126,7 @@ describe("view state persistence", () => {
     fireEvent.click(screen.getByText("Tree"));
     await waitFor(() =>
       expect(host.saved.value).toMatchObject({
-        selectedId: FEATURE_ID,
+        selectedIds: [FEATURE_ID],
         filesMode: "tree",
         detailsOpen: true,
       }),

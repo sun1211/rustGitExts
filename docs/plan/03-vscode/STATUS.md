@@ -60,15 +60,15 @@ Regenerate after adding/editing cards: `python3 docs/plan/01-master-parity/tools
 | ID | Title | Lane | Size | Fit | Depends on | Status | Owner | PR | Notes |
 |---|---|---|---|---|---|---|---|---|---|
 | V3-01 | Webview infrastructure | VSC + UI | L | local-any | V0-05, V1-05 | in-review | claude-cloud |  | Strict-CSP html, theme bridge (design tokens), state persistence, serializer, runCommand allow-list |
-| V3-02 | Revision grid and graph (port) | UI | L | any | V3-01 | in-progress | claude-cloud |  | Grid + graph built to the design (virtualized); desktop snapshot-parity and multi-select not done |
-| V3-03 | Revision data path: windowed streaming | VSC + UI | M | any | V1-05, V1-06, V3-01 | in-progress | claude-cloud |  | Paged loading with latest-request-wins; not windowed streaming |
-| V3-04 | Filter bar and advanced filter | UI | M | any | V3-02, V3-03 | in-progress | claude-cloud |  | Filter field (message/author/hash) + options menu; advanced filter popover not done |
-| V3-05 | Commit details (sidebar view and in-panel pane) | UI | M | any | V3-01 | in-progress | claude-cloud |  | In-panel commit pane done; sidebar Commit Details view not |
-| V3-06 | Changed files and file tree at a revision | UI | M | any | V2-03, V3-02 | in-progress | claude-cloud |  | Changed files List/Tree for commits and working tree, opens native diff; file-tree tab and stage actions not |
-| V3-07 | Grid context menu, navigation and find | UI + VSC | M | any | V3-02, V2-08 | in-progress | claude-cloud |  | Native webview context menu with core actions; find bar, go-to commands not |
+| V3-02 | Revision grid and graph (port) | UI | L | any | V3-01 | in-review | claude-cloud |  | Desktop graph cell (verbatim port) + highlight/spans; multi-select (Ctrl/Cmd, Shift, Ctrl+A), keyboard, hover card, staged/unstaged rows, column resize/hide, appearance settings (dimming, zebra, authored, date format). Pixel snapshot vs desktop not automated |
+| V3-03 | Revision data path: windowed streaming | VSC + UI | M | any | V1-05, V1-06, V3-01 | in-progress | claude-cloud |  | Paged loading, latest-request-wins, HEAD jump and reveal-any-commit via locate; not windowed streaming |
+| V3-04 | Filter bar and advanced filter | UI | M | any | V3-02, V3-03 | in-review | claude-cloud |  | Desktop filter model: filter-by kind (message/author/committer/diff) keeping the graph, branch scope + branch filter, path, reflog, first parent, advanced filter sheet, reset, empty state with Clear Filter; host validates input (table test vs desktop mapping) |
+| V3-05 | Commit details (sidebar view and in-panel pane) | UI | M | any | V3-01 | in-progress | claude-cloud |  | In-panel pane at desktop parity (committer, parents/children chips, notes, contained-in with Show all, describe, revision links, context menu); sidebar Commit Details view not |
+| V3-06 | Changed files and file tree at a revision | UI | M | any | V2-03, V3-02 | in-review | claude-cloud |  | Commit / File tree tabs, two-commit range, merge per-parent diff, file context menus (stage/unstage/discard, gitignore, assume/skip/stop tracking, copy path, open at revision). File history/blame entries wait for V3-08/09 |
+| V3-07 | Grid context menu, navigation and find | UI + VSC | M | any | V3-02, V2-08 | in-review | claude-cloud |  | All desktop grid-menu entries as native webview menus with when-rules (single, multi, artificial, bisect, detached); find bar; go to commit/parent/child/HEAD/merge base; filter for branch. 'Select in left panel' waits for V2-02 |
 | V3-08 | Blame: editor annotations, hover and Blame panel | VSC + UI | L | any | V1-05, V3-01 | todo |  |  |  |
 | V3-09 | File history | UI | M | any | V3-02, V3-08 | todo |  |  |  |
-| V3-10 | Browse layout and persistence | UI | S | any | V3-02 | in-progress | claude-cloud |  | Details height/open and files mode persisted; column widths not |
+| V3-10 | Browse layout and persistence | UI | S | any | V3-02 | in-review | claude-cloud |  | Persisted: selection, filter, details open/height/tab, files mode, graph width, column widths and visibility. Commit-info position toggle not ported (the desktop's mac skin has none) |
 
 ## phase-v4-operations-dialogs
 
@@ -78,14 +78,14 @@ Regenerate after adding/editing cards: `python3 docs/plan/01-master-parity/tools
 | V4-02 | Fetch and pull | VSC + UI | M | any | V1-03, V1-07, V3-01 | in-progress | claude-cloud |  | Fetch, fetch all, prune, pull merge/rebase (autostash) as commands; no dialogs |
 | V4-03 | Push dialog | UI + VSC | L | any | V4-02 | in-progress | claude-cloud |  | Push to upstream, publish new branch, force-with-lease with confirmation; no push dialog |
 | V4-04 | Clone, remotes manager, delete remote branch | UI + VSC | L | any | V1-03, V2-10, V3-01 | todo |  |  |  |
-| V4-05 | Branch and tag operations, checkout dialogs | VSC + UI | M | any | V2-06, V3-01 | in-progress | claude-cloud |  | Checkout branch/remote branch/commit, create branch/tag via commands |
-| V4-06 | Merge and reset | UI + VSC | M | any | V2-06, V3-01 | in-progress | claude-cloud |  | Merge and reset (hard confirmed) via commands |
-| V4-07 | Rebase, interactive todo editor, fixup/squash/amend commits | UI + VSC | L | any | V4-06, V3-07 | todo |  |  |  |
+| V4-05 | Branch and tag operations, checkout dialogs | VSC + UI | M | any | V2-06, V3-01 | in-progress | claude-cloud |  | Checkout (incl. branch at commit), create/rename/delete branch (force only after a second confirm), lightweight/annotated tag, delete tag; no dialogs |
+| V4-06 | Merge and reset | UI + VSC | M | any | V2-06, V3-01 | in-progress | claude-cloud |  | Merge (fast-forward / no-ff / squash), reset current (hard confirmed), reset another branch (confirmed); no dialogs |
+| V4-07 | Rebase, interactive todo editor, fixup/squash/amend commits | UI + VSC | L | any | V4-06, V3-07 | in-progress | claude-cloud |  | Fixup/squash/amend commits and non-interactive rebase onto a commit (autostash, autosquash); interactive todo editor not |
 | V4-08 | Conflicts, cherry-pick and revert | VSC + UI | L | local-any | V2-04, V4-01, V4-06 | in-progress | claude-cloud |  | Cherry-pick and revert (merge-parent choice); conflict UI not |
-| V4-09 | In-progress operation UX (banners, status bar, continue/skip/abort) | VSC + UI | S | any | V2-07, V3-01 | in-progress | claude-cloud |  | Operation strip (Continue/Abort) in Browse, status bar item, continue/abort commands (abort confirmed) |
-| V4-10 | Stash | VSC + UI | M | any | V2-02, V3-01 | todo |  |  |  |
-| V4-11 | History tools: bisect, reflog, compare, grep | UI + VSC | L | any | V3-06, V3-07, V4-09 | todo |  |  |  |
-| V4-12 | Patches, notes, archive, recover lost objects | UI + VSC | L | any | V3-05, V4-09 | todo |  |  |  |
+| V4-09 | In-progress operation UX (banners, status bar, continue/skip/abort) | VSC + UI | S | any | V2-07, V3-01 | in-review | claude-cloud |  | Banners: operation lead with rebase step, Resolve… (opens conflicted files), Continue (disabled while conflicts), Skip (rebase/am), Abort; bisect banner Good/Bad/Skip/Stop |
+| V4-10 | Stash | VSC + UI | M | any | V2-02, V3-01 | in-progress | claude-cloud |  | Toolbar Stash split: stash, stash staged, pop, create (message, untracked), manage (apply/pop/drop confirmed); stashes tree waits for V2-02 |
+| V4-11 | History tools: bisect, reflog, compare, grep | UI + VSC | L | any | V3-06, V3-07, V4-09 | in-progress | claude-cloud |  | Bisect start/good/bad/skip/stop, reflog filter, compare (selected, branch, HEAD, working tree) as one multi-diff editor, grep in a commit's files |
+| V4-12 | Patches, notes, archive, recover lost objects | UI + VSC | L | any | V3-05, V4-09 | in-progress | claude-cloud |  | Notes (add/replace) and archive (zip/tar); patches and lost objects not |
 | V4-13 | Repository tools: submodules, worktrees, sparse, clean, add, repo files, maintenance | UI + VSC | L | any | V2-02, V2-04, V3-01 | todo |  |  |  |
 
 ## phase-v5-settings-integration

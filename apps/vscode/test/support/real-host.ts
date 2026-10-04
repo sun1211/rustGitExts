@@ -10,6 +10,9 @@ import type {
   TextOptions,
 } from "../../src/host/workbench/command-ui.js";
 import { createBrowseServices } from "../../src/host/services/browse-services.js";
+import { BrowseCommands, type WorkbenchActions } from "../../src/host/workbench/browse-commands.js";
+import type { DiffPlan } from "../../src/host/workbench/diff-plan.js";
+import type { BrowseRequest } from "../../src/shared/service-contract.js";
 import { computeBrowseState } from "../../src/host/services/browse-state.js";
 import type { RepositorySession } from "@gitext/core/services";
 import type { InteractiveHooks } from "@gitext/core/interfaces";
@@ -104,6 +107,54 @@ export class ScriptedUi implements CommandUi {
   }
 }
 
+/** Records what the commands asked of the VS Code side (grid requests, diffs, files, dialogs). */
+export class RecordingWorkbench implements WorkbenchActions {
+  readonly requests: BrowseRequest[] = [];
+  readonly diffs: { readonly title: string; readonly plans: readonly DiffPlan[] }[] = [];
+  readonly openedFiles: { readonly ref: string; readonly path: string; readonly line: number | undefined }[] =
+    [];
+  readonly workingFiles: string[] = [];
+  readonly terminals: string[] = [];
+  readonly revealed: string[] = [];
+  commandLogShown = 0;
+  selected: readonly string[] = [];
+  /** What the next save dialog answers. */
+  savePath: string | undefined;
+
+  browse(request: BrowseRequest): void {
+    this.requests.push(request);
+  }
+  selection(): readonly string[] {
+    return this.selected;
+  }
+  async openDiffs(_session: RepositorySession, title: string, plans: readonly DiffPlan[]): Promise<void> {
+    this.diffs.push({ title, plans });
+  }
+  async openRevisionFile(
+    _session: RepositorySession,
+    ref: string,
+    path: string,
+    line?: number,
+  ): Promise<void> {
+    this.openedFiles.push({ ref, path, line });
+  }
+  async pickSaveFile(): Promise<string | undefined> {
+    return this.savePath;
+  }
+  openTerminal(cwd: string): void {
+    this.terminals.push(cwd);
+  }
+  async revealInOS(path: string): Promise<void> {
+    this.revealed.push(path);
+  }
+  showCommandLog(): void {
+    this.commandLogShown += 1;
+  }
+  async openWorkingFile(_session: RepositorySession, path: string): Promise<void> {
+    this.workingFiles.push(path);
+  }
+}
+
 export interface RealHost {
   readonly services: HostServices;
   readonly session: RepositorySession;
@@ -112,6 +163,10 @@ export interface RealHost {
   readonly operationUi: RecordingOperationUi;
   readonly runner: OperationRunner;
   readonly browse: ReturnType<typeof createBrowseServices>;
+  readonly grid: BrowseCommands;
+  readonly workbench: RecordingWorkbench;
+  /** Links the browse services were asked to open. */
+  readonly openedLinks: string[];
   state(): ReturnType<typeof computeBrowseState>;
 }
 
@@ -140,12 +195,34 @@ export async function createRealHost(
       session,
       busy: undefined,
     });
+  const workbench = new RecordingWorkbench();
+  const openedLinks: string[] = [];
   const browse = createBrowseServices({
     getSession: () => session,
     getState: state,
     selectRepository: () => undefined,
     openFile: async () => undefined,
     executeCommand: async () => undefined,
+    getSettings: () => services.settings.getSettings(),
+    setSelection: (ids) => {
+      workbench.selected = ids;
+    },
+    openExternal: async (url) => {
+      openedLinks.push(url);
+    },
   });
-  return { services, session, commands, ui, operationUi, runner, browse, state };
+  const grid = new BrowseCommands({ ui, runner, workbench, getSession: () => session });
+  return {
+    services,
+    session,
+    commands,
+    ui,
+    operationUi,
+    runner,
+    browse,
+    grid,
+    workbench,
+    openedLinks,
+    state,
+  };
 }

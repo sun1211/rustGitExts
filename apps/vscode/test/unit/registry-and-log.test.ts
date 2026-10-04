@@ -175,7 +175,8 @@ describe("manifest conformance (contributions-spec)", () => {
     capabilities: { virtualWorkspaces: boolean; untrustedWorkspaces: { supported: string } };
     contributes: {
       commands: { command: string; title: string; category: string }[];
-      menus: Record<string, { command: string; when?: string }[]>;
+      menus: Record<string, { command?: string; submenu?: string; when?: string }[]>;
+      submenus?: { id: string; label: string }[];
       keybindings: { command: string }[];
       configuration: { properties: Record<string, { default: unknown; description: string }> };
       views: Record<string, { id: string }[]>;
@@ -213,15 +214,22 @@ describe("manifest conformance (contributions-spec)", () => {
     }
   });
 
-  it("only references declared commands from menus and keybindings", () => {
+  it("only references declared commands and submenus from menus and keybindings", () => {
+    const entries = Object.values(manifest.contributes.menus).flat();
     const referenced = [
-      ...Object.values(manifest.contributes.menus)
-        .flat()
-        .map((entry) => entry.command),
+      ...entries.flatMap((entry) => (entry.command === undefined ? [] : [entry.command])),
       ...manifest.contributes.keybindings.map((entry) => entry.command),
     ];
     for (const command of referenced) {
       expect(declared, command).toContain(command);
+    }
+    // A submenu entry names a declared submenu, and every declared submenu has its own menu
+    const submenus = (manifest.contributes.submenus ?? []).map((entry) => entry.id);
+    for (const entry of entries.filter((item) => item.submenu !== undefined)) {
+      expect(submenus, entry.submenu).toContain(entry.submenu);
+    }
+    for (const id of submenus) {
+      expect(manifest.contributes.menus[id]?.length ?? 0, id).toBeGreaterThan(0);
     }
   });
 

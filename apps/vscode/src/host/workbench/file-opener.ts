@@ -4,10 +4,10 @@ import * as vscode from "vscode";
 import type { RepositorySession } from "@gitext/core/services";
 import type { FileTarget } from "../../shared/service-contract.js";
 import { isSafeRelativePath } from "../../shared/service-contract.js";
-import { planDiff, type DiffSide } from "./diff-plan.js";
+import { planDiff, planRevisionFile, type DiffSide } from "./diff-plan.js";
 import { buildGitextQuery, EMPTY_REF, GITEXT_SCHEME } from "./uri-codec.js";
 
-function sideUri(side: DiffSide, repo: string): vscode.Uri {
+export function sideUri(side: DiffSide, repo: string): vscode.Uri {
   switch (side.kind) {
     case "empty":
       return vscode.Uri.from({
@@ -27,8 +27,15 @@ function sideUri(side: DiffSide, repo: string): vscode.Uri {
 }
 
 export async function openChangedFile(session: RepositorySession, target: FileTarget): Promise<void> {
-  const plan = planDiff(target);
   const repo = session.workingDir;
+  // A file of the tree at a commit (File tree tab) is shown read-only, not diffed
+  if (target.kind === "revision") {
+    await vscode.commands.executeCommand("vscode.open", sideUri(planRevisionFile(target), repo), {
+      preview: true,
+    });
+    return;
+  }
+  const plan = planDiff(target);
   // A deleted file has no working-tree side and a new untracked one no index side: both fall back to opening what exists
   if (target.kind === "worktree" && target.file.kind === "deleted" && !target.file.isStaged) {
     await vscode.commands.executeCommand(
