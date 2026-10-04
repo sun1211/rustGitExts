@@ -277,9 +277,15 @@ button.chip-hash {
   gap: var(--space-8);
   padding: 0 10px;
 }
+.grid-header {
+  align-items: stretch;
+}
 .grid-header > .grid-header-cell {
   padding: 0;
   box-sizing: border-box;
+  /* Fill the header's height: a resize handle is as tall as its cell, so it must not shrink to the text */
+  display: flex;
+  align-items: center;
 }
 /* The graph header cell carries the column's resize handle on its right edge */
 .grid-header-graph {
@@ -288,16 +294,27 @@ button.chip-hash {
 }
 .vsc-col-resize {
   position: absolute;
-  top: 4px;
-  bottom: 4px;
-  right: -3px;
-  width: 6px;
+  top: 0;
+  bottom: 0;
+  right: -6px;
+  width: 8px;
   cursor: col-resize;
-  border-radius: 3px;
   z-index: 2;
 }
-.vsc-col-resize:hover {
-  background: var(--focus);
+/* A thin divider shows where to grab */
+.vsc-col-resize::after {
+  content: "";
+  position: absolute;
+  top: 6px;
+  bottom: 6px;
+  left: 3px;
+  width: 1px;
+  background: var(--separator-strong);
+}
+.vsc-col-resize:hover::after {
+  width: 2px;
+  left: 3px;
+  background: var(--accent);
 }
 
 /* ---- Grid rows (desktop mac.css "Grid rows") ---- */
@@ -373,7 +390,7 @@ button.chip-hash {
   padding: 0 0 0 0;
 }
 .vsc-col-resize-left {
-  left: -5px;
+  left: -6px;
   right: auto;
 }
 .vsc-context-menu {

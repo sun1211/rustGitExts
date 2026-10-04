@@ -44,7 +44,7 @@ describe("toolbar (design: repo pill, branch pill, filter, Fetch/Push/Commit, Re
     const commit = within(toolbar).getByRole("button", { name: /Commit/ });
     expect(commit.className).toContain("btn-primary");
     expect(within(commit).getByText("3")).toBeTruthy();
-    for (const title of ["Refresh", "Filter options", "Settings"]) {
+    for (const title of ["Refresh", "Filter options"]) {
       expect(within(toolbar).getByTitle(title)).toBeTruthy();
     }
   });
@@ -63,23 +63,8 @@ describe("toolbar (design: repo pill, branch pill, filter, Fetch/Push/Commit, Re
     expect(toolbar.querySelector(".field-search")).not.toBeNull();
     expect(toolbar.querySelector(".btn-split")).not.toBeNull();
     expect(toolbar.querySelector(".toolbar-sep")).not.toBeNull();
-    // Refresh, Reveal in file explorer, Terminal, Command log, Filter options, Settings (desktop's utilities)
-    expect(toolbar.querySelectorAll(".btn-icon-sm").length).toBe(6);
-  });
-
-  it("runs the desktop's utility buttons: reveal, terminal, command log", async () => {
-    const host = await mounted();
-    const toolbar = screen.getByRole("toolbar");
-    fireEvent.click(within(toolbar).getByTitle("Reveal in file explorer"));
-    fireEvent.click(within(toolbar).getByTitle("Open in terminal"));
-    fireEvent.click(within(toolbar).getByTitle("Command log"));
-    await waitFor(() =>
-      expect(host.spies.runCommand.mock.calls.map((call) => call[0])).toEqual([
-        "gitext.revealInOS",
-        "gitext.openTerminal",
-        "gitext.showCommandLog",
-      ]),
-    );
+    // Refresh and Filter options (the utility buttons were removed from the toolbar; their commands stay in the palette)
+    expect(toolbar.querySelectorAll(".btn-icon-sm").length).toBe(2);
   });
 
   it("stashes from the Stash button and offers the other stash actions in its menu", async () => {
@@ -104,14 +89,12 @@ describe("toolbar (design: repo pill, branch pill, filter, Fetch/Push/Commit, Re
     fireEvent.click(within(toolbar).getByRole("button", { name: /Push/ }));
     fireEvent.click(within(toolbar).getByRole("button", { name: /Commit/ }));
     fireEvent.click(within(toolbar).getByTitle("Refresh"));
-    fireEvent.click(within(toolbar).getByTitle("Settings"));
-    await waitFor(() => expect(host.spies.runCommand).toHaveBeenCalledTimes(5));
+    await waitFor(() => expect(host.spies.runCommand).toHaveBeenCalledTimes(4));
     expect(host.spies.runCommand.mock.calls.map((call) => call[0])).toEqual([
       "gitext.fetch",
       "gitext.push",
       "gitext.commit",
       "gitext.refresh",
-      "gitext.openSettings",
     ]);
   });
 

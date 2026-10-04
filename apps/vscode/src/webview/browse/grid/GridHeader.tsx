@@ -70,6 +70,7 @@ function renderColumn(props: GridHeaderProps, id: ColumnId): ReactElement {
         role="separator"
         aria-orientation="vertical"
         aria-label={`Resize the ${COLUMN_TITLES[id]} column`}
+        title={`Drag to resize ${COLUMN_TITLES[id]} (the Message column takes what is left); double-click to reset`}
         data-testid={`resize-${id}`}
         onMouseDown={(event) =>
           startDrag(event, width, -1, MIN_COLUMN_WIDTH, (next) =>
