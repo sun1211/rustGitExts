@@ -10,13 +10,13 @@ import type { GitRunner } from "@gitext/core/interfaces";
 import { HotkeyService, RepoHistoryService, SettingsService, WorkspaceService } from "@gitext/core/services";
 import {
   discoverGit,
-  iconvTextCodec,
   nodeClock,
   NodeGitRunner,
   NodeKeyValueStore,
   type DiscoveredGit,
 } from "@gitext/node";
 import { AskpassSafeGitRunner, type AskpassPlatform } from "./askpass-runner.js";
+import { textCodec } from "./text-codec.js";
 import { CommandLog, LoggingGitRunner, type LineSink } from "./command-log.js";
 
 export interface HostServices {
@@ -117,7 +117,7 @@ export async function createHostServices(options: CreateServicesOptions): Promis
   );
 
   const createRepository = (workingDir: string): CliGitRepository =>
-    new CliGitRepository({ runner, codec: iconvTextCodec, workingDir });
+    new CliGitRepository({ runner, codec: textCodec, workingDir });
   const workspace = new WorkspaceService({ createRepository, clock: nodeClock, history });
   return { workspace, settings, history, hotkeys, commandLog, git };
 }

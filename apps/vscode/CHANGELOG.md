@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.0.3
+
+Faster start-up and smoother scrolling. No change to features or behavior.
+
+- **Smaller start-up bundle:** the extension host's main bundle shrank from 736 KB to 236 KB, and loading it is about 25% faster. The text-encoding library (`iconv-lite`, two thirds of the old bundle) now sits in its own file, `dist/host/iconv.cjs`, and is loaded only for a repository that uses a non-UTF-8 log or commit encoding.
+- **Native UTF-8 decoding:** git output in UTF-8, which is nearly every repository, is decoded without the library and without an extra buffer copy. Output is identical, including byte-order marks and invalid bytes. Other encodings (Shift-JIS, Latin-1, GBK, ...) behave as before.
+- **Smoother scrolling:** the revision grid no longer re-renders every visible row and its graph on every scroll event, only when the first visible row changes. The rows shown at each position are the same.
+
+## 1.0.2
+
+- Documentation: the README screenshots are now loaded from a public images repository, so they show in the extension's Details tab.
+
 ## 1.0.1
 
 ### Browse panel

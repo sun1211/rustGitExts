@@ -154,6 +154,9 @@ importers:
       esbuild:
         specifier: ^0.24.0
         version: 0.24.2
+      iconv-lite:
+        specifier: ^0.6.3
+        version: 0.6.3
       jsdom:
         specifier: ^25.0.1
         version: 25.0.1

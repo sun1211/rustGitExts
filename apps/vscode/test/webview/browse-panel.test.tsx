@@ -465,6 +465,29 @@ describe("revision grid (design columns and cells)", () => {
     expect(document.querySelectorAll(".grid-row").length).toBeLessThan(80);
   });
 
+  it("moves the rendered window with the scroll position, row by row", async () => {
+    const many = Array.from({ length: 300 }, (_, index) => ({
+      ...ROWS[2]!,
+      id: `s${String(index).padStart(39, "0")}`,
+      shortId: `s${index}`,
+      subject: `Scroll commit ${index}`,
+    }));
+    const host = createFakeHost({ rows: many, hasMore: false, headId: many[0]!.id });
+    render(<App runtime={host.runtime} now={() => NOW} />);
+    await screen.findByText("Scroll commit 0");
+    const list = screen.getByTestId("grid-scroll");
+    Object.defineProperty(list, "clientHeight", { value: 400, configurable: true });
+    expect(screen.queryByText("Scroll commit 150")).toBeNull();
+    // Mid-row positions: the row under the top edge decides what is rendered
+    list.scrollTop = 140 * 32 + 17;
+    fireEvent.scroll(list);
+    await screen.findByText("Scroll commit 150");
+    expect(screen.queryByText("Scroll commit 0")).toBeNull();
+    list.scrollTop = 0;
+    fireEvent.scroll(list);
+    await screen.findByText("Scroll commit 0");
+  });
+
   it("asks for the next page when scrolled near the end", async () => {
     const many = Array.from({ length: PAGE_SIZE }, (_, index) => ({
       ...ROWS[2]!,

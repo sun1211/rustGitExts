@@ -607,7 +607,9 @@ export function RevisionGrid(props: RevisionGridProps): ReactElement {
 
   function handleScroll(event: UIEvent<HTMLDivElement>): void {
     const element = event.currentTarget;
-    setScrollTop(element.scrollTop);
+    // `visibleRange` only reads the first visible row, so keep the state at row granularity: React then skips the
+    // re-render (every visible row and its graph SVG) for the ~31 of 32 scroll events that stay inside one row
+    setScrollTop(Math.floor(element.scrollTop / ROW_HEIGHT) * ROW_HEIGHT);
     endHover();
     const rowsLeft = entries.length - (element.scrollTop + element.clientHeight) / ROW_HEIGHT;
     if (rowsLeft < LOAD_MORE_THRESHOLD) {
