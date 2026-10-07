@@ -1261,7 +1261,7 @@
     "lint": "eslint \"src/**/*.{ts,tsx}\"",
     "test": "vitest run",
     "check:isolation": "node scripts/check-isolation.mjs",
-    "package": "pnpm build && vsce package --no-dependencies --skip-license --allow-missing-repository -o gitext.vsix --baseImagesUrl https://raw.githubusercontent.com/sun1211/git_extension/main/apps/vscode --baseContentUrl https://github.com/sun1211/git_extension/blob/main/apps/vscode"
+    "package": "pnpm build && node scripts/build-package-readme.mjs && vsce package --no-dependencies --skip-license --allow-missing-repository --readme-path dist/README.package.md --no-rewrite-relative-links -o gitext.vsix"
   },
   "dependencies": {
     "@gitext/core": "workspace:*",
