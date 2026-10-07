@@ -2,7 +2,7 @@
   "name": "gitext",
   "displayName": "GitExt",
   "description": "Git Extensions inside VS Code: revision graph, commit details, changed files and safe fetch/pull/push, powered by @gitext/core.",
-  "version": "0.1.0",
+  "version": "1.0.1",
   "publisher": "gitext",
   "license": "GPL-3.0-only",
   "private": true,
@@ -1261,7 +1261,7 @@
     "lint": "eslint \"src/**/*.{ts,tsx}\"",
     "test": "vitest run",
     "check:isolation": "node scripts/check-isolation.mjs",
-    "package": "pnpm build && vsce package --no-dependencies --skip-license --allow-missing-repository -o gitext.vsix"
+    "package": "pnpm build && vsce package --no-dependencies --skip-license --allow-missing-repository -o gitext.vsix --baseImagesUrl https://raw.githubusercontent.com/sun1211/git_extension/main/apps/vscode --baseContentUrl https://github.com/sun1211/git_extension/blob/main/apps/vscode"
   },
   "dependencies": {
     "@gitext/core": "workspace:*",

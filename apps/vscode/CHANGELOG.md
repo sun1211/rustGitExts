@@ -1,12 +1,23 @@
 # Changelog
 
-## 0.1.0
+## 1.0.1
 
-First preview.
+### Browse panel
 
-- **Browse** panel (single view, as in the design): repository and branch pills, filter field, Fetch / Push / Commit with counters, Refresh, filter options and Settings.
-- Revision grid with the commit graph, ref badges (HEAD, branch families, remotes, tags), avatars, author, date and id; "Uncommitted changes" row; virtualized, paged history.
-- Bottom split: commit message and metadata on the left, changed files (List or Tree) on the right. Clicking a file opens VS Code's own diff editor.
-- Fetch, pull (merge or rebase with auto-stash), push (publish new branches, force-with-lease with confirmation), commit and amend, checkout, create branch or tag, cherry-pick, revert, reset (hard reset confirmed), merge, continue/abort of an operation in progress.
-- Git credential prompts through VS Code input boxes, with remembered answers in Secret Storage; works without Node on `PATH`.
-- Native `gitext:` documents for diffs, status bar, Repositories view, multi-root and nested repositories.
+- One **Browse** panel (`GitExt: Browse`, `Ctrl/Cmd+Alt+G B`): repository and branch pills, a commit filter, **Fetch** (with Pull in its menu), **Push**, **Commit** and **Stash** with change counters, Refresh, filter options and Settings.
+- **Revision grid** with the commit graph, ref badges (HEAD, branches, remotes, tags), avatars, author, date and id, an "Uncommitted changes" row, and virtualized, paged history. Graph lines run continuously across rows, and the active branch keeps its colors while other branches fade. Column and graph widths can be resized.
+- **Jumps to HEAD** when the repository opens, after a branch switch, checkout, reset or commit (also from a terminal), and on Refresh. HEAD is loaded even when it sits beyond the first page.
+- **Commit details** at the bottom: message and metadata on the left, **changed files** (List or Tree) on the right, with a draggable splitter between them. The pane opens on the first click of a commit; Close hides it until the next click. Clicking a file opens VS Code's own diff editor. Selecting two commits compares them, and merge commits can be viewed against each parent.
+- **Filtering**: the field searches message, author, committer or diff content (picked from the funnel menu). The field's hint names what it matches and the funnel is highlighted while any filter is active. Branch scope, reflog and first-parent options sit in the branch pill; the advanced filter covers dates, limit, path and hiding merges.
+
+### Git actions
+
+- Fetch, pull (merge, or rebase with auto-stash), push (publishes new branches; force-with-lease only, after confirmation), commit and amend, stash.
+- Checkout, create branch or tag, cherry-pick, revert, reset (hard reset is confirmed), merge, and continue or abort of an operation in progress. Right-click a commit for these.
+- Git credential prompts go through VS Code input boxes, with remembered answers in Secret Storage. Works without Node on `PATH`.
+
+### VS Code integration
+
+- A **Git Extensions** button in the Source Control view: on each repository row, in the Repositories list and in the title bar. It opens Browse on that repository.
+- Activity-bar **GitExt** view listing repositories, a status bar item for the active repository and branch (with an extra item while a merge or rebase is running), native `gitext:` documents for diffs, multi-root workspaces and nested repositories.
+- Runs only in trusted workspaces, because git hooks and configuration can execute code.
