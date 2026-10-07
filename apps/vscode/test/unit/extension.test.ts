@@ -82,8 +82,33 @@ afterEach(() => {
 });
 
 const manifest = JSON.parse(readFileSync(join(__dirname, "../../package.json"), "utf8")) as {
-  contributes: { commands: { command: string }[] };
+  contributes: {
+    commands: { command: string; icon?: string }[];
+    menus: Record<string, { command: string; when?: string; group?: string }[]>;
+    keybindings: { command: string }[];
+  };
 };
+
+describe("manifest", () => {
+  it("puts a Git Extensions button with an icon in the Source Control view's title bar for git repositories", () => {
+    const entry = manifest.contributes.menus["scm/title"]?.find((item) => item.command === "gitext.browseRepository");
+    expect(entry).toMatchObject({ when: "scmProvider == git" });
+    // Only the `navigation` group shows as an icon button; any other group lands in the "..." menu. A repository
+    // row's toolbar collapses the icons that do not fit from the end, so GitExt sorts first (before GitLens's)
+    expect(entry?.group).toBe("navigation@-100");
+    // The "Source Control Repositories" list draws its rows from `scm/repository`, inline group
+    const row = manifest.contributes.menus["scm/repository"]?.find(
+      (item) => item.command === "gitext.browseRepository",
+    );
+    expect(row).toMatchObject({ when: "scmProvider == git", group: "inline@-100" });
+    // A toolbar hover shows the command's title (the category is palette-only) plus its keybinding, and this
+    // command has none; without an icon the toolbar would show the text instead
+    const command = manifest.contributes.commands.find((item) => item.command === "gitext.browseRepository");
+    expect(command).toMatchObject({ title: "Git Extensions" });
+    expect(command?.icon).toBeTruthy();
+    expect(manifest.contributes.keybindings.some((item) => item.command === "gitext.browseRepository")).toBe(false);
+  });
+});
 
 describe("activation", () => {
   it("registers every contributed command, the content provider, the tree and the panel serializer", async () => {
@@ -359,5 +384,15 @@ describe("commands through VS Code UI", () => {
     await until(() => fake.state.contexts.get("gitext.hasRepo") === true, "hasRepo");
     await fake.state.commands.get("gitext.selectActiveRepository")?.(fixture.dir);
     expect(fake.state.panels).toHaveLength(1);
+  });
+
+  it("opens Browse on the repository of the Source Control row whose GitExt button was clicked", async () => {
+    await activate(makeContext());
+    await until(() => fake.state.contexts.get("gitext.hasRepo") === true, "hasRepo");
+    // VS Code passes the row's `SourceControl`; its root may be spelled with a trailing separator
+    await fake.state.commands.get("gitext.browseRepository")?.({ rootUri: Uri.file(`${fixture.dir}/`) });
+    expect(fake.state.panels).toHaveLength(1);
+    const { services } = connectWebview(fake.state.panels[0] as FakePanel);
+    expect((await services.getState()).activeRepo).toBe(fixture.dir);
   });
 });

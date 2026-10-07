@@ -7,7 +7,8 @@ import type { CommitCommandArg, GitExtCommands } from "./command-handlers.js";
 export interface CommandBindings {
   readonly commands: GitExtCommands;
   readonly browseCommands: BrowseCommands;
-  readonly browse: () => void;
+  /** Opens Browse; with a path (a Source Control repository row), on that repository. */
+  readonly browse: (repoPath?: string) => void;
   readonly refresh: () => void;
   readonly selectActiveRepository: (path: string | undefined) => Promise<void>;
   readonly openRepository: () => Promise<void>;
@@ -41,6 +42,11 @@ export function registerCommands(bindings: CommandBindings): vscode.Disposable {
     vscode.commands.registerCommand(id, handler as (...args: unknown[]) => unknown);
   const subscriptions = [
     register("gitext.browse", () => bindings.browse()),
+    // The Source Control buttons (hover: "Git Extensions"): VS Code passes the row's `SourceControl`, so Browse
+    // opens on that repository. Its own command because a menu entry cannot rename the command it runs.
+    register("gitext.browseRepository", (arg?: { readonly rootUri?: vscode.Uri }) =>
+      bindings.browse(arg?.rootUri?.fsPath),
+    ),
     register("gitext.refresh", () => bindings.refresh()),
     register("gitext.selectActiveRepository", (path?: string) => bindings.selectActiveRepository(path)),
     register("gitext.openRepository", () => bindings.openRepository()),

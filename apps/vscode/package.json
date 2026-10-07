@@ -77,6 +77,12 @@
         "icon": "$(git-branch)"
       },
       {
+        "command": "gitext.browseRepository",
+        "title": "Git Extensions",
+        "category": "GitExt",
+        "icon": "$(git-branch)"
+      },
+      {
         "command": "gitext.refresh",
         "title": "Refresh",
         "category": "GitExt",
@@ -586,7 +592,25 @@
       }
     ],
     "menus": {
+      "scm/title": [
+        {
+          "command": "gitext.browseRepository",
+          "when": "scmProvider == git",
+          "group": "navigation@-100"
+        }
+      ],
+      "scm/repository": [
+        {
+          "command": "gitext.browseRepository",
+          "when": "scmProvider == git",
+          "group": "inline@-100"
+        }
+      ],
       "commandPalette": [
+        {
+          "command": "gitext.browseRepository",
+          "when": "false"
+        },
         {
           "command": "gitext.checkoutRevision",
           "when": "false"

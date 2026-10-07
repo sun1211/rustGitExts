@@ -227,7 +227,12 @@ export class ExtensionHost implements vscode.Disposable {
       registerCommands({
         commands,
         browseCommands,
-        browse: () => this.panel?.show(),
+        browse: (repoPath) => {
+          if (repoPath !== undefined) {
+            this.registry?.setActive(this.findRepoPath(repoPath));
+          }
+          this.panel?.show();
+        },
         refresh: () => this.registry?.notifyManualRefresh(),
         selectActiveRepository: (path) => this.selectActiveRepository(path, ui),
         openRepository: () => this.openRepository(ui),
@@ -335,6 +340,16 @@ export class ExtensionHost implements vscode.Disposable {
     this.registry.setRepositories([...this.registry.repos.filter((entry) => entry.path !== repo.path), repo]);
     this.registry.setActive(repo.path);
     this.panel?.show();
+  }
+
+  /**
+   * The registry's spelling of `fsPath` (a Source Control row's root): matched ignoring a trailing separator,
+   * so a repository already open is reused rather than opened a second time under another spelling.
+   */
+  private findRepoPath(fsPath: string): string {
+    const normalize = (value: string): string => value.replace(/[\\/]+$/, "");
+    const wanted = normalize(fsPath);
+    return this.registry?.repos.find((repo) => normalize(repo.path) === wanted)?.path ?? fsPath;
   }
 
   private async selectActiveRepository(path: string | undefined, ui: VsCodeCommandUi): Promise<void> {
