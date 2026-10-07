@@ -535,6 +535,15 @@ export function BrowsePanel(props: BrowsePanelProps): ReactElement {
     },
     [services, updateView],
   );
+  // The user picked rows in the grid: the first click on a commit also opens the details pane when it is closed.
+  // Automatic selections (HEAD jump, default selection) go through `selectRows` and never open it.
+  const pickRows = useCallback(
+    (ids: readonly string[]) => {
+      updateView({ selectedIds: ids, ...(ids.length > 0 ? { detailsOpen: true } : {}) });
+      void services.setSelection(selectedCommitIds(ids)).catch(ignoreFailure);
+    },
+    [services, updateView],
+  );
   const changeFilter = useCallback(
     (patch: Partial<RevisionFilterModel>) => updateView({ filter: { ...view.filter, ...patch } }),
     [updateView, view.filter],
@@ -749,7 +758,7 @@ export function BrowsePanel(props: BrowsePanelProps): ReactElement {
           columns={view.columns}
           onGraphWidthChange={(graphWidth) => updateView({ graphWidth })}
           onColumnsChange={(columns) => updateView({ columns })}
-          onSelectionChange={selectRows}
+          onSelectionChange={pickRows}
           onLoadMore={feed.loadMore}
           onActivate={activateRow}
           onResetFilters={() => updateView({ filter: DEFAULT_REVISION_FILTER })}

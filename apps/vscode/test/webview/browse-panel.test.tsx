@@ -1133,14 +1133,20 @@ describe("view state persistence", () => {
     expect(screen.queryByTestId("details-panel")).toBeNull();
   });
 
-  it("opens with the details closed: a click only selects, a double-click shows the details", async () => {
+  it("opens with the details closed: the first click on a commit opens them, the close button keeps them closed", async () => {
     const host = createFakeHost({}, {});
     render(<App runtime={host.runtime} now={() => NOW} />);
     const row = await screen.findByTestId(`row-${FEATURE_ID}`);
-    fireEvent.click(row);
-    await waitFor(() => expect(row.className).toContain("grid-row-selected"));
+    // Selected by the HEAD jump and the default selection alone, nothing is shown yet
+    await waitFor(() => expect(host.spies.getRevisions).toHaveBeenCalled());
     expect(screen.queryByTestId("details-panel")).toBeNull();
-    fireEvent.doubleClick(row);
+    fireEvent.click(row);
+    await screen.findByTestId("commit-info");
+    fireEvent.click(screen.getByTitle("Close panel"));
+    await waitFor(() => expect(screen.queryByTestId("details-panel")).toBeNull());
+    // Only a click on a commit brings it back
+    fireEvent.click(screen.getByTestId(`row-${MERGE_ID}`));
     await screen.findByTestId("commit-info");
   });
+
 });
