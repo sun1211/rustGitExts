@@ -263,7 +263,7 @@ export function ChangedFiles(props: ChangedFilesProps): ReactElement {
         </span>
         <div style={{ flex: 1 }} />
         {renderParentPicker(props)}
-        <div className="segmented" style={{ padding: "1px" }} role="group" aria-label="File view">
+        <div className="segmented vsc-files-toggle" style={{ padding: "1px" }} role="group" aria-label="File view">
           <span
             className={segmentClass(props.mode === "list")}
             role="button"

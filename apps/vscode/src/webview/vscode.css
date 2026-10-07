@@ -675,3 +675,12 @@ button.vsc-chip-link {
   color: var(--accent);
   background: var(--fill-2, rgba(127, 127, 127, 0.18));
 }
+
+/* List / Tree toggle: the selected mode is the light chip and the other the dark track (the design's colors
+   swapped), so the active mode reads as lit rather than as a hole in the track */
+.vsc-files-toggle {
+  background: var(--content);
+}
+.vsc-files-toggle .segmented-item-on {
+  background: var(--label-4);
+}
