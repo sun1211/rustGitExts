@@ -216,7 +216,8 @@ export function createFakeHost(
   initialViewState?: unknown,
 ): FakeHost {
   const [hostTransport, webviewTransport] = createInProcessTransportPair();
-  const saved = { value: initialViewState };
+  // Most tests look at the details pane, which the real default keeps closed until a double-click
+  const saved: { value: unknown } = { value: initialViewState ?? { detailsOpen: true } };
   const host: FakeHost = {
     state: patch.state ?? STATE,
     rows: patch.rows ?? ROWS,

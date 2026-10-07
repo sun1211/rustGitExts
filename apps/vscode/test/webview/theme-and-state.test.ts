@@ -6,7 +6,6 @@ import { getColumnWidth, keyTarget, visibleRange } from "../../src/webview/brows
 import { refBadgeClass } from "../../src/webview/browse/RefBadges.js";
 import { handleSplitClick } from "../../src/webview/browse/Toolbar.js";
 import { fileTargetOf } from "../../src/webview/browse/ChangedFiles.js";
-import { isInside } from "../../src/webview/browse/FileTree.js";
 import { file } from "../support/fake-services.js";
 
 describe("theme bridge", () => {
@@ -72,14 +71,12 @@ describe("view state parsing", () => {
       },
       detailsHeight: 10,
       filesMode: "tree",
-      detailsTab: "tree",
       selectedIds: ["abc", 3, "def"],
       columns: { widths: { author: 200, date: 1 }, hidden: ["id", "nope"] },
     });
     expect(parsed).toMatchObject({
       detailsHeight: MIN_DETAILS_HEIGHT,
       filesMode: "tree",
-      detailsTab: "tree",
       selectedIds: ["abc", "def"],
       filter: {
         text: "a",
@@ -198,16 +195,5 @@ describe("graph column width", () => {
   it("uses the user's width, never below one lane", () => {
     expect(getColumnWidth(250, 1300, 34, 1000)).toBe(250);
     expect(getColumnWidth(10, 1300, 34, 1000)).toBe(34);
-  });
-});
-
-describe("file tree entries", () => {
-  it("keeps only the folder's own children, never the folder itself (no endless nesting)", () => {
-    expect(isInside("README.md", "")).toBe(true);
-    expect(isInside("src/app.ts", "")).toBe(false);
-    expect(isInside("src/app.ts", "src")).toBe(true);
-    expect(isInside("src", "src")).toBe(false);
-    expect(isInside("src/a/b.ts", "src")).toBe(false);
-    expect(isInside("srcx/app.ts", "src")).toBe(false);
   });
 });

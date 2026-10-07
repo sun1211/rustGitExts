@@ -4,7 +4,7 @@
  * own diff editor, opened from the file lists). It owns selection, filter and layout (view state); all data
  * comes from the host through the hooks, and all actions are `gitext.*` commands (G4).
  */
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactElement } from "react";
 import {
   DEFAULT_REVISION_FILTER,
   isFilterActive,
@@ -18,10 +18,10 @@ import {
 import { Icon } from "../icons.js";
 import { useRuntime } from "../runtime.js";
 import {
+  MIN_DETAILS_COLUMN_WIDTH,
   MIN_DETAILS_HEIGHT,
   primaryId,
   useViewState,
-  type DetailsTab,
   type FilesMode,
   type ViewState,
 } from "../view-state.js";
@@ -29,7 +29,6 @@ import { AdvancedFilterSheet } from "./AdvancedFilterSheet.js";
 import { RepoStateBanner } from "./Banners.js";
 import { ChangedFiles, type FilesSource } from "./ChangedFiles.js";
 import { CommitInfo, UncommittedInfo } from "./CommitInfo.js";
-import { FileTree } from "./FileTree.js";
 import {
   INDEX_ID,
   navigationTarget,
@@ -137,7 +136,7 @@ interface DetailsProps {
   readonly historyToken: number;
   readonly anyToken: number;
   onFilesMode(mode: FilesMode): void;
-  onTab(tab: DetailsTab): void;
+  onLeftWidth(width: number): void;
   onOpenFile(target: FileTarget): void;
   onSelectCommit(id: string): void;
   onOpenLink(url: string): void;
@@ -302,44 +301,74 @@ function renderCommitTab(props: DetailsProps, subject: DetailsSubject): ReactEle
   }
 }
 
-function renderTreeTab(props: DetailsProps, subject: DetailsSubject): ReactElement {
-  // The tree of the newer commit of a range, or of the one selected commit
-  const id = subject.kind === "commit" ? subject.id : subject.kind === "range" ? subject.toId : undefined;
-  if (id === undefined) {
-    return (
-      <div className="vsc-center">
-        <span className="text-sec">The file tree is shown for a commit. Select one in the list.</span>
-      </div>
-    );
-  }
-  return <FileTree commitId={id} onOpenFile={props.onOpenFile} />;
+function Details(props: DetailsProps): ReactElement {
+  const subject = detailsSubject(props.view, props.entries);
+  const body = renderCommitTab(props, subject);
+  return <DetailsBody {...props}>{body}</DetailsBody>;
 }
 
-function tabClass(isOn: boolean): string {
-  return isOn ? "tabbar-item tabbar-item-on" : "tabbar-item";
-}
-
-function renderTab(props: DetailsProps, tab: DetailsTab, label: string): ReactElement {
-  const isOn = props.view.detailsTab === tab;
+/**
+ * The commit tab's two columns (message left, changed files right) come from different components, so the
+ * vertical splitter is overlaid on their shared edge instead of sitting between them; the left column's
+ * width reaches them through a CSS variable.
+ */
+function DetailsBody(props: DetailsProps & { readonly children: ReactElement }): ReactElement {
+  const bodyRef = useRef<HTMLDivElement>(null);
+  const [isDragging, setIsDragging] = useState(false);
+  const { onLeftWidth } = props;
+  useEffect(() => {
+    if (!isDragging) {
+      return;
+    }
+    const onMove = (event: MouseEvent): void => {
+      const body = bodyRef.current;
+      if (body === null) {
+        return;
+      }
+      const rect = body.getBoundingClientRect();
+      // Keep a minimum for the files column too, so the splitter can never be dragged out of reach
+      const max = Math.max(MIN_DETAILS_COLUMN_WIDTH, rect.width - MIN_DETAILS_COLUMN_WIDTH);
+      onLeftWidth(Math.max(MIN_DETAILS_COLUMN_WIDTH, Math.min(Math.round(event.clientX - rect.left), max)));
+    };
+    const onUp = (): void => setIsDragging(false);
+    window.addEventListener("mousemove", onMove);
+    window.addEventListener("mouseup", onUp);
+    return () => {
+      window.removeEventListener("mousemove", onMove);
+      window.removeEventListener("mouseup", onUp);
+    };
+  }, [isDragging, onLeftWidth]);
   return (
-    <button
-      key={tab}
-      className={tabClass(isOn)}
-      role="tab"
-      aria-selected={isOn}
-      data-testid={`tab-${tab}`}
-      onClick={() => props.onTab(tab)}
+    <div
+      className="vsc-details-body"
+      ref={bodyRef}
+      style={{ "--vsc-left-width": `${props.view.detailsLeftWidth}px` } as CSSProperties}
     >
-      {label}
-    </button>
+      {props.children}
+      {renderColumnSplitter(isDragging, () => setIsDragging(true), props.view.detailsLeftWidth)}
+    </div>
   );
 }
 
-function Details(props: DetailsProps): ReactElement {
-  const subject = detailsSubject(props.view, props.entries);
-  const body =
-    props.view.detailsTab === "tree" ? renderTreeTab(props, subject) : renderCommitTab(props, subject);
-  return <div className="vsc-details-body">{body}</div>;
+function columnSplitterClass(isDragging: boolean): string {
+  return isDragging ? "vsc-vsplitter vsc-splitter-active" : "vsc-vsplitter";
+}
+
+function renderColumnSplitter(
+  isDragging: boolean,
+  onDown: () => void,
+  left: number,
+): ReactElement | undefined {
+  return (
+    <div
+      className={columnSplitterClass(isDragging)}
+      style={{ left: `${left - 3}px` }}
+      onMouseDown={onDown}
+      role="separator"
+      aria-orientation="vertical"
+      data-testid="details-column-splitter"
+    />
+  );
 }
 
 function splitterClass(isDragging: boolean): string {
@@ -375,8 +404,9 @@ function renderDetails(
       >
         <div className="vsc-details-header">
           <div className="tabbar vsc-tabbar" role="tablist" aria-label="Details">
-            {renderTab(details, "commit", "Commit")}
-            {renderTab(details, "tree", "File tree")}
+            <button className="tabbar-item tabbar-item-on" role="tab" aria-selected={true} data-testid="tab-commit">
+              Commit
+            </button>
           </div>
           <div style={{ flex: 1 }} />
           <button className="btn btn-icon-sm" title="Close panel" aria-label="Close panel" onClick={onClose}>
@@ -413,6 +443,18 @@ function renderAdvancedFilter(
 }
 
 // ---- The screen ----
+
+function getHeadKey(
+  isSettled: boolean,
+  repo: string | undefined,
+  branch: string | undefined,
+  headId: string | undefined,
+): string | undefined {
+  if (!isSettled || headId === undefined) {
+    return undefined;
+  }
+  return `${repo ?? ""}\u0000${branch ?? ""}\u0000${headId}`;
+}
 
 function isWorkingRow(id: string): boolean {
   return id === WORKTREE_ID || id === INDEX_ID;
@@ -457,12 +499,19 @@ export function BrowsePanel(props: BrowsePanelProps): ReactElement {
   const anyToken = useRepoChangeCounter(false);
   const appearance = useAppearance(historyToken);
   const [reveal, setReveal] = useState<RevealTarget | undefined>(undefined);
+  // One counter for every reveal; the ones the panel made on its own (the HEAD jump) are remembered so a miss is silent
+  const revealNonce = useRef(0);
+  const automaticReveals = useRef(new Set<number>());
   const feed = useRevisionFeed(view.filter, state?.activeRepo, historyToken, reveal);
   const [isDragging, setIsDragging] = useState(false);
   const [isAdvancedOpen, setIsAdvancedOpen] = useState(false);
   const [findRequest, setFindRequest] = useState(0);
   const [notice, setNotice] = useState<string | undefined>(undefined);
   const rootRef = useRef<HTMLDivElement>(null);
+  // The history token at the time Refresh was pressed; HEAD is revealed once a newer one has been read
+  const refreshFromToken = useRef<number | undefined>(undefined);
+  const historyTokenRef = useRef(historyToken);
+  historyTokenRef.current = historyToken;
   const getNow = props.now;
   const now = useMemo(() => (getNow === undefined ? new Date() : getNow()), [getNow, feed.rows]);
   const entries = useMemo(() => commitEntries(feed.rows), [feed.rows]);
@@ -470,6 +519,10 @@ export function BrowsePanel(props: BrowsePanelProps): ReactElement {
   const runCommand = useCallback(
     (commandId: string, ...args: readonly unknown[]) => {
       // The host already tells the user about a failed command (error message, output channel): nothing to add here
+      // An explicit Refresh returns to HEAD even when HEAD itself did not move (desktop `refreshAndFocusHead`)
+      if (commandId === "gitext.refresh") {
+        refreshFromToken.current = historyTokenRef.current;
+      }
       void services.runCommand(commandId, ...args).catch(ignoreFailure);
     },
     [services],
@@ -493,7 +546,10 @@ export function BrowsePanel(props: BrowsePanelProps): ReactElement {
   const openLink = useCallback((url: string) => void services.openLink(url).catch(ignoreFailure), [services]);
   // A commit picked by link (parent, child) or command: selected at once when loaded, else loaded first
   const revealCommit = useCallback(
-    (id: string) => setReveal((previous) => ({ id, nonce: (previous?.nonce ?? 0) + 1 })),
+    (id: string) => {
+      revealNonce.current += 1;
+      setReveal({ id, nonce: revealNonce.current });
+    },
     [],
   );
 
@@ -503,7 +559,7 @@ export function BrowsePanel(props: BrowsePanelProps): ReactElement {
       runCommand("gitext.commit");
       return;
     }
-    updateView({ detailsOpen: true, detailsTab: "commit" });
+    updateView({ detailsOpen: true });
   };
 
   // What `gitext.*` commands ask of the grid (Go to commit…, Find, Filter for branch…)
@@ -550,8 +606,43 @@ export function BrowsePanel(props: BrowsePanelProps): ReactElement {
       selectRows([status.id]);
       return;
     }
+    // The automatic HEAD jump stays quiet when HEAD is filtered out; only a requested commit is reported
+    if (automaticReveals.current.has(status.nonce)) {
+      return;
+    }
     setNotice("That revision is not in the list with the current filter.");
   }, [feed.reveal, selectRows]);
+
+  // Jump to the checked-out commit (desktop `browse-window.tsx` HEAD jump): when the repository opens, when HEAD
+  // changes (checkout, switch, reset, commit, from here or a terminal) and on an explicit Refresh. The key is
+  // branch *and* commit: switching `main` -> `develop` on the same commit must still jump. It is only compared
+  // once the branch (state) and the commit (page) have both settled, so a half-updated pair never jumps to a
+  // stale row.
+  const isHeadSettled =
+    state?.activeRepo !== undefined && feed.isLoaded && !feed.isLoading && !feed.isHeadPending;
+  const headKey = getHeadKey(isHeadSettled, state?.activeRepo, state?.branch, feed.headId);
+  const lastHeadKey = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    const headId = feed.headId;
+    if (headKey === undefined || headId === undefined || view.filter.reflog) {
+      return;
+    }
+    // HEAD's own lookup (the feed's HEAD jump) already widened the page as far as it goes: a HEAD that is
+    // still not loaded is out of reach or filtered out, so there is nothing to jump to
+    if (!feed.rows.some((row) => row.id === headId)) {
+      return;
+    }
+    const isRefresh = refreshFromToken.current !== undefined && historyToken > refreshFromToken.current;
+    if (headKey === lastHeadKey.current && !isRefresh) {
+      return;
+    }
+    lastHeadKey.current = headKey;
+    refreshFromToken.current = undefined;
+    // Loads deeper history when HEAD is beyond the first page, then selects it and the grid scrolls to it
+    revealNonce.current += 1;
+    automaticReveals.current.add(revealNonce.current);
+    setReveal({ id: headId, nonce: revealNonce.current });
+  }, [headKey, feed.headId, feed.rows, historyToken, view.filter.reflog]);
 
   // Default selection, as the desktop opens: the checked-out commit's row (the grid scrolls to it), else the
   // newest commit when HEAD is filtered out or out of reach, else a working-tree row of an empty history
@@ -674,7 +765,7 @@ export function BrowsePanel(props: BrowsePanelProps): ReactElement {
           historyToken,
           anyToken,
           onFilesMode: (mode) => updateView({ filesMode: mode }),
-          onTab: (tab) => updateView({ detailsTab: tab }),
+          onLeftWidth: (detailsLeftWidth) => updateView({ detailsLeftWidth }),
           onOpenFile: openFile,
           onSelectCommit: revealCommit,
           onOpenLink: openLink,

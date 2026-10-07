@@ -688,7 +688,11 @@ describe("filter", () => {
     const host = await mounted();
     fireEvent.click(screen.getByTestId("filter-options"));
     fireEvent.click(await screen.findByTestId("kind-author"));
+    // The field's hint names what it matches; the funnel stays plain until something narrows the grid
+    expect(screen.getByLabelText("Filter commits").getAttribute("placeholder")).toBe("Filter by author…");
+    expect(screen.getByTestId("filter-options").className).not.toContain("vsc-filter-active");
     fireEvent.change(screen.getByLabelText("Filter commits"), { target: { value: "Kim" } });
+    await waitFor(() => expect(screen.getByTestId("filter-options").className).toContain("vsc-filter-active"));
     await waitFor(() =>
       expect(host.spies.getRevisions.mock.calls.at(-1)?.[0]).toMatchObject({
         text: "Kim",
@@ -767,39 +771,25 @@ describe("commit details (bottom split: message left, changed files right)", () 
     await screen.findByTestId("commit-info");
   }
 
-  it("shows the Commit and File tree tabs with a close button, the commit pane and its files at once", async () => {
+  it("shows the Commit tab with a close button, the commit pane and its files at once", async () => {
     const host = await mounted();
     await openCommit(host);
     const panel = screen.getByTestId("details-panel");
     expect(within(panel).getByTestId("tab-commit").getAttribute("aria-selected")).toBe("true");
-    expect(within(panel).getByTestId("tab-tree")).toBeTruthy();
     expect(within(panel).getByTitle("Close panel")).toBeTruthy();
     expect(within(panel).getByText("CHANGED FILES")).toBeTruthy();
   });
 
-  it("browses the commit's whole tree in the File tree tab and opens a file read-only", async () => {
+  it("resizes the commit message column against the changed files by dragging the splitter", async () => {
     const host = await mounted();
     await openCommit(host);
-    fireEvent.click(screen.getByTestId("tab-tree"));
-    const tree = await screen.findByTestId("file-tree");
-    await within(tree).findByText("README.md");
-    expect(host.spies.getTree).toHaveBeenCalledWith(MERGE_ID, "");
-    // A folder is read when it opens
-    fireEvent.click(within(tree).getByTestId("tree-src"));
-    await within(tree).findByText("app.ts");
-    expect(host.spies.getTree).toHaveBeenCalledWith(MERGE_ID, "src");
-    fireEvent.click(within(tree).getByText("app.ts"));
-    await waitFor(() =>
-      expect(host.spies.openFile).toHaveBeenCalledWith({
-        kind: "revision",
-        commitId: MERGE_ID,
-        path: "src/app.ts",
-      }),
-    );
-    const context = JSON.parse(
-      within(tree).getByTestId("tree-src/app.ts").getAttribute("data-vscode-context") ?? "{}",
-    ) as Record<string, unknown>;
-    expect(context["webviewSection"]).toBe("files.tree");
+    const body = screen.getByTestId("details-panel").querySelector(".vsc-details-body") as HTMLElement;
+    // jsdom has no layout: give the body a 1000px-wide box starting at x = 0
+    body.getBoundingClientRect = () => ({ left: 0, width: 1000 }) as DOMRect;
+    fireEvent.mouseDown(screen.getByTestId("details-column-splitter"));
+    fireEvent.mouseMove(window, { clientX: 300 });
+    fireEvent.mouseUp(window);
+    expect(body.style.getPropertyValue("--vsc-left-width")).toBe("300px");
   });
 
   it("compares two selected commits: the files changed between them, older → newer", async () => {
@@ -1139,6 +1129,18 @@ describe("view state persistence", () => {
     );
     render(<App runtime={host.runtime} now={() => NOW} />);
     await screen.findByTestId(`row-${MERGE_ID}`);
-    expect(screen.getByTestId("details-panel")).toBeTruthy();
+    // A saved state without the flag falls back to the default: details closed
+    expect(screen.queryByTestId("details-panel")).toBeNull();
+  });
+
+  it("opens with the details closed: a click only selects, a double-click shows the details", async () => {
+    const host = createFakeHost({}, {});
+    render(<App runtime={host.runtime} now={() => NOW} />);
+    const row = await screen.findByTestId(`row-${FEATURE_ID}`);
+    fireEvent.click(row);
+    await waitFor(() => expect(row.className).toContain("grid-row-selected"));
+    expect(screen.queryByTestId("details-panel")).toBeNull();
+    fireEvent.doubleClick(row);
+    await screen.findByTestId("commit-info");
   });
 });

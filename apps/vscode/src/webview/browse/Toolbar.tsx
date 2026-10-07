@@ -8,6 +8,7 @@
 import { useState, type ChangeEvent, type KeyboardEvent, type MouseEvent, type ReactElement } from "react";
 import {
   DEFAULT_REVISION_FILTER,
+  isFilterActive,
   type BranchOptionModel,
   type BranchScope,
   type BrowseStateModel,
@@ -175,7 +176,9 @@ function renderBranchItem(props: ToolbarProps, close: () => void, branch: Branch
       }}
     >
       {renderCheck(branch.isCurrent)}
-      {branch.name}
+      <span className="vsc-menu-label" title={branch.name}>
+        {branch.name}
+      </span>
     </div>
   );
 }
@@ -456,7 +459,7 @@ function FilterField(props: ToolbarProps): ReactElement {
     <div className="field field-search vsc-toolbar-search">
       <Icon name="funnel" size={15} />
       <input
-        placeholder="Filter commits, files…"
+        placeholder={getFilterPlaceholder(props.filter.textKind)}
         value={props.filter.text}
         aria-label="Filter commits"
         data-testid="toolbar-search"
@@ -467,6 +470,28 @@ function FilterField(props: ToolbarProps): ReactElement {
       />
     </div>
   );
+}
+
+/** The field's hint names what it matches, so a choice made in the funnel menu is visible without opening it. */
+function getFilterPlaceholder(kind: TextFilterKind): string {
+  switch (kind) {
+    case "author":
+      return "Filter by author…";
+    case "committer":
+      return "Filter by committer…";
+    case "diff":
+      return "Filter by diff content (slow)…";
+    default:
+      return "Filter commits, files…";
+  }
+}
+
+function getFunnelClass(isActive: boolean): string {
+  return isActive ? "btn btn-icon-sm vsc-filter-active" : "btn btn-icon-sm";
+}
+
+function getFunnelTitle(isActive: boolean): string {
+  return isActive ? "Filter options (a filter is active)" : "Filter options";
 }
 
 const TEXT_KINDS: readonly { readonly kind: TextFilterKind; readonly label: string }[] = [
@@ -487,8 +512,8 @@ function FilterOptions(props: ToolbarProps): ReactElement {
       alignRight
       renderTrigger={(_isOpen, toggle) => (
         <button
-          className="btn btn-icon-sm"
-          title="Filter options"
+          className={getFunnelClass(isFilterActive(props.filter))}
+          title={getFunnelTitle(isFilterActive(props.filter))}
           onClick={toggle}
           aria-haspopup="menu"
           data-testid="filter-options"

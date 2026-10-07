@@ -11,9 +11,6 @@ import { useRuntime } from "./runtime.js";
 
 export type FilesMode = "list" | "tree";
 
-/** The lower pane's tabs (desktop Commit / File tree; the Diff tab is VS Code's own diff editor). */
-export type DetailsTab = "commit" | "tree";
-
 /** Columns of the grid after the graph and message, as the desktop (`Author`, `Date`, `ID`). */
 export type ColumnId = "author" | "date" | "id";
 
@@ -33,7 +30,8 @@ export interface ViewState {
   readonly filter: RevisionFilterModel;
   readonly detailsOpen: boolean;
   readonly detailsHeight: number;
-  readonly detailsTab: DetailsTab;
+  /** Width of the commit-message column beside the changed files (bottom layout). */
+  readonly detailsLeftWidth: number;
   readonly filesMode: FilesMode;
   /** The graph column's width when the user resized it; `undefined` sizes it to the lanes (as the desktop). */
   readonly graphWidth: number | undefined;
@@ -43,15 +41,18 @@ export interface ViewState {
 export const DEFAULT_VIEW_STATE: ViewState = {
   selectedIds: [],
   filter: DEFAULT_REVISION_FILTER,
-  detailsOpen: true,
+  detailsOpen: false,
   detailsHeight: 300,
-  detailsTab: "commit",
+  detailsLeftWidth: 420,
   filesMode: "list",
   graphWidth: undefined,
   columns: DEFAULT_COLUMNS,
 };
 
 export const MIN_DETAILS_HEIGHT = 140;
+
+/** Narrowest either column of the details pane may get when dragging the vertical splitter. */
+export const MIN_DETAILS_COLUMN_WIDTH = 160;
 
 /** The primary selection: what the details pane shows. */
 export function primaryId(view: ViewState): string | undefined {
@@ -160,9 +161,12 @@ export function parseViewState(saved: unknown): ViewState {
   return {
     selectedIds: parseSelection(record),
     filter: parseFilter(record),
-    detailsOpen: flag(record, "detailsOpen", true),
+    detailsOpen: flag(record, "detailsOpen", DEFAULT_VIEW_STATE.detailsOpen),
     detailsHeight: height,
-    detailsTab: record["detailsTab"] === "tree" ? "tree" : "commit",
+    detailsLeftWidth:
+      typeof record["detailsLeftWidth"] === "number"
+        ? Math.max(MIN_DETAILS_COLUMN_WIDTH, record["detailsLeftWidth"])
+        : DEFAULT_VIEW_STATE.detailsLeftWidth,
     filesMode: record["filesMode"] === "tree" ? "tree" : "list",
     graphWidth:
       typeof record["graphWidth"] === "number" && record["graphWidth"] > 0 ? record["graphWidth"] : undefined,
