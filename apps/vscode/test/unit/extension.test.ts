@@ -1,0 +1,398 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { createRemoteServices, subscribeToEvents } from "@gitext/protocol";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import type { ExtensionContext } from "vscode";
+import { activate, deactivate } from "../../src/extension.js";
+import { createPostMessageTransport } from "../../src/shared/post-message-transport.js";
+import {
+  HOST_EVENTS,
+  type BrowseStateModel,
+  type VsCodeServices,
+  DEFAULT_REVISION_FILTER,
+} from "../../src/shared/service-contract.js";
+import { createFixture, type Fixture } from "../support/fixture-repo.js";
+import { fake, resetVscodeFake, Uri, type FakePanel } from "../support/vscode-fake.js";
+
+let fixture: Fixture;
+
+function makeContext(): ExtensionContext & { subscriptions: { dispose(): void }[] } {
+  const memento = new Map<string, unknown>();
+  const secrets = new Map<string, string>();
+  return {
+    subscriptions: [],
+    extensionUri: Uri.file("/ext"),
+    globalStorageUri: Uri.file(join(fixture.root, "global-storage")),
+    workspaceState: {
+      get: (key: string) => memento.get(key),
+      update: async (key: string, value: unknown) => void memento.set(key, value),
+    },
+    secrets: {
+      get: async (key: string) => secrets.get(key),
+      store: async (key: string, value: string) => void secrets.set(key, value),
+      delete: async (key: string) => void secrets.delete(key),
+    },
+  } as unknown as ExtensionContext & { subscriptions: { dispose(): void }[] };
+}
+
+async function until<T>(read: () => T | undefined | false, what: string): Promise<T> {
+  const deadline = Date.now() + 10_000;
+  for (;;) {
+    const value = read();
+    if (value !== undefined && value !== false) {
+      return value;
+    }
+    if (Date.now() > deadline) {
+      throw new Error(`Timed out waiting for ${what}`);
+    }
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+}
+
+/** Plays the webview: the same transport and client the real webview bundle builds. */
+function connectWebview(panel: FakePanel): {
+  services: VsCodeServices;
+  events: { name: string; payload: unknown }[];
+} {
+  const transport = createPostMessageTransport({
+    post: (message) => panel.webview.receive(message),
+    // Messages the host posts to the panel arrive here
+    listen: (handler) => {
+      const original = panel.webview.postMessage;
+      panel.webview.postMessage = async (message) => {
+        queueMicrotask(() => handler(message));
+        return original(message);
+      };
+      return () => undefined;
+    },
+  });
+  const events: { name: string; payload: unknown }[] = [];
+  subscribeToEvents(transport, (name, payload) => events.push({ name, payload }));
+  return { services: createRemoteServices<VsCodeServices>(transport), events };
+}
+
+beforeEach(() => {
+  resetVscodeFake();
+  fixture = createFixture();
+  fake.state.workspaceFolders = [{ uri: Uri.file(fixture.dir), name: "demo-repo" }];
+});
+afterEach(() => {
+  deactivate();
+  fixture.cleanup();
+});
+
+const manifest = JSON.parse(readFileSync(join(__dirname, "../../package.json"), "utf8")) as {
+  contributes: {
+    commands: { command: string; icon?: string }[];
+    menus: Record<string, { command: string; when?: string; group?: string }[]>;
+    keybindings: { command: string }[];
+  };
+};
+
+describe("manifest", () => {
+  it("puts a Git Extensions button with an icon in the Source Control view's title bar for git repositories", () => {
+    const entry = manifest.contributes.menus["scm/title"]?.find((item) => item.command === "gitext.browseRepository");
+    expect(entry).toMatchObject({ when: "scmProvider == git" });
+    // Only the `navigation` group shows as an icon button; any other group lands in the "..." menu. A repository
+    // row's toolbar collapses the icons that do not fit from the end, so GitExt sorts first (before GitLens's)
+    expect(entry?.group).toBe("navigation@-100");
+    // The "Source Control Repositories" list draws its rows from `scm/repository`, inline group
+    const row = manifest.contributes.menus["scm/repository"]?.find(
+      (item) => item.command === "gitext.browseRepository",
+    );
+    expect(row).toMatchObject({ when: "scmProvider == git", group: "inline@-100" });
+    // A toolbar hover shows the command's title (the category is palette-only) plus its keybinding, and this
+    // command has none; without an icon the toolbar would show the text instead
+    const command = manifest.contributes.commands.find((item) => item.command === "gitext.browseRepository");
+    expect(command).toMatchObject({ title: "Git Extensions" });
+    expect(command?.icon).toBeTruthy();
+    expect(manifest.contributes.keybindings.some((item) => item.command === "gitext.browseRepository")).toBe(false);
+  });
+});
+
+describe("activation", () => {
+  it("registers every contributed command, the content provider, the tree and the panel serializer", async () => {
+    await activate(makeContext());
+    expect([...fake.state.commands.keys()].sort()).toEqual(
+      manifest.contributes.commands.map((entry) => entry.command).sort(),
+    );
+    expect(fake.state.contentProviders.has("gitext")).toBe(true);
+    expect(fake.state.treeProviders.has("gitext.repositories")).toBe(true);
+    expect(fake.state.serializers.has("gitext.browse")).toBe(true);
+  });
+
+  it("discovers the repository, sets the context keys and fills the status bar and the Repositories tree", async () => {
+    await activate(makeContext());
+    await until(() => fake.state.contexts.get("gitext.hasRepo") === true, "hasRepo context");
+    expect(fake.state.contexts.get("gitext.gitFound")).toBe(true);
+    expect(fake.state.contexts.get("gitext.repoCount")).toBe(1);
+    expect(fake.state.contexts.get("gitext.repoState")).toBe("clean");
+    const branch = fake.state.statusBarItems.find((item) => item.id === "gitext.branch");
+    expect(branch?.text).toBe("$(git-branch) main");
+    expect(branch?.visible).toBe(true);
+    expect(branch?.command).toBe("gitext.checkoutBranch");
+    expect(fake.state.statusBarItems.find((item) => item.id === "gitext.operation")?.visible).toBe(false);
+    const tree = fake.state.treeProviders.get("gitext.repositories");
+    const [root] = tree?.getChildren() ?? [];
+    const item = tree?.getTreeItem(root);
+    expect(item?.label).toBe("demo-repo");
+    expect(item?.description).toBe("active");
+    expect(item?.command?.command).toBe("gitext.selectActiveRepository");
+  });
+
+  it("logs the git command line to the GitExt output channel", async () => {
+    await activate(makeContext());
+    await until(() => fake.state.contexts.get("gitext.hasRepo") === true, "hasRepo");
+    expect(fake.state.outputLines.some((line) => line.startsWith("GitExt using git version"))).toBe(true);
+    expect(fake.state.outputLines.some((line) => line.startsWith("> git ") && line.includes("exit 0"))).toBe(
+      true,
+    );
+  });
+
+  it("hides the status bar when disabled in settings", async () => {
+    fake.state.config["gitext.statusBar.enabled"] = false;
+    await activate(makeContext());
+    await until(() => fake.state.contexts.get("gitext.hasRepo") === true, "hasRepo");
+    expect(fake.state.statusBarItems.find((item) => item.id === "gitext.branch")?.visible).toBe(false);
+  });
+
+  it("waits for workspace trust before touching any repository", async () => {
+    fake.state.isTrusted = false;
+    await activate(makeContext());
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    expect(fake.state.contexts.get("gitext.hasRepo")).toBe(false);
+    expect(fake.state.infoMessages.some((message) => message.includes("Restricted Mode"))).toBe(true);
+    fake.state.isTrusted = true;
+    fake.state.trustListeners.fire();
+    await until(() => fake.state.contexts.get("gitext.hasRepo") === true, "hasRepo after trust");
+  });
+
+  it("reports a missing git clearly and keeps the commands usable (they explain instead of failing)", async () => {
+    fake.state.config["gitext.git.path"] = "/definitely/not/git";
+    await activate(makeContext());
+    expect(fake.state.contexts.get("gitext.gitFound")).toBe(false);
+    expect(fake.state.errorMessages[0]).toMatch(/not a working git executable/);
+    await fake.state.commands.get("gitext.browse")?.();
+    const panel = fake.state.panels[0];
+    expect(panel).toBeDefined();
+    const { services } = connectWebview(panel as FakePanel);
+    expect((await services.getState()).gitFound).toBe(false);
+    await fake.state.commands.get("gitext.fetch")?.();
+    expect(fake.state.errorMessages.at(-1)).toMatch(/open a git repository/);
+  });
+
+  it("does not find repositories outside the workspace and shows none", async () => {
+    fake.state.workspaceFolders = [{ uri: Uri.file(join(fixture.root, "origin.git")), name: "bare" }];
+    await activate(makeContext());
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    expect(fake.state.contexts.get("gitext.hasRepo")).toBe(false);
+  });
+});
+
+describe("Browse panel", () => {
+  async function openBrowse(): Promise<{
+    panel: FakePanel;
+    services: VsCodeServices;
+    events: { name: string; payload: unknown }[];
+  }> {
+    await activate(makeContext());
+    await until(() => fake.state.contexts.get("gitext.hasRepo") === true, "hasRepo");
+    await fake.state.commands.get("gitext.browse")?.();
+    const panel = fake.state.panels[0] as FakePanel;
+    return { panel, ...connectWebview(panel) };
+  }
+
+  it("creates one panel with scripts, retained context and a locked-down resource root, and a strict CSP", async () => {
+    const { panel } = await openBrowse();
+    expect(panel.viewType).toBe("gitext.browse");
+    expect(panel.options).toMatchObject({ enableScripts: true, retainContextWhenHidden: true });
+    expect(JSON.stringify(panel.options["localResourceRoots"])).toContain("dist/webview");
+    expect(panel.webview.html).toContain("script-src 'nonce-");
+    expect(panel.webview.html).not.toContain("unsafe-inline");
+    expect(panel.webview.html).toContain("vscode-webview:///ext/dist/webview/index.js");
+    expect(panel.webview.html).toContain("vscode-webview:///ext/dist/webview/index.css");
+    // A second Browse reveals the same panel instead of opening another
+    await fake.state.commands.get("gitext.browse")?.();
+    expect(fake.state.panels).toHaveLength(1);
+  });
+
+  it("serves the typed services to the webview over postMessage", async () => {
+    const { services } = await openBrowse();
+    const state = await services.getState();
+    expect(state).toMatchObject({
+      gitFound: true,
+      branch: "main",
+      activeRepo: fixture.dir,
+      upstream: "origin/main",
+      repoState: "clean",
+    });
+    const page = await services.getRevisions({ ...DEFAULT_REVISION_FILTER, scope: "current", maxCount: 50 });
+    expect(page.rows[0]?.subject).toBe("Merge branch 'feature/login'");
+    const commit = await services.getCommit(page.rows[1]?.id ?? "");
+    expect(commit.subject).toBe("Login form");
+  });
+
+  it("refuses non-gitext commands from the webview and runs gitext ones", async () => {
+    const { services } = await openBrowse();
+    await expect(services.runCommand("workbench.action.reloadWindow")).rejects.toThrow(
+      /only gitext\.\* commands/,
+    );
+    expect(fake.state.executed.some((entry) => entry.id === "workbench.action.reloadWindow")).toBe(false);
+    await services.runCommand("gitext.refresh");
+    expect(fake.state.executed.some((entry) => entry.id === "gitext.refresh")).toBe(true);
+  });
+
+  it("opens VS Code's diff editor with gitext: documents the content provider can serve", async () => {
+    const { services } = await openBrowse();
+    const page = await services.getRevisions({ ...DEFAULT_REVISION_FILTER, scope: "current", maxCount: 50 });
+    const addAuth = page.rows.find((row) => row.subject === "Add auth module");
+    const commit = await services.getCommit(addAuth?.id ?? "");
+    const login = commit.files.files.find((file) => file.path === "src/auth/login.ts");
+    await services.openFile({ kind: "commit", commitId: commit.id, file: login as never });
+    const diff = fake.state.executed.find((entry) => entry.id === "vscode.diff");
+    expect(diff).toBeDefined();
+    const [left, right, title] = diff?.args as [Uri, Uri, string];
+    expect(title).toBe(`login.ts (${commit.id.slice(0, 7)}^ ↔ ${commit.id.slice(0, 7)})`);
+    const provider = fake.state.contentProviders.get("gitext");
+    // An added file has an empty left side and its committed content on the right
+    expect(await provider?.provideTextDocumentContent(left)).toBe("");
+    expect(await provider?.provideTextDocumentContent(right)).toBe("export const login = () => 1;\n");
+  });
+
+  it("opens a working-tree change against the index, with the real file on the right so it stays editable", async () => {
+    const { services } = await openBrowse();
+    fixture.write("README.md", "# edited\n");
+    const changes = await services.getWorkingChanges();
+    await services.openFile({ kind: "worktree", file: changes.files[0] as never });
+    const [left, right] = fake.state.executed.find((entry) => entry.id === "vscode.diff")?.args as [Uri, Uri];
+    expect(await fake.state.contentProviders.get("gitext")?.provideTextDocumentContent(left)).toBe(
+      "# demo\n",
+    );
+    expect(right.scheme).toBe("file");
+    expect(right.path).toBe(join(fixture.dir, "README.md"));
+  });
+
+  it("answers an empty document for a path that does not exist at that revision", async () => {
+    await openBrowse();
+    const missing = Uri.from({
+      scheme: "gitext",
+      path: "/nope.ts",
+      query: `repo=${encodeURIComponent(fixture.dir)}&ref=HEAD`,
+    });
+    expect(await fake.state.contentProviders.get("gitext")?.provideTextDocumentContent(missing)).toBe("");
+  });
+
+  it("pushes state to the webview while a command runs and after it finishes", async () => {
+    const { events } = await openBrowse();
+    pushFromClone();
+    await fake.state.commands.get("gitext.fetch")?.();
+    const states = await until(() => {
+      const list = events
+        .filter((event) => event.name === HOST_EVENTS.stateChanged)
+        .map((event) => event.payload as BrowseStateModel);
+      return list.some((state) => state.behind === 1) ? list : undefined;
+    }, "stateChanged with behind=1");
+    expect(states.at(-1)).toMatchObject({ behind: 1, busy: undefined });
+    expect(fake.state.progressTitles).toContain("GitExt: Fetch");
+  });
+
+  function pushFromClone(): void {
+    const other = join(fixture.root, "clone2");
+    fixture.gitIn(fixture.root, "clone", "-q", fixture.remote, other);
+    fixture.gitIn(other, "commit", "-q", "--allow-empty", "-m", "Remote work");
+    fixture.gitIn(other, "push", "-q", "origin", "main");
+  }
+
+  it("tells the webview to refetch when the repository is refreshed", async () => {
+    const { events } = await openBrowse();
+    await fake.state.commands.get("gitext.refresh")?.();
+    await until(
+      () =>
+        events.some(
+          (event) =>
+            event.name === HOST_EVENTS.repoChanged &&
+            (event.payload as { historyChanged: boolean }).historyChanged,
+        ),
+      "repoChanged",
+    );
+  });
+
+  it("restores the panel after a window reload through the serializer, but never two", async () => {
+    await activate(makeContext());
+    await until(() => fake.state.contexts.get("gitext.hasRepo") === true, "hasRepo");
+    const serializer = fake.state.serializers.get("gitext.browse");
+    const first = (await import("../support/vscode-fake.js")).makePanel("gitext.browse", "GitExt", {});
+    await serializer?.deserializeWebviewPanel(first, undefined);
+    expect(first.webview.html).toContain('<div id="root"></div>');
+    const second = (await import("../support/vscode-fake.js")).makePanel("gitext.browse", "GitExt", {});
+    await serializer?.deserializeWebviewPanel(second, undefined);
+    expect(second.disposed).toBe(true);
+    expect(first.disposed).toBe(false);
+  });
+
+  it("tracks the Browse panel focus in a context key for keybindings", async () => {
+    const { panel } = await openBrowse();
+    expect(fake.state.contexts.get("gitext.browseFocused")).toBe(true);
+    panel.setActive(false);
+    expect(fake.state.contexts.get("gitext.browseFocused")).toBe(false);
+    panel.dispose();
+    expect(fake.state.contexts.get("gitext.browseFocused")).toBe(false);
+  });
+});
+
+describe("commands through VS Code UI", () => {
+  it("commits through the real pickers: files, then message, with a progress notification", async () => {
+    await activate(makeContext());
+    await until(() => fake.state.contexts.get("gitext.hasRepo") === true, "hasRepo");
+    fixture.write("a.txt", "a\n");
+    fake.state.quickPickAnswers.push([{ label: "a.txt", value: "a.txt" }]);
+    fake.state.inputAnswers.push("Add a");
+    await fake.state.commands.get("gitext.commit")?.();
+    expect(fixture.git("log", "-1", "--format=%s")).toBe("Add a");
+    expect(fake.state.progressTitles).toContain("GitExt: Commit");
+    // The picker preselected the new file (nothing was staged)
+    const call = fake.state.quickPickCalls[0];
+    expect(call?.options?.["canPickMany"]).toBe(true);
+    expect(JSON.stringify(call?.items)).toContain("a.txt");
+  });
+
+  it("asks a modal confirmation before a hard reset and passes the commit from the webview context menu", async () => {
+    await activate(makeContext());
+    await until(() => fake.state.contexts.get("gitext.hasRepo") === true, "hasRepo");
+    const target = fixture.git("rev-parse", "HEAD~1");
+    fake.state.quickPickAnswers.push({ label: "Hard", value: "hard" });
+    fake.state.warningAnswers.push("Hard Reset");
+    await fake.state.commands.get("gitext.resetCurrentBranch")?.({
+      webviewSection: "grid.commit",
+      id: target,
+    });
+    expect(fake.state.warningMessages[0]).toMatchObject({
+      message: expect.stringContaining("Hard reset"),
+      options: expect.objectContaining({ modal: true }),
+    });
+    expect(fixture.git("rev-parse", "HEAD")).toBe(target);
+  });
+
+  it("copies the hash from the context menu", async () => {
+    await activate(makeContext());
+    await fake.state.commands.get("gitext.copyCommitHash")?.({ id: "abc1234" });
+    expect(fake.state.clipboard).toBe("abc1234");
+  });
+
+  it("selects the active repository from the tree click and opens Browse", async () => {
+    await activate(makeContext());
+    await until(() => fake.state.contexts.get("gitext.hasRepo") === true, "hasRepo");
+    await fake.state.commands.get("gitext.selectActiveRepository")?.(fixture.dir);
+    expect(fake.state.panels).toHaveLength(1);
+  });
+
+  it("opens Browse on the repository of the Source Control row whose GitExt button was clicked", async () => {
+    await activate(makeContext());
+    await until(() => fake.state.contexts.get("gitext.hasRepo") === true, "hasRepo");
+    // VS Code passes the row's `SourceControl`; its root may be spelled with a trailing separator
+    await fake.state.commands.get("gitext.browseRepository")?.({ rootUri: Uri.file(`${fixture.dir}/`) });
+    expect(fake.state.panels).toHaveLength(1);
+    const { services } = connectWebview(fake.state.panels[0] as FakePanel);
+    expect((await services.getState()).activeRepo).toBe(fixture.dir);
+  });
+});

@@ -1,0 +1,686 @@
+/*
+ * Layout glue for the single-view VS Code screen (design-system.html "Screen — VS Code extension").
+ * Everything visual comes from design.css; this file only sizes the root to the webview and adds the few
+ * rules the static design mockup did not need (popover positioning, scrolling regions, focus ring).
+ */
+html,
+body {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  overflow: hidden;
+}
+body {
+  background: var(--content);
+  color: var(--label);
+  font-family: var(--font-ui);
+}
+#root {
+  height: 100%;
+}
+
+.vsc-root {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-width: 520px;
+  background: var(--content);
+  overflow: hidden;
+}
+.vsc-grid-area {
+  display: flex;
+  flex-direction: column;
+  min-height: 120px;
+  overflow: hidden;
+  border-bottom: 1px solid var(--separator);
+}
+.vsc-grid-area-fill {
+  flex: 1;
+  border-bottom: none;
+}
+.vsc-scroll {
+  flex: 1;
+  overflow: auto;
+  position: relative;
+  outline: none;
+}
+.vsc-scroll:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--focus);
+}
+
+.vsc-details-header {
+  height: 30px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  padding: 0 14px;
+  border-bottom: 1px solid var(--separator);
+  background: var(--window);
+}
+.vsc-details-body {
+  position: relative;
+  flex: 1;
+  display: flex;
+  min-height: 0;
+}
+.vsc-details-left {
+  width: var(--vsc-left-width, 420px);
+  flex: none;
+  border-right: 1px solid var(--separator);
+  padding: 14px 18px;
+  overflow: auto;
+}
+.vsc-details-right {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.vsc-files-header {
+  height: 34px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  padding: 0 14px;
+  border-bottom: 1px solid var(--separator);
+}
+.vsc-files-body {
+  flex: 1;
+  overflow: auto;
+  padding: 6px 8px;
+}
+.vsc-files-footer {
+  padding: 8px 14px;
+  border-top: 1px solid var(--separator);
+  display: flex;
+  justify-content: space-between;
+  flex: none;
+}
+
+.vsc-splitter {
+  height: 5px;
+  flex: none;
+  margin-top: -3px;
+  cursor: row-resize;
+  position: relative;
+  z-index: 5;
+}
+.vsc-vsplitter {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 5px;
+  cursor: col-resize;
+  z-index: 5;
+}
+.vsc-vsplitter:hover,
+.vsc-splitter:hover,
+.vsc-splitter-active {
+  background: var(--focus);
+}
+
+.vsc-popover-body {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  z-index: 100;
+  width: 240px;
+}
+.vsc-popover-body-right {
+  left: auto;
+  right: 0;
+}
+.vsc-menu-scroll {
+  max-height: 280px;
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+.vsc-menu-item-indent {
+  padding-left: 21px;
+}
+.vsc-popover-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+}
+
+.vsc-clickable {
+  cursor: pointer;
+}
+.vsc-grow {
+  flex: 1;
+  overflow: hidden;
+  min-width: 0;
+}
+.vsc-ellipsis {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.vsc-center {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.vsc-spinner-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.vsc-toolbar {
+  gap: 8px;
+  padding: 0 14px;
+  flex: none;
+}
+.vsc-banner {
+  margin: 8px 14px 0;
+  flex: none;
+}
+button.btn,
+button.toolbar-pill {
+  font-family: var(--font-ui);
+}
+.vsc-row-time {
+  width: 90px;
+  flex: none;
+}
+.vsc-link {
+  color: var(--accent);
+  text-decoration: none;
+  cursor: pointer;
+  background: none;
+  border: none;
+  padding: 0;
+  font: inherit;
+}
+.vsc-link:hover {
+  text-decoration: underline;
+}
+.vsc-tree-folder-label {
+  color: var(--label);
+}
+.vsc-staged-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--success);
+  flex: none;
+}
+
+/* The design draws pills as <div>s; ours are <button>s, so drop the browser's button chrome (the pressed variant keeps its design border) */
+button.toolbar-pill:not(.toolbar-pill-pressed) {
+  border: 0;
+}
+button.toolbar-pill {
+  cursor: default;
+  text-align: left;
+}
+button.toolbar-pill:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--focus);
+}
+button.toolbar-pill:disabled {
+  color: var(--label-3);
+}
+button.chip-hash {
+  font-family: var(--font-mono);
+  cursor: pointer;
+}
+
+/* The graph cell is an SVG per row (the grid is virtualized); the lane lines may bleed over the row seam */
+.graph-cell {
+  display: block;
+}
+/* Commits outside the active branch fade like their graph; the graph column itself is never faded */
+.grid-row-nonrelative > :not(:first-child) {
+  opacity: 0.5;
+}
+.grid-row-nonrelative.grid-row-selected > :not(:first-child) {
+  opacity: 0.85;
+}
+
+/* The graph cell is shared with the desktop and names the desktop's surface variables */
+:root {
+  --c-content: var(--content);
+  --c-window: var(--window);
+}
+
+/*
+ * The graph column (desktop styles.css): the SVG is always drawn at the width every lane needs; the column
+ * clips it and the content is translated when the user scrolls the graph sideways. A soft blurred edge on
+ * the side that still hides lanes hints that there is more.
+ */
+.graph-scroll-viewport {
+  display: flex;
+  align-items: center;
+  flex: none;
+  height: 100%;
+  position: relative;
+  overflow: hidden;
+}
+.graph-scroll-content {
+  flex: none;
+  display: block;
+}
+.graph-scroll-fade-left,
+.graph-scroll-fade-right {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 16px;
+  pointer-events: none;
+  backdrop-filter: blur(2px);
+  -webkit-backdrop-filter: blur(2px);
+}
+.graph-scroll-fade-left {
+  left: 0;
+  mask-image: linear-gradient(to right, black, transparent);
+  -webkit-mask-image: linear-gradient(to right, black, transparent);
+}
+.graph-scroll-fade-right {
+  right: 0;
+  mask-image: linear-gradient(to left, black, transparent);
+  -webkit-mask-image: linear-gradient(to left, black, transparent);
+}
+/* The header lines up with the rows below it: same side padding and gap between cells */
+.grid-header {
+  gap: var(--space-8);
+  padding: 0 10px;
+}
+.grid-header {
+  align-items: stretch;
+}
+.grid-header > .grid-header-cell {
+  padding: 0;
+  box-sizing: border-box;
+  /* Fill the header's height: a resize handle is as tall as its cell, so it must not shrink to the text */
+  display: flex;
+  align-items: center;
+}
+/* The graph header cell carries the column's resize handle on its right edge */
+.grid-header-graph {
+  position: relative;
+  flex: none;
+}
+.vsc-col-resize {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: -6px;
+  width: 8px;
+  cursor: col-resize;
+  z-index: 2;
+}
+/* A thin divider shows where to grab */
+.vsc-col-resize::after {
+  content: "";
+  position: absolute;
+  top: 6px;
+  bottom: 6px;
+  left: 3px;
+  width: 1px;
+  background: var(--separator-strong);
+}
+.vsc-col-resize:hover::after {
+  width: 2px;
+  left: 3px;
+  background: var(--accent);
+}
+
+/* ---- Grid rows (desktop mac.css "Grid rows") ---- */
+.grid-row {
+  cursor: default;
+  user-select: none;
+  /* The design's transparent 1px bottom border (border-box) left a 31px content box: the graph viewport
+     (overflow hidden) clipped the 32px graph cell, so every lane showed a gap at each row boundary */
+  border-bottom: none;
+}
+.grid-row-alt:not(.grid-row-selected) {
+  background: color-mix(in srgb, var(--label) 2%, transparent);
+}
+.grid-row-authored:not(.grid-row-selected) {
+  background: color-mix(in srgb, var(--accent) 6%, transparent);
+}
+.grid-row-alt:not(.grid-row-selected):hover,
+.grid-row-authored:not(.grid-row-selected):hover {
+  background: var(--control-hover);
+}
+.grid-message {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13.5px;
+}
+.grid-subject {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--label);
+}
+/* "Uncommitted changes  3 files": italic accent, the count a quiet caption */
+.grid-message-uncommitted {
+  font-style: italic;
+  color: var(--accent);
+}
+.grid-uncommitted-count {
+  font-size: 11px;
+  font-style: normal;
+  color: var(--label-2);
+}
+.grid-no-value {
+  color: var(--label-3);
+}
+.vsc-cell {
+  flex: none;
+  overflow: hidden;
+  font-size: 12px;
+  color: var(--label-2);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.grid-author {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.grid-author-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.grid-id {
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  color: var(--label);
+}
+
+/* Column headers: resizable from their left edge (Author, Date, ID) */
+.vsc-header-cell {
+  position: relative;
+  flex: none;
+  box-sizing: border-box;
+  padding: 0 0 0 0;
+}
+.vsc-col-resize-left {
+  left: -6px;
+  right: auto;
+}
+.vsc-context-menu {
+  position: fixed;
+  z-index: 100;
+  width: 180px;
+}
+
+/* Skeleton rows while the first page loads */
+.vsc-skeleton {
+  padding: 8px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.vsc-skeleton-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+/* ---- Find bar ---- */
+.vsc-find-bar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 14px;
+  border-bottom: 1px solid var(--separator);
+  background: var(--window);
+  flex: none;
+}
+.vsc-find-field {
+  flex: 1;
+  max-width: 420px;
+  height: 26px;
+}
+
+/* ---- Commit hover card (desktop styles.css "Commit hover card") ---- */
+.commit-hover-card {
+  position: fixed;
+  z-index: 600;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 360px;
+  max-width: calc(100vw - 16px);
+  padding: 10px 12px;
+  color: var(--label);
+  background: var(--content-raised);
+  border: 1px solid var(--separator);
+  border-radius: 6px;
+  box-shadow: var(--shadow-3);
+  font-size: 12px;
+  pointer-events: none;
+}
+.commit-hover-title {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.commit-hover-author,
+.commit-hover-summary {
+  color: var(--label-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.commit-hover-description {
+  padding-top: 2px;
+  border-top: 1px solid var(--separator);
+}
+.commit-hover-md-heading {
+  font-weight: 600;
+}
+.commit-hover-md-h1 {
+  font-size: 13px;
+}
+.commit-hover-md-h2 {
+  font-size: 12.5px;
+}
+.commit-hover-md-list-item {
+  padding-left: 2px;
+}
+.commit-hover-md-code,
+.commit-hover-id {
+  font-family: var(--font-mono);
+}
+.commit-hover-md-code {
+  padding: 0 3px;
+  font-size: 11px;
+  background: var(--label-4);
+  border-radius: 3px;
+}
+
+/* ---- Toolbar and menus ---- */
+.vsc-toolbar-search {
+  width: 200px;
+  height: 30px;
+  padding: 0 8px;
+  border: 1px solid var(--separator-strong);
+  border-radius: 6px;
+}
+.vsc-pill-badge {
+  height: 14px;
+  min-width: 14px;
+  font-size: 9px;
+  flex: none;
+}
+.vsc-menu-field {
+  display: flex;
+  margin: 2px 0 5px;
+  padding: 0 6px;
+  border: 1px solid var(--separator-strong);
+  border-radius: 5px;
+  height: 24px;
+}
+.vsc-menu-heading {
+  padding: 2px 8px;
+  color: var(--label-3);
+}
+.vsc-menu-icon-space {
+  width: 13px;
+  flex: none;
+}
+
+/* ---- Lower pane ---- */
+.vsc-tabbar {
+  border-bottom: none;
+  height: 30px;
+  align-items: stretch;
+}
+.vsc-tabbar .tabbar-item {
+  height: 30px;
+  background: none;
+  border-top: none;
+  border-left: none;
+  border-right: none;
+  font-family: var(--font-ui);
+  cursor: default;
+}
+.vsc-reopen-details {
+  position: absolute;
+  right: 14px;
+  bottom: 8px;
+}
+.vsc-grid-area {
+  position: relative;
+}
+.vsc-info-line {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+button.vsc-chip-link {
+  border: none;
+  margin-right: 4px;
+  color: var(--accent);
+}
+.vsc-message {
+  margin: 12px 0 0;
+  padding: 10px 12px;
+  white-space: pre-wrap;
+  font-family: var(--font-ui);
+  font-size: 13px;
+  user-select: text;
+}
+.cim-body {
+  color: var(--label-2);
+}
+.vsc-notes {
+  margin-top: 10px;
+  padding: 8px 12px;
+}
+.vsc-pre {
+  margin: 4px 0 0;
+  white-space: pre-wrap;
+  font-family: var(--font-ui);
+  font-size: 12.5px;
+}
+.vsc-contained {
+  margin-top: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.vsc-pill-row {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.vsc-show-all {
+  height: 18px;
+  padding: 0 6px;
+  font-size: 11px;
+}
+.vsc-parent-picker {
+  padding: 1px;
+  margin-right: 8px;
+}
+.vsc-file-tree {
+  padding: 6px 8px;
+}
+
+/* ---- Advanced filter sheet ---- */
+.vsc-sheet {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 460px;
+  max-width: calc(100vw - 32px);
+  max-height: calc(100vh - 32px);
+  overflow: auto;
+}
+.vsc-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.vsc-form-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+.vsc-form-label {
+  width: 96px;
+  flex: none;
+  padding-top: 5px;
+  text-align: right;
+}
+.vsc-form-value {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+.vsc-sheet-input {
+  width: 100%;
+  box-sizing: border-box;
+  font-family: var(--font-ui);
+}
+.vsc-check-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 6px 0 0 106px;
+}
+.vsc-check-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: default;
+}
+
+/* Long branch names stay on one line and end in "..." instead of wrapping over the next row */
+.vsc-menu-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The funnel lights up while any filter narrows the grid, so a working filter is visible at a glance */
+.vsc-filter-active {
+  color: var(--accent);
+  background: var(--fill-2, rgba(127, 127, 127, 0.18));
+}
+
+/* List / Tree toggle: the selected mode is the light chip and the other the dark track (the design's colors
+   swapped), so the active mode reads as lit rather than as a hole in the track */
+.vsc-files-toggle {
+  background: var(--content);
+}
+.vsc-files-toggle .segmented-item-on {
+  background: var(--label-4);
+}

@@ -1,0 +1,1291 @@
+{
+  "name": "gitext",
+  "displayName": "GitExt",
+  "description": "Git Extensions inside VS Code: revision graph, commit details, changed files and safe fetch/pull/push, powered by @gitext/core.",
+  "version": "1.0.1",
+  "publisher": "gitext",
+  "license": "GPL-3.0-only",
+  "private": true,
+  "type": "module",
+  "icon": "media/gitext.png",
+  "categories": [
+    "SCM Providers",
+    "Visualization",
+    "Other"
+  ],
+  "keywords": [
+    "git",
+    "git extensions",
+    "history",
+    "graph",
+    "commit"
+  ],
+  "engines": {
+    "vscode": "^1.101.0",
+    "node": ">=22"
+  },
+  "extensionKind": [
+    "workspace"
+  ],
+  "main": "./dist/host/extension.cjs",
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": "limited",
+      "description": "GitExt runs git only in trusted workspaces: git hooks and configuration can execute code."
+    },
+    "virtualWorkspaces": false
+  },
+  "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "gitext",
+          "title": "GitExt",
+          "icon": "media/gitext.svg"
+        }
+      ]
+    },
+    "views": {
+      "gitext": [
+        {
+          "id": "gitext.repositories",
+          "name": "Repositories",
+          "type": "tree"
+        }
+      ]
+    },
+    "viewsWelcome": [
+      {
+        "view": "gitext.repositories",
+        "contents": "git was not found. Install git 2.43 or newer, or set `gitext.git.path`.\n[Open settings](command:workbench.action.openSettings?%22gitext.git.path%22)",
+        "when": "!gitext.gitFound"
+      },
+      {
+        "view": "gitext.repositories",
+        "contents": "No git repository was found in this workspace.\n[Open repository](command:gitext.openRepository)",
+        "when": "gitext.gitFound && !gitext.hasRepo"
+      }
+    ],
+    "commands": [
+      {
+        "command": "gitext.browse",
+        "title": "Browse",
+        "category": "GitExt",
+        "icon": "$(git-branch)"
+      },
+      {
+        "command": "gitext.browseRepository",
+        "title": "Git Extensions",
+        "category": "GitExt",
+        "icon": "$(git-branch)"
+      },
+      {
+        "command": "gitext.refresh",
+        "title": "Refresh",
+        "category": "GitExt",
+        "icon": "$(refresh)",
+        "enablement": "gitext.hasRepo"
+      },
+      {
+        "command": "gitext.selectActiveRepository",
+        "title": "Select Active Repository…",
+        "category": "GitExt"
+      },
+      {
+        "command": "gitext.openRepository",
+        "title": "Open Repository…",
+        "category": "GitExt"
+      },
+      {
+        "command": "gitext.fetch",
+        "title": "Fetch",
+        "category": "GitExt",
+        "enablement": "gitext.hasRepo"
+      },
+      {
+        "command": "gitext.fetchAll",
+        "title": "Fetch All Remotes",
+        "category": "GitExt",
+        "enablement": "gitext.hasRepo"
+      },
+      {
+        "command": "gitext.fetchPruneAll",
+        "title": "Fetch All Remotes and Prune",
+        "category": "GitExt",
+        "enablement": "gitext.hasRepo"
+      },
+      {
+        "command": "gitext.pull",
+        "title": "Pull (Merge)",
+        "category": "GitExt",
+        "enablement": "gitext.hasRepo"
+      },
+      {
+        "command": "gitext.pullRebase",
+        "title": "Pull (Rebase)",
+        "category": "GitExt",
+        "enablement": "gitext.hasRepo"
+      },
+      {
+        "command": "gitext.push",
+        "title": "Push",
+        "category": "GitExt",
+        "enablement": "gitext.hasRepo"
+      },
+      {
+        "command": "gitext.pushForceWithLease",
+        "title": "Push (Force with Lease)",
+        "category": "GitExt",
+        "enablement": "gitext.hasRepo"
+      },
+      {
+        "command": "gitext.commit",
+        "title": "Commit…",
+        "category": "GitExt",
+        "enablement": "gitext.hasRepo"
+      },
+      {
+        "command": "gitext.commitAmend",
+        "title": "Amend Last Commit…",
+        "category": "GitExt",
+        "enablement": "gitext.hasRepo"
+      },
+      {
+        "command": "gitext.checkoutBranch",
+        "title": "Checkout Branch…",
+        "category": "GitExt",
+        "enablement": "gitext.hasRepo"
+      },
+      {
+        "command": "gitext.createBranch",
+        "title": "Create Branch…",
+        "category": "GitExt",
+        "enablement": "gitext.hasRepo"
+      },
+      {
+        "command": "gitext.checkoutRevision",
+        "title": "Checkout This Commit…",
+        "category": "GitExt"
+      },
+      {
+        "command": "gitext.createBranchAt",
+        "title": "Create New Branch Here…",
+        "category": "GitExt"
+      },
+      {
+        "command": "gitext.createTagAt",
+        "title": "Create New Tag Here…",
+        "category": "GitExt"
+      },
+      {
+        "command": "gitext.cherryPick",
+        "title": "Cherry Pick This Commit…",
+        "category": "GitExt"
+      },
+      {
+        "command": "gitext.revert",
+        "title": "Revert This Commit…",
+        "category": "GitExt"
+      },
+      {
+        "command": "gitext.resetCurrentBranch",
+        "title": "Reset Current Branch to Here…",
+        "category": "GitExt"
+      },
+      {
+        "command": "gitext.merge",
+        "title": "Merge into Current Branch…",
+        "category": "GitExt",
+        "enablement": "gitext.hasRepo"
+      },
+      {
+        "command": "gitext.copyCommitHash",
+        "title": "Copy Commit Hash",
+        "category": "GitExt"
+      },
+      {
+        "command": "gitext.copyCommitSubject",
+        "title": "Copy Message (First Line)",
+        "category": "GitExt"
+      },
+      {
+        "command": "gitext.openChanges",
+        "title": "Open Changes",
+        "category": "GitExt"
+      },
+      {
+        "command": "gitext.openFile",
+        "title": "Open File",
+        "category": "GitExt"
+      },
+      {
+        "command": "gitext.continueOperation",
+        "title": "Continue Operation",
+        "category": "GitExt",
+        "enablement": "gitext.repoState != clean"
+      },
+      {
+        "command": "gitext.abortOperation",
+        "title": "Abort Operation",
+        "category": "GitExt",
+        "enablement": "gitext.repoState != clean"
+      },
+      {
+        "command": "gitext.openSettings",
+        "title": "Open GitExt Settings",
+        "category": "GitExt"
+      },
+      {
+        "command": "gitext.showOutput",
+        "title": "Show Output",
+        "category": "GitExt"
+      },
+      {
+        "command": "gitext.copyShortHash",
+        "title": "Copy Short Commit Hash",
+        "category": "GitExt",
+        "enablement": "gitext.hasRepo"
+      },
+      {
+        "command": "gitext.copyCommitMessage",
+        "title": "Copy Commit Message",
+        "category": "GitExt",
+        "enablement": "gitext.hasRepo"
+      },
+      {
+        "command": "gitext.copyCommitAuthor",
+        "title": "Copy Commit Author",
+        "category": "GitExt",
+        "enablement": "gitext.hasRepo"
+      },
+      {
+        "command": "gitext.copyCommitDate",
+        "title": "Copy Commit Date",
+        "category": "GitExt",
+        "enablement": "gitext.hasRepo"
+      },
+      {
+        "command": "gitext.copyRefName",
+        "title": "Copy Branch or Tag Name",
+        "category": "GitExt",
+        "enablement": "gitext.hasRepo"
+      },
+      {
+        "command": "gitext.copyCommitInfo",
+        "title": "Copy Commit Info",
+        "category": "GitExt",
+        "enablement": "gitext.hasRepo"
+      },
+      {
+        "command": "gitext.checkoutBranchAt",
+        "title": "Checkout Branch…",
+        "category": "GitExt",
+        "enablement": "gitext.hasRepo"
+      },
+      {
+        "command": "gitext.renameBranch",
+        "title": "Rename Branch…",
+        "category": "GitExt",
+        "enablement": "gitext.hasRepo"
+      },
+      {
+        "command": "gitext.deleteBranch",
+        "title": "Delete Branch…",
+        "category": "GitExt",
+        "enablement": "gitext.hasRepo"
+      },
+      {
+        "command": "gitext.resetAnotherBranch",
+        "title": "Reset Another Branch to Here…",
+        "category": "GitExt",
+        "enablement": "gitext.hasRepo"
+      },
+      {
+        "command": "gitext.mergeInto",
+        "title": "Merge into Current Branch…",
+        "category": "GitExt",
+        "enablement": "gitext.hasRepo"
+      },
+      {
+        "command": "gitext.pushBranch",
+        "title": "Push Branch…",
+        "category": "GitExt",
+        "enablement": "gitext.hasRepo"
+      },
+      {
+        "command": "gitext.createTag",
+        "title": "Create Tag…",
+        "category": "GitExt",
+        "enablement": "gitext.hasRepo"
+      },
+      {
+        "command": "gitext.deleteTag",
+        "title": "Delete Tag…",
+        "category": "GitExt",
+        "enablement": "gitext.hasRepo"
+      },
+      {
+        "command": "gitext.createFixupCommit",
+        "title": "Create a Fixup Commit",
+        "category": "GitExt",
+        "enablement": "gitext.hasRepo"
+      },
+      {
+        "command": "gitext.createSquashCommit",
+        "title": "Create a Squash Commit",
+        "category": "GitExt",
+        "enablement": "gitext.hasRepo"
+      },
+      {
+        "command": "gitext.createAmendCommit",
+        "title": "Create an Amend Commit",
+        "category": "GitExt",
+        "enablement": "gitext.hasRepo"
+      },
+      {
+        "command": "gitext.rebase",
+        "title": "Rebase Current Branch on This Commit…",
+        "category": "GitExt",
+        "enablement": "gitext.hasRepo"
+      },
+      {
+        "command": "gitext.archive",
+        "title": "Archive This Commit…",
+        "category": "GitExt",
+        "enablement": "gitext.hasRepo"
+      },
+      {
+        "command": "gitext.editNotes",
+        "title": "Add Notes…",
+        "category": "GitExt",
+        "enablement": "gitext.hasRepo"
+      },
+      {
+        "command": "gitext.goToParent",
+        "title": "Go to Parent Commit",
+        "category": "GitExt",
+        "enablement": "gitext.hasRepo"
+      },
+      {
+        "command": "gitext.goToChild",
+        "title": "Go to Child Commit",
+        "category": "GitExt",
+        "enablement": "gitext.hasRepo"
+      },
+      {
+        "command": "gitext.goToCurrentRevision",
+        "title": "Go to Current Revision",
+        "category": "GitExt",
+        "enablement": "gitext.hasRepo"
+      },
+      {
+        "command": "gitext.goToCommit",
+        "title": "Go to Commit…",
+        "category": "GitExt",
+        "enablement": "gitext.hasRepo"
+      },
+      {
+        "command": "gitext.goToMergeBase",
+        "title": "Go to Merge Base",
+        "category": "GitExt",
+        "enablement": "gitext.hasRepo"
+      },
+      {
+        "command": "gitext.findInList",
+        "title": "Find in Commit List",
+        "category": "GitExt",
+        "enablement": "gitext.hasRepo"
+      },
+      {
+        "command": "gitext.filterForBranch",
+        "title": "Filter for Branch",
+        "category": "GitExt",
+        "enablement": "gitext.hasRepo"
+      },
+      {
+        "command": "gitext.grep",
+        "title": "Find in This Commit's Files…",
+        "category": "GitExt",
+        "enablement": "gitext.hasRepo"
+      },
+      {
+        "command": "gitext.compareSelected",
+        "title": "Compare Selected Commits",
+        "category": "GitExt",
+        "enablement": "gitext.hasRepo"
+      },
+      {
+        "command": "gitext.compareToBranch",
+        "title": "Compare to Branch…",
+        "category": "GitExt",
+        "enablement": "gitext.hasRepo"
+      },
+      {
+        "command": "gitext.compareWithCurrent",
+        "title": "Compare with Current Branch",
+        "category": "GitExt",
+        "enablement": "gitext.hasRepo"
+      },
+      {
+        "command": "gitext.compareToWorkingDirectory",
+        "title": "Compare to Working Directory",
+        "category": "GitExt",
+        "enablement": "gitext.hasRepo"
+      },
+      {
+        "command": "gitext.bisectStart",
+        "title": "Start Bisect",
+        "category": "GitExt",
+        "enablement": "gitext.hasRepo"
+      },
+      {
+        "command": "gitext.bisectGood",
+        "title": "Mark Revision as Good",
+        "category": "GitExt",
+        "enablement": "gitext.hasRepo"
+      },
+      {
+        "command": "gitext.bisectBad",
+        "title": "Mark Revision as Bad",
+        "category": "GitExt",
+        "enablement": "gitext.hasRepo"
+      },
+      {
+        "command": "gitext.bisectSkip",
+        "title": "Skip Revision",
+        "category": "GitExt",
+        "enablement": "gitext.hasRepo"
+      },
+      {
+        "command": "gitext.bisectStop",
+        "title": "Stop Bisect",
+        "category": "GitExt",
+        "enablement": "gitext.hasRepo"
+      },
+      {
+        "command": "gitext.skipOperation",
+        "title": "Skip",
+        "category": "GitExt",
+        "enablement": "gitext.hasRepo"
+      },
+      {
+        "command": "gitext.resolveConflicts",
+        "title": "Resolve Conflicts…",
+        "category": "GitExt",
+        "enablement": "gitext.hasRepo"
+      },
+      {
+        "command": "gitext.resetChanges",
+        "title": "Reset Changes…",
+        "category": "GitExt",
+        "enablement": "gitext.hasRepo"
+      },
+      {
+        "command": "gitext.stage",
+        "title": "Stage",
+        "category": "GitExt",
+        "enablement": "gitext.hasRepo"
+      },
+      {
+        "command": "gitext.unstage",
+        "title": "Unstage",
+        "category": "GitExt",
+        "enablement": "gitext.hasRepo"
+      },
+      {
+        "command": "gitext.discard",
+        "title": "Discard Changes",
+        "category": "GitExt",
+        "enablement": "gitext.hasRepo"
+      },
+      {
+        "command": "gitext.assumeUnchanged",
+        "title": "Assume Unchanged",
+        "category": "GitExt",
+        "enablement": "gitext.hasRepo"
+      },
+      {
+        "command": "gitext.skipWorktree",
+        "title": "Skip Worktree",
+        "category": "GitExt",
+        "enablement": "gitext.hasRepo"
+      },
+      {
+        "command": "gitext.stopTracking",
+        "title": "Stop Tracking",
+        "category": "GitExt",
+        "enablement": "gitext.hasRepo"
+      },
+      {
+        "command": "gitext.addToGitignore",
+        "title": "Add to .gitignore",
+        "category": "GitExt",
+        "enablement": "gitext.hasRepo"
+      },
+      {
+        "command": "gitext.copyFilePath",
+        "title": "Copy Path",
+        "category": "GitExt",
+        "enablement": "gitext.hasRepo"
+      },
+      {
+        "command": "gitext.copyFullFilePath",
+        "title": "Copy Full Path",
+        "category": "GitExt",
+        "enablement": "gitext.hasRepo"
+      },
+      {
+        "command": "gitext.openFileAtRevision",
+        "title": "Open File at This Revision",
+        "category": "GitExt",
+        "enablement": "gitext.hasRepo"
+      },
+      {
+        "command": "gitext.stash",
+        "title": "Stash",
+        "category": "GitExt",
+        "enablement": "gitext.hasRepo"
+      },
+      {
+        "command": "gitext.stashStaged",
+        "title": "Stash Staged",
+        "category": "GitExt",
+        "enablement": "gitext.hasRepo"
+      },
+      {
+        "command": "gitext.createStash",
+        "title": "Create a Stash…",
+        "category": "GitExt",
+        "enablement": "gitext.hasRepo"
+      },
+      {
+        "command": "gitext.stashPop",
+        "title": "Stash Pop",
+        "category": "GitExt",
+        "enablement": "gitext.hasRepo"
+      },
+      {
+        "command": "gitext.manageStashes",
+        "title": "Manage Stashes…",
+        "category": "GitExt",
+        "enablement": "gitext.hasRepo"
+      },
+      {
+        "command": "gitext.openTerminal",
+        "title": "Open in Terminal",
+        "category": "GitExt",
+        "enablement": "gitext.hasRepo"
+      },
+      {
+        "command": "gitext.revealInOS",
+        "title": "Reveal Repository in File Explorer",
+        "category": "GitExt",
+        "enablement": "gitext.hasRepo"
+      },
+      {
+        "command": "gitext.showCommandLog",
+        "title": "Show Command Log",
+        "category": "GitExt"
+      }
+    ],
+    "menus": {
+      "scm/title": [
+        {
+          "command": "gitext.browseRepository",
+          "when": "scmProvider == git",
+          "group": "navigation@-100"
+        }
+      ],
+      "scm/repository": [
+        {
+          "command": "gitext.browseRepository",
+          "when": "scmProvider == git",
+          "group": "inline@-100"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "gitext.browseRepository",
+          "when": "false"
+        },
+        {
+          "command": "gitext.checkoutRevision",
+          "when": "false"
+        },
+        {
+          "command": "gitext.createBranchAt",
+          "when": "false"
+        },
+        {
+          "command": "gitext.createTagAt",
+          "when": "false"
+        },
+        {
+          "command": "gitext.cherryPick",
+          "when": "false"
+        },
+        {
+          "command": "gitext.revert",
+          "when": "false"
+        },
+        {
+          "command": "gitext.resetCurrentBranch",
+          "when": "false"
+        },
+        {
+          "command": "gitext.copyCommitHash",
+          "when": "false"
+        },
+        {
+          "command": "gitext.copyCommitSubject",
+          "when": "false"
+        },
+        {
+          "command": "gitext.openChanges",
+          "when": "false"
+        },
+        {
+          "command": "gitext.openFile",
+          "when": "false"
+        },
+        {
+          "command": "gitext.copyShortHash",
+          "when": "false"
+        },
+        {
+          "command": "gitext.copyCommitMessage",
+          "when": "false"
+        },
+        {
+          "command": "gitext.copyCommitAuthor",
+          "when": "false"
+        },
+        {
+          "command": "gitext.copyCommitDate",
+          "when": "false"
+        },
+        {
+          "command": "gitext.copyRefName",
+          "when": "false"
+        },
+        {
+          "command": "gitext.copyCommitInfo",
+          "when": "false"
+        },
+        {
+          "command": "gitext.checkoutBranchAt",
+          "when": "false"
+        },
+        {
+          "command": "gitext.filterForBranch",
+          "when": "false"
+        },
+        {
+          "command": "gitext.stage",
+          "when": "false"
+        },
+        {
+          "command": "gitext.unstage",
+          "when": "false"
+        },
+        {
+          "command": "gitext.discard",
+          "when": "false"
+        },
+        {
+          "command": "gitext.assumeUnchanged",
+          "when": "false"
+        },
+        {
+          "command": "gitext.skipWorktree",
+          "when": "false"
+        },
+        {
+          "command": "gitext.stopTracking",
+          "when": "false"
+        },
+        {
+          "command": "gitext.addToGitignore",
+          "when": "false"
+        },
+        {
+          "command": "gitext.copyFilePath",
+          "when": "false"
+        },
+        {
+          "command": "gitext.copyFullFilePath",
+          "when": "false"
+        },
+        {
+          "command": "gitext.openFileAtRevision",
+          "when": "false"
+        },
+        {
+          "command": "gitext.goToMergeBase",
+          "when": "false"
+        },
+        {
+          "command": "gitext.compareSelected",
+          "when": "false"
+        },
+        {
+          "command": "gitext.createFixupCommit",
+          "when": "false"
+        },
+        {
+          "command": "gitext.createSquashCommit",
+          "when": "false"
+        },
+        {
+          "command": "gitext.createAmendCommit",
+          "when": "false"
+        },
+        {
+          "command": "gitext.archive",
+          "when": "false"
+        },
+        {
+          "command": "gitext.grep",
+          "when": "false"
+        },
+        {
+          "command": "gitext.compareToBranch",
+          "when": "false"
+        },
+        {
+          "command": "gitext.compareWithCurrent",
+          "when": "false"
+        },
+        {
+          "command": "gitext.compareToWorkingDirectory",
+          "when": "false"
+        },
+        {
+          "command": "gitext.mergeInto",
+          "when": "false"
+        },
+        {
+          "command": "gitext.resetAnotherBranch",
+          "when": "false"
+        },
+        {
+          "command": "gitext.editNotes",
+          "when": "false"
+        },
+        {
+          "command": "gitext.rebase",
+          "when": "false"
+        },
+        {
+          "command": "gitext.pushBranch",
+          "when": "false"
+        }
+      ],
+      "view/title": [
+        {
+          "command": "gitext.browse",
+          "when": "view == gitext.repositories",
+          "group": "navigation@1"
+        },
+        {
+          "command": "gitext.refresh",
+          "when": "view == gitext.repositories && gitext.hasRepo",
+          "group": "navigation@2"
+        }
+      ],
+      "webview/context": [
+        {
+          "command": "gitext.bisectBad",
+          "when": "webviewId == 'gitext.browse' && (webviewSection == 'grid.commit') && gitext.repoState == 'bisecting'",
+          "group": "0_bisect@1"
+        },
+        {
+          "command": "gitext.bisectGood",
+          "when": "webviewId == 'gitext.browse' && (webviewSection == 'grid.commit') && gitext.repoState == 'bisecting'",
+          "group": "0_bisect@2"
+        },
+        {
+          "command": "gitext.bisectSkip",
+          "when": "webviewId == 'gitext.browse' && (webviewSection == 'grid.commit') && gitext.repoState == 'bisecting'",
+          "group": "0_bisect@3"
+        },
+        {
+          "command": "gitext.bisectStop",
+          "when": "webviewId == 'gitext.browse' && (webviewSection == 'grid.commit') && gitext.repoState == 'bisecting'",
+          "group": "0_bisect@4"
+        },
+        {
+          "command": "gitext.pushBranch",
+          "when": "webviewId == 'gitext.browse' && (webviewSection == 'grid.commit') && hasLocalBranch",
+          "group": "2_branch@1"
+        },
+        {
+          "command": "gitext.checkoutBranchAt",
+          "when": "webviewId == 'gitext.browse' && (webviewSection == 'grid.commit') && hasOtherBranch",
+          "group": "2_branch@2"
+        },
+        {
+          "command": "gitext.mergeInto",
+          "when": "webviewId == 'gitext.browse' && (webviewSection == 'grid.commit') && !gitext.isDetached && !isHead",
+          "group": "2_branch@3"
+        },
+        {
+          "command": "gitext.renameBranch",
+          "when": "webviewId == 'gitext.browse' && (webviewSection == 'grid.commit') && hasLocalBranch",
+          "group": "2_branch@4"
+        },
+        {
+          "command": "gitext.deleteBranch",
+          "when": "webviewId == 'gitext.browse' && (webviewSection == 'grid.commit') && hasOtherLocalBranch",
+          "group": "2_branch@5"
+        },
+        {
+          "command": "gitext.resetCurrentBranch",
+          "when": "webviewId == 'gitext.browse' && (webviewSection == 'grid.commit') && !gitext.isDetached",
+          "group": "3_reset@1"
+        },
+        {
+          "command": "gitext.resetAnotherBranch",
+          "when": "webviewId == 'gitext.browse' && (webviewSection == 'grid.commit')",
+          "group": "3_reset@2"
+        },
+        {
+          "command": "gitext.createBranchAt",
+          "when": "webviewId == 'gitext.browse' && (webviewSection == 'grid.commit')",
+          "group": "4_create@1"
+        },
+        {
+          "command": "gitext.createTagAt",
+          "when": "webviewId == 'gitext.browse' && (webviewSection == 'grid.commit')",
+          "group": "4_create@2"
+        },
+        {
+          "command": "gitext.deleteTag",
+          "when": "webviewId == 'gitext.browse' && (webviewSection == 'grid.commit') && hasTag",
+          "group": "4_create@3"
+        },
+        {
+          "command": "gitext.checkoutRevision",
+          "when": "webviewId == 'gitext.browse' && (webviewSection == 'grid.commit')",
+          "group": "5_commit@1"
+        },
+        {
+          "command": "gitext.revert",
+          "when": "webviewId == 'gitext.browse' && (webviewSection == 'grid.commit')",
+          "group": "5_commit@2"
+        },
+        {
+          "command": "gitext.cherryPick",
+          "when": "webviewId == 'gitext.browse' && (webviewSection == 'grid.commit' || webviewSection == 'grid.commit.multi')",
+          "group": "5_commit@3"
+        },
+        {
+          "command": "gitext.archive",
+          "when": "webviewId == 'gitext.browse' && (webviewSection == 'grid.commit')",
+          "group": "5_commit@4"
+        },
+        {
+          "submenu": "gitext.grid.copy",
+          "when": "webviewId == 'gitext.browse' && (webviewSection == 'grid.commit' || webviewSection == 'grid.commit.multi')",
+          "group": "1_copy@1"
+        },
+        {
+          "submenu": "gitext.grid.advanced",
+          "when": "webviewId == 'gitext.browse' && (webviewSection == 'grid.commit')",
+          "group": "6_more@1"
+        },
+        {
+          "submenu": "gitext.grid.navigate",
+          "when": "webviewId == 'gitext.browse' && (webviewSection == 'grid.commit' || webviewSection == 'grid.commit.multi')",
+          "group": "6_more@2"
+        },
+        {
+          "submenu": "gitext.grid.view",
+          "when": "webviewId == 'gitext.browse' && (webviewSection == 'grid.commit')",
+          "group": "6_more@3"
+        },
+        {
+          "submenu": "gitext.grid.compare",
+          "when": "webviewId == 'gitext.browse' && (webviewSection == 'grid.commit' || webviewSection == 'grid.commit.multi')",
+          "group": "6_more@4"
+        },
+        {
+          "command": "gitext.commit",
+          "when": "webviewId == 'gitext.browse' && (webviewSection == 'grid.artificial' || webviewSection == 'grid.index')",
+          "group": "1_commit@1"
+        },
+        {
+          "command": "gitext.stash",
+          "when": "webviewId == 'gitext.browse' && (webviewSection == 'grid.artificial')",
+          "group": "2_stash@1"
+        },
+        {
+          "command": "gitext.stashStaged",
+          "when": "webviewId == 'gitext.browse' && (webviewSection == 'grid.index')",
+          "group": "2_stash@2"
+        },
+        {
+          "command": "gitext.resetChanges",
+          "when": "webviewId == 'gitext.browse' && (webviewSection == 'grid.artificial')",
+          "group": "3_reset@1"
+        },
+        {
+          "command": "gitext.openChanges",
+          "when": "webviewId == 'gitext.browse' && (webviewSection == 'files.worktree' || webviewSection == 'files.index' || webviewSection == 'files.commit' || webviewSection == 'files.range')",
+          "group": "1_open@1"
+        },
+        {
+          "command": "gitext.openFileAtRevision",
+          "when": "webviewId == 'gitext.browse' && (webviewSection == 'files.commit' || webviewSection == 'files.range' || webviewSection == 'files.tree') && !isDeleted",
+          "group": "1_open@2"
+        },
+        {
+          "command": "gitext.openFile",
+          "when": "webviewId == 'gitext.browse' && (webviewSection == 'files.worktree' || webviewSection == 'files.index' || webviewSection == 'files.commit' || webviewSection == 'files.range' || webviewSection == 'files.tree') && !isDeleted",
+          "group": "1_open@3"
+        },
+        {
+          "command": "gitext.stage",
+          "when": "webviewId == 'gitext.browse' && (webviewSection == 'files.worktree')",
+          "group": "2_stage@1"
+        },
+        {
+          "command": "gitext.unstage",
+          "when": "webviewId == 'gitext.browse' && (webviewSection == 'files.index')",
+          "group": "2_stage@2"
+        },
+        {
+          "command": "gitext.discard",
+          "when": "webviewId == 'gitext.browse' && (webviewSection == 'files.worktree')",
+          "group": "2_stage@3"
+        },
+        {
+          "command": "gitext.addToGitignore",
+          "when": "webviewId == 'gitext.browse' && (webviewSection == 'files.worktree') && isUntracked",
+          "group": "3_track@1"
+        },
+        {
+          "command": "gitext.assumeUnchanged",
+          "when": "webviewId == 'gitext.browse' && (webviewSection == 'files.worktree') && !isUntracked",
+          "group": "3_track@2"
+        },
+        {
+          "command": "gitext.skipWorktree",
+          "when": "webviewId == 'gitext.browse' && (webviewSection == 'files.worktree') && !isUntracked",
+          "group": "3_track@3"
+        },
+        {
+          "command": "gitext.stopTracking",
+          "when": "webviewId == 'gitext.browse' && (webviewSection == 'files.worktree' || webviewSection == 'files.index') && !isUntracked",
+          "group": "3_track@4"
+        },
+        {
+          "command": "gitext.copyFilePath",
+          "when": "webviewId == 'gitext.browse' && (webviewSection == 'files.worktree' || webviewSection == 'files.index' || webviewSection == 'files.commit' || webviewSection == 'files.range' || webviewSection == 'files.tree')",
+          "group": "4_copy@1"
+        },
+        {
+          "command": "gitext.copyFullFilePath",
+          "when": "webviewId == 'gitext.browse' && (webviewSection == 'files.worktree' || webviewSection == 'files.index' || webviewSection == 'files.commit' || webviewSection == 'files.range' || webviewSection == 'files.tree')",
+          "group": "4_copy@2"
+        },
+        {
+          "command": "gitext.copyCommitInfo",
+          "when": "webviewId == 'gitext.browse' && (webviewSection == 'commitInfo')",
+          "group": "1_copy@1"
+        },
+        {
+          "command": "gitext.copyCommitHash",
+          "when": "webviewId == 'gitext.browse' && (webviewSection == 'commitInfo')",
+          "group": "1_copy@2"
+        },
+        {
+          "command": "gitext.editNotes",
+          "when": "webviewId == 'gitext.browse' && (webviewSection == 'commitInfo')",
+          "group": "2_notes@1"
+        }
+      ],
+      "gitext.grid.copy": [
+        {
+          "command": "gitext.copyCommitHash",
+          "group": "1@1"
+        },
+        {
+          "command": "gitext.copyShortHash",
+          "group": "1@2",
+          "when": "webviewSection == 'grid.commit'"
+        },
+        {
+          "command": "gitext.copyCommitSubject",
+          "group": "1@3"
+        },
+        {
+          "command": "gitext.copyCommitMessage",
+          "group": "1@4",
+          "when": "webviewSection == 'grid.commit'"
+        },
+        {
+          "command": "gitext.copyCommitAuthor",
+          "group": "1@5",
+          "when": "webviewSection == 'grid.commit'"
+        },
+        {
+          "command": "gitext.copyCommitDate",
+          "group": "1@6",
+          "when": "webviewSection == 'grid.commit'"
+        },
+        {
+          "command": "gitext.copyRefName",
+          "group": "2@1",
+          "when": "webviewSection == 'grid.commit' && hasRef"
+        }
+      ],
+      "gitext.grid.advanced": [
+        {
+          "command": "gitext.createFixupCommit",
+          "group": "1@1"
+        },
+        {
+          "command": "gitext.createSquashCommit",
+          "group": "1@2"
+        },
+        {
+          "command": "gitext.createAmendCommit",
+          "group": "1@3"
+        },
+        {
+          "command": "gitext.rebase",
+          "group": "2@1",
+          "when": "!gitext.isDetached"
+        }
+      ],
+      "gitext.grid.navigate": [
+        {
+          "command": "gitext.goToParent",
+          "group": "1@1",
+          "when": "webviewSection == 'grid.commit'"
+        },
+        {
+          "command": "gitext.goToChild",
+          "group": "1@2",
+          "when": "webviewSection == 'grid.commit'"
+        },
+        {
+          "command": "gitext.goToCurrentRevision",
+          "group": "1@3"
+        },
+        {
+          "command": "gitext.goToCommit",
+          "group": "1@4"
+        },
+        {
+          "command": "gitext.goToMergeBase",
+          "group": "2@1",
+          "when": "webviewSection == 'grid.commit.multi'"
+        }
+      ],
+      "gitext.grid.view": [
+        {
+          "command": "gitext.grep",
+          "group": "1@1"
+        }
+      ],
+      "gitext.grid.compare": [
+        {
+          "command": "gitext.compareSelected",
+          "group": "1@1",
+          "when": "webviewSection == 'grid.commit.multi'"
+        },
+        {
+          "command": "gitext.compareToBranch",
+          "group": "1@2",
+          "when": "webviewSection == 'grid.commit'"
+        },
+        {
+          "command": "gitext.compareWithCurrent",
+          "group": "1@3",
+          "when": "webviewSection == 'grid.commit'"
+        },
+        {
+          "command": "gitext.compareToWorkingDirectory",
+          "group": "1@4",
+          "when": "webviewSection == 'grid.commit'"
+        }
+      ]
+    },
+    "keybindings": [
+      {
+        "command": "gitext.browse",
+        "key": "ctrl+alt+g b",
+        "mac": "cmd+alt+g b"
+      },
+      {
+        "command": "gitext.commit",
+        "key": "ctrl+alt+g c",
+        "mac": "cmd+alt+g c",
+        "when": "gitext.hasRepo"
+      },
+      {
+        "command": "gitext.pull",
+        "key": "ctrl+alt+g l",
+        "mac": "cmd+alt+g l",
+        "when": "gitext.hasRepo"
+      },
+      {
+        "command": "gitext.push",
+        "key": "ctrl+alt+g p",
+        "mac": "cmd+alt+g p",
+        "when": "gitext.hasRepo"
+      },
+      {
+        "command": "gitext.fetch",
+        "key": "ctrl+alt+g f",
+        "mac": "cmd+alt+g f",
+        "when": "gitext.hasRepo"
+      },
+      {
+        "command": "gitext.checkoutBranch",
+        "key": "ctrl+alt+g .",
+        "mac": "cmd+alt+g .",
+        "when": "gitext.hasRepo"
+      },
+      {
+        "command": "gitext.stash",
+        "key": "ctrl+alt+g s",
+        "mac": "cmd+alt+g s",
+        "when": "gitext.hasRepo"
+      },
+      {
+        "command": "gitext.refresh",
+        "key": "f5",
+        "mac": "cmd+r",
+        "when": "gitext.browseFocused"
+      },
+      {
+        "command": "gitext.goToCommit",
+        "key": "ctrl+g",
+        "mac": "cmd+g",
+        "when": "gitext.browseFocused"
+      },
+      {
+        "command": "gitext.findInList",
+        "key": "ctrl+f",
+        "mac": "cmd+f",
+        "when": "gitext.browseFocused"
+      },
+      {
+        "command": "gitext.cherryPick",
+        "key": "ctrl+shift+c",
+        "mac": "cmd+shift+c",
+        "when": "gitext.browseFocused"
+      },
+      {
+        "command": "gitext.revert",
+        "key": "ctrl+shift+r",
+        "mac": "cmd+shift+r",
+        "when": "gitext.browseFocused"
+      }
+    ],
+    "configuration": {
+      "title": "GitExt",
+      "properties": {
+        "gitext.git.path": {
+          "type": "string",
+          "default": "",
+          "description": "Path of the git executable. Empty: GitExt looks for git on PATH and in the usual install folders."
+        },
+        "gitext.repositoryScanMaxDepth": {
+          "type": "number",
+          "default": 1,
+          "minimum": 0,
+          "maximum": 5,
+          "description": "How many folder levels below each workspace folder are searched for nested git repositories."
+        },
+        "gitext.repositoryScanIgnoredFolders": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [
+            "node_modules"
+          ],
+          "description": "Folder names skipped while searching for nested repositories."
+        },
+        "gitext.browse.openOnStartup": {
+          "type": "boolean",
+          "default": false,
+          "description": "Open the GitExt Browse panel when a repository is found."
+        },
+        "gitext.statusBar.enabled": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show the repository and branch in the status bar."
+        },
+        "gitext.outputChannel.showOnError": {
+          "type": "boolean",
+          "default": true,
+          "description": "Reveal the GitExt output when a git operation fails."
+        }
+      }
+    },
+    "submenus": [
+      {
+        "id": "gitext.grid.copy",
+        "label": "Copy to Clipboard"
+      },
+      {
+        "id": "gitext.grid.advanced",
+        "label": "Advanced"
+      },
+      {
+        "id": "gitext.grid.navigate",
+        "label": "Navigate"
+      },
+      {
+        "id": "gitext.grid.view",
+        "label": "View"
+      },
+      {
+        "id": "gitext.grid.compare",
+        "label": "Compare"
+      }
+    ]
+  },
+  "scripts": {
+    "build": "node esbuild.mjs",
+    "watch": "node esbuild.mjs --watch",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "lint": "eslint \"src/**/*.{ts,tsx}\"",
+    "test": "vitest run",
+    "check:isolation": "node scripts/check-isolation.mjs",
+    "package": "pnpm build && node scripts/build-package-readme.mjs && vsce package --no-dependencies --skip-license --allow-missing-repository --readme-path dist/README.package.md --no-rewrite-relative-links -o gitext.vsix"
+  },
+  "dependencies": {
+    "@gitext/core": "workspace:*",
+    "@gitext/node": "workspace:*",
+    "@gitext/protocol": "workspace:*",
+    "@gitext/tokens": "workspace:*"
+  },
+  "devDependencies": {
+    "@testing-library/react": "^16.0.1",
+    "@types/node": "^22.9.0",
+    "@types/react": "^18.3.12",
+    "@types/react-dom": "^18.3.1",
+    "@types/vscode": "~1.101.0",
+    "@vscode/vsce": "^3.2.0",
+    "esbuild": "^0.24.0",
+    "jsdom": "^25.0.1",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "typescript": "^5.6.3",
+    "vitest": "^2.1.4"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/sun1211/git_extension.git",
+    "directory": "apps/vscode"
+  }
+}

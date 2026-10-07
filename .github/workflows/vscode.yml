@@ -1,0 +1,65 @@
+name: VS Code extension
+
+# Builds, tests and packages apps/vscode. Kept separate from ci.yml so the extension plan never edits the
+# desktop workflow (isolation rule I1). The isolation guard (I7) runs on every pull request.
+on:
+  push:
+    branches: [main]
+    paths: ["apps/vscode/**", "packages/**", ".github/workflows/vscode.yml"]
+  pull_request:
+    paths: ["apps/vscode/**", "packages/**", "docs/plan/03-vscode/**", ".github/workflows/vscode.yml"]
+
+concurrency:
+  group: vscode-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  isolation:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - run: git fetch origin main
+      - run: node apps/vscode/scripts/check-isolation.mjs origin/main
+
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-14]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # The extension consumes the packages through their built output
+      - run: pnpm --filter ./apps/vscode^... build
+      - run: git config --global user.email ci@example.com && git config --global user.name CI
+      - run: pnpm --filter ./apps/vscode typecheck
+      - run: pnpm --filter ./apps/vscode lint
+      - run: pnpm --filter ./apps/vscode test
+      - run: pnpm lint:render
+      - run: pnpm boundaries
+
+  package:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter ./apps/vscode^... build
+      - run: pnpm --filter ./apps/vscode package
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gitext-vsix
+          path: apps/vscode/gitext.vsix

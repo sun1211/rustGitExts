@@ -1,0 +1,119 @@
+/**
+ * The "GitExt: Browse" webview panel (V3-01, V3-10): the single-view layout of the design screen. One
+ * panel per window; its services are the typed `VsCodeServices` served over a `PostMessageTransport`,
+ * and host events (state/repo changes) are pushed to it as protocol event frames.
+ */
+import * as vscode from "vscode";
+import { publishEvent, serveServices, type ServiceMap } from "@gitext/protocol";
+import { createPostMessageTransport } from "../../shared/post-message-transport.js";
+import { HOST_EVENTS, type VsCodeServices } from "../../shared/service-contract.js";
+import type { Emitter } from "../events.js";
+import { buildWebviewHtml, createNonce } from "./html.js";
+
+export const BROWSE_VIEW_TYPE = "gitext.browse";
+
+/** A host-side event the panel forwards to the webview. */
+export interface HostEvent {
+  readonly name: (typeof HOST_EVENTS)[keyof typeof HOST_EVENTS];
+  readonly payload: unknown;
+}
+
+export interface BrowsePanelDeps {
+  readonly extensionUri: vscode.Uri;
+  readonly services: VsCodeServices;
+  readonly events: Emitter<HostEvent>;
+  readonly onFocusChanged: (focused: boolean) => void;
+}
+
+export class BrowsePanelManager implements vscode.WebviewPanelSerializer {
+  private readonly deps: BrowsePanelDeps;
+  private panel: vscode.WebviewPanel | undefined;
+
+  constructor(deps: BrowsePanelDeps) {
+    this.deps = deps;
+  }
+
+  /** Reveals the panel, creating it on first use. */
+  show(): void {
+    if (this.panel !== undefined) {
+      this.panel.reveal(undefined, false);
+      return;
+    }
+    const panel = vscode.window.createWebviewPanel(
+      BROWSE_VIEW_TYPE,
+      "GitExt",
+      vscode.ViewColumn.Active,
+      this.panelOptions(),
+    );
+    this.attach(panel);
+  }
+
+  /** Called by VS Code after a window reload for a panel that was open: the webview is wired up again. */
+  deserializeWebviewPanel(panel: vscode.WebviewPanel): Promise<void> {
+    // A second restored panel would split the single-view layout: close the extra one
+    if (this.panel !== undefined) {
+      panel.dispose();
+      return Promise.resolve();
+    }
+    this.attach(panel);
+    return Promise.resolve();
+  }
+
+  dispose(): void {
+    this.panel?.dispose();
+  }
+
+  private panelOptions(): vscode.WebviewPanelOptions & vscode.WebviewOptions {
+    return {
+      enableScripts: true,
+      // The grid keeps its scroll position and selection while the tab is in the background
+      retainContextWhenHidden: true,
+      localResourceRoots: [vscode.Uri.joinPath(this.deps.extensionUri, "dist", "webview")],
+    };
+  }
+
+  private attach(panel: vscode.WebviewPanel): void {
+    this.panel = panel;
+    panel.webview.options = this.panelOptions();
+    panel.title = "GitExt";
+    panel.iconPath = vscode.Uri.joinPath(this.deps.extensionUri, "media", "gitext.svg");
+    panel.webview.html = this.html(panel.webview);
+
+    const transport = createPostMessageTransport({
+      post: (message) => void panel.webview.postMessage(message),
+      listen: (handler) => {
+        const subscription = panel.webview.onDidReceiveMessage(handler);
+        return () => subscription.dispose();
+      },
+    });
+    // The typed services object is a `ServiceMap` of async methods; `serveServices` never exposes anything else
+    const stopServing = serveServices(this.deps.services as unknown as ServiceMap, transport);
+    const stopEvents = this.deps.events.subscribe((event) =>
+      publishEvent(transport, event.name, event.payload),
+    );
+    const focus = panel.onDidChangeViewState((change) =>
+      this.deps.onFocusChanged(change.webviewPanel.active),
+    );
+    this.deps.onFocusChanged(panel.active);
+
+    panel.onDidDispose(() => {
+      stopServing();
+      stopEvents();
+      focus.dispose();
+      this.deps.onFocusChanged(false);
+      this.panel = undefined;
+    });
+  }
+
+  private html(webview: vscode.Webview): string {
+    const dist = vscode.Uri.joinPath(this.deps.extensionUri, "dist", "webview");
+    return buildWebviewHtml({
+      cspSource: webview.cspSource,
+      nonce: createNonce(),
+      scriptUri: webview.asWebviewUri(vscode.Uri.joinPath(dist, "index.js")).toString(),
+      styleUri: webview.asWebviewUri(vscode.Uri.joinPath(dist, "index.css")).toString(),
+      title: "GitExt",
+      initialState: { route: "browse" },
+    });
+  }
+}
