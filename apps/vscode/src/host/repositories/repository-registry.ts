@@ -3,7 +3,8 @@
  * discovery results, the *active* repository, the core `RepositorySession` of the active one and its
  * file watcher, and fans change events out to the status bar, trees and webviews.
  */
-import type { RepoChangedReason, RepositorySession, WorkspaceService } from "@gitext/core/services";
+import { nodeFileSystem } from "@gitext/node";
+import { ensureCommitGraph, type RepoChangedReason, type RepositorySession, type WorkspaceService } from "@gitext/core/services";
 import { Emitter, type Disposer } from "../events.js";
 import type { DiscoveredRepository } from "./discovery.js";
 import { watchRepoForChanges } from "./repo-watcher.js";
@@ -78,6 +79,8 @@ export class RepositoryRegistry {
     if (path !== undefined) {
       const opened = this.workspace.openRepository(path);
       this.session = opened;
+      // Background: git's commit-graph makes every history page ~15× faster on a large repository
+      void ensureCommitGraph(opened, nodeFileSystem);
       this.stopWatching = this.watch(opened);
       this.stopBus = opened.bus.onChanged((event) =>
         this.onDidChangeRepo.emit({ path: event.repoId, reason: event.reason }),
@@ -98,6 +101,9 @@ export class RepositoryRegistry {
   }
 
   private releaseSession(): void {
+    // The session stays cached in the workspace, but its open `git log` streams (one per query, idle between
+    // pages) are stopped: switching between many repositories must not leave a git process behind for each
+    this.session?.revisions.dispose();
     this.stopWatching?.();
     this.stopBus?.();
     this.stopWatching = undefined;

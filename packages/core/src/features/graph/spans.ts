@@ -259,44 +259,79 @@ function firstJoinRow(rows: readonly GraphRow[], toRow: number, lane: number, ed
 function isBlocked(context: BlockContext, fromRow: number, fromLane: number, toRow: number, toLane: number): boolean {
   const { rows, yOf, gap } = context;
   const startY = yOf(fromRow);
-  const points = sampleCurve(fromLane, toLane, yOf(toRow) - startY);
+  const height = yOf(toRow) - startY;
+  // Lane of the node drawn at each row offset along the curve (`undefined`: none to keep clear of).
+  // Every drawn row sits at its own whole offset, so one slot per offset holds all of them.
+  const nodeLanes: (number | undefined)[] = new Array<number | undefined>(height + 1);
   for (let row = fromRow + 1; row < toRow; row += 1) {
-    if (isNearNode(points, yOf(row) - startY, rows[row]?.lane)) {
-      return true;
-    }
+    nodeLanes[yOf(row) - startY] = rows[row]?.lane;
   }
   // The gap's own dots, when the curve crosses it
   if (gap !== undefined && fromRow < gap.beforeRow && toRow >= gap.beforeRow) {
     for (let offset = 0; offset < gap.rows; offset += 1) {
-      if (isNearNode(points, gap.beforeRow + offset - startY, gap.lane)) {
-        return true;
-      }
+      nodeLanes[gap.beforeRow + offset - startY] = gap.lane;
     }
   }
   // The end row's own node is the target when it sits in `toLane`; any other node there is in the way
   const end = rows[toRow]?.lane;
-  return end !== toLane && isNearNode(points, yOf(toRow) - startY, end);
-}
-
-function isNearNode(points: readonly (readonly [number, number])[], rowOffset: number, lane: number | undefined): boolean {
-  if (lane === undefined) {
-    return false;
+  if (end !== toLane) {
+    nodeLanes[height] = end;
   }
-  return points.some(([x, y]) => Math.abs(y - rowOffset) <= NODE_REACH && Math.abs(x - lane) < NODE_CLEARANCE);
+  return isNearAnyNode(fromLane, toLane, height, nodeLanes);
 }
 
 /**
- * Points (lane, row offset) along the span's curve: a cubic Bézier with vertical tangents at both
- * ends and its control points halfway down — the exact shape the renderer draws.
+ * Whether a sample of the curve comes within the clearance of a node. A sample can only be within
+ * `NODE_REACH` (< half a row) of the one row offset nearest to it, so each sample is checked against
+ * that row's node alone instead of against every row in between (this check runs for every candidate
+ * length of every wide lane change, which made it most of the time spent laying out a long history).
  */
-function sampleCurve(fromLane: number, toLane: number, rows: number): readonly (readonly [number, number])[] {
-  const points: [number, number][] = [];
+function isNearAnyNode(fromLane: number, toLane: number, height: number, nodeLanes: readonly (number | undefined)[]): boolean {
+  const ys = getCurveYs(height);
   for (let step = 0; step <= CURVE_SAMPLES; step += 1) {
-    const t = step / CURVE_SAMPLES;
-    const u = 1 - t;
-    const ease = 3 * u * t * t + t * t * t;
-    const y = 3 * u * u * t * (rows / 2) + 3 * u * t * t * (rows / 2) + t * t * t * rows;
-    points.push([fromLane + (toLane - fromLane) * ease, y]);
+    const y = ys[step] as number;
+    const offset = Math.round(y);
+    // Between two rows: too far from either node
+    if (Math.abs(y - offset) > NODE_REACH) {
+      continue;
+    }
+    const lane = nodeLanes[offset];
+    if (lane === undefined) {
+      continue;
+    }
+    const x = fromLane + (toLane - fromLane) * (CURVE_EASE[step] as number);
+    if (Math.abs(x - lane) < NODE_CLEARANCE) {
+      return true;
+    }
   }
-  return points;
+  return false;
+}
+
+/**
+ * The curve's samples, split into what depends on its shape alone: a cubic Bézier with vertical
+ * tangents at both ends and its control points halfway down — the exact shape the renderer draws. At
+ * sample `t` the lane is `fromLane + (toLane - fromLane) * CURVE_EASE[t]` and the row offset is
+ * `getCurveYs(rows)[t]`; both use the same arithmetic as when they were computed per point, so the
+ * clearance decisions (and with them the spans) are bit-for-bit the same.
+ */
+const CURVE_EASE: readonly number[] = Array.from({ length: CURVE_SAMPLES + 1 }, (_, step) => {
+  const t = step / CURVE_SAMPLES;
+  const u = 1 - t;
+  return 3 * u * t * t + t * t * t;
+});
+
+/** Row offsets of the samples of a curve `rows` rows tall, by height (a handful of heights ever occur). */
+const curveYsByHeight = new Map<number, readonly number[]>();
+
+function getCurveYs(rows: number): readonly number[] {
+  let ys = curveYsByHeight.get(rows);
+  if (ys === undefined) {
+    ys = Array.from({ length: CURVE_SAMPLES + 1 }, (_, step) => {
+      const t = step / CURVE_SAMPLES;
+      const u = 1 - t;
+      return 3 * u * u * t * (rows / 2) + 3 * u * t * t * (rows / 2) + t * t * t * rows;
+    });
+    curveYsByHeight.set(rows, ys);
+  }
+  return ys;
 }

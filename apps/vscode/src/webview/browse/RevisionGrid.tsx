@@ -8,8 +8,10 @@
  * (`data-vscode-context` on each row), so every entry is a `gitext.*` command.
  */
 import {
+  memo,
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -129,7 +131,23 @@ export function formatFileCount(count: number): string {
   return count === 1 ? "1 file" : `${count} files`;
 }
 
+/** Each commit entry's graph view, made once (see `toCommitEntry`): kept rows keep their objects. */
+const graphEntries = new WeakMap<GridEntry, GraphEntry>();
+
 function toGraphEntry(entry: GridEntry): GraphEntry {
+  const cached = graphEntries.get(entry);
+  if (cached !== undefined) {
+    return cached;
+  }
+  const built = buildGraphEntry(entry);
+  // The working-tree rows are rebuilt with every status change; only commits are worth keeping
+  if (entry.kind === "commit") {
+    graphEntries.set(entry, built);
+  }
+  return built;
+}
+
+function buildGraphEntry(entry: GridEntry): GraphEntry {
   if (entry.kind !== "commit") {
     return { kind: entry.kind, id: entryId(entry), parentIds: [], graph: undefined, hasRefs: false };
   }
@@ -173,8 +191,18 @@ export function rowClass(style: RowStyle): string {
   return classes.join(" ");
 }
 
+/**
+ * What every row reads besides its own entry. Built with `useMemo` from only the inputs rows show, and
+ * its handlers are stable, so a scroll step (which moves the window by a row) renders just the row
+ * entering it: the others are memoized `GridEntryRow`s whose props did not change.
+ */
 interface GridContext {
-  readonly props: RevisionGridProps;
+  readonly appearance: AppearanceModel;
+  readonly columns: ColumnLayout;
+  readonly selectedIds: readonly string[];
+  readonly currentBranch: string | undefined;
+  readonly headId: string | undefined;
+  readonly now: Date;
   readonly model: GraphModel;
   readonly selected: ReadonlySet<string>;
   /** Width every lane needs: the SVG is always drawn this wide. */
@@ -186,6 +214,7 @@ interface GridContext {
   readonly onGraphWheel: (event: ReactWheelEvent<HTMLDivElement>) => void;
   readonly onRowClick: (id: string, event: ReactMouseEvent<HTMLDivElement>) => void;
   readonly onRowContextMenu: (id: string) => void;
+  readonly onActivate: (id: string) => void;
   readonly onHoverStart: (row: GridRowModel, element: HTMLElement) => void;
   readonly onHoverEnd: () => void;
 }
@@ -249,12 +278,8 @@ function renderColumnCells(
   context: GridContext,
   cells: Readonly<Record<ColumnId, ReactElement>>,
 ): readonly ReactElement[] {
-  return visibleColumns(context.props.columns).map((id) => (
-    <div
-      key={id}
-      className={`vsc-cell vsc-cell-${id}`}
-      style={{ width: `${context.props.columns.widths[id]}px` }}
-    >
+  return visibleColumns(context.columns).map((id) => (
+    <div key={id} className={`vsc-cell vsc-cell-${id}`} style={{ width: `${context.columns.widths[id]}px` }}>
       {cells[id]}
     </div>
   ));
@@ -276,21 +301,20 @@ function renderWorkingRow(
   const style: RowStyle = {
     isSelected,
     isNonRelative: false,
-    isAlternate: context.props.appearance.alternateRows && index % 2 === 0,
+    isAlternate: context.appearance.alternateRows && index % 2 === 0,
     isAuthored: false,
     isUncommitted: true,
   };
   return (
     <div
-      key={id}
       className={rowClass(style)}
       data-testid={`row-${id}`}
       data-vscode-context={JSON.stringify(
-        contextData(entry, context.props.selectedIds, context.props.currentBranch, context.props.headId),
+        contextData(entry, context.selectedIds, context.currentBranch, context.headId),
       )}
       onClick={(event) => context.onRowClick(id, event)}
       onContextMenu={() => context.onRowContextMenu(id)}
-      onDoubleClick={() => context.props.onActivate(id)}
+      onDoubleClick={() => context.onActivate(id)}
       role="option"
       aria-selected={isSelected}
     >
@@ -309,30 +333,28 @@ function isNonRelativeRow(model: GraphModel, row: GridRowModel): boolean {
 }
 
 function renderCommitRow(context: GridContext, row: GridRowModel, index: number): ReactElement {
-  const { props } = context;
+  const { appearance } = context;
   const isSelected = context.selected.has(row.id);
   const entry: GridEntry = { kind: "commit", row };
   const style: RowStyle = {
     isSelected,
-    isNonRelative: props.appearance.dimText && isNonRelativeRow(context.model, row),
-    isAlternate: props.appearance.alternateRows && index % 2 === 0,
+    isNonRelative: appearance.dimText && isNonRelativeRow(context.model, row),
+    isAlternate: appearance.alternateRows && index % 2 === 0,
     // "Highlight authored revisions": commits by the configured `user.email`
     isAuthored:
-      props.appearance.authorEmail !== undefined &&
-      row.authorEmail.toLowerCase() === props.appearance.authorEmail,
+      appearance.authorEmail !== undefined && row.authorEmail.toLowerCase() === appearance.authorEmail,
     isUncommitted: false,
   };
   return (
     <div
-      key={row.id}
       className={rowClass(style)}
       data-testid={`row-${row.id}`}
       data-vscode-context={JSON.stringify(
-        contextData(entry, props.selectedIds, props.currentBranch, props.headId),
+        contextData(entry, context.selectedIds, context.currentBranch, context.headId),
       )}
       onClick={(event) => context.onRowClick(row.id, event)}
       onContextMenu={() => context.onRowContextMenu(row.id)}
-      onDoubleClick={() => props.onActivate(row.id)}
+      onDoubleClick={() => context.onActivate(row.id)}
       role="option"
       aria-selected={isSelected}
     >
@@ -361,7 +383,7 @@ function renderCommitRow(context: GridContext, row: GridRowModel, index: number)
         ),
         date: (
           <span className="grid-date">
-            {formatGridDate(row.authorUnixTime, props.appearance.dateFormat, props.now)}
+            {formatGridDate(row.authorUnixTime, appearance.dateFormat, context.now)}
           </span>
         ),
         id: <code className="grid-id">{row.shortId}</code>,
@@ -370,12 +392,19 @@ function renderCommitRow(context: GridContext, row: GridRowModel, index: number)
   );
 }
 
-function renderEntry(context: GridContext, entry: GridEntry, index: number): ReactElement {
+interface GridEntryRowProps {
+  readonly context: GridContext;
+  readonly entry: GridEntry;
+  readonly index: number;
+}
+
+/** One row, memoized on its entry, its position and the shared context (see `GridContext`). */
+const GridEntryRow = memo(function GridEntryRow({ context, entry, index }: GridEntryRowProps): ReactElement {
   if (entry.kind === "commit") {
     return renderCommitRow(context, entry.row, index);
   }
   return renderWorkingRow(context, entry, index);
-}
+});
 
 const SKELETON_WIDTHS = ["70%", "45%", "60%", "35%", "55%", "40%", "65%"];
 
@@ -505,7 +534,8 @@ export function RevisionGrid(props: RevisionGridProps): ReactElement {
   );
   const hoverTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
-  const width = getGraphWidth(model, GRAPH_STYLE);
+  // Scans every loaded row: once per model, not on every scroll step
+  const width = useMemo(() => getGraphWidth(model, GRAPH_STYLE), [model]);
   // At least one lane, so a line stays visible and the resize handle stays grabbable (as the desktop)
   const minColumnWidth = getGraphColumnWidth(1, GRAPH_STYLE);
   const columnWidth = getColumnWidth(props.graphWidth, width, minColumnWidth, viewportWidth);
@@ -534,21 +564,35 @@ export function RevisionGrid(props: RevisionGridProps): ReactElement {
       props.onSelectionChange(ids);
     }
   };
-  const onRowClick = (id: string, event: ReactMouseEvent<HTMLDivElement>): void => {
-    const change = clickSelection(entries, props.selectedIds, anchor ?? props.selectedIds[0], id, {
+  // The row handlers read the latest committed values through this ref, so they keep one identity and the
+  // memoized rows are not all rendered again whenever the anchor or the parent's callbacks change. Set
+  // after commit, not while rendering: a render React has not committed (it may never) must not be what a
+  // click on the rows on screen acts on.
+  const latest = useRef({ props, entries, anchor, selected });
+  useLayoutEffect(() => {
+    latest.current = { props, entries, anchor, selected };
+  });
+  const onRowClick = useCallback((id: string, event: ReactMouseEvent<HTMLDivElement>): void => {
+    const current = latest.current;
+    const selectedIds = current.props.selectedIds;
+    const change = clickSelection(current.entries, selectedIds, current.anchor ?? selectedIds[0], id, {
       toggle: isToggleKey(event),
       range: event.shiftKey,
     });
     setAnchor(change.anchor);
-    select(change.ids);
-  };
-  // Right-clicking outside the selection selects that row first (standard list behaviour), so the menu acts on it
-  const onRowContextMenu = (id: string): void => {
-    if (!selected.has(id)) {
-      setAnchor(id);
-      select([id]);
+    if (change.ids.length > 0) {
+      current.props.onSelectionChange(change.ids);
     }
-  };
+  }, []);
+  // Right-clicking outside the selection selects that row first (standard list behaviour), so the menu acts on it
+  const onRowContextMenu = useCallback((id: string): void => {
+    const current = latest.current;
+    if (!current.selected.has(id)) {
+      setAnchor(id);
+      current.props.onSelectionChange([id]);
+    }
+  }, []);
+  const onActivate = useCallback((id: string): void => latest.current.props.onActivate(id), []);
   const endHover = useCallback(() => {
     clearTimeout(hoverTimer.current);
     setHover(undefined);
@@ -562,20 +606,49 @@ export function RevisionGrid(props: RevisionGridProps): ReactElement {
   }, []);
   useEffect(() => () => clearTimeout(hoverTimer.current), []);
 
-  const context: GridContext = {
-    props,
-    model,
-    selected,
-    width,
-    columnWidth,
-    graphScroll,
-    graphMaxScroll,
-    onGraphWheel: handleGraphWheel,
-    onRowClick,
-    onRowContextMenu,
-    onHoverStart: startHover,
-    onHoverEnd: endHover,
-  };
+  const { appearance, columns, selectedIds, currentBranch, headId, now } = props;
+  const context = useMemo<GridContext>(
+    () => ({
+      appearance,
+      columns,
+      selectedIds,
+      currentBranch,
+      headId,
+      now,
+      model,
+      selected,
+      width,
+      columnWidth,
+      graphScroll,
+      graphMaxScroll,
+      onGraphWheel: handleGraphWheel,
+      onRowClick,
+      onRowContextMenu,
+      onActivate,
+      onHoverStart: startHover,
+      onHoverEnd: endHover,
+    }),
+    [
+      appearance,
+      columns,
+      selectedIds,
+      currentBranch,
+      headId,
+      now,
+      model,
+      selected,
+      width,
+      columnWidth,
+      graphScroll,
+      graphMaxScroll,
+      handleGraphWheel,
+      onRowClick,
+      onRowContextMenu,
+      onActivate,
+      startHover,
+      endHover,
+    ],
+  );
 
   // Track the real viewport size (layout is unknown on the first render)
   useEffect(() => {
@@ -713,7 +786,9 @@ export function RevisionGrid(props: RevisionGridProps): ReactElement {
         {renderEmpty(props, entries.length)}
         <div style={{ height: `${entries.length * ROW_HEIGHT}px`, position: "relative" }}>
           <div style={{ position: "absolute", top: `${start * ROW_HEIGHT}px`, left: 0, right: 0 }}>
-            {entries.slice(start, end).map((entry, offset) => renderEntry(context, entry, start + offset))}
+            {entries.slice(start, end).map((entry, offset) => (
+              <GridEntryRow key={entryId(entry)} context={context} entry={entry} index={start + offset} />
+            ))}
           </div>
         </div>
         {renderFooter(props)}

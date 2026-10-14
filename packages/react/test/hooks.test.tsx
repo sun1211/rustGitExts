@@ -2,7 +2,9 @@ import { describe, expect, it, vi } from "vitest";
 import { renderHook, waitFor } from "@testing-library/react";
 import { createElement, type ReactNode } from "react";
 import { GitExtProvider, type GitExtClient, type GitExtServices } from "../src/context.js";
-import { useOperation, useStatus } from "../src/hooks.js";
+import type { GitRevision, ObjectId } from "@gitext/core/domain";
+import type { GraphRow } from "@gitext/core/features";
+import { mergeRevisionPage, useOperation, useStatus } from "../src/hooks.js";
 
 function makeClient(services: Partial<GitExtServices>): { client: GitExtClient; emit: (name: string, payload?: unknown) => void } {
   const listeners = new Set<(name: string, payload: unknown) => void>();
@@ -111,5 +113,27 @@ describe("useStatus repoChanged coalescing", () => {
     emit("repoChanged", { reason: "watcher" });
     await settle(400);
     expect(getStatus).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("mergeRevisionPage (incremental useRevisions pages)", () => {
+  const revisions = [{ objectId: "a" }, { objectId: "b" }, { objectId: "c" }] as unknown as readonly GitRevision[];
+  const graph = [{ objectId: "a" }, { objectId: "b" }, { objectId: "c" }] as unknown as readonly GraphRow[];
+  const base = { revisions, graph, headId: "a" as ObjectId };
+
+  it("keeps the base's first `reused` rows and appends the rows sent", () => {
+    const merged = mergeRevisionPage(base, { revisions: [{ objectId: "d" }] as unknown as readonly GitRevision[], graph: [{ objectId: "d" }] as unknown as readonly GraphRow[], headId: "a" as ObjectId, reused: 2 });
+    expect(merged.revisions.map((revision) => revision.objectId)).toEqual(["a", "b", "d"]);
+    expect(merged.graph.map((row) => row.objectId)).toEqual(["a", "b", "d"]);
+    expect(merged.revisions[0]).toBe(revisions[0]);
+  });
+
+  it("returns the base itself when nothing changed", () => {
+    expect(mergeRevisionPage(base, { revisions: [], graph: [], headId: "a" as ObjectId, reused: 3 })).toBe(base);
+  });
+
+  it("takes a full page as it is", () => {
+    const page = { revisions: revisions.slice(0, 1), graph: graph.slice(0, 1) };
+    expect(mergeRevisionPage(base, page)).toEqual(page);
   });
 });

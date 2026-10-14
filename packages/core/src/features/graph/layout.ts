@@ -76,72 +76,245 @@ interface Priority {
 
 /**
  * Lays out `revisions` (must already be in the order `git log` produced — children before
- * parents) into lanes. Pure and incremental-friendly: callers append new batches by re-running
- * with the previous batch's tail (Original: "incremental append", architect §4.3).
+ * parents) into lanes. Pure; `IncrementalGraphLayout` gives the same rows for a growing history
+ * without laying out the rows it already has again.
  */
 export function layoutRevisionGraph(revisions: readonly GitRevision[], colorCount: number = DEFAULT_GRAPH_COLOR_COUNT, options: GraphLayoutOptions = {}): readonly GraphRow[] {
-  // `lanes[i]` holds the id this lane is waiting to see next (its next expected commit), or
-  // `undefined` for a free lane a later revision may reuse.
-  const lanes: (ObjectId | undefined)[] = [];
-  // Color slot of each lane, kept in step with `lanes`
-  const laneColors: (number | undefined)[] = [];
+  const state: LayoutState = { lanes: [], laneColors: [], priority: buildPriority(revisions, options.priorityId) };
   const rows: GraphRow[] = [];
-  const priority = buildPriority(revisions, options.priorityId);
-
   for (const revision of revisions) {
-    const parentIds = revision.parentIds ?? [];
-    const isOnPriorityLine = priority.chain.has(revision.objectId);
-    // Lanes that waited beside the active line for this commit end here, bending into its node
-    const joinLanes = isOnPriorityLine ? lanes.flatMap((id, lane) => (id === revision.objectId && lane !== PRIORITY_LANE ? [lane] : [])) : [];
-    const joinColors = joinLanes.map((lane) => laneColors[lane] ?? 0);
-    for (const lane of joinLanes) {
-      lanes[lane] = undefined;
-      laneColors[lane] = undefined;
-    }
-    const isBranchTip = isOnPriorityLine ? lanes[PRIORITY_LANE] !== revision.objectId : lanes.indexOf(revision.objectId) === -1;
-    // A fresh branch tip has no established lane yet, so prefer allocating it right next to where its
-    // first parent is already expected (rather than the first free slot / a new column at the far end).
-    // Otherwise the edge that joins the two lanes when the parent is reached (`connectParents`' "sibling
-    // already expects this parent" case) has to bend across however many lanes happen to sit between an
-    // arbitrarily-placed tip and that target, instead of a short hop — the long diagonal this fixes.
-    const ownLaneHint = isBranchTip ? getLaneHint(lanes, parentIds[0]) : undefined;
-    // The active line always sits in its reserved lane
-    const ownLane = isOnPriorityLine ? PRIORITY_LANE : findOrAllocateLane(lanes, priority, revision.objectId, ownLaneHint);
-    // A branch tip starts a new colored line; anything else continues the color of the line above
-    if (isBranchTip) {
-      laneColors[ownLane] = colorForBranchTip(revision, seedOf(revision.objectId) ^ seedOf(parentIds[0] ?? ""), colorCount, neighborColors(lanes, laneColors, ownLane));
-    }
-    const nodeColor = laneColors[ownLane] ?? 0;
-    // Snapshot which other lanes are occupied *before* this row's own parent-connection mutates
-    // them, so the renderer knows which columns need a plain pass-through line at this row.
-    const passThroughLanes = lanes.reduce<number[]>((acc, id, index) => {
-      if (id !== undefined && index !== ownLane) {
-        acc.push(index);
-      }
-      return acc;
-    }, []);
-
-    const passThroughColors = passThroughLanes.map((lane) => laneColors[lane] ?? 0);
-    // Advance the active line before connecting parents, so this commit's first parent is the one
-    // lane 0 waits for next. When the line ends here (root, or its parent is beyond the loaded page)
-    // lane 0 is an ordinary lane again from now on.
-    if (isOnPriorityLine) {
-      priority.chain.delete(revision.objectId);
-      if (parentIds[0] === undefined || !priority.chain.has(parentIds[0])) {
-        priority.chain.clear();
-      }
-    }
-    const { parentLanes, parentColors } = connectParents(lanes, laneColors, priority, ownLane, nodeColor, parentIds, colorCount);
-
-    // A root commit (no parents) frees its lane immediately; nothing will ever arrive in it.
-    if (parentIds.length === 0) {
-      lanes[ownLane] = undefined;
-      laneColors[ownLane] = undefined;
-    }
-
-    rows.push({ objectId: revision.objectId, lane: ownLane, parentLanes, laneCount: Math.max(highestActiveLane(lanes), ...joinLanes.map((lane) => lane + 1)), isBranchTip, passThroughLanes, nodeColor, parentColors, passThroughColors, joinLanes, joinColors });
+    rows.push(layoutRow(state, revision, colorCount));
   }
   return rows;
+}
+
+/** Everything the layout carries from one row to the next. */
+interface LayoutState {
+  /**
+   * `lanes[i]` holds the id this lane is waiting to see next (its next expected commit), or
+   * `undefined` for a free lane a later revision may reuse.
+   */
+  readonly lanes: (ObjectId | undefined)[];
+  /** Color slot of each lane, kept in step with `lanes`. */
+  readonly laneColors: (number | undefined)[];
+  readonly priority: Priority;
+}
+
+/** The state right before the row at `index`: where an `IncrementalGraphLayout` picks up again. */
+interface LayoutCheckpoint {
+  readonly index: number;
+  readonly lanes: readonly (ObjectId | undefined)[];
+  readonly laneColors: readonly (number | undefined)[];
+}
+
+/**
+ * `layoutRevisionGraph` for a history that grows at the end (the grid's "load more", or the same
+ * history read again after a refresh): rows already laid out are kept — the very same objects — and
+ * only the rest is laid out, so a page costs what it adds instead of the whole history so far.
+ *
+ * A row depends only on the rows above it, with one exception: the active line (`priorityId`). Its
+ * ids are known only as far as the history is loaded, and where it leaves the loaded rows (its next
+ * commit is not read yet) lane 0 is given back to other branches — which a longer history, where the
+ * line goes on, would not do. So the state is saved right before that row ("fragile" row), and a
+ * longer history is laid out again from there; with no such row, from the end. The result is always
+ * exactly `layoutRevisionGraph`'s.
+ */
+export class IncrementalGraphLayout {
+  private readonly colorCount: number;
+  private revisions: readonly GitRevision[] = [];
+  private rows: readonly GraphRow[] = [];
+  private priorityId: ObjectId | undefined;
+  /** The state after the last row (resuming from the end), unless a fragile row came first. */
+  private state: LayoutState | undefined;
+  private checkpoint: LayoutCheckpoint | undefined;
+  /**
+   * The active line's commit was not among the revisions: every row was laid out without the reserved
+   * lane, which a history that does include it would reserve from the very first row.
+   */
+  private isPriorityMissing = false;
+
+  constructor(colorCount: number = DEFAULT_GRAPH_COLOR_COUNT) {
+    this.colorCount = colorCount;
+  }
+
+  /** The rows of `revisions`, reusing the rows of the previous call's revisions that `revisions` starts with. */
+  layout(revisions: readonly GitRevision[], options: GraphLayoutOptions = {}): readonly GraphRow[] {
+    const from = this.resumeIndex(revisions, options.priorityId);
+    const state = this.stateAt(from, revisions, options.priorityId);
+    if (from === 0) {
+      this.isPriorityMissing = options.priorityId !== undefined && state.priority.chain.size === 0;
+    }
+    // Recorded again from `from` on: the row saved last time may not be fragile any more, and a later one may be
+    this.checkpoint = undefined;
+    const rows: GraphRow[] = this.rows.slice(0, from);
+    for (let index = from; index < revisions.length; index += 1) {
+      const revision = revisions[index] as GitRevision;
+      // The first row whose layout a longer history could change: keep the state right before it
+      if (this.checkpoint === undefined && isFragileRow(state.priority, revision)) {
+        this.checkpoint = { index, lanes: [...state.lanes], laneColors: [...state.laneColors] };
+      }
+      rows.push(layoutRow(state, revision, this.colorCount));
+    }
+    this.revisions = revisions;
+    this.rows = rows;
+    this.priorityId = options.priorityId;
+    this.state = state;
+    return rows;
+  }
+
+  /** How many leading rows of the last layout hold for `revisions` (0: lay it all out again). */
+  private resumeIndex(revisions: readonly GitRevision[], priorityId: ObjectId | undefined): number {
+    if (priorityId !== this.priorityId || this.state === undefined || this.isPriorityMissing) {
+      return 0;
+    }
+    const from = this.checkpoint?.index ?? this.revisions.length;
+    if (revisions.length < from) {
+      return 0;
+    }
+    for (let index = 0; index < from; index += 1) {
+      if (!isSameRevisionForLayout(this.revisions[index] as GitRevision, revisions[index] as GitRevision)) {
+        return 0;
+      }
+    }
+    return from;
+  }
+
+  /** The state to lay out from row `from` on: fresh, the saved checkpoint, or the end of the last layout. */
+  private stateAt(from: number, revisions: readonly GitRevision[], priorityId: ObjectId | undefined): LayoutState {
+    if (from === 0) {
+      return { lanes: [], laneColors: [], priority: buildPriority(revisions, priorityId) };
+    }
+    const checkpoint = this.checkpoint;
+    if (checkpoint !== undefined && checkpoint.index === from) {
+      // The fragile row is on the active line: the line still to come starts with it, now as far as
+      // the longer history reaches
+      const rest = revisions.slice(from);
+      return { lanes: [...checkpoint.lanes], laneColors: [...checkpoint.laneColors], priority: buildPriority(rest, rest[0]?.objectId) };
+    }
+    // No fragile row: the active line is complete (or there is none), and the state goes on as it was
+    return this.state as LayoutState;
+  }
+}
+
+/** A row on the active line whose next commit is not loaded: the line leaves the loaded history here. */
+function isFragileRow(priority: Priority, revision: GitRevision): boolean {
+  const firstParent = revision.parentIds?.[0];
+  return priority.chain.has(revision.objectId) && firstParent !== undefined && !priority.chain.has(firstParent);
+}
+
+/** Two reads of the same commit as far as the layout cares: id, parents, and the refs that color a branch tip. */
+function isSameRevisionForLayout(a: GitRevision, b: GitRevision): boolean {
+  if (a === b) {
+    return true;
+  }
+  return a.objectId === b.objectId && isSameList(a.parentIds ?? NO_PARENTS, b.parentIds ?? NO_PARENTS) && isSameRefNames(a, b);
+}
+
+function isSameList(a: readonly string[], b: readonly string[]): boolean {
+  return a.length === b.length && a.every((item, index) => item === b[index]);
+}
+
+function isSameRefNames(a: GitRevision, b: GitRevision): boolean {
+  const refsA = a.refs ?? [];
+  const refsB = b.refs ?? [];
+  return refsA.length === refsB.length && refsA.every((ref, index) => ref.kind === refsB[index]?.kind && ref.name === refsB[index]?.name);
+}
+
+/** Lays out one revision against `state`, advancing it to the next row. */
+function layoutRow(state: LayoutState, revision: GitRevision, colorCount: number): GraphRow {
+  const { lanes, laneColors, priority } = state;
+  const parentIds = revision.parentIds ?? NO_PARENTS;
+  const isOnPriorityLine = priority.chain.has(revision.objectId);
+  // Lanes that waited beside the active line for this commit end here, bending into its node
+  const joinLanes = isOnPriorityLine ? findJoinLanes(lanes, revision.objectId) : NO_LANES;
+  const joinColors = joinLanes.length === 0 ? NO_LANES : joinLanes.map((lane) => laneColors[lane] ?? 0);
+  for (const lane of joinLanes) {
+    lanes[lane] = undefined;
+    laneColors[lane] = undefined;
+  }
+  // The lane already waiting for this commit (looked up once: it decides both the tip flag and the lane)
+  const waitingLane = isOnPriorityLine ? -1 : waitingLaneOf(lanes, revision.objectId);
+  const isBranchTip = isOnPriorityLine ? lanes[PRIORITY_LANE] !== revision.objectId : waitingLane === -1;
+  // A fresh branch tip has no established lane yet, so prefer allocating it right next to where its
+  // first parent is already expected (rather than the first free slot / a new column at the far end).
+  // Otherwise the edge that joins the two lanes when the parent is reached (`connectParents`' "sibling
+  // already expects this parent" case) has to bend across however many lanes happen to sit between an
+  // arbitrarily-placed tip and that target, instead of a short hop — the long diagonal this fixes.
+  const ownLaneHint = isBranchTip ? getLaneHint(lanes, parentIds[0]) : undefined;
+  // The active line always sits in its reserved lane; anything else keeps the lane waiting for it, or gets one
+  const ownLane = getOwnLane(isOnPriorityLine, waitingLane, lanes, priority, ownLaneHint);
+  // A branch tip starts a new colored line; anything else continues the color of the line above
+  if (isBranchTip) {
+    laneColors[ownLane] = colorForBranchTip(revision, seedOf(revision.objectId) ^ seedOf(parentIds[0] ?? ""), colorCount, neighborColors(lanes, laneColors, ownLane));
+  }
+  const nodeColor = laneColors[ownLane] ?? 0;
+  // Snapshot which other lanes are occupied *before* this row's own parent-connection mutates
+  // them, so the renderer knows which columns need a plain pass-through line at this row.
+  const passThroughLanes: number[] = [];
+  const passThroughColors: number[] = [];
+  for (let lane = 0; lane < lanes.length; lane += 1) {
+    if (lanes[lane] !== undefined && lane !== ownLane) {
+      passThroughLanes.push(lane);
+      passThroughColors.push(laneColors[lane] ?? 0);
+    }
+  }
+  // Advance the active line before connecting parents, so this commit's first parent is the one
+  // lane 0 waits for next. When the line ends here (root, or its parent is beyond the loaded page)
+  // lane 0 is an ordinary lane again from now on.
+  if (isOnPriorityLine) {
+    priority.chain.delete(revision.objectId);
+    if (parentIds[0] === undefined || !priority.chain.has(parentIds[0])) {
+      priority.chain.clear();
+    }
+  }
+  const { parentLanes, parentColors } = connectParents(lanes, laneColors, priority, ownLane, nodeColor, parentIds, colorCount);
+
+  // A root commit (no parents) frees its lane immediately; nothing will ever arrive in it.
+  if (parentIds.length === 0) {
+    lanes[ownLane] = undefined;
+    laneColors[ownLane] = undefined;
+  }
+
+  return { objectId: revision.objectId, lane: ownLane, parentLanes, laneCount: getLaneCount(lanes, joinLanes), isBranchTip, passThroughLanes, nodeColor, parentColors, passThroughColors, joinLanes, joinColors };
+}
+
+/**
+ * Shared by every row without joins (nearly all of them): a long history would otherwise hold two
+ * empty arrays per commit. Rows are read-only, so sharing one is safe.
+ */
+const NO_LANES: readonly number[] = [];
+const NO_PARENTS: readonly ObjectId[] = [];
+
+/** Lanes other than the reserved one waiting for `objectId` (lines joining the active line's commit). */
+function findJoinLanes(lanes: readonly (ObjectId | undefined)[], objectId: ObjectId): readonly number[] {
+  let found: number[] | undefined;
+  for (let lane = PRIORITY_LANE + 1; lane < lanes.length; lane += 1) {
+    if (lanes[lane] === objectId) {
+      found ??= [];
+      found.push(lane);
+    }
+  }
+  return found ?? NO_LANES;
+}
+
+/** The revision's lane: the reserved one for the active line, the lane already waiting for it, or a newly allocated one. */
+function getOwnLane(isOnPriorityLine: boolean, waitingLane: number, lanes: (ObjectId | undefined)[], priority: Priority, hint: number | undefined): number {
+  if (isOnPriorityLine) {
+    return PRIORITY_LANE;
+  }
+  if (waitingLane !== -1) {
+    return waitingLane;
+  }
+  return allocateLane(lanes, priority, hint);
+}
+
+/** Width in lanes at this row: every lane still waiting for a commit, and the lanes that just joined its node. */
+function getLaneCount(lanes: readonly (ObjectId | undefined)[], joinLanes: readonly number[]): number {
+  let count = highestActiveLane(lanes);
+  for (const lane of joinLanes) {
+    count = Math.max(count, lane + 1);
+  }
+  return count;
 }
 
 /** The active line's ids (first parents from `priorityId`, as far as they are loaded). */

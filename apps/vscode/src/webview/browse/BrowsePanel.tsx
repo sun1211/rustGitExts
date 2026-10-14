@@ -4,7 +4,15 @@
  * own diff editor, opened from the file lists). It owns selection, filter and layout (view state); all data
  * comes from the host through the hooks, and all actions are `gitext.*` commands (G4).
  */
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactElement } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactElement,
+} from "react";
 import {
   DEFAULT_REVISION_FILTER,
   isFilterActive,
@@ -404,7 +412,12 @@ function renderDetails(
       >
         <div className="vsc-details-header">
           <div className="tabbar vsc-tabbar" role="tablist" aria-label="Details">
-            <button className="tabbar-item tabbar-item-on" role="tab" aria-selected={true} data-testid="tab-commit">
+            <button
+              className="tabbar-item tabbar-item-on"
+              role="tab"
+              aria-selected={true}
+              data-testid="tab-commit"
+            >
               Commit
             </button>
           </div>
@@ -501,7 +514,10 @@ export function BrowsePanel(props: BrowsePanelProps): ReactElement {
   const [reveal, setReveal] = useState<RevealTarget | undefined>(undefined);
   // One counter for every reveal; the ones the panel made on its own (the HEAD jump) are remembered so a miss is silent
   const revealNonce = useRef(0);
-  const automaticReveals = useRef(new Set<number>());
+  /** Automatic reveals (the HEAD jump) by nonce, with the count of user picks when each was requested. */
+  const automaticReveals = useRef(new Map<number, number>());
+  /** Rows the user picked in the grid so far: an automatic jump arriving after a pick must not replace it. */
+  const userPicks = useRef(0);
   const feed = useRevisionFeed(view.filter, state?.activeRepo, historyToken, reveal);
   const [isDragging, setIsDragging] = useState(false);
   const [isAdvancedOpen, setIsAdvancedOpen] = useState(false);
@@ -527,8 +543,12 @@ export function BrowsePanel(props: BrowsePanelProps): ReactElement {
     },
     [services],
   );
+  // The selection as last set, known at once (a state update only lands with the next render): the default
+  // selection below must never replace a row the user clicked in the same moment the first page arrived
+  const selectionRef = useRef(view.selectedIds);
   const selectRows = useCallback(
     (ids: readonly string[]) => {
+      selectionRef.current = ids;
       updateView({ selectedIds: ids });
       // The host keeps the selection for palette commands and keybindings (cherry-pick, revert…)
       void services.setSelection(selectedCommitIds(ids)).catch(ignoreFailure);
@@ -539,6 +559,8 @@ export function BrowsePanel(props: BrowsePanelProps): ReactElement {
   // Automatic selections (HEAD jump, default selection) go through `selectRows` and never open it.
   const pickRows = useCallback(
     (ids: readonly string[]) => {
+      selectionRef.current = ids;
+      userPicks.current += 1;
       updateView({ selectedIds: ids, ...(ids.length > 0 ? { detailsOpen: true } : {}) });
       void services.setSelection(selectedCommitIds(ids)).catch(ignoreFailure);
     },
@@ -554,13 +576,10 @@ export function BrowsePanel(props: BrowsePanelProps): ReactElement {
   );
   const openLink = useCallback((url: string) => void services.openLink(url).catch(ignoreFailure), [services]);
   // A commit picked by link (parent, child) or command: selected at once when loaded, else loaded first
-  const revealCommit = useCallback(
-    (id: string) => {
-      revealNonce.current += 1;
-      setReveal({ id, nonce: revealNonce.current });
-    },
-    [],
-  );
+  const revealCommit = useCallback((id: string) => {
+    revealNonce.current += 1;
+    setReveal({ id, nonce: revealNonce.current });
+  }, []);
 
   // Double-click: a working row opens the commit flow; a commit opens its details (and the pane, if closed)
   const activateRow = (id: string): void => {
@@ -611,12 +630,17 @@ export function BrowsePanel(props: BrowsePanelProps): ReactElement {
       return;
     }
     handledReveal.current = status.nonce;
+    const picksAtRequest = automaticReveals.current.get(status.nonce);
     if (status.kind === "loaded") {
+      // The user picked a row since the HEAD jump was asked for (the page was still settling): theirs wins
+      if (picksAtRequest !== undefined && picksAtRequest !== userPicks.current) {
+        return;
+      }
       selectRows([status.id]);
       return;
     }
     // The automatic HEAD jump stays quiet when HEAD is filtered out; only a requested commit is reported
-    if (automaticReveals.current.has(status.nonce)) {
+    if (picksAtRequest !== undefined) {
       return;
     }
     setNotice("That revision is not in the list with the current filter.");
@@ -649,7 +673,7 @@ export function BrowsePanel(props: BrowsePanelProps): ReactElement {
     refreshFromToken.current = undefined;
     // Loads deeper history when HEAD is beyond the first page, then selects it and the grid scrolls to it
     revealNonce.current += 1;
-    automaticReveals.current.add(revealNonce.current);
+    automaticReveals.current.set(revealNonce.current, userPicks.current);
     setReveal({ id: headId, nonce: revealNonce.current });
   }, [headKey, feed.headId, feed.rows, historyToken, view.filter.reflog]);
 
@@ -662,6 +686,10 @@ export function BrowsePanel(props: BrowsePanelProps): ReactElement {
     // HEAD is still being loaded by the HEAD jump: selecting the newest commit meanwhile would read its
     // details only to drop them a moment later
     if (primary !== undefined || state?.activeRepo === undefined || feed.isHeadPending || feed.isLoading) {
+      return;
+    }
+    // A row was picked after this render (the user clicked while the first page was landing): keep it
+    if (selectionRef.current.length > 0) {
       return;
     }
     // Nothing has been read yet: choosing now would pick a working row before HEAD's row exists

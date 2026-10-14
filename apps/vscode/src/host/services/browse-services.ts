@@ -6,7 +6,7 @@
  * Reads go straight to core services; every write is a `gitext.*` command run by the command layer, so
  * the webview can never reach git directly (CLAUDE.md rule 2).
  */
-import type { GitItemStatus, ObjectId } from "@gitext/core/domain";
+import type { GitItemStatus, GitRef, ObjectId } from "@gitext/core/domain";
 import {
   classifyBranchFamily,
   findRevisionLinks,
@@ -16,7 +16,7 @@ import {
   type AppSettings,
 } from "@gitext/core/features";
 import type { DiffNumstatEntry } from "@gitext/core/git";
-import type { RepositorySession } from "@gitext/core/services";
+import type { RepositorySession, RevisionPageBase } from "@gitext/core/services";
 import type {
   AppearanceModel,
   BranchOptionModel,
@@ -25,6 +25,7 @@ import type {
   CommitDetailModel,
   FileTarget,
   RevisionLinkModel,
+  RevisionPageBaseModel,
   RevisionPageModel,
   RevisionRequest,
   TreeEntryModel,
@@ -146,11 +147,42 @@ export async function workingChanges(session: RepositorySession): Promise<Change
 /** Deepest history `locateRevision` reads (ids only): the webview asks for at most a few pages past what it has. */
 const MAX_LOCATE_LIMIT = 50_000;
 
+/** The refs the rows of a page were labeled with, by page token (see `getRevisions`). */
+interface PageRefs {
+  readonly token: string;
+  readonly refsKey: string;
+}
+
+/**
+ * Everything a row's ref badges are built from. Core reuses rows by comparing commits and lanes, which
+ * do not include the refs the host joins in: a page whose refs changed since (a new tag, a checkout)
+ * must be sent whole, or the webview would keep the old badges on the rows it reuses.
+ */
+function refsKeyOf(refs: readonly GitRef[], currentBranch: string | undefined): string {
+  return `${currentBranch ?? ""}\n${refs.map((ref) => `${ref.completeName} ${ref.objectId}`).join("\n")}`;
+}
+
+/**
+ * The webview's base, if well-formed (it comes from the webview, which is not trusted). Checked as unknown data:
+ * webview messages travel as JSON, so a base the webview left `undefined` arrives here as `null`.
+ */
+function toPageBase(base: unknown): RevisionPageBase | undefined {
+  if (typeof base !== "object" || base === null) {
+    return undefined;
+  }
+  const { token, count } = base as { readonly token?: unknown; readonly count?: unknown };
+  if (typeof token !== "string" || typeof count !== "number" || !Number.isInteger(count) || count < 0) {
+    return undefined;
+  }
+  return { token, count };
+}
+
 export function createBrowseServices(deps: BrowseServicesDeps): VsCodeServices {
+  let lastPageRefs: PageRefs | undefined;
   return {
     getState: () => deps.getState(),
 
-    async getRevisions(request: RevisionRequest): Promise<RevisionPageModel> {
+    async getRevisions(request: RevisionRequest, base?: RevisionPageBaseModel): Promise<RevisionPageModel> {
       const session = requireSession(deps);
       // Validated before any git runs: a bad branch or path filter is reported, not passed on
       const filter = toRevisionFilter(request);
@@ -158,10 +190,20 @@ export function createBrowseServices(deps: BrowseServicesDeps): VsCodeServices {
         session.repository.getCurrentBranch().catch(() => undefined),
         session.refs.getRefs(),
       ]);
-      const page = await session.revisions.getRevisions(filter);
+      // The webview's rows may be reused only while they were labeled with the same refs as now
+      const refsKey = refsKeyOf(refs, currentBranch);
+      const pageBase = toPageBase(base);
+      const usableBase =
+        pageBase !== undefined && lastPageRefs?.token === pageBase.token && lastPageRefs.refsKey === refsKey
+          ? pageBase
+          : undefined;
+      const page = await session.revisions.getRevisions(filter, undefined, { base: usableBase });
       // `undefined` means a newer request superseded this one: report an empty page, the newer answer wins
       if (page === undefined) {
         return { rows: [], hasMore: false, headId: undefined };
+      }
+      if (page.token !== undefined) {
+        lastPageRefs = { token: page.token, refsKey };
       }
       // One query whatever the filter, so the graph (and the active-branch dimming) survives filtering, as the
       // desktop; only the reflog has no graph, its entries are not one history
@@ -174,7 +216,8 @@ export function createBrowseServices(deps: BrowseServicesDeps): VsCodeServices {
       );
       // The advanced limit caps the history itself: once it is reached there is nothing more to page in
       const limit = historyLimit(request);
-      return limit !== undefined && model.rows.length >= limit ? { ...model, hasMore: false } : model;
+      const total = (model.reused ?? 0) + model.rows.length;
+      return limit !== undefined && total >= limit ? { ...model, hasMore: false } : model;
     },
 
     async locateRevision(

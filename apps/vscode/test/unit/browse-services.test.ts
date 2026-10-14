@@ -1,4 +1,5 @@
-import { DEFAULT_REVISION_FILTER } from "../../src/shared/service-contract.js";
+import { execFileSync } from "node:child_process";
+import { DEFAULT_REVISION_FILTER, type RevisionPageModel } from "../../src/shared/service-contract.js";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createFixture, pushFromAnotherClone, type Fixture } from "../support/fixture-repo.js";
 import { createRealHost, type RealHost } from "../support/real-host.js";
@@ -46,6 +47,45 @@ describe("getRevisions", () => {
     const page = await host.browse.getRevisions({ ...request, maxCount: 2 });
     expect(page.rows).toHaveLength(2);
     expect(page.hasMore).toBe(true);
+  });
+
+  it("answers a request based on the held page with only the rows after the unchanged ones", async () => {
+    const first = await host.browse.getRevisions({ ...request, maxCount: 2 });
+    expect(first.token).toBeDefined();
+    const more = await host.browse.getRevisions(request, {
+      token: first.token as string,
+      count: first.rows.length,
+    });
+    expect(more.reused).toBe(2);
+    expect(more.rows.map((row) => row.subject)).toEqual([
+      "Bump changelog",
+      "Add auth module",
+      "Initial commit",
+    ]);
+    // Counted over the whole page, not just the rows sent: 5 rows of 100 wanted is the end of the history
+    expect(more.hasMore).toBe(false);
+  });
+
+  it("takes a missing or malformed base as no base (JSON turns the webview's undefined into null)", async () => {
+    const getRevisions = host.browse.getRevisions as (request: unknown, base: unknown) => Promise<RevisionPageModel>;
+    for (const base of [null, 42, { token: 7, count: 1 }, { token: "x", count: -1 }]) {
+      const page = await getRevisions(request, base);
+      expect(page.rows).toHaveLength(5);
+      expect(page.reused).toBeUndefined();
+    }
+  });
+
+  it("sends the whole page again when the refs changed, so reused rows never keep stale ref badges", async () => {
+    const first = await host.browse.getRevisions(request);
+    execFileSync("git", ["tag", "v0.1.0", first.rows[4]?.id ?? ""], { cwd: fixture.dir });
+    host.session.bus.notify(host.session.repoId, "watcher");
+    const next = await host.browse.getRevisions(request, {
+      token: first.token as string,
+      count: first.rows.length,
+    });
+    expect(next.reused).toBeUndefined();
+    expect(next.rows).toHaveLength(5);
+    expect(next.rows[4]?.refs.map((ref) => ref.name)).toContain("v0.1.0");
   });
 
   it("locates a commit's position in the same history the grid pages through (the HEAD jump)", async () => {

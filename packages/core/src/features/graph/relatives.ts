@@ -66,48 +66,72 @@ export function computeGraphHighlight(
   if (relatives === undefined) {
     return rows.map((row) => ({ isRelative: true, incomingRelative: true, passThroughRelative: row.passThroughLanes.map(() => true), joinRelative: row.joinLanes.map(() => true) }));
   }
-  const laneRelative = new Map<number, boolean>();
-  // Relativity an edge span hands to its target lane once it lands, keyed by the landing row
-  const deferred = new Map<number, { readonly lane: number; readonly isRelative: boolean }[]>();
-  return rows.map((row, index) => {
-    const revision = revisions[index];
-    const isRelative = revision !== undefined && relatives.has(revision.objectId);
-    // A span landing in this row merges into its lane here: the line below carries it from now on
-    for (const landing of deferred.get(index) ?? []) {
+  const state = createHighlightState();
+  return rows.map((row, index) => highlightRow(state, row, index, isRelativeRow(revisions[index], relatives), spans));
+}
+
+function isRelativeRow(revision: Pick<GitRevision, "objectId"> | undefined, relatives: ReadonlySet<ObjectId>): boolean {
+  return revision !== undefined && relatives.has(revision.objectId);
+}
+
+/** What the highlight pass carries from one row to the next (`IncrementalGraphDecorations` saves and restores it). */
+export interface HighlightState {
+  /** Relativity of the line each occupied lane carries. */
+  readonly laneRelative: Map<number, boolean>;
+  /** Relativity an edge span hands to its target lane once it lands, keyed by the landing row. */
+  readonly deferred: Map<number, { readonly lane: number; readonly isRelative: boolean }[]>;
+}
+
+export function createHighlightState(): HighlightState {
+  return { laneRelative: new Map(), deferred: new Map() };
+}
+
+/** A copy that later rows can advance without changing this one. */
+export function copyHighlightState(state: HighlightState): HighlightState {
+  return { laneRelative: new Map(state.laneRelative), deferred: new Map([...state.deferred].map(([row, landings]) => [row, [...landings]])) };
+}
+
+/** The highlight flags of one row (`isRelative`: its commit belongs to the active branch), advancing `state` past it. */
+export function highlightRow(state: HighlightState, row: GraphRow, index: number, isRelative: boolean, spans: GraphSpanLayout | undefined): GraphRowHighlight {
+  const { laneRelative, deferred } = state;
+  // A span landing in this row merges into its lane here: the line below carries it from now on
+  const landings = deferred.get(index);
+  if (landings !== undefined) {
+    for (const landing of landings) {
       laneRelative.set(landing.lane, landing.isRelative || laneRelative.get(landing.lane) === true);
     }
     deferred.delete(index);
-    const landingRows = getDeferredLandings(row, index, spans);
-    const incomingRelative = row.isBranchTip ? isRelative : (laneRelative.get(row.lane) ?? isRelative);
-    const passThroughRelative = row.passThroughLanes.map((lane) => laneRelative.get(lane) ?? false);
-    // Lines joining this commit from beside it end here, so their lanes are free afterwards
-    const joinRelative = row.joinLanes.map((lane) => laneRelative.get(lane) ?? false);
-    row.joinLanes.forEach((lane) => laneRelative.delete(lane));
-    // The commit's edges continue into its parents' lanes carrying this commit's relativity
-    row.parentLanes.forEach((lane, parentIndex) => {
-      // The first parent normally continues in this row's own lane, so nothing was there to keep; when it
-      // joins another lane (the parent was already expected there) that lane's relativity must survive
-      const isOwnLane = parentIndex === 0 && lane === row.lane;
-      // Spread over rows into a lane that already has a line: that line keeps its relativity until the curve lands
-      const landingRow = landingRows.get(parentIndex);
-      if (landingRow !== undefined) {
-        const pending = deferred.get(landingRow) ?? [];
-        pending.push({ lane, isRelative });
-        deferred.set(landingRow, pending);
-        return;
-      }
-      const previous = isOwnLane ? undefined : laneRelative.get(lane);
-      laneRelative.set(lane, isRelative || previous === true);
-    });
-    // The lane this row left to join another one is free now
-    if (row.parentLanes[0] !== undefined && row.parentLanes[0] !== row.lane) {
-      laneRelative.delete(row.lane);
+  }
+  const landingRows = getDeferredLandings(row, index, spans);
+  const incomingRelative = row.isBranchTip ? isRelative : (laneRelative.get(row.lane) ?? isRelative);
+  const passThroughRelative = row.passThroughLanes.map((lane) => laneRelative.get(lane) ?? false);
+  // Lines joining this commit from beside it end here, so their lanes are free afterwards
+  const joinRelative = row.joinLanes.map((lane) => laneRelative.get(lane) ?? false);
+  row.joinLanes.forEach((lane) => laneRelative.delete(lane));
+  // The commit's edges continue into its parents' lanes carrying this commit's relativity
+  row.parentLanes.forEach((lane, parentIndex) => {
+    // The first parent normally continues in this row's own lane, so nothing was there to keep; when it
+    // joins another lane (the parent was already expected there) that lane's relativity must survive
+    const isOwnLane = parentIndex === 0 && lane === row.lane;
+    // Spread over rows into a lane that already has a line: that line keeps its relativity until the curve lands
+    const landingRow = landingRows.get(parentIndex);
+    if (landingRow !== undefined) {
+      const pending = deferred.get(landingRow) ?? [];
+      pending.push({ lane, isRelative });
+      deferred.set(landingRow, pending);
+      return;
     }
-    if (row.parentLanes.length === 0) {
-      laneRelative.delete(row.lane);
-    }
-    return { isRelative, incomingRelative, passThroughRelative, joinRelative };
+    const previous = isOwnLane ? undefined : laneRelative.get(lane);
+    laneRelative.set(lane, isRelative || previous === true);
   });
+  // The lane this row left to join another one is free now
+  if (row.parentLanes[0] !== undefined && row.parentLanes[0] !== row.lane) {
+    laneRelative.delete(row.lane);
+  }
+  if (row.parentLanes.length === 0) {
+    laneRelative.delete(row.lane);
+  }
+  return { isRelative, incomingRelative, passThroughRelative, joinRelative };
 }
 
 /**
@@ -116,14 +140,21 @@ export function computeGraphHighlight(
  * fresh lane are left out: nothing is drawn in that lane before the curve gets there.
  */
 function getDeferredLandings(row: GraphRow, rowIndex: number, spans: GraphSpanLayout | undefined): ReadonlyMap<number, number> {
+  const rowSpans = spans?.rows[rowIndex]?.spans;
+  // Most rows have no span at all: no map to build (this runs once per loaded commit)
+  if (rowSpans === undefined || rowSpans.length === 0) {
+    return NO_LANDINGS;
+  }
   const landings = new Map<number, number>();
-  for (const span of spans?.rows[rowIndex]?.spans ?? []) {
+  for (const span of rowSpans) {
     if (span.kind === "edge" && span.fromRow === rowIndex && row.passThroughLanes.includes(span.toLane)) {
       landings.set(span.index, span.toRow);
     }
   }
   return landings;
 }
+
+const NO_LANDINGS: ReadonlyMap<number, number> = new Map();
 
 /**
  * The commit the working tree is on: the local branch ref named `currentBranch`, or (detached HEAD)

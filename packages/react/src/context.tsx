@@ -12,11 +12,15 @@ import type { RevisionFilter } from "@gitext/core/features";
 import type { AppSettings } from "@gitext/core/features";
 import type { GraphRow } from "@gitext/core/features";
 import type { OperationResult } from "@gitext/core/engines";
-import type { CommitOptions } from "@gitext/core/services";
+import type { CommitOptions, IncrementalPageOptions } from "@gitext/core/services";
 
 /** The service surface hooks call — matches the method names the desktop/agent host registers. */
 export interface GitExtServices {
-  getRevisions(filter: RevisionFilter): Promise<{ readonly revisions: readonly GitRevision[]; readonly graph: readonly GraphRow[]; readonly headId?: ObjectId }>;
+  /** With `incremental`, the page may hold only the rows after the base's first `reused` ones (core `RevisionService.getRevisions`). */
+  getRevisions(
+    filter: RevisionFilter,
+    incremental?: IncrementalPageOptions,
+  ): Promise<{ readonly revisions: readonly GitRevision[]; readonly graph: readonly GraphRow[]; readonly headId?: ObjectId; readonly token?: string; readonly reused?: number }>;
   getStatus(): Promise<readonly GitItemStatus[]>;
   getRefs(): Promise<readonly GitRef[]>;
   getRepoState(): Promise<RepoState>;

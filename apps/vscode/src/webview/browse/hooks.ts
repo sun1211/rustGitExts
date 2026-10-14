@@ -11,6 +11,7 @@ import {
   type GridRowModel,
   type RepoChangedPayload,
   type RevisionFilterModel,
+  type RevisionPageBaseModel,
   type RevisionPageModel,
   type RevisionRequest,
 } from "../../shared/service-contract.js";
@@ -120,6 +121,30 @@ export function countToInclude(index: number, current: number): number {
   return Math.max(current, (Math.floor(index / PAGE_SIZE) + 1) * PAGE_SIZE);
 }
 
+/** The page held as the base of the next request: the host then sends only the rows that changed. */
+export function pageBaseOf(page: RevisionPageModel): RevisionPageBaseModel | undefined {
+  if (page.token === undefined) {
+    return undefined;
+  }
+  return { token: page.token, count: page.rows.length };
+}
+
+/**
+ * The full page from the host's reply to a request based on `base`: the first `reused` rows of `base` (the very
+ * same objects) followed by the rows sent. When nothing changed the row list itself is kept, so everything
+ * memoized on it (the graph model, the visible rows) stays as it is.
+ */
+export function mergeRevisionPage(base: RevisionPageModel, reply: RevisionPageModel): RevisionPageModel {
+  const { reused = 0, ...page } = reply;
+  if (reused === 0) {
+    return page;
+  }
+  if (reused === base.rows.length && page.rows.length === 0) {
+    return { ...page, rows: base.rows };
+  }
+  return { ...page, rows: base.rows.slice(0, reused).concat(page.rows) };
+}
+
 /** The request for the current filter (the host maps it exactly as the desktop's `toRevisionFilter`). */
 export function toRequest(filter: RevisionFilterModel, maxCount: number): RevisionRequest {
   return { ...filter, maxCount };
@@ -169,16 +194,19 @@ export function useRevisionFeed(
     }
     requestId.current += 1;
     const mine = requestId.current;
+    // The page held now is what the reply's reused rows are counted from (an older request's late reply never
+    // lands, so it is still the held page when this reply arrives)
+    const basePage = loaded.page;
     setIsLoading(true);
     // Debounce typing: the host runs git per request
     const delay =
       filter.text.length > 0 || filter.branchFilter.length > 0 || filter.pathFilter.length > 0 ? 250 : 0;
     const timer = setTimeout(() => {
       void services
-        .getRevisions(request)
+        .getRevisions(request, pageBaseOf(basePage))
         .then((result) => {
           if (requestId.current === mine) {
-            setLoaded({ key: queryKey, page: result });
+            setLoaded({ key: queryKey, page: mergeRevisionPage(basePage, result) });
             setError(undefined);
             setIsLoading(false);
           }

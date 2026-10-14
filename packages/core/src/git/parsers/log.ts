@@ -101,13 +101,24 @@ function buildRevision(fields: ParsedHeaderFields, reflogSelector: string | unde
 export function parseLogOutput(text: string): readonly GitRevision[] {
   const revisions: GitRevision[] = [];
   for (const record of splitRecords(text)) {
-    const fields = parseHeaderFields(record.split("\n"));
-    if (fields === undefined) {
-      continue;
+    const revision = parseLogRecord(record);
+    if (revision !== undefined) {
+      revisions.push(revision);
     }
-    revisions.push(buildRevision(fields, undefined));
   }
   return revisions;
+}
+
+/**
+ * One record of that output (the text between two NULs), or `undefined` when it is truncated or
+ * malformed. Lets a reader parse records as they stream in instead of waiting for the whole log.
+ */
+export function parseLogRecord(record: string): GitRevision | undefined {
+  const fields = parseHeaderFields(record.split("\n"));
+  if (fields === undefined) {
+    return undefined;
+  }
+  return buildRevision(fields, undefined);
 }
 
 const STASH_SELECTOR_PATTERN = /^stash@\{(\d+)\}$/;

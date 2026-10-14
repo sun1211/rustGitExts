@@ -15,6 +15,7 @@ import type { BlameLine } from "../domain/models/blame.js";
 import type { RepoState } from "../domain/models/repo-state.js";
 import type { Conflict, ConflictedFile } from "../domain/models/conflict.js";
 import type { GitRunner, InteractiveHooks, TextCodec } from "../interfaces/git-runner.js";
+import { GitLogStream, type RevisionStream } from "./log-stream.js";
 import { commands, type DiffOptions, type GitCommand, type LogOptions, type RefsFilter, type StatusOptions } from "./commands/index.js";
 import { CommandCache, runGit } from "./execution.js";
 import {
@@ -300,6 +301,18 @@ export class GitModule {
     return parseLogOutput(result.stdout);
   }
 
+  /**
+   * `git log` for `options` left running and read a page at a time (see `GitLogStream`); `maxCount` and
+   * `skip` are ignored, the reader decides how much it pulls. Like any read it takes no optional locks.
+   * Not limited by the read slots: between pages it sits idle, blocked on its own output.
+   */
+  openLogStream(options: LogOptions): RevisionStream {
+    // The whole history: the reader pulls as much of it as each page needs
+    const command = commands.log(withoutPaging(options));
+    const process = this.runner.run({ argv: command.argv, cwd: this.workingDir, env: READ_ENV });
+    return new GitLogStream(process, this.codec, this.encoding, command.argv);
+  }
+
   async getRevision(objectId: ObjectId): Promise<GitRevision | undefined> {
     const revisions = await this.getRevisions({ extraArgs: [objectId], maxCount: 1 });
     const revision = revisions[0];
@@ -543,3 +556,11 @@ export class GitModule {
 
 /** Convenience re-export so callers building revisions/refs by hand don't need a second import. */
 export { parseObjectId };
+
+/** `options` without `maxCount`/`skip`: a streamed log reads the whole history, as far as its reader pulls. */
+function withoutPaging(options: LogOptions): LogOptions {
+  const whole: { -readonly [K in keyof LogOptions]: LogOptions[K] } = { ...options };
+  delete whole.maxCount;
+  delete whole.skip;
+  return whole;
+}

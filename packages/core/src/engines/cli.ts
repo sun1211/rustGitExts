@@ -21,6 +21,7 @@ import type { DiffOptions, LogOptions, RefsFilter, StatusOptions } from "../git/
 import { GitModule, type GitModuleDeps } from "../git/module.js";
 import type { BlameRequest, DiffRequest, DiffResult, EngineCapabilities, GitRepository, OperationResult, OperationSink } from "./git-repository.js";
 import type { InteractiveHooks } from "../interfaces/git-runner.js";
+import type { RevisionStream } from "../git/log-stream.js";
 
 /** The cli engine supports every feature — it is the system `git` binary itself (architect §4.5). */
 const FULL_CAPABILITIES: EngineCapabilities = {
@@ -91,6 +92,10 @@ export class CliGitRepository implements GitRepository {
     const revisions = await this.module.getRevisions(filter);
     signal?.throwIfAborted();
     yield revisions;
+  }
+
+  openRevisionStream(filter: LogOptions): RevisionStream {
+    return this.module.openLogStream(filter);
   }
 
   getRefs(query?: RefsFilter): Promise<readonly GitRef[]> {

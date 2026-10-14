@@ -19,6 +19,7 @@ import type { DiffNumstatEntry, GitConfigEntry, TreeEntry } from "../git/parsers
 import type { GitCommand } from "../git/commands/types.js";
 import type { DiffOptions, LogOptions, RefsFilter, StatusOptions } from "../git/commands/index.js";
 import type { InteractiveHooks } from "../interfaces/git-runner.js";
+import type { RevisionStream } from "../git/log-stream.js";
 
 /**
  * A feature an engine may fully, partly, or not at all support (architect §4.5). The UI reads
@@ -106,6 +107,11 @@ export interface GitRepository {
   getState(): Promise<RepoState>;
   /** Batches of revisions, newest first (`RevisionService` streams these to the UI). */
   readRevisions(filter: LogOptions, signal?: AbortSignal): AsyncIterable<readonly GitRevision[]>;
+  /**
+   * The whole history `filter` describes (`maxCount`/`skip` ignored) as one open stream, read a page at
+   * a time. Optional: an engine without it is paged with `readRevisions` and `skip` instead.
+   */
+  openRevisionStream?(filter: LogOptions): RevisionStream;
   getRefs(query?: RefsFilter): Promise<readonly GitRef[]>;
   getStatus(query?: StatusOptions): Promise<readonly GitItemStatus[]>;
   /** The changed-file list between two revisions (or index/worktree when they're omitted) — the file picker for a diff/commit view. */

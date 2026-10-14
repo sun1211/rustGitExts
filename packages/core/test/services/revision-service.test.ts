@@ -4,6 +4,7 @@ import { RepoChangedBus } from "../../src/services/repo-changed-bus.js";
 import { FakeGitRepository } from "../../src/testing/fakes.js";
 import type { GitRevision } from "../../src/domain/models/revision.js";
 import { parseObjectId } from "../../src/domain/primitives.js";
+import type { RevisionStream } from "../../src/git/log-stream.js";
 
 /** A minimal linear-history `GitRevision`, oldest commit last (matching `git log`'s order). */
 function makeRevisions(count: number): readonly GitRevision[] {
@@ -165,5 +166,175 @@ describe("RevisionService.locate", () => {
     const repository = new FakeGitRepository();
     repository.executeResults = [{ kind: "succeeded", stdout: "a".repeat(40) + "\n", stderr: "", exitCode: 0 }];
     expect(await new RevisionService(repository).locate({}, "b".repeat(40) as never, 100)).toBeUndefined();
+  });
+});
+
+describe("RevisionService: incremental pages", () => {
+  it("sends only the new tail on 'load more' against the page the caller holds", async () => {
+    const repository = new FakeGitRepository();
+    repository.revisionBatches = [makeRevisions(10)];
+    const service = new RevisionService(repository);
+
+    const first = await service.getRevisions({ maxCount: 3 }, undefined, {});
+    expect(first?.token).toBeDefined();
+    expect(first?.reused).toBeUndefined();
+    expect(first?.revisions).toHaveLength(3);
+
+    const second = await service.getRevisions({ maxCount: 6 }, undefined, { base: { token: first?.token as string, count: 3 } });
+    expect(second?.reused).toBe(3);
+    expect(second?.revisions.map((r) => r.subject)).toEqual(["commit 7", "commit 6", "commit 5"]);
+    expect(second?.graph.map((row) => row.objectId)).toEqual(second?.revisions.map((r) => r.objectId));
+    expect(second?.token).not.toBe(first?.token);
+  });
+
+  it("sends no rows at all for a refresh that re-read the same history", async () => {
+    const repository = new FakeGitRepository();
+    repository.revisionBatches = [makeRevisions(5)];
+    const bus = new RepoChangedBus();
+    const service = new RevisionService(repository, bus);
+
+    const first = await service.getRevisions({ maxCount: 5 }, undefined, {});
+    // The cache is dropped and the history read again from scratch: rows are new objects with the same content
+    bus.notify("repo", "focus");
+    const refreshed = await service.getRevisions({ maxCount: 5 }, undefined, { base: { token: first?.token as string, count: 5 } });
+    expect(repository.readRevisionCalls).toHaveLength(2);
+    expect(refreshed?.reused).toBe(5);
+    expect(refreshed?.revisions).toEqual([]);
+    expect(refreshed?.graph).toEqual([]);
+  });
+
+  it("resends from the first changed row: a new commit on top shifts every row", async () => {
+    const repository = new FakeGitRepository();
+    repository.revisionBatches = [makeRevisions(4)];
+    const bus = new RepoChangedBus();
+    const service = new RevisionService(repository, bus);
+
+    const first = await service.getRevisions({ maxCount: 4 }, undefined, {});
+    repository.revisionBatches = [makeRevisions(5)];
+    bus.notify("repo", "operation");
+    const next = await service.getRevisions({ maxCount: 4 }, undefined, { base: { token: first?.token as string, count: 4 } });
+    expect(next?.reused).toBeUndefined();
+    expect(next?.revisions.map((r) => r.subject)).toEqual(["commit 5", "commit 4", "commit 3", "commit 2"]);
+  });
+
+  it("sends the whole page for a base it did not just send (unknown token), and one-off reads never displace the base", async () => {
+    const repository = new FakeGitRepository();
+    repository.revisionBatches = [makeRevisions(6)];
+    const service = new RevisionService(repository);
+
+    const unknown = await service.getRevisions({ maxCount: 3 }, undefined, { base: { token: "elsewhere-1", count: 3 } });
+    expect(unknown?.reused).toBeUndefined();
+    expect(unknown?.revisions).toHaveLength(3);
+
+    // A dialog's plain read in between
+    await service.getRevisions({ maxCount: 2 });
+    const next = await service.getRevisions({ maxCount: 6 }, undefined, { base: { token: unknown?.token as string, count: 3 } });
+    expect(next?.reused).toBe(3);
+    expect(next?.revisions).toHaveLength(3);
+  });
+
+  it("never reuses more rows than the caller says it holds", async () => {
+    const repository = new FakeGitRepository();
+    repository.revisionBatches = [makeRevisions(6)];
+    const service = new RevisionService(repository);
+
+    const first = await service.getRevisions({ maxCount: 6 }, undefined, {});
+    const next = await service.getRevisions({ maxCount: 6 }, undefined, { base: { token: first?.token as string, count: 2 } });
+    expect(next?.reused).toBe(2);
+    expect(next?.revisions.map((r) => r.subject)).toEqual(["commit 4", "commit 3", "commit 2", "commit 1"]);
+  });
+});
+
+/** A repository whose history is read through one open stream per query, recording what was opened and read. */
+class StreamingRepository extends FakeGitRepository {
+  readonly opened: { readonly closed: () => boolean; readonly reads: number[] }[] = [];
+
+  openRevisionStream(): RevisionStream {
+    const all = this.revisionBatches.flat();
+    let position = 0;
+    let closed = false;
+    const record = { closed: () => closed, reads: [] as number[] };
+    this.opened.push(record);
+    return {
+      read: async (count: number) => {
+        record.reads.push(count);
+        if (closed) {
+          return [];
+        }
+        const page = all.slice(position, position + count);
+        position += page.length;
+        return page;
+      },
+      get isExhausted() {
+        return closed || position >= all.length;
+      },
+      close: () => {
+        closed = true;
+      },
+    };
+  }
+}
+
+describe("RevisionService: one open git log per query", () => {
+  it("reads each 'load more' from the same stream, only the rows it adds, and never re-reads with skip", async () => {
+    const repository = new StreamingRepository();
+    repository.revisionBatches = [makeRevisions(10)];
+    const service = new RevisionService(repository);
+
+    expect((await service.getRevisions({ maxCount: 3 }))?.revisions.map((r) => r.subject)).toEqual(["commit 10", "commit 9", "commit 8"]);
+    const more = await service.getRevisions({ maxCount: 6 });
+    expect(more?.revisions.map((r) => r.subject)).toEqual(["commit 10", "commit 9", "commit 8", "commit 7", "commit 6", "commit 5"]);
+    expect(repository.opened).toHaveLength(1);
+    expect(repository.opened[0]?.reads).toEqual([3, 3]);
+    expect(repository.readRevisionCalls).toEqual([]);
+    // A smaller page needs no read at all
+    expect((await service.getRevisions({ maxCount: 2 }))?.revisions).toHaveLength(2);
+    expect(repository.opened[0]?.reads).toEqual([3, 3]);
+  });
+
+  it("stops at the end of the history", async () => {
+    const repository = new StreamingRepository();
+    repository.revisionBatches = [makeRevisions(4)];
+    const service = new RevisionService(repository);
+    expect((await service.getRevisions({ maxCount: 10 }))?.revisions).toHaveLength(4);
+    expect((await service.getRevisions({ maxCount: 20 }))?.revisions).toHaveLength(4);
+  });
+
+  it("closes the stream on a repository event and reads the new history from a fresh one", async () => {
+    const repository = new StreamingRepository();
+    repository.revisionBatches = [makeRevisions(5)];
+    const bus = new RepoChangedBus();
+    const service = new RevisionService(repository, bus);
+    await service.getRevisions({ maxCount: 3 });
+
+    repository.revisionBatches = [makeRevisions(6)];
+    bus.notify("repo", "watcher");
+    expect(repository.opened[0]?.closed()).toBe(true);
+    expect((await service.getRevisions({ maxCount: 3 }))?.revisions[0]?.subject).toBe("commit 6");
+    expect(repository.opened).toHaveLength(2);
+
+    // A working-tree-only change keeps it open
+    bus.notify("repo", "worktree");
+    expect(repository.opened[1]?.closed()).toBe(false);
+  });
+
+  it("keeps a few queries open, so a dialog's read in between does not restart the grid's", async () => {
+    const repository = new StreamingRepository();
+    repository.revisionBatches = [makeRevisions(10)];
+    const service = new RevisionService(repository);
+    await service.getRevisions({ maxCount: 3, allBranches: true });
+    await service.getRevisions({ maxCount: 2 });
+    await service.getRevisions({ maxCount: 6, allBranches: true });
+    expect(repository.opened).toHaveLength(2);
+    expect(repository.opened[0]?.reads).toEqual([3, 3]);
+  });
+
+  it("stops every open git log on dispose", async () => {
+    const repository = new StreamingRepository();
+    repository.revisionBatches = [makeRevisions(3)];
+    const service = new RevisionService(repository);
+    await service.getRevisions({ maxCount: 1 });
+    service.dispose();
+    expect(repository.opened[0]?.closed()).toBe(true);
   });
 });

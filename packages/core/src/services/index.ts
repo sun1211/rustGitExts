@@ -22,3 +22,4 @@ export * from "./credential-service.js";
 export * from "./settings-service.js";
 export * from "./repo-history-service.js";
 export * from "./workspace-service.js";
+export * from "./commit-graph.js";

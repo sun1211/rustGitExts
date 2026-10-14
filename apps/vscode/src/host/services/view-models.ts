@@ -148,10 +148,14 @@ export function toRevisionPageModel(
   const rows = page.revisions.map((revision, index) =>
     toGridRow(revision, withGraph ? page.graph[index] : undefined, currentBranch, refsByCommit),
   );
+  // An incremental page holds only the rows after the `reused` ones the webview keeps
+  const reused = page.reused ?? 0;
   return {
     rows,
-    hasMore: page.revisions.length >= pageSize,
+    hasMore: reused + page.revisions.length >= pageSize,
     headId: page.headId,
+    ...(page.token === undefined ? {} : { token: page.token }),
+    ...(reused > 0 ? { reused } : {}),
   };
 }
 

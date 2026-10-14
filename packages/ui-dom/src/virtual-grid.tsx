@@ -4,7 +4,7 @@
  * DOM, so a 100k-commit history scrolls as smoothly as a 100-commit one. Rows are fixed-height,
  * columns have pixel widths with one optional `fill` column absorbing the remaining width.
  */
-import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactElement, type ReactNode } from "react";
+import { forwardRef, memo, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type PointerEvent as ReactPointerEvent, type ReactElement, type ReactNode } from "react";
 
 export interface GridColumn {
   readonly id: string;
@@ -52,11 +52,29 @@ const DEFAULT_OVERSCAN = 8;
 
 export const VirtualGrid = forwardRef<VirtualGridHandle, VirtualGridProps>(function VirtualGrid(props, ref) {
   const scrollRef = useRef<HTMLDivElement>(null);
-  const [scrollTop, setScrollTop] = useState(0);
+  // The first row whose top edge is at or above the scroll position. Kept at row granularity rather
+  // than in pixels: the window only moves when it changes, so React bails out of the ~rowHeight-1 of
+  // every rowHeight scroll events that stay within one row instead of re-rendering every visible row.
+  const [firstRow, setFirstRow] = useState(0);
   const [viewport, setViewport] = useState<{ readonly width: number; readonly height: number }>({ width: 0, height: 0 });
-  const columns = props.columns.filter(isVisibleColumn);
+  // Memoized so the rows (memoized on their props) see the same array while the caller's columns are unchanged
+  const columns = useMemo(() => props.columns.filter(isVisibleColumn), [props.columns]);
   const overscan = getOverscan(props.overscan);
   const showHeader = props.showHeader !== false;
+  // Row event handlers read the latest props through this ref, so the memoized rows get handlers that
+  // never change identity (callers usually pass fresh inline arrows on every render)
+  const latestProps = useRef(props);
+  useLayoutEffect(() => {
+    latestProps.current = props;
+  });
+  const rowEvents = useMemo<RowEvents>(
+    () => ({
+      click: (index, event) => latestProps.current.onRowClick?.(index, event),
+      doubleClick: (index, event) => latestProps.current.onRowDoubleClick?.(index, event),
+      contextMenu: (index, event) => latestProps.current.onRowContextMenu?.(index, event),
+    }),
+    [],
+  );
 
   useLayoutEffect(() => {
     const element = scrollRef.current;
@@ -69,6 +87,14 @@ export const VirtualGrid = forwardRef<VirtualGridHandle, VirtualGridProps>(funct
     observer.observe(element);
     return () => observer.disconnect();
   }, []);
+
+  // A new row height maps the same scroll position to another row
+  useLayoutEffect(() => {
+    const element = scrollRef.current;
+    if (element !== null) {
+      setFirstRow(Math.floor(element.scrollTop / props.rowHeight));
+    }
+  }, [props.rowHeight]);
 
   const scrollToIndex = useCallback(
     (index: number) => {
@@ -85,8 +111,9 @@ export const VirtualGrid = forwardRef<VirtualGridHandle, VirtualGridProps>(funct
   const bodyHeight = props.rowCount * props.rowHeight;
   const headerHeight = getHeaderHeight(showHeader, props.headerHeight);
   const visibleHeight = Math.max(0, viewport.height - headerHeight);
-  const firstVisible = Math.max(0, Math.floor(scrollTop / props.rowHeight) - overscan);
-  const lastVisible = Math.min(props.rowCount - 1, Math.ceil((scrollTop + visibleHeight) / props.rowHeight) + overscan);
+  const firstVisible = Math.max(0, firstRow - overscan);
+  // `firstRow` rounds the scroll position down by up to a row, so one more row may peek in at the bottom
+  const lastVisible = Math.min(props.rowCount - 1, firstRow + Math.ceil(visibleHeight / props.rowHeight) + 1 + overscan);
 
   const { onVisibleRangeChange } = props;
   useEffect(() => {
@@ -105,35 +132,21 @@ export const VirtualGrid = forwardRef<VirtualGridHandle, VirtualGridProps>(funct
     ensureVisible(scrollRef.current, target, props.rowHeight, headerHeight);
   }
 
-  function renderRow(index: number): ReactElement {
-    return (
-      <div
-        key={index}
-        className={getRowClass(props, index)}
-        role="row"
-        aria-selected={props.selectedIndexes.has(index)}
-        data-row-index={index}
-        style={{ top: index * props.rowHeight, height: props.rowHeight, gridTemplateColumns: template }}
-        onClick={(event) => props.onRowClick?.(index, event)}
-        onDoubleClick={(event) => props.onRowDoubleClick?.(index, event)}
-        onContextMenu={(event) => props.onRowContextMenu?.(index, event)}
-      >
-        {columns.map((column) => renderCell(column, index))}
-      </div>
-    );
-  }
-
-  function renderCell(column: GridColumn, index: number): ReactElement {
-    return (
-      <div key={column.id} className={`ui-grid-cell ui-grid-cell-${column.id}`} role="gridcell">
-        {props.renderCell(column, index)}
-      </div>
-    );
-  }
-
   const rows: ReactElement[] = [];
   for (let index = firstVisible; index <= lastVisible; index += 1) {
-    rows.push(renderRow(index));
+    rows.push(
+      <VirtualRow
+        key={index}
+        index={index}
+        className={getRowClass(props, index)}
+        isSelected={props.selectedIndexes.has(index)}
+        rowHeight={props.rowHeight}
+        template={template}
+        columns={columns}
+        renderCell={props.renderCell}
+        events={rowEvents}
+      />,
+    );
   }
 
   return (
@@ -145,7 +158,7 @@ export const VirtualGrid = forwardRef<VirtualGridHandle, VirtualGridProps>(funct
       aria-label={props.ariaLabel}
       aria-rowcount={props.rowCount}
       data-testid={props.testId}
-      onScroll={(event) => setScrollTop(event.currentTarget.scrollTop)}
+      onScroll={(event) => setFirstRow(Math.floor(event.currentTarget.scrollTop / props.rowHeight))}
       onKeyDown={handleKeyDown}
     >
       {renderHeader(showHeader, headerHeight, columns, template, props.onColumnWidthChange)}
@@ -153,6 +166,52 @@ export const VirtualGrid = forwardRef<VirtualGridHandle, VirtualGridProps>(funct
         {rows}
       </div>
       {renderEmpty(props.rowCount, props.emptyMessage)}
+    </div>
+  );
+});
+
+/** Row event handlers bound once per grid (see `rowEvents`); the row passes its own index. */
+interface RowEvents {
+  readonly click: (index: number, event: ReactMouseEvent) => void;
+  readonly doubleClick: (index: number, event: ReactMouseEvent) => void;
+  readonly contextMenu: (index: number, event: ReactMouseEvent) => void;
+}
+
+interface VirtualRowProps {
+  readonly index: number;
+  readonly className: string;
+  readonly isSelected: boolean;
+  readonly rowHeight: number;
+  readonly template: string;
+  readonly columns: readonly GridColumn[];
+  readonly renderCell: (column: GridColumn, index: number) => ReactNode;
+  readonly events: RowEvents;
+}
+
+/**
+ * One row, memoized: when the window moves by a row only the row entering it renders, and a parent
+ * render that changes nothing a row shows (a hover card, a header drag) skips them all. Every input a
+ * row's content depends on reaches it as a prop — `renderCell` included, so a caller whose cell
+ * contents changed passes a new `renderCell` and the rows render again.
+ */
+const VirtualRow = memo(function VirtualRow(props: VirtualRowProps): ReactElement {
+  const { index, events } = props;
+  return (
+    <div
+      className={props.className}
+      role="row"
+      aria-selected={props.isSelected}
+      data-row-index={index}
+      style={{ top: index * props.rowHeight, height: props.rowHeight, gridTemplateColumns: props.template }}
+      onClick={(event) => events.click(index, event)}
+      onDoubleClick={(event) => events.doubleClick(index, event)}
+      onContextMenu={(event) => events.contextMenu(index, event)}
+    >
+      {props.columns.map((column) => (
+        <div key={column.id} className={`ui-grid-cell ui-grid-cell-${column.id}`} role="gridcell">
+          {props.renderCell(column, index)}
+        </div>
+      ))}
     </div>
   );
 });

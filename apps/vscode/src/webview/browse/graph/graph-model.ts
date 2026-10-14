@@ -8,10 +8,8 @@
  * rows in, `GraphCellProps` out, which is what makes it unit-testable without a DOM.
  */
 import {
-  computeGraphHighlight,
-  computeGraphSpans,
-  computeRelatives,
-  type GitRevision,
+  IncrementalGraphDecorations,
+  type GraphCommit,
   type GraphRow,
   type GraphRowHighlight,
   type GraphRowSpans,
@@ -57,10 +55,20 @@ export interface HeadLine {
   readonly rowIndex: number;
 }
 
+/** A commit's row in the layout, by id. */
+interface RowLookup {
+  get(objectId: string): number | undefined;
+}
+
+/** Highlight flags by commit id. */
+interface HighlightLookup {
+  get(objectId: string): GraphRowHighlight | undefined;
+}
+
 interface GraphSpans {
   readonly layout: readonly GraphRow[];
   readonly spans: GraphSpanLayout;
-  readonly indexOf: ReadonlyMap<string, number>;
+  readonly indexOf: RowLookup;
   /** Drawn position of each layout row: its index plus the pseudo rows above it. */
   readonly yOf: (index: number) => number;
 }
@@ -74,32 +82,27 @@ export interface GraphModel {
   readonly headAdjacent: boolean;
   readonly spans: GraphSpans | undefined;
   /** `undefined` when there is nothing to dim against (HEAD not loaded, or no layout): everything is drawn colored. */
-  readonly highlights: ReadonlyMap<string, GraphRowHighlight> | undefined;
+  readonly highlights: HighlightLookup | undefined;
+  /** Lanes the widest loaded row needs. */
+  readonly laneCount: number;
 }
 
 /**
- * A `GitRevision` for the core functions that only read ids and parents. The webview holds view
- * models, not revisions, so the rest is left empty.
+ * Spans, highlight and widths, updated incrementally (one grid per webview): a page that keeps the rows
+ * already loaded — the same layout objects, see `mergeRevisionPage` — only costs the rows it adds.
  */
-function toRevision(entry: GraphEntry): GitRevision {
-  return {
-    objectId: entry.id as ObjectId,
-    refs: [],
-    parentIds: entry.parentIds as readonly ObjectId[],
-    treeId: undefined,
-    author: undefined,
-    authorEmail: undefined,
-    authorUnixTime: 0,
-    committer: undefined,
-    committerEmail: undefined,
-    commitUnixTime: 0,
-    subject: "",
-    body: undefined,
-    hasMultiLineMessage: false,
-    notes: undefined,
-    isAutostash: false,
-    reflogSelector: undefined,
-  };
+const decorations = new IncrementalGraphDecorations();
+
+/** Each entry's id and parents in the shape core reads, made once per entry. */
+const commitOf = new WeakMap<GraphEntry, GraphCommit>();
+
+function toCommit(entry: GraphEntry): GraphCommit {
+  let commit = commitOf.get(entry);
+  if (commit === undefined) {
+    commit = { objectId: entry.id as ObjectId, parentIds: entry.parentIds as readonly ObjectId[] };
+    commitOf.set(entry, commit);
+  }
+  return commit;
 }
 
 export function buildGraphModel(
@@ -111,77 +114,53 @@ export function buildGraphModel(
   const hasUncommitted = entries.some((entry) => entry.kind !== "commit");
   // The pseudo rows sit directly above HEAD (or at the very top when HEAD is not loaded); only when
   // HEAD is really below them is their connector continuous with the active branch
-  const headAdjacent =
-    hasUncommitted && entries.some((entry) => entry.kind === "commit" && entry.id === headId);
-  const spans = buildGraphSpans(entries, head, headAdjacent);
-  const highlights = pickHighlights(dimGraph, entries, headId, spans?.spans);
-  return { entries, headId, head, hasUncommitted, headAdjacent, spans, highlights };
-}
-
-function pickHighlights(
-  dimGraph: boolean,
-  entries: readonly GraphEntry[],
-  headId: string | undefined,
-  spans: GraphSpanLayout | undefined,
-): ReadonlyMap<string, GraphRowHighlight> | undefined {
-  // "Draw non relatives gray" is off: draw every lane in its own color
-  if (!dimGraph) {
-    return undefined;
-  }
-  return buildHighlights(entries, headId, spans);
-}
-
-/**
- * Per-commit highlight flags keyed by object id: the active branch (HEAD and all its ancestors, merges
- * included) stays highlighted, everything else is flagged for dimming.
- */
-function buildHighlights(
-  entries: readonly GraphEntry[],
-  headId: string | undefined,
-  spans: GraphSpanLayout | undefined,
-): ReadonlyMap<string, GraphRowHighlight> | undefined {
-  const revisions: GitRevision[] = [];
+  const headAdjacent = hasUncommitted && head.rowIndex !== -1;
   const layout: GraphRow[] = [];
+  const commits: GraphCommit[] = [];
   for (const entry of entries) {
     if (entry.kind !== "commit") {
       continue;
     }
-    // No layout (filtered list): there are no lanes to dim
+    // No layout (filtered list): no lanes to spread or dim
     if (entry.graph === undefined) {
-      return undefined;
-    }
-    revisions.push(toRevision(entry));
-    layout.push(entry.graph);
-  }
-  const relatives = computeRelatives(revisions, headId as ObjectId | undefined);
-  // HEAD is not among the loaded rows: dimming everything would be wrong, so dim nothing
-  if (relatives === undefined) {
-    return undefined;
-  }
-  // The spans tell where a wide edge actually merges into a lane, so the lane's color switches there
-  const flags = computeGraphHighlight(revisions, layout, relatives, spans);
-  return new Map(revisions.map((revision, index) => [revision.objectId, flags[index] as GraphRowHighlight]));
-}
-
-function buildGraphSpans(
-  entries: readonly GraphEntry[],
-  head: HeadLine,
-  headAdjacent: boolean,
-): GraphSpans | undefined {
-  const layout: GraphRow[] = [];
-  for (const entry of entries) {
-    if (entry.kind !== "commit") {
-      continue;
-    }
-    if (entry.graph === undefined) {
-      return undefined;
+      return {
+        entries,
+        headId,
+        head,
+        hasUncommitted,
+        headAdjacent,
+        spans: undefined,
+        highlights: undefined,
+        laneCount: 0,
+      };
     }
     layout.push(entry.graph);
+    commits.push(toCommit(entry));
   }
   const gap = getSpanGap(entries, layout, head, headAdjacent);
-  const indexOf = new Map(layout.map((graph, index) => [graph.objectId as string, index]));
+  // "Draw non relatives gray" off: every lane keeps its own color
+  const result = decorations.update({
+    commits,
+    layout,
+    headId: headId as ObjectId | undefined,
+    highlight: dimGraph,
+    gap,
+  });
   const yOf = (index: number): number => index + (gap !== undefined && index >= gap.beforeRow ? gap.rows : 0);
-  return { layout, spans: computeGraphSpans(layout, { gap }), indexOf, yOf };
+  const indexOf = result.indexOf;
+  const flags = result.highlights;
+  const highlights =
+    flags === undefined ? undefined : { get: (objectId: string) => flags[indexOf(objectId) ?? -1] };
+  return {
+    entries,
+    headId,
+    head,
+    hasUncommitted,
+    headAdjacent,
+    spans: { layout, spans: result.spans, indexOf: { get: indexOf }, yOf },
+    highlights,
+    laneCount: result.laneCount,
+  };
 }
 
 /** The pseudo rows as extra rows right above HEAD, which spans cross like any other row. */
@@ -275,12 +254,8 @@ export function getGraphWidth(model: GraphModel, style: GraphStyle): number {
   if (model.hasUncommitted) {
     lanes = model.head.pseudoLane + 1;
   }
-  for (const entry of model.entries) {
-    const graph = entry.graph;
-    if (entry.kind === "commit" && graph !== undefined) {
-      lanes = Math.max(lanes, graph.laneCount, graph.lane + 1, ...graph.parentLanes.map((lane) => lane + 1));
-    }
-  }
+  // The widest loaded row, kept up to date as rows load (`IncrementalGraphDecorations`)
+  lanes = Math.max(lanes, model.laneCount);
   return getGraphColumnWidth(lanes, style);
 }
 

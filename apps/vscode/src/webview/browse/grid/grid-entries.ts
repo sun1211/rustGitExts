@@ -32,13 +32,28 @@ export function entryId(entry: GridEntry): string {
  * for unstaged work, then "Staged changes" for the index, as the desktop's `buildGridRows`. Without HEAD among
  * the loaded rows they go on top. The reflog has neither (its entries are not the checked-out history).
  */
+/**
+ * Each row's entry, made once: a page that keeps the rows already loaded then keeps their entries too,
+ * so the memoized grid rows showing them are not rendered again when a page loads below them.
+ */
+const commitEntries = new WeakMap<GridRowModel, GridEntry>();
+
+function toCommitEntry(row: GridRowModel): GridEntry {
+  let entry = commitEntries.get(row);
+  if (entry === undefined) {
+    entry = { kind: "commit", row };
+    commitEntries.set(row, entry);
+  }
+  return entry;
+}
+
 export function buildEntries(
   rows: readonly GridRowModel[],
   counts: { readonly unstaged: number; readonly staged: number },
   headId: string | undefined,
   showWorkingRows = true,
 ): readonly GridEntry[] {
-  const commits = rows.map((row): GridEntry => ({ kind: "commit", row }));
+  const commits = rows.map(toCommitEntry);
   const working: GridEntry[] = [];
   if (showWorkingRows && counts.unstaged > 0) {
     working.push({ kind: "worktree", fileCount: counts.unstaged });

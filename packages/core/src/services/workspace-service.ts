@@ -167,6 +167,8 @@ export class WorkspaceService {
   }
 
   closeRepository(workingDir: string): void {
+    // Its history reads keep a `git log` open between pages: stop them with the session
+    this.sessions.get(workingDir)?.revisions.dispose();
     this.sessions.delete(workingDir);
     if (this.currentRepoId === workingDir) {
       this.currentRepoId = undefined;

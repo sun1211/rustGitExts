@@ -5,9 +5,11 @@
 import { previewRevisionBody, type GitRevision } from "../domain/models/revision.js";
 import { tryParseObjectId, type ObjectId } from "../domain/primitives.js";
 import { commands } from "../git/commands/index.js";
-import { layoutRevisionGraph, type GraphRow } from "../features/graph/index.js";
+import { IncrementalGraphLayout, type GraphRow } from "../features/graph/index.js";
 import { buildLogOptionsFromFilter, type RevisionFilter } from "../features/revision-filter/index.js";
 import type { GitRepository } from "../engines/git-repository.js";
+import type { LogOptions } from "../git/commands/index.js";
+import type { RevisionStream } from "../git/log-stream.js";
 import type { RepoChangedBus } from "./repo-changed-bus.js";
 
 export interface RevisionPage {
@@ -18,6 +20,39 @@ export interface RevisionPage {
    * detached HEAD, where no branch ref names it; `undefined` on an unborn branch.
    */
   readonly headId?: ObjectId;
+  /**
+   * Set when the call opted in to incremental pages (`IncrementalPageOptions`): names this page, so the
+   * next call can pass it back as its `base`.
+   */
+  readonly token?: string;
+  /**
+   * With a valid `base`: how many leading rows of the base page are unchanged. `revisions` and `graph`
+   * then hold only the rows after them, and the caller keeps its own first `reused` rows.
+   */
+  readonly reused?: number;
+}
+
+/** The page a caller already holds: the `token` it came with and how many rows of it the caller kept. */
+export interface RevisionPageBase {
+  readonly token: string;
+  readonly count: number;
+}
+
+/**
+ * Opts a caller that keeps the rows it was sent (the revision grid) in to incremental pages. Every
+ * "load more" and every refresh after a repository event used to send the whole loaded history again
+ * (tens of megabytes to serialize across IPC at 50k rows, for a page that adds 1000 new rows or
+ * changes none); with the previous page as `base`, only the rows that differ from it are sent.
+ */
+export interface IncrementalPageOptions {
+  readonly base?: RevisionPageBase | undefined;
+}
+
+/** The last page returned to an incremental caller: what a `base` naming `token` refers to. */
+interface SentPage {
+  readonly token: string;
+  readonly revisions: readonly GitRevision[];
+  readonly graph: readonly GraphRow[];
 }
 
 /**
@@ -30,11 +65,70 @@ interface RevisionCache {
   readonly revisions: readonly GitRevision[];
 }
 
+/** How many queries keep their `git log` open at once: the grid's, plus a dialog's or two in between. */
+const MAX_OPEN_QUERIES = 3;
+
+/**
+ * One query's history read from a single open `git log` (`GitRepository.openRevisionStream`): the rows
+ * read so far, and the stream positioned right after them, so a bigger page only reads the rows it
+ * adds — git never walks the history again for it, which `--skip` paging made it do on every page.
+ */
+class StreamedQuery {
+  readonly stream: RevisionStream;
+  /** Its graph, laid out only for the rows each page adds (see `IncrementalGraphLayout`). */
+  readonly layout = new IncrementalGraphLayout();
+  private readonly rows: GitRevision[] = [];
+  /** Takes run one after another: each continues where the previous left the stream. */
+  private queue: Promise<unknown> = Promise.resolve();
+
+  constructor(stream: RevisionStream) {
+    this.stream = stream;
+  }
+
+  /** The first `count` rows of the history (fewer when it is shorter), reading only those not read yet. */
+  take(count: number): Promise<readonly GitRevision[]> {
+    const next = this.queue.then(async () => {
+      while (this.rows.length < count && !this.stream.isExhausted) {
+        const batch = await this.stream.read(count - this.rows.length);
+        // Nothing more came: the history ended, or the stream was closed under us
+        if (batch.length === 0) {
+          break;
+        }
+        // A loop, not `push(...batch)`: a page of tens of thousands of rows would overflow the call stack
+        for (const revision of batch) {
+          this.rows.push(revision);
+        }
+      }
+      return this.rows.slice(0, count);
+    });
+    this.queue = next.catch(() => undefined);
+    return next;
+  }
+}
+
 export class RevisionService {
   private readonly repository: GitRepository;
   /** The signal of the most recent call; an older call's result is dropped if a newer one started. */
   private latestSignal: AbortSignal | undefined;
   private cache: RevisionCache | undefined;
+  /** Open queries by `baseKey`, least recently used first (engines with `openRevisionStream` only). */
+  private readonly streamed = new Map<string, StreamedQuery>();
+  /** The graph of the `--skip`-paged query (engines without a stream). */
+  private readonly pagedLayout = new IncrementalGraphLayout();
+  /**
+   * Each revision's trimmed copy (`previewBodies`), made once: a row sent again is then the very same
+   * object, which is what makes comparing it with the base page (`countSameLeadingRows`) instant.
+   */
+  private readonly previews = new WeakMap<GitRevision, GitRevision>();
+  /** Only incremental callers set it, so one-off reads (dialogs, pickers) never displace the grid's base. */
+  private lastSent: SentPage | undefined;
+  private sentCount = 0;
+  /**
+   * Prefix of this service's tokens. A caller may hold a token from another repository's service (it
+   * switched repositories) or from an earlier process (a reloaded host): such a token must never name
+   * one of our pages, or the rows reused from it would be another history's.
+   */
+  private readonly tokenPrefix = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}-`;
 
   constructor(repository: GitRepository, bus?: RepoChangedBus) {
     this.repository = repository;
@@ -45,23 +139,43 @@ export class RevisionService {
       // Working-tree/index edits never change the commit list: keep the rows already read
       if (event.reason !== "worktree") {
         this.cache = undefined;
+        this.closeStreams();
       }
     });
+  }
+
+  /** Stops every `git log` still open (the repository was closed). */
+  dispose(): void {
+    this.closeStreams();
   }
 
   /**
    * Reads revisions for `filter` and lays out the graph. "Latest request wins": if a newer call
    * starts before this one's stream finishes, this call's result is discarded (never returned).
    */
-  async getRevisions(filter: RevisionFilter, signal?: AbortSignal): Promise<RevisionPage | undefined> {
+  async getRevisions(filter: RevisionFilter, signal?: AbortSignal, incremental?: IncrementalPageOptions): Promise<RevisionPage | undefined> {
     const mySignal = signal;
     this.latestSignal = mySignal;
     const { maxCount, ...baseOptions } = buildLogOptionsFromFilter(filter);
     const baseKey = JSON.stringify(baseOptions);
     const cached = this.cache?.baseKey === baseKey ? this.cache : undefined;
+    // The checked-out commit's line gets the graph's first column (`GraphLayoutOptions.priorityId`).
+    // Resolved alongside the log read rather than after it: one git process less on the critical path.
+    const headPromise = this.resolveHead();
+    // Awaited below; this only keeps a failure that lands while the log is still being read from being
+    // reported as unhandled (the `await` still rethrows it)
+    headPromise.catch(() => undefined);
 
     let revisions: readonly GitRevision[];
-    if (cached !== undefined && maxCount !== undefined && cached.revisions.length >= maxCount) {
+    let layout = this.pagedLayout;
+    if (this.repository.openRevisionStream !== undefined && maxCount !== undefined) {
+      const query = await this.readStreamed(baseKey, baseOptions, maxCount);
+      revisions = query.revisions;
+      layout = query.layout;
+      if (this.latestSignal !== mySignal) {
+        return undefined;
+      }
+    } else if (cached !== undefined && maxCount !== undefined && cached.revisions.length >= maxCount) {
       // Same query, same or smaller page: every row we need is already loaded — no git call at all.
       revisions = cached.revisions.slice(0, maxCount);
     } else if (cached !== undefined && maxCount !== undefined) {
@@ -88,18 +202,45 @@ export class RevisionService {
       revisions = all;
     }
 
-    this.cache = { baseKey, revisions };
-    // The checked-out commit's line gets the graph's first column (`GraphLayoutOptions.priorityId`)
-    const headId = await this.resolveHead();
+    // The streamed path keeps its own rows (`StreamedQuery`)
+    if (this.repository.openRevisionStream === undefined || maxCount === undefined) {
+      this.cache = { baseKey, revisions };
+    }
+    const headId = await headPromise;
     if (this.latestSignal !== mySignal) {
       return undefined;
     }
-    // Laying out the graph over rows already in memory is pure computation (no process spawn, no
-    // IPC) — cheap enough to always redo in full rather than trying to cache/patch it too.
-    const graph = layoutRevisionGraph(revisions, undefined, { priorityId: headId });
+    // Only the rows this page adds are laid out; the rest keep the rows (the same objects) laid out before
+    const graph = layout.layout(revisions, { priorityId: headId });
     // The cache keeps full messages; only what is sent back is trimmed, when the caller asks
-    const sent = filter.previewBodies === true ? revisions.map(previewRevisionBody) : revisions;
-    return headId === undefined ? { revisions: sent, graph } : { revisions: sent, graph, headId };
+    const sent = filter.previewBodies === true ? revisions.map((revision) => this.previewOf(revision)) : revisions;
+    const page: RevisionPage = headId === undefined ? { revisions: sent, graph } : { revisions: sent, graph, headId };
+    if (incremental === undefined) {
+      return page;
+    }
+    return this.toIncrementalPage(page, incremental.base);
+  }
+
+  /**
+   * `page` as the rows that differ from `base`. Rows are compared by content, not by where they came
+   * from: a refresh after a repository event re-reads the history from scratch, yet usually yields the
+   * very same rows, which then need not be sent again. Anything differing (a new commit on top shifts
+   * every row; a lane that moved) ends the reused stretch, and everything from there on is sent.
+   */
+  private toIncrementalPage(page: RevisionPage, base: RevisionPageBase | undefined): RevisionPage {
+    const previous = this.lastSent;
+    this.sentCount += 1;
+    const token = `${this.tokenPrefix}${this.sentCount}`;
+    this.lastSent = { token, revisions: page.revisions, graph: page.graph };
+    // No base, or not the page we last sent (another caller's, or one we no longer hold): send it whole
+    if (base === undefined || previous === undefined || previous.token !== base.token) {
+      return { ...page, token };
+    }
+    const reused = countSameLeadingRows(previous, page, Math.min(base.count, previous.revisions.length));
+    if (reused === 0) {
+      return { ...page, token };
+    }
+    return { ...page, revisions: page.revisions.slice(reused), graph: page.graph.slice(reused), token, reused };
   }
 
   /**
@@ -118,6 +259,77 @@ export class RevisionService {
     return index === -1 ? undefined : index;
   }
 
+  /**
+   * The first `maxCount` rows of the query from its open `git log`, opening one if needed. A read that a
+   * repository event cut short (its stream was closed and dropped meanwhile) is read again from a fresh
+   * stream, so a caller never gets a page truncated by an unrelated refresh.
+   */
+  private async readStreamed(baseKey: string, options: LogOptions, maxCount: number): Promise<{ readonly revisions: readonly GitRevision[]; readonly layout: IncrementalGraphLayout }> {
+    let result = { revisions: [] as readonly GitRevision[], layout: this.pagedLayout };
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      const query = this.openQuery(baseKey, options);
+      try {
+        result = { revisions: await query.take(maxCount), layout: query.layout };
+      } catch (error) {
+        // A failed git (an unborn branch, a bad revision) leaves nothing to continue from
+        this.dropQuery(baseKey, query);
+        throw error;
+      }
+      if (this.streamed.get(baseKey) === query) {
+        return result;
+      }
+    }
+    return result;
+  }
+
+  private previewOf(revision: GitRevision): GitRevision {
+    let preview = this.previews.get(revision);
+    if (preview === undefined) {
+      preview = previewRevisionBody(revision);
+      this.previews.set(revision, preview);
+    }
+    return preview;
+  }
+
+  private openQuery(baseKey: string, options: LogOptions): StreamedQuery {
+    const existing = this.streamed.get(baseKey);
+    if (existing !== undefined) {
+      // Most recently used goes last
+      this.streamed.delete(baseKey);
+      this.streamed.set(baseKey, existing);
+      return existing;
+    }
+    const stream = this.repository.openRevisionStream?.(options);
+    // Only reached for an engine that streams (see `getRevisions`)
+    if (stream === undefined) {
+      throw new Error("This engine cannot stream its history.");
+    }
+    const query = new StreamedQuery(stream);
+    this.streamed.set(baseKey, query);
+    // Beyond the limit the least recently used query's git is stopped
+    for (const [key, old] of this.streamed) {
+      if (this.streamed.size <= MAX_OPEN_QUERIES) {
+        break;
+      }
+      this.dropQuery(key, old);
+    }
+    return query;
+  }
+
+  private dropQuery(baseKey: string, query: StreamedQuery): void {
+    query.stream.close();
+    if (this.streamed.get(baseKey) === query) {
+      this.streamed.delete(baseKey);
+    }
+  }
+
+  private closeStreams(): void {
+    for (const query of this.streamed.values()) {
+      query.stream.close();
+    }
+    this.streamed.clear();
+  }
+
   /** HEAD's commit id; `undefined` on an unborn branch (nothing checked out to prioritize). */
   private async resolveHead(): Promise<ObjectId | undefined> {
     const result = await this.repository.execute(commands.revParse(["--verify", "--quiet", "HEAD^{commit}"]));
@@ -126,4 +338,31 @@ export class RevisionService {
     }
     return tryParseObjectId(result.stdout.trim());
   }
+}
+
+/** How many leading rows (revision and layout) of `page` are the same as `previous`'s, looking at most `limit` deep. */
+function countSameLeadingRows(previous: SentPage, page: RevisionPage, limit: number): number {
+  const end = Math.min(limit, page.revisions.length, page.graph.length);
+  let index = 0;
+  while (index < end && isSameData(previous.revisions[index], page.revisions[index]) && isSameData(previous.graph[index], page.graph[index])) {
+    index += 1;
+  }
+  return index;
+}
+
+/** Structural equality of plain data (what revisions and layout rows are made of: primitives, arrays, records). */
+function isSameData(a: unknown, b: unknown): boolean {
+  if (a === b) {
+    return true;
+  }
+  if (typeof a !== "object" || typeof b !== "object" || a === null || b === null) {
+    return false;
+  }
+  if (Array.isArray(a) || Array.isArray(b)) {
+    return Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((item, index) => isSameData(item, b[index]));
+  }
+  const recordA = a as Readonly<Record<string, unknown>>;
+  const recordB = b as Readonly<Record<string, unknown>>;
+  const keys = Object.keys(recordA);
+  return keys.length === Object.keys(recordB).length && keys.every((key) => isSameData(recordA[key], recordB[key]));
 }

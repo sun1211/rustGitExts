@@ -332,6 +332,9 @@ button.chip-hash {
 .grid-row {
   cursor: default;
   user-select: none;
+  /* Each row lays out on its own (fixed 32px height): scrolling, which adds and removes rows, never makes the
+     browser lay the others out again. Not `paint`: the graph's strokes bleed a hairline into the next row. */
+  contain: layout style;
   /* The design's transparent 1px bottom border (border-box) left a 31px content box: the graph viewport
      (overflow hidden) clipped the 32px graph cell, so every lane showed a gap at each row boundary */
   border-bottom: none;

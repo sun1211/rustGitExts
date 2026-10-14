@@ -10,12 +10,14 @@
 export {
   BRANCH_FAMILIES,
   DEFAULT_GRAPH_COLOR_COUNT,
+  IncrementalGraphDecorations,
   NO_ROW_SPANS,
   computeGraphHighlight,
   computeGraphSpans,
   computeRelatives,
 } from "@gitext/core/features";
 export type {
+  GraphCommit,
   GraphRow,
   GraphRowHighlight,
   GraphRowSpans,

@@ -117,6 +117,23 @@ export interface RevisionPageModel {
   /** `true` when git returned exactly `maxCount` rows, so more history probably exists. */
   readonly hasMore: boolean;
   readonly headId: string | undefined;
+  /** Names this page as the `base` of the next request (see `RevisionPageBaseModel`). */
+  readonly token?: string;
+  /**
+   * Leading rows of the request's `base` page that are unchanged: `rows` holds only the rows after them, and
+   * the webview keeps its own first `reused` rows (`mergeRevisionPage`). Absent or 0: `rows` is the whole page.
+   */
+  readonly reused?: number;
+}
+
+/**
+ * The page the webview already holds, sent with the next request so the host answers with only the rows that
+ * changed: "load more" then carries 1000 new rows instead of the whole history read so far, and a refresh that
+ * changed nothing carries none.
+ */
+export interface RevisionPageBaseModel {
+  readonly token: string;
+  readonly count: number;
 }
 
 export type FileChangeKind =
@@ -274,7 +291,7 @@ export const DEFAULT_APPEARANCE: AppearanceModel = {
 /** What the webview may ask the host to do. Mutating work goes through `runCommand` (principle G4). */
 export interface VsCodeServices {
   getState(): Promise<BrowseStateModel>;
-  getRevisions(request: RevisionRequest): Promise<RevisionPageModel>;
+  getRevisions(request: RevisionRequest, base?: RevisionPageBaseModel): Promise<RevisionPageModel>;
   /**
    * Position (0-based) of commit `id` in the history `request` describes, looking at most `searchLimit` commits
    * deep; `undefined` when it is not there. Lets the grid load exactly enough rows to include HEAD, which with

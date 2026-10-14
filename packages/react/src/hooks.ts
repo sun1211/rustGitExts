@@ -119,8 +119,55 @@ export interface RevisionsResult {
 /** Streams (currently: fetches in one shot — architect §7.2 streaming lands with a real transport) history for `filter`. */
 export function useRevisions(filter: RevisionFilter): AsyncState<RevisionsResult> & { readonly refetch: () => void } {
   const client = useGitExtClient();
+  // The last page received, as the base of the next request: "load more" and refreshes then carry only
+  // the rows that changed instead of the whole loaded history again (core `IncrementalPageOptions`)
+  const held = useRef<HeldPage | undefined>(undefined);
+  const load = async (): Promise<RevisionsResult> => {
+    // Captured now: the reply's `reused` rows are counted from this very page, whatever arrives meanwhile
+    const base = held.current;
+    const page = await client.services.getRevisions(filter, { base: base === undefined ? undefined : { token: base.token, count: base.result.revisions.length } });
+    const result = mergeRevisionPage(base?.result, page);
+    // A page without a token (superseded by a newer request) cannot serve as a base
+    if (page.token !== undefined) {
+      held.current = { token: page.token, result };
+    }
+    return result;
+  };
   // History only changes with commits/refs: a working-tree save must not re-read it
-  return useRepoQuery(() => client.services.getRevisions(filter), [client, JSON.stringify(filter)], { ignoreWorktreeChanges: true });
+  return useRepoQuery(load, [client, JSON.stringify(filter)], { ignoreWorktreeChanges: true });
+}
+
+interface HeldPage {
+  readonly token: string;
+  readonly result: RevisionsResult;
+}
+
+/**
+ * The full page from an incremental reply: the base's first `reused` rows (kept as the very same
+ * objects) followed by the rows sent. Nothing changed at all → the base itself, so everything
+ * memoized on the page (grid rows, graph spans) stays as it is.
+ */
+export function mergeRevisionPage(
+  base: RevisionsResult | undefined,
+  page: RevisionsResult & { readonly reused?: number },
+): RevisionsResult {
+  const reused = page.reused ?? 0;
+  if (base === undefined || reused === 0) {
+    return withHead(page.revisions, page.graph, page.headId);
+  }
+  if (reused === base.revisions.length && page.revisions.length === 0 && base.headId === page.headId) {
+    return base;
+  }
+  const revisions = base.revisions.slice(0, reused).concat(page.revisions);
+  const graph = base.graph.slice(0, reused).concat(page.graph);
+  return withHead(revisions, graph, page.headId);
+}
+
+function withHead(revisions: readonly GitRevision[], graph: readonly GraphRow[], headId: ObjectId | undefined): RevisionsResult {
+  if (headId === undefined) {
+    return { revisions, graph };
+  }
+  return { revisions, graph, headId };
 }
 
 export function useStatus(): AsyncState<readonly GitItemStatus[]> & { readonly refetch: () => void } {
