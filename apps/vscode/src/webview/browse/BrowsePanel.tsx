@@ -529,7 +529,9 @@ export function BrowsePanel(props: BrowsePanelProps): ReactElement {
   const historyTokenRef = useRef(historyToken);
   historyTokenRef.current = historyToken;
   const getNow = props.now;
-  const now = useMemo(() => (getNow === undefined ? new Date() : getNow()), [getNow, feed.rows]);
+  // Also re-read on every history change (Refresh bumps the token): a refresh that returns the same rows must
+  // still move "11 minutes ago" forward, and `feed.rows` alone would not change then
+  const now = useMemo(() => (getNow === undefined ? new Date() : getNow()), [getNow, feed.rows, historyToken]);
   const entries = useMemo(() => commitEntries(feed.rows), [feed.rows]);
 
   const runCommand = useCallback(
