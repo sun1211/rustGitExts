@@ -4,6 +4,7 @@
  * documents so they open read-only; a working-tree side is the real file so it stays editable.
  */
 import { isObjectIdLike, isSafeRelativePath, type FileTarget } from "../../shared/service-contract.js";
+import { EMPTY_REF, parseGitextUri } from "./uri-codec.js";
 
 export type DiffSide =
   | { readonly kind: "empty" }
@@ -74,6 +75,35 @@ function betweenRevisions(
     return { left, right: { kind: "empty" }, title };
   }
   return { left, right, title };
+}
+
+/** Where the editor title's "Open File" button goes from a `gitext:` document. */
+export type WorkingCopyPlan =
+  /** The file at `path` (relative, already checked safe) in the working tree of the repository at `repo`. */
+  | { readonly kind: "open"; readonly repo: string; readonly path: string }
+  /** The document is the empty side of a diff (the commit deleted the file): there is no copy to go to. */
+  | { readonly kind: "empty-side" }
+  /** Not a document GitExt made (a hand-typed `gitext:` URI): nothing to navigate to. */
+  | { readonly kind: "unsupported" };
+
+/**
+ * What "Open File" does for the `gitext:` document an editor shows. The repository comes from the URI, not from the
+ * active repository, so the button still works after the user switched repositories with the diff left open.
+ */
+export function planWorkingCopy(uriPath: string, uriQuery: string): WorkingCopyPlan {
+  const parts = parseGitextUri(uriPath, uriQuery);
+  if (parts === undefined) {
+    return { kind: "unsupported" };
+  }
+  // The deleted side of a diff is `gitext:/empty?ref=empty`; its path is a placeholder, never a real file
+  if (parts.ref === EMPTY_REF) {
+    return { kind: "empty-side" };
+  }
+  // The URI can be hand-made, so the path is checked like any webview-supplied one before it is joined to the repo
+  if (!isSafeRelativePath(parts.path)) {
+    throw new Error("Refusing to open a path outside the repository.");
+  }
+  return { kind: "open", repo: parts.repo, path: parts.path };
 }
 
 /** The file of a `revision` target, opened read-only (the File tree tab): no diff, one side. */

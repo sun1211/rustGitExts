@@ -19,7 +19,7 @@ import { GitExtCommands } from "./workbench/command-handlers.js";
 import { GitextContentProvider } from "./workbench/content-provider.js";
 import { BrowseCommands, type WorkbenchActions } from "./workbench/browse-commands.js";
 import type { DiffPlan } from "./workbench/diff-plan.js";
-import { openChangedFile, openWorkingFile, sideUri } from "./workbench/file-opener.js";
+import { openChangedFile, openWorkingCopyOf, openWorkingFile, sideUri } from "./workbench/file-opener.js";
 import { buildGitextQuery, GITEXT_SCHEME } from "./workbench/uri-codec.js";
 import { registerCommands } from "./workbench/register-commands.js";
 import { RepositoriesTreeProvider } from "./workbench/repositories-view.js";
@@ -238,6 +238,7 @@ export class ExtensionHost implements vscode.Disposable {
         openRepository: () => this.openRepository(ui),
         showOutput: () => this.output.show(),
         openFileChange: (target, mode) => this.openFileChange(target, mode),
+        openWorkingCopy: (resource) => this.openWorkingCopy(resource),
       }),
       vscode.window.registerWebviewPanelSerializer(BROWSE_VIEW_TYPE, this.panel),
       vscode.window.registerTreeDataProvider("gitext.repositories", this.tree),
@@ -382,6 +383,17 @@ export class ExtensionHost implements vscode.Disposable {
       return;
     }
     await openChangedFile(session, target);
+  }
+
+  private async openWorkingCopy(resource: vscode.Uri): Promise<void> {
+    try {
+      await openWorkingCopyOf(resource);
+    } catch (error) {
+      // Same wording as a failed diff open: a refused path must read as GitExt's message, not a raw command error
+      void vscode.window.showErrorMessage(
+        `GitExt: could not open the file: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    }
   }
 
   private async computeState(): Promise<BrowseStateModel> {

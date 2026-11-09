@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { createRemoteServices, subscribeToEvents } from "@gitext/protocol";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -107,6 +107,17 @@ describe("manifest", () => {
     expect(command).toMatchObject({ title: "Git Extensions" });
     expect(command?.icon).toBeTruthy();
     expect(manifest.contributes.keybindings.some((item) => item.command === "gitext.browseRepository")).toBe(false);
+  });
+
+  it("puts an Open File icon button in the title bar of every editor showing a gitext: document", () => {
+    const entry = manifest.contributes.menus["editor/title"]?.find((item) => item.command === "gitext.openFile");
+    // A commit diff's right side is a read-only `gitext:` document; a working-tree diff's is the real file, which
+    // is already the working copy, so the button must not appear there
+    expect(entry).toMatchObject({ when: "resourceScheme == gitext" });
+    // Only the `navigation` group shows as an icon button; any other group lands in the "..." menu
+    expect(entry?.group?.startsWith("navigation")).toBe(true);
+    // Without an icon the toolbar would draw the title as text
+    expect(manifest.contributes.commands.find((item) => item.command === "gitext.openFile")?.icon).toBeTruthy();
   });
 });
 
@@ -270,6 +281,61 @@ describe("Browse panel", () => {
     );
     expect(right.scheme).toBe("file");
     expect(right.path).toBe(join(fixture.dir, "README.md"));
+  });
+
+  describe("Open File button in the title bar of a commit diff", () => {
+    /** Opens the diff of `path` in the commit with this subject and returns its right side, as VS Code hands it to the button. */
+    async function openCommitDiff(subject: string, path: string): Promise<Uri> {
+      const { services } = await openBrowse();
+      const page = await services.getRevisions({ ...DEFAULT_REVISION_FILTER, scope: "current", maxCount: 50 });
+      const commit = await services.getCommit(page.rows.find((row) => row.subject === subject)?.id ?? "");
+      const changed = commit.files.files.find((file) => file.path === path);
+      await services.openFile({ kind: "commit", commitId: commit.id, file: changed as never });
+      const [, right] = fake.state.executed.find((entry) => entry.id === "vscode.diff")?.args as [Uri, Uri];
+      return right;
+    }
+
+    it("opens the working copy of the file the diff shows", async () => {
+      const right = await openCommitDiff("Add auth module", "src/auth/login.ts");
+      expect(right.scheme).toBe("gitext");
+      await fake.state.commands.get("gitext.openFile")?.(right);
+      const [open] = fake.state.executed.filter((entry) => entry.id === "vscode.open");
+      const [target] = open?.args as [Uri];
+      expect(target.scheme).toBe("file");
+      expect(target.path).toBe(join(fixture.dir, "src/auth/login.ts"));
+    });
+
+    it("says so instead of opening anything when the commit deleted the file", async () => {
+      fixture.write("gone.txt", "bye\n");
+      fixture.git("add", ".");
+      fixture.git("commit", "-q", "-m", "Add gone");
+      fixture.git("rm", "-q", "gone.txt");
+      fixture.git("commit", "-q", "-m", "Remove gone");
+      const right = await openCommitDiff("Remove gone", "gone.txt");
+      await fake.state.commands.get("gitext.openFile")?.(right);
+      expect(fake.state.executed.some((entry) => entry.id === "vscode.open")).toBe(false);
+      expect(fake.state.infoMessages.at(-1)).toMatch(/deleted the file/);
+    });
+
+    it("says so when the file is no longer in the working tree", async () => {
+      const right = await openCommitDiff("Add auth module", "src/auth/login.ts");
+      rmSync(join(fixture.dir, "src/auth/login.ts"));
+      await fake.state.commands.get("gitext.openFile")?.(right);
+      expect(fake.state.executed.some((entry) => entry.id === "vscode.open")).toBe(false);
+      expect(fake.state.infoMessages.at(-1)).toMatch(/src\/auth\/login\.ts does not exist in the working tree/);
+    });
+
+    it("reports a path that escapes the repository as GitExt's own error, and opens nothing", async () => {
+      await openBrowse();
+      const escaping = Uri.from({
+        scheme: "gitext",
+        path: "/../../etc/passwd",
+        query: `repo=${encodeURIComponent(fixture.dir)}&ref=HEAD`,
+      });
+      await fake.state.commands.get("gitext.openFile")?.(escaping);
+      expect(fake.state.executed.some((entry) => entry.id === "vscode.open")).toBe(false);
+      expect(fake.state.errorMessages.at(-1)).toMatch(/outside the repository/);
+    });
   });
 
   it("answers an empty document for a path that does not exist at that revision", async () => {

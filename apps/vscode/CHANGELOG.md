@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.0.6
+
+- **Open File button in the diff editor:** when a commit's changed file is open in VS Code's diff editor, the title bar now has an **Open File** button that jumps to that file in the working tree, where it can be edited. It also shows for a file opened at a revision. If the commit deleted the file, or it is no longer in the working tree, a short message explains why nothing opened.
+
+## 1.0.5
+
+- **Relative dates stay current:** "11 minutes ago" in the history now moves forward on Refresh, even when the refresh returns the same commits.
+
+## 1.0.4
+
+Faster history loading and graph drawing on large repositories.
+
+- **Streamed history:** commits are read from one open `git log` and paged in as you scroll, instead of restarting git for every page.
+- **Incremental pages and graph:** only rows that changed are sent to the panel, and the graph is laid out for the new page rather than the whole history.
+- **Smoother panel:** rows and graph cells are reused between pages, so scrolling a long history re-renders less.
+- **Fixes:** Refresh no longer fails when a base revision is missing, and a row you just clicked is no longer replaced by the automatic selection.
+
 ## 1.0.3
 
 Faster start-up and smoother scrolling. No change to features or behavior.

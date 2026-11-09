@@ -2,7 +2,7 @@
   "name": "gitext",
   "displayName": "GitExt",
   "description": "Git Extensions inside VS Code: revision graph, commit details, changed files and safe fetch/pull/push, powered by @gitext/core.",
-  "version": "1.0.5",
+  "version": "1.0.6",
   "publisher": "gitext",
   "license": "GPL-3.0-only",
   "private": true,
@@ -219,7 +219,8 @@
       {
         "command": "gitext.openFile",
         "title": "Open File",
-        "category": "GitExt"
+        "category": "GitExt",
+        "icon": "$(go-to-file)"
       },
       {
         "command": "gitext.continueOperation",
@@ -794,6 +795,13 @@
           "command": "gitext.refresh",
           "when": "view == gitext.repositories && gitext.hasRepo",
           "group": "navigation@2"
+        }
+      ],
+      "editor/title": [
+        {
+          "command": "gitext.openFile",
+          "when": "resourceScheme == gitext",
+          "group": "navigation@-99"
         }
       ],
       "webview/context": [

@@ -16,7 +16,7 @@ import {
   createNonce,
   serializeInitialState,
 } from "../../src/host/webviews/html.js";
-import { INDEX_REF, planDiff } from "../../src/host/workbench/diff-plan.js";
+import { INDEX_REF, planDiff, planWorkingCopy } from "../../src/host/workbench/diff-plan.js";
 import { buildGitextQuery, EMPTY_REF, parseGitextUri } from "../../src/host/workbench/uri-codec.js";
 import { branchItemText, operationItemText } from "../../src/host/workbench/status-text.js";
 import { splitMessage, toChangeKind } from "../../src/host/services/view-models.js";
@@ -184,6 +184,28 @@ describe("diff plan", () => {
   });
   it("uses an empty left side for an untracked file", () => {
     expect(planDiff({ kind: "worktree", file: file({ kind: "untracked" }) }).left).toEqual({ kind: "empty" });
+  });
+});
+
+describe("working copy plan (the diff editor's Open File button)", () => {
+  it("goes to the same path in the working tree of the repository named by the document", () => {
+    expect(planWorkingCopy("/src/a b.ts", buildGitextQuery("/home/me/my repo", "abc1234"))).toEqual({
+      kind: "open",
+      repo: "/home/me/my repo",
+      path: "src/a b.ts",
+    });
+  });
+  it("has nowhere to go from the empty side of a diff (the commit deleted the file)", () => {
+    expect(planWorkingCopy("/empty", buildGitextQuery("/r", EMPTY_REF))).toEqual({ kind: "empty-side" });
+  });
+  it("ignores a gitext: URI that GitExt did not make", () => {
+    expect(planWorkingCopy("/a.ts", "")).toEqual({ kind: "unsupported" });
+    expect(planWorkingCopy("/a.ts", "repo=x")).toEqual({ kind: "unsupported" });
+  });
+  it("refuses a hand-made URI whose path escapes the repository", () => {
+    expect(() => planWorkingCopy("/../../etc/passwd", buildGitextQuery("/r", "abc1234"))).toThrow(
+      /outside the repository/,
+    );
   });
 });
 

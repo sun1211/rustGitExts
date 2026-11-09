@@ -14,6 +14,8 @@ export interface CommandBindings {
   readonly openRepository: () => Promise<void>;
   readonly showOutput: () => void;
   readonly openFileChange: (target: FileTarget | undefined, mode: "changes" | "file") => Promise<void>;
+  /** The editor title's "Open File" button: the working copy of the `gitext:` document the editor shows. */
+  readonly openWorkingCopy: (resource: vscode.Uri) => Promise<void>;
 }
 
 /** The `data-vscode-context` object a webview context menu passes to the command. */
@@ -153,8 +155,12 @@ export function registerCommands(bindings: CommandBindings): vscode.Disposable {
     register("gitext.openChanges", (arg?: WebviewContextArg) =>
       bindings.openFileChange(arg?.fileTarget, "changes"),
     ),
-    register("gitext.openFile", (arg?: WebviewContextArg) =>
-      bindings.openFileChange(arg?.fileTarget, "file"),
+    // One command, two callers: the webview's file menu passes a context object, while the `editor/title` button
+    // (a diff or a revision file open in VS Code) passes the editor's `Uri`
+    register("gitext.openFile", (arg?: WebviewContextArg | vscode.Uri) =>
+      arg instanceof vscode.Uri
+        ? bindings.openWorkingCopy(arg)
+        : bindings.openFileChange(arg?.fileTarget, "file"),
     ),
   ];
   return vscode.Disposable.from(...subscriptions);
