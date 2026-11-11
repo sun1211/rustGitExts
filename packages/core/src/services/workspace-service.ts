@@ -10,6 +10,7 @@ import type { InteractiveHooks } from "../interfaces/git-runner.js";
 import { RepoChangedBus } from "./repo-changed-bus.js";
 import { OperationService } from "./operation-service.js";
 import { RevisionService } from "./revision-service.js";
+import { SearchService } from "./search-service.js";
 import { RefsService } from "./refs-service.js";
 import { RepositoryInfoService } from "./repository-info-service.js";
 import { ConfigService, NotesService } from "./repo-config-service.js";
@@ -35,6 +36,7 @@ export interface RepositorySession {
   readonly bus: RepoChangedBus;
   readonly operations: OperationService;
   readonly revisions: RevisionService;
+  readonly search: SearchService;
   readonly refs: RefsService;
   readonly info: RepositoryInfoService;
   readonly config: ConfigService;
@@ -84,6 +86,7 @@ function buildSession(workingDir: string, repository: GitRepository, clock: Cloc
     bus,
     operations,
     revisions: new RevisionService(repository, bus),
+    search: new SearchService(repository, { bus }),
     refs: new RefsService(repository),
     info: new RepositoryInfoService(repository),
     config: new ConfigService(operations),
@@ -169,6 +172,8 @@ export class WorkspaceService {
   closeRepository(workingDir: string): void {
     // Its history reads keep a `git log` open between pages: stop them with the session
     this.sessions.get(workingDir)?.revisions.dispose();
+    // Its index is memory proportional to the history: free it with the session
+    this.sessions.get(workingDir)?.search.dispose();
     this.sessions.delete(workingDir);
     if (this.currentRepoId === workingDir) {
       this.currentRepoId = undefined;

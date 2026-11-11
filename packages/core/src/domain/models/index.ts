@@ -8,3 +8,4 @@ export * from "./blame.js";
 export * from "./conflict.js";
 export * from "./gpg.js";
 export * from "./repo-state.js";
+export * from "./search.js";
