@@ -165,11 +165,11 @@ diffs with line staging, quick picks, status bar, context keys and menus, open/i
 ### V2-10 · Open, init and close repository
 - **Lane:** VSC · **Size:** M · **Agent fit:** any
 - **Depends on:** V1-04, V2-01 · **Unblocks:** V4-04 (clone opens result) · **Parallel-safe with:** V2-05, V2-09
-- **Read first:** `apps/desktop/src/main/service-map.ts` (`openRepository`, `initRepository`, `assertGitRepository`); `apps/desktop/src/renderer/dialogs/basic-dialogs.tsx` (init dialog); checklist §16.
+- **Read first:** `apps/desktop/src/main/service-map.ts` (`openRepository`, `initRepository`, `assertGitRepository`); `apps/desktop/src/renderer/dialogs/repo-tools-dialogs.tsx` (`InitRepositoryDialog`); `packages/core/src/features/repository-target.ts`; checklist §16.
 - **Creates / modifies:** `apps/vscode/src/host/workbench/repo-commands.ts`; commands `openRepository`, `initRepository`, `closeRepository`; tests.
 - **Steps:**
   1. Open: folder dialog → validate (core `revParse --git-dir`), clear error for non-repos → session + recents; QuickPick "Open in this window / Add to workspace / Open in new window".
-  2. Init: folder (may not exist yet) → Personal or Central (bare, shared) → core init command → open (personal) or notify (central, not opened; desktop behaviour). Re-init over an existing repo is safe and says so.
+  2. Init: folder (may not exist yet) → Personal or Central (bare, shared) → core init command → open (personal) or notify (central, not opened; desktop behaviour). Re-init over an existing repo is safe and says so. The repository name is detected by core `resolveRepositoryTarget` (shared with the desktop dialog; do not re-implement it): a picked folder is the repository and its name is shown at once (QuickPick title or confirmation); a name typed first makes the picked folder its parent.
   3. Close: dispose session; if it was a workspace folder, offer to remove it from the workspace.
 - **Acceptance:**
   - [ ] Integration: init personal in a new folder opens it; init central creates a bare repo and does not open it; opening a non-repo shows the error and changes nothing.
