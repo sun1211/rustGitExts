@@ -62,9 +62,9 @@ Until an app's phase starts, **its folder is not created** and no code is writte
 
 | Concern | Choice | Why |
 |---|---|---|
-| Package manager | **pnpm** workspaces (`apps/*`, `packages/*`, `plugins/*`), `node-linker=hoisted` in `.npmrc`, Node from `.nvmrc`, lockfile committed | Hoisted layout keeps Metro (RN) and electron-builder working |
+| Package manager | **pnpm** 10 workspaces (`apps/*`, `packages/*`, `plugins/*`), `node-linker=hoisted` in `.npmrc`, Node from `.nvmrc`, lockfile committed | Hoisted layout keeps Metro (RN) and electron-builder working |
 | Task runner | **Turborepo** (`turbo.json`) | Four apps + seven packages; cached typecheck/test/build |
-| Language | TypeScript `strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, via `tsconfig.base.json` | |
+| Language | TypeScript `strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, `verbatimModuleSyntax`, via `tsconfig.base.json` | |
 | Module format | ES modules everywhere (`"type": "module"`) | Core must load in Node, browsers/Workers, and Hermes |
 | Unit tests | **Vitest** (Node; browser mode for DOM packages and core's browser run) | One runner everywhere |
 | E2E | Playwright for Electron (desktop), Playwright (web), Maestro (mobile) | |
@@ -122,6 +122,7 @@ gitextension/
 - Future-platform documents describe **intent, constraints, and open decisions only**. No detailed designs that would go stale before work starts.
 - Every ADR is one file, `docs/adr/NNNN-kebab-title.md`, based on `docs/adr/0000-template.md`. The ADR numbers in `architect.md` §14 are reserved.
 - Every service in core names the **original flow doc it implements** (e.g. `// Spec: copilot-docs/L3-flows/push-flow.md`) in its file header JSDoc.
+- `docs/researchs/gitextension_origin_windows/` (`$ORIG`) is a **read-only reference copy** of the original app. Never edit it. The port lives in `packages/*` and cites the original by type or member name. Moving to another original revision is a deliberate change of its own (§17, ADRs).
 
 ---
 
@@ -178,6 +179,7 @@ Screens and components shared by the desktop renderer and web: browse window, re
 
 - It depends only on `@gitext/react`, `@gitext/tokens`, `@gitext/i18n`, and approved UI libraries.
 - It never imports Electron, `window.gitext`, or a transport. The app shell injects services through a provider.
+- **Painters draw what core decided.** The revision grid and graph painters (canvas) only draw the rows, lanes, and visible ranges that core's pure layers (`features/graph`) computed. A painter holds no layout, ordering, or filtering logic of its own, so every UI draws the same graph for the same state.
 
 ### 5.5 `@gitext/tokens`: design data
 
@@ -255,10 +257,12 @@ apps/*              → any package above; never another app
 - **Exhaustive switches** on unions end with `assertNever(x)` from `core/domain`.
 - **Async APIs that read or run git accept an `AbortSignal`** as their last parameter.
 - **Bytes stay bytes** until a parser decodes them with the `TextCodec` and the repo's encoding. Never decode git output early with a hard-coded UTF-8.
+- **Coordinates and units say their space.** A number that is not dimensionless carries its unit or space in its name: `…Px` (device pixels), `…Css` (CSS pixels), `…Row` / `…Lane` / `…Index` (grid positions), `…Ms` (milliseconds), `…Bytes`. Conversions between spaces live in one named function in core (next to `features/graph`), never inline.
+- **Indices are validated at the boundary.** An index, offset, line number, or count that arrives from outside a pure layer (UI, protocol, user input, parser output) is checked against the real bounds before use. Out of range is `undefined` or a `ValidationError`, never an exception from an array access.
 
 ### 7.1 Inline comments: explain the code where it happens (all code)
 
-A header JSDoc says what a symbol is for. That alone is not enough to follow, trace, or debug the logic later. **Inside functions, add short comments that say what each logical step does and, when it isn't obvious, why.** This applies to every `.ts`/`.tsx` file: core, protocol, hooks, UI, adapters, apps, plugins, tools, and tests.
+A header JSDoc says what a symbol is for. That alone is not enough to follow, trace, or debug the logic later. **Inside functions, add short comments that say what each logical step does and, when it isn't obvious, why.** This applies to every `.ts`/`.tsx` file: core, protocol, hooks, UI, adapters, apps, plugins, tools (including `.mjs` scripts), and tests.
 
 **Comment these, every time:**
 
@@ -270,6 +274,9 @@ A header JSDoc says what a symbol is for. That alone is not enough to follow, tr
 | Git argv choices (flags, order, `--`) | `// --no-optional-locks: background read must not take index.lock` |
 | Parser field order, delimiters, offsets | `// Record = header lines (ASCII) then raw body; notes follow the Νоtеʂ: marker` |
 | Regexes | `// Matches "Receiving objects:  42% (21/50)" → percent + counts` |
+| Limits and budgets | `// 500 commits per page: keeps one IPC frame small and the first paint fast` |
+| Geometry and unit conversions | `// Lane index → x in CSS px: lane × laneWidth, then centre in the lane` |
+| Cache and eviction rules | `// Evict least-recently-used pages until the cache is under its row budget` |
 | Safety policies (§11.4) | `// Force-with-lease so we never overwrite commits we haven't seen` |
 | State transitions, events, and cache invalidation | `// changesRepoState → invalidate CommandCache before notifying views` |
 | Concurrency: cancellation, debounce, "latest request wins", ordering | `// Abort the previous log read; only the newest filter may render` |
@@ -331,6 +338,8 @@ async commit(options: CommitOptions, signal?: AbortSignal): Promise<CommitResult
 ```
 
 **Enforcement:** it's part of the PR review checklist (§17). A PR that adds non-trivial logic (multi-step flows, guards, parsers, regexes, git argv, concurrency) without step comments is sent back. `CLAUDE.md` repeats this rule so AI-generated code follows it too.
+
+**Review threshold (a measurable floor, for new and changed code):** every function whose body spans **6 or more lines** has at least `floor(lines / 10) + 1` inline comment lines inside it. Tests count too, and a header JSDoc does not. This is a floor, not a target: a short function with a tricky guard still needs its comment. No script checks it in this repo yet, so reviewers apply it by hand.
 
 ---
 
@@ -477,7 +486,7 @@ export function DiffPanel({ diff }: DiffPanelProps): ReactElement {
 - **Domain decisions are not UI helpers.** "Can this branch be deleted?", "is the commit button enabled?", "which actions does this ref offer?" come from core (`core/domain/rules`, service capability data). The UI helper only maps that answer to elements.
 - **Event handlers with logic are named functions too.** `onClick={() => isAmend ? amend() : commit()}` is not allowed. Use `onClick={handleCommitClick}`, where the handler holds the `if`. A plain call such as `onClick={() => open(file)}` is fine.
 - **Return `undefined`, never `null`**, from render helpers (§7). React renders `undefined` children as nothing.
-- **Not covered by this rule:** plain non-JSX code (services, parsers) may use ternaries when a single expression is the clearest form. The rule is about **rendering decisions**, including values computed for JSX props.
+- **Not covered by this rule:** plain non-JSX code (services, parsers, geometry, **canvas painters**) may use ternaries when a single expression is the clearest form. Painters are imperative drawing code, not JSX. The rule is about **rendering decisions**, including values computed for JSX props.
 - **Enforcement:** ESLint `no-restricted-syntax` in the root config. It fails CI and cannot be disabled per line without an ADR:
 
 ```js
@@ -517,6 +526,7 @@ export function DiffPanel({ diff }: DiffPanelProps): ReactElement {
 | Settings keys | the **original `AppSettings` names** (Contract), camelCased in code | `showGitStatusInBrowseToolbar` ↔ `ShowGitStatusInBrowseToolbar` |
 | Tests | `test/<mirror path>.test.ts` in packages; colocated `*.test.ts(x)` in apps | `core/test/git/parsers/log.test.ts` |
 | Contract suite | `<capability>.contract.ts` | `git-runner.contract.ts`, `git-repository.contract.ts` |
+| Test ids | `data-testid` in kebab-case, `<area>-<thing>` | `clone-subdirectory`, `init-directory` |
 
 The original's WinForms control prefixes (`btn`, `lbl`, `txt`…) are **not** used. Platform conventions define component names.
 
@@ -571,11 +581,21 @@ The original's WinForms control prefixes (`btn`, `lbl`, `txt`…) are **not** us
 | Merge / rebase / cherry-pick / revert in progress | `RepoState` gates other operations; **abort is always offered** |
 | Hooks | Run by default; `--no-verify` only by explicit user choice |
 | Line staging | `git apply --check` before `git apply --cached`; on failure, nothing is changed |
+| Writing settings, recent repositories, scripts, or any other user data file | Atomic: write a temp file in the same folder, then rename it over the target, so a crash never leaves a half-written file. Validate against the schema first; unknown keys are preserved (§14.2) |
 
 ### 11.5 Engines
 
 - Features call `GitRepository` methods. They never check which engine they're on.
 - An engine that can't do something throws `UnsupportedByEngineError` and reports it in `capabilities` (architect §4.5). The UI reads `capabilities` to hide or disable features (with §8 helpers, e.g. `renderRebaseAction(capabilities)`).
+
+### 11.6 Bounded data
+
+Repositories are unbounded input (a history can have millions of commits, a diff or blob can be gigabytes), so core never assumes "everything fits".
+
+- **Windows of data, never everything.** Lists that can be huge (history, file lists, tree listings, diffs, blobs) are paged or streamed with a named limit in core (page size, max diff bytes, max results). The UI asks for a window and never for the whole list.
+- **Check before allocating.** A size or count that comes from git output or the user is validated against its limit before memory is allocated for it. Over the limit, return a typed result (truncated, or too large to show), never an out-of-memory crash.
+- **The UI thread never does a whole repository's work.** Work proportional to repository size (graph layout, filtering, searching) is incremental per page, so a large repository costs `O(page)` per paint.
+- Every limit has a name (`SCREAMING_SNAKE_CASE`, §9), a documented default, and a test. See the `// Limits and budgets` rows in §7.1.
 
 ---
 
@@ -585,6 +605,7 @@ The original's WinForms control prefixes (`btn`, `lbl`, `txt`…) are **not** us
 - Adapters **translate** a platform API into the interface. Validation and decisions are core functions that adapters call.
 - Every interface has a **contract suite** in `@gitext/core/testing`, and every adapter runs it. `git-repository.contract.ts` runs against **both engines**, and each test is skipped or asserted according to the engine's `capabilities`.
 - Only true platform boundaries get an interface. Pure JS libraries are used directly inside core (behind a module, so they can be replaced).
+- Every interface has a **fake** in `@gitext/core/testing` (`FakeGitRunner`, `FakeClock`, `FakeKeyValueStore`, …) so services are tested without a platform, git, or a real clock.
 - Platform and engine differences are **data**: `EngineCapabilities`, `ProcessLauncher.supports`, per-OS tool presets and keymaps. Shared code has no `if (platform === …)` branches.
 
 ---
@@ -654,6 +675,7 @@ The original's WinForms control prefixes (`btn`, `lbl`, `txt`…) are **not** us
 - Every user-visible string goes through the app's `t()` with keys from `@gitext/i18n`. New strings go into the English catalog first. CI blocks a release when catalogs are missing keys: they fall back to English, and the missing count is reported.
 - Never concatenate translated fragments. Use one sentence with placeholders and ICU plurals.
 - Git output and stderr are **not** translated, and they're shown verbatim in the operation panel.
+- **Assets and fonts:** a bundled icon, font, image, or sound is either open-licensed (OFL, Apache-2.0, MIT, CC0/public domain, CC-BY with attribution) or taken from the original app. Never bundle a proprietary font or asset (Microsoft or Adobe fonts and icons, Apple's San Francisco fonts or SF Symbols): use the OS's own fonts through the CSS font stack instead. Each bundled asset set records author, source, and licence in an `ATTRIBUTION.md` next to it.
 
 ---
 
@@ -662,13 +684,15 @@ The original's WinForms control prefixes (`btn`, `lbl`, `txt`…) are **not** us
 - **Commits:** Conventional Commits, `type(scope): summary`.
   - Scopes: `core`, `git`, `parsers`, `engine`, `graph`, `services`, `settings`, `scripts`, `hotkeys`, `themes`, `forge`, `ci-status`, `protocol`, `react`, `ui`, `tokens`, `i18n`, `desktop`, `web`, `server`, `mobile`, `plugins`, `ci`, `docs`.
   - Changes to `@gitext/plugin-api` or `@gitext/protocol` state it in the commit body (`Plugin-API: changed` / `Protocol: vN`). This mirrors the original's plugin-interface versioning rule.
-- **Branches:** `feat/<scope>-<topic>`, `fix/<scope>-<topic>`, `docs/<topic>`.
+- **Branches:** `task/<ID>-<kebab-title>` for plan task cards (`docs/plan/*/AGENT_PROTOCOL.md` §4.2); `feat/<scope>-<topic>`, `fix/<scope>-<topic>`, `docs/<topic>` otherwise.
 - **ADRs** are required for:
   - a new top-level folder
   - a new shared-package dependency
   - a contract change
   - a boundary exception
   - disabling a lint rule (including §8)
+  - a new capability interface
+  - moving to a new reference revision of the original app (HEAD `a4d51838f5`)
   - any deviation from a convention
 - **Pull requests** state:
   - what changed, and which packages/apps
@@ -676,7 +700,26 @@ The original's WinForms control prefixes (`btn`, `lbl`, `txt`…) are **not** us
   - which contracts were touched, with fixture updates
   - the capability impact (desktop/web/mobile)
   - how it was verified
-- **Definition of done:** typecheck, lint (including §8), boundary check, and the relevant unit, integration, and E2E tests all pass; new or changed logic has inline step comments (§7.1); docs are updated when structure or decisions changed; the migration map in `architect.md` §13 is updated when a feature lands.
+- **Definition of done:** typecheck, lint (including §8), boundary check, and the relevant unit, integration, and E2E tests all pass; new or changed logic has inline step comments (§7.1); docs are updated when structure or decisions changed; the migration map in `architect.md` §13 is updated when a feature lands; when working a plan card, its `STATUS.md` row and handoff note are updated (AGENT_PROTOCOL §4.5).
+
+### 17.1 Commit messages (Conventional Commits)
+
+Every commit follows the [Conventional Commits](https://www.conventionalcommits.org/) specification.
+
+```text
+<type>(<scope>): <description>
+
+[optional body: why the change was made]
+
+[optional footer: BREAKING CHANGE: …, Refs: P1-12, Protocol: vN]
+```
+
+- **Type** (required): `feat`, `fix`, `refactor`, `perf`, `test`, `docs`, `style`, `build`, `ci`, `chore`, `revert`, with the usual meanings.
+- **Scope** (strongly recommended): one of the scopes listed above.
+- **Description** (required): imperative, present tense, lower-case first word, no trailing period, at most 72 characters for the whole subject line.
+- **Body** (optional, recommended for core changes): after one blank line, explain **why**, wrapped at 100 characters.
+- **Breaking changes** are marked with `!` or a `BREAKING CHANGE:` footer. Here, a breaking change is anything that changes a Contract (§14), a public package export, or `protocolVersion`.
+- **Footers:** `Refs: <task id>` for plan cards; `Protocol: vN` when the protocol changes; `Plugin-API: changed` when the plugin API changes.
 
 ---
 
@@ -693,6 +736,9 @@ The original's WinForms control prefixes (`btn`, `lbl`, `txt`…) are **not** us
 - **Do not** create `apps/web`, `apps/server`, `apps/mobile`, `packages/plugin-api`, or `plugins/` before their roadmap phase.
 - **Do not** add a dependency to `core` without listing it in `packages/core/DEPENDENCIES.md`, with the reason and runtime compatibility (Node, browser, Hermes).
 - **Do not** keep mutable module-level state.
+- **Do not** load an unbounded list, diff, or blob into memory, or skip a limit check on a size that came from git or the user (§11.6).
+- **Do not** write a settings or user data file in place: write a temp file and rename it (§11.4).
+- **Do not** bundle a proprietary font or asset, or an asset without an `ATTRIBUTION.md` row (§16).
 - **Do not** use `console.*`, or log anything on §13's never-log list.
 - **Do not** return or store `null`; use `undefined`.
 - **Do not** change a contract (§14) without an ADR and fixtures.
@@ -725,9 +771,10 @@ The original's WinForms control prefixes (`btn`, `lbl`, `txt`…) are **not** us
 5. Add it to the protocol schema, and construct it in each active app's composition root.
 
 **Add a platform capability**
-1. Add the interface in `packages/core/src/interfaces/<capability>.ts` (plus typed errors if needed).
-2. Add a contract suite in `packages/core/src/testing/<capability>.contract.ts`.
-3. Add an adapter in each active app that runs the contract suite.
+1. Write an ADR (a new capability interface needs one, §17).
+2. Add the interface in `packages/core/src/interfaces/<capability>.ts` (plus typed errors if needed).
+3. Add a fake and a contract suite in `packages/core/src/testing/` (`<capability>.contract.ts`).
+4. Add an adapter in each active app that runs the contract suite.
 
 **Add a screen or component**
 1. Put it in `@gitext/ui-dom/src/<feature>/` (or `apps/mobile/src/screens/`), with a kebab-case file and a PascalCase component.
