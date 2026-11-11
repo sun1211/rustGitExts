@@ -7,6 +7,9 @@
 - **Deeper repository search:** the workspace is now searched five folder levels deep (it was one), so clones kept in `<workspace>/<org>/<team>/<repo>` show up in the Repositories view. The depth setting now goes up to 12, and the default ignore list covers build output and caches as well as `node_modules`. A repository that itself carries an ignored name (`build`, `vendor`) is still found.
 - **Honest limits:** a very large folder is searched within a time and size budget, and when the search stops early the GitExt output channel says so instead of silently listing fewer repositories.
 
+## 1.0.7:
+- **Improve Search Functionality** 
+
 ## 1.0.6
 
 - **Open File button in the diff editor:** when a commit's changed file is open in VS Code's diff editor, the title bar now has an **Open File** button that jumps to that file in the working tree, where it can be edited. It also shows for a file opened at a revision. If the commit deleted the file, or it is no longer in the working tree, a short message explains why nothing opened.
