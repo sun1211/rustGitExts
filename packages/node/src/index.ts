@@ -8,3 +8,4 @@ export * from "./node-key-value-store.js";
 export * from "./native-file-watcher.js";
 export * from "./node-process-launcher.js";
 export * from "./polling-file-watcher.js";
+export * from "./repository-scanner.js";
