@@ -2,7 +2,7 @@
   "name": "gitext",
   "displayName": "GitExt",
   "description": "Git Extensions inside VS Code: revision graph, commit details, changed files and safe fetch/pull/push, powered by @gitext/core.",
-  "version": "1.0.7",
+  "version": "1.0.8",
   "publisher": "gitext",
   "license": "GPL-3.0-only",
   "private": true,
@@ -1216,6 +1216,16 @@
           "type": "string",
           "default": "",
           "description": "Path of the git executable. Empty: GitExt looks for git on PATH and in the usual install folders."
+        },
+        "gitext.repositoryListSource": {
+          "type": "string",
+          "enum": ["all", "sourceControl"],
+          "enumDescriptions": [
+            "Every repository found under the workspace folders (nested repositories and submodules included) plus those in Source Control.",
+            "Only the repositories open in VS Code's Source Control view."
+          ],
+          "default": "all",
+          "description": "Which repositories the GitExt repository list shows."
         },
         "gitext.repositoryScanMaxDepth": {
           "type": "number",

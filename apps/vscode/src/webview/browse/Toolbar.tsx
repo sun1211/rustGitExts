@@ -124,7 +124,10 @@ function RepoPill(props: ToolbarProps): ReactElement {
       )}
       renderBody={(close) => (
         <>
-          {props.state.repos.map((repo) => renderRepoItem(props, close, repo))}
+          {/* Long repo lists scroll; "Open Repository…" below stays pinned */}
+          <div className="vsc-menu-scroll">
+            {props.state.repos.map((repo) => renderRepoItem(props, close, repo))}
+          </div>
           <div className="menu-sep" />
           {commandItem(props, close, "Open Repository…", "gitext.openRepository", "folder")}
         </>

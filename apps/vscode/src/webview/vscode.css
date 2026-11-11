@@ -131,7 +131,7 @@ body {
   right: 0;
 }
 .vsc-menu-scroll {
-  max-height: 280px;
+  max-height: min(280px, calc(100vh - 160px));
   overflow-y: auto;
   overflow-x: hidden;
 }

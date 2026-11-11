@@ -14,6 +14,7 @@ import { createHostServices, GitNotFoundError, type HostServices } from "./compo
 import { Emitter } from "./events.js";
 import { REPOSITORY_SCAN_DEFAULT_DEPTH, discoverRepositoriesDetailed } from "./repositories/discovery.js";
 import { openFolderAsRepositories } from "./repositories/open-folder.js";
+import { listSourceControlRepositories, watchSourceControlRepositories } from "./repositories/source-control.js";
 import { DEFAULT_IGNORED_FOLDERS } from "@gitext/node";
 import { RepositoryRegistry } from "./repositories/repository-registry.js";
 import { BROWSE_VIEW_TYPE, BrowsePanelManager, type HostEvent } from "./webviews/browse-panel.js";
@@ -72,6 +73,13 @@ export class ExtensionHost implements vscode.Disposable {
 
     await this.createServices();
     this.registerWorkbench();
+
+    // Re-discover when Source Control opens or closes a repository (it finds them lazily)
+    void watchSourceControlRepositories(() => {
+      if (vscode.workspace.isTrusted) {
+        void this.discover();
+      }
+    }).then((watcher) => this.disposables.push(watcher));
 
     // Restricted Mode: git hooks and config can run code, so nothing touches a repository until the folder is trusted
     if (vscode.workspace.isTrusted) {
@@ -248,7 +256,8 @@ export class ExtensionHost implements vscode.Disposable {
       vscode.workspace.onDidChangeConfiguration((event) => {
         if (
           event.affectsConfiguration("gitext.statusBar") ||
-          event.affectsConfiguration("gitext.repositoryScan")
+          event.affectsConfiguration("gitext.repositoryScan") ||
+          event.affectsConfiguration("gitext.repositoryListSource")
         ) {
           void this.discover();
         }
@@ -314,11 +323,22 @@ export class ExtensionHost implements vscode.Disposable {
       return;
     }
     const roots = (vscode.workspace.workspaceFolders ?? []).map((folder) => folder.uri.fsPath);
-    const discovery = await discoverRepositoriesDetailed(roots, {
-      maxDepth: this.config().get<number>("repositoryScanMaxDepth", REPOSITORY_SCAN_DEFAULT_DEPTH),
-      ignoredFolders: this.config().get<string[]>("repositoryScanIgnoredFolders", [...DEFAULT_IGNORED_FOLDERS]),
-    });
-    const found = discovery.repositories;
+    const scmRepos = await listSourceControlRepositories();
+    // "sourceControl" mode skips the folder scan; with no Source Control repos (git extension off) it falls back to the scan
+    const onlySourceControl =
+      this.config().get<string>("repositoryListSource", "all") === "sourceControl" && scmRepos.length > 0;
+    const discovery = onlySourceControl
+      ? { repositories: [], truncatedBy: undefined }
+      : await discoverRepositoriesDetailed(roots, {
+          maxDepth: this.config().get<number>("repositoryScanMaxDepth", REPOSITORY_SCAN_DEFAULT_DEPTH),
+          ignoredFolders: this.config().get<string[]>("repositoryScanIgnoredFolders", [...DEFAULT_IGNORED_FOLDERS]),
+        });
+    // Source Control's repositories are added so the list always includes what VS Code shows there
+    const scanned = new Set(discovery.repositories.map((entry) => entry.path));
+    const found = [
+      ...discovery.repositories,
+      ...scmRepos.filter((entry) => !scanned.has(entry.path)),
+    ].sort((a, b) => a.name.localeCompare(b.name) || a.path.localeCompare(b.path));
     // A search that hit a limit may have missed repositories: say so where the user looks for answers
     if (discovery.truncatedBy !== undefined) {
       this.output.warn(
