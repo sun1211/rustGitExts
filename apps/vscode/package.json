@@ -1217,6 +1217,11 @@
           "default": "",
           "description": "Path of the git executable. Empty: GitExt looks for git on PATH and in the usual install folders."
         },
+        "gitext.showAllRepositoriesInSourceControl": {
+          "type": "boolean",
+          "default": true,
+          "description": "Open every repository GitExt lists (nested repositories and submodules included) in VS Code's Source Control view, which otherwise only auto-detects a shallow set."
+        },
         "gitext.repositoryListSource": {
           "type": "string",
           "enum": ["all", "sourceControl"],

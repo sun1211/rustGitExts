@@ -15,6 +15,7 @@ interface GitApi {
   readonly repositories: readonly GitApiRepository[];
   readonly onDidOpenRepository: vscode.Event<GitApiRepository>;
   readonly onDidCloseRepository: vscode.Event<GitApiRepository>;
+  openRepository(root: vscode.Uri): Promise<GitApiRepository | null>;
 }
 
 interface GitExtensionExports {
@@ -45,6 +46,25 @@ export async function listSourceControlRepositories(): Promise<readonly Discover
     path: repository.rootUri.fsPath,
     name: basename(repository.rootUri.fsPath),
   }));
+}
+
+/** Opens repositories in Source Control (VS Code's git only auto-detects a shallow set, so nested ones are missing). */
+export async function openInSourceControl(paths: readonly string[]): Promise<void> {
+  const api = await getGitApi();
+  if (api === undefined) {
+    return;
+  }
+  const open = new Set(api.repositories.map((repository) => repository.rootUri.fsPath));
+  for (const path of paths) {
+    if (open.has(path)) {
+      continue;
+    }
+    try {
+      await api.openRepository(vscode.Uri.file(path));
+    } catch {
+      // One repository failing to open must not stop the rest
+    }
+  }
 }
 
 /** Calls `onChange` whenever Source Control opens or closes a repository. */

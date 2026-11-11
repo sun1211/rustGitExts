@@ -14,7 +14,7 @@ import { createHostServices, GitNotFoundError, type HostServices } from "./compo
 import { Emitter } from "./events.js";
 import { REPOSITORY_SCAN_DEFAULT_DEPTH, discoverRepositoriesDetailed } from "./repositories/discovery.js";
 import { openFolderAsRepositories } from "./repositories/open-folder.js";
-import { listSourceControlRepositories, watchSourceControlRepositories } from "./repositories/source-control.js";
+import { listSourceControlRepositories, openInSourceControl, watchSourceControlRepositories } from "./repositories/source-control.js";
 import { DEFAULT_IGNORED_FOLDERS } from "@gitext/node";
 import { RepositoryRegistry } from "./repositories/repository-registry.js";
 import { BROWSE_VIEW_TYPE, BrowsePanelManager, type HostEvent } from "./webviews/browse-panel.js";
@@ -55,6 +55,7 @@ export class ExtensionHost implements vscode.Disposable {
   private stateTimer: ReturnType<typeof setTimeout> | undefined;
   /** Repositories opened by hand (outside the workspace folders): kept across re-discovery. */
   private readonly manualRepos = new Set<string>();
+  private openingInSourceControl = false;
   /** The Browse grid's selection, primary first: what palette commands and keybindings act on. */
   private selection: readonly string[] = [];
 
@@ -76,7 +77,7 @@ export class ExtensionHost implements vscode.Disposable {
 
     // Re-discover when Source Control opens or closes a repository (it finds them lazily)
     void watchSourceControlRepositories(() => {
-      if (vscode.workspace.isTrusted) {
+      if (vscode.workspace.isTrusted && !this.openingInSourceControl) {
         void this.discover();
       }
     }).then((watcher) => this.disposables.push(watcher));
@@ -350,6 +351,15 @@ export class ExtensionHost implements vscode.Disposable {
       (repo) => !found.some((entry) => entry.path === repo.path) && this.manualRepos.has(repo.path),
     );
     registry.setRepositories([...found, ...manual]);
+    // Mirror the list into Source Control; the watcher ignores the open events this causes
+    if (this.config().get<boolean>("showAllRepositoriesInSourceControl", true)) {
+      this.openingInSourceControl = true;
+      try {
+        await openInSourceControl([...found, ...manual].map((repo) => repo.path));
+      } finally {
+        this.openingInSourceControl = false;
+      }
+    }
     if (found.length > 0 && this.config().get<boolean>("browse.openOnStartup", false)) {
       this.panel?.show();
     }
