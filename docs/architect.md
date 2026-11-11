@@ -769,6 +769,7 @@ Legend: ✅ full · ◐ reduced · 🅰 via agent · — not applicable
 | Parsers (log, status, tree, refs, blame, patches) | `git/parsers`, `features/patches` | ✅ | ✅ (parsing runs where engine runs) | ✅ |
 | Browse window, dashboard, recent/favorites | `WorkspaceService`, `features/repo-history`, `ui-dom` | ✅ | ✅ | ✅ (native) |
 | Revision grid + graph + columns + filters | `RevisionService`, `features/graph`, `features/revision-filter` | ✅ | ✅ | ✅ (Skia) |
+| Hybrid commit search (exact id/ref + keyword + semantic; GitExt addition, no original counterpart; ADR 0019) | `SearchService`, `features/search`, `EmbeddingProvider` | ✅ (Cmd/Ctrl+K panel) | 🅰 | 🅰 |
 | Left panel (branches/remotes/tags/stashes/submodules/worktrees) | `RefsService` | ✅ | ✅ | ✅ (submodules/worktrees 🅰) |
 | Commit info (refs, contained-in, describe, links, GPG, avatar) | `RefsService`, `ExternalLinksService`, `GpgService`, `AvatarService` | ✅ | ✅ | ✅ (GPG 🅰) |
 | Diff viewer (modes, whitespace, context, word diff, ANSI, difftastic, range-diff, grep) | `features/diff`, `HistoryToolsService` | ✅ | ✅ / ◐ | ◐ |
