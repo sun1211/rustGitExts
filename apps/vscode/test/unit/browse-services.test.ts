@@ -297,3 +297,53 @@ describe("runCommand", () => {
     await expect(host.browse.runCommand("git.push")).rejects.toThrow();
   });
 });
+
+describe("searchCommits (hybrid commit search over the fixture repository)", () => {
+  const search = (query: string, overrides: Record<string, unknown> = {}) =>
+    host.browse.searchCommits({ query, scope: "current-branch", matchCase: false, wholeWord: false, semantic: false, ...overrides });
+
+  it("finds commits by the words of their message, best match first, with highlight ranges", async () => {
+    const response = await search("login form");
+    expect(response.hits[0]?.subject).toBe("Login form");
+    expect(response.hits[0]?.matchedBy).toEqual(["lexical"]);
+    // "Login form" is highlighted from its first character
+    expect(response.hits[0]?.subjectRanges[0]).toEqual({ start: 0, end: 5 });
+    expect(response.status.indexedCommits).toBeGreaterThanOrEqual(5);
+  });
+
+  it("puts a commit named by a tag first (exact signal)", async () => {
+    const response = await search("v1.0.0");
+    expect(response.hits[0]?.matchedBy).toContain("exact");
+    expect(response.hits[0]?.objectId).toBe(execFileSync("git", ["rev-parse", "v1.0.0^{commit}"], { cwd: fixture.dir, encoding: "utf8" }).trim());
+  });
+
+  it("finds a commit by meaning when semantic search is on, and only then", async () => {
+    // "authentication" shares no word with "Add auth module", but the same concept
+    expect((await search("authentication")).hits.map((hit) => hit.subject)).not.toContain("Add auth module");
+    const response = await search("authentication", { semantic: true });
+    expect(response.hits.map((hit) => hit.subject)).toContain("Add auth module");
+    expect(response.status.semanticModelId).toBeDefined();
+  });
+
+  it("applies Match case and Whole word", async () => {
+    expect((await search("login", { matchCase: true })).hits.map((hit) => hit.subject)).not.toContain("Login form");
+    expect((await search("Login", { matchCase: true })).hits.map((hit) => hit.subject)).toContain("Login form");
+    expect((await search("logi", { wholeWord: true })).hits).toEqual([]);
+  });
+
+  it("does not trust the request: junk fields are coerced and nothing throws", async () => {
+    // The webview is not trusted: wrong types, an unknown scope and a huge limit all fall back to safe values
+    const response = await host.browse.searchCommits({ query: "login", scope: "../../etc", matchCase: "yes", wholeWord: 1, semantic: "true", limit: 1e12 } as never);
+    expect(response.hits.length).toBeGreaterThan(0);
+    // A non-string query is an empty query: no hits and no work
+    const empty = await host.browse.searchCommits({ query: { evil: true } } as never);
+    expect(empty.hits).toEqual([]);
+  });
+
+  it("is read-only: it runs no command that changes the repository", async () => {
+    const head = execFileSync("git", ["rev-parse", "HEAD"], { cwd: fixture.dir, encoding: "utf8" }).trim();
+    await search("login", { semantic: true, scope: "all-branches" });
+    expect(execFileSync("git", ["rev-parse", "HEAD"], { cwd: fixture.dir, encoding: "utf8" }).trim()).toBe(head);
+    expect(execFileSync("git", ["status", "--porcelain"], { cwd: fixture.dir, encoding: "utf8" }).trim()).toBe("");
+  });
+});

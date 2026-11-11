@@ -734,6 +734,11 @@ export class BrowseCommands {
     this.env.workbench.browse({ kind: "navigate", to });
   }
 
+  /** Opens Smart Search (hybrid commit search) over the grid; the Find bar and the filter keep their own meaning. */
+  searchCommits(): void {
+    this.env.workbench.browse({ kind: "search" });
+  }
+
   findInList(): void {
     this.env.workbench.browse({ kind: "find" });
   }

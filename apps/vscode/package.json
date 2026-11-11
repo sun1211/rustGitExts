@@ -401,6 +401,12 @@
         "enablement": "gitext.hasRepo"
       },
       {
+        "command": "gitext.searchCommits",
+        "title": "Search Commits (Smart Search)",
+        "category": "GitExt",
+        "enablement": "gitext.hasRepo"
+      },
+      {
         "command": "gitext.filterForBranch",
         "title": "Filter for Branch",
         "category": "GitExt",
@@ -1161,6 +1167,12 @@
         "when": "gitext.hasRepo"
       },
       {
+        "command": "gitext.searchCommits",
+        "key": "ctrl+alt+g /",
+        "mac": "cmd+alt+g /",
+        "when": "gitext.hasRepo"
+      },
+      {
         "command": "gitext.stash",
         "key": "ctrl+alt+g s",
         "mac": "cmd+alt+g s",
@@ -1207,10 +1219,10 @@
         },
         "gitext.repositoryScanMaxDepth": {
           "type": "number",
-          "default": 1,
+          "default": 5,
           "minimum": 0,
-          "maximum": 5,
-          "description": "How many folder levels below each workspace folder are searched for nested git repositories."
+          "maximum": 12,
+          "description": "How many folder levels below each workspace folder are searched for nested git repositories. Deeper levels find more repositories but take longer on very large folders."
         },
         "gitext.repositoryScanIgnoredFolders": {
           "type": "array",
@@ -1218,9 +1230,26 @@
             "type": "string"
           },
           "default": [
-            "node_modules"
+            "node_modules",
+            "bower_components",
+            "dist",
+            "build",
+            "target",
+            "vendor",
+            ".cache",
+            ".npm",
+            ".pnpm-store",
+            ".yarn",
+            ".gradle",
+            ".m2",
+            ".cargo",
+            ".rustup",
+            ".venv",
+            "venv",
+            "__pycache__",
+            ".Trash"
           ],
-          "description": "Folder names skipped while searching for nested repositories."
+          "description": "Folder names never searched inside for nested repositories (dependencies, build output and caches). A repository that itself carries one of these names is still found."
         },
         "gitext.browse.openOnStartup": {
           "type": "boolean",

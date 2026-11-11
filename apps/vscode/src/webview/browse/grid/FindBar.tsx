@@ -11,6 +11,8 @@ export interface FindBarProps {
   readonly isMissing: boolean;
   onTextChange(text: string): void;
   onFind(direction: 1 | -1): void;
+  /** Opens Smart Search (hybrid commit search) instead: keywords, meaning, author, path. */
+  onSmartSearch(): void;
   onClose(): void;
 }
 
@@ -61,6 +63,9 @@ export function FindBar(props: FindBarProps): ReactElement {
         onClick={() => props.onFind(1)}
       >
         ↓
+      </button>
+      <button className="btn" title="Smart search: keywords, meaning, author, path" data-testid="find-smart-search" onClick={props.onSmartSearch}>
+        Smart search
       </button>
       <button className="btn btn-icon-sm" title="Close find" aria-label="Close find" onClick={props.onClose}>
         <Icon name="close" size={12} />

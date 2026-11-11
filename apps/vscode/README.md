@@ -12,6 +12,7 @@ Git Extensions inside VS Code: browse history as a graph, see a commit's message
   - Commit details: message and metadata on the left, **changed files** on the right as a List or a Tree, with a draggable splitter between them. Click a commit to show them, and a file to open VS Code's diff editor.
   - Opens on your current commit (HEAD) and jumps back to it after a branch switch or Refresh.
   - Filter by message, author, committer or diff content from the funnel menu; the funnel lights up while a filter is active.
+  - **Smart Search** (`GitExt: Search Commits`, `Ctrl/Cmd+Alt+G /`, or the button in the find bar): ranks commits by keywords, by meaning and by an exact id or branch/tag name, and jumps the grid to the one you pick. Toggles: **Aa** match case, **ab** whole word, **Semantic**, **All branches**. Operators: `author:ana`, `committer:`, `path:src/`, `since:2026-01-01`, `until:`, `"an exact phrase"` and `-exclude`. Semantic search is built in and works offline (it relates words such as *undo* and *revert*, or *bug* and *fix*; it is not a neural model). The find bar and the filter work exactly as before.
 ![Commit details: message on the left, changed files as a tree on the right](https://raw.githubusercontent.com/sun1211/images/refs/heads/main/gitext/commit-details-dark.png)
 
 - **Open it from Source Control.** A **Git Extensions** button sits on every repository in the Source Control view (and in its Repositories list); it opens Browse on that repository.
@@ -19,7 +20,7 @@ Git Extensions inside VS Code: browse history as a graph, see a commit's message
 - **Right-click a commit** (native context menu): copy hash or subject, checkout, create branch or tag, cherry-pick, revert, reset, merge.
 - **Credentials** are asked through VS Code and can be remembered in Secret Storage. GitExt does not need Node on your `PATH`.
 - **Status bar** shows the active repository and branch; an extra item appears while a merge, rebase or similar operation is in progress.
-- Multi-root workspaces and nested repositories are supported: pick the active one from the repository pill or the GitExt view.
+- Multi-root workspaces and nested repositories are supported: pick the active one from the repository pill or the GitExt view. **Open a git repository** also accepts a parent folder: the repositories inside it, at any depth, are offered in a multi-select.
 
 ### Light and dark themes
 
@@ -38,8 +39,8 @@ GitExt follows your VS Code theme.
 | Setting                               | Default            | Meaning                                        |
 | ------------------------------------- | ------------------ | ---------------------------------------------- |
 | `gitext.git.path`                     | `""`               | Explicit git executable                        |
-| `gitext.repositoryScanMaxDepth`       | `1`                | Folder levels searched for nested repositories |
-| `gitext.repositoryScanIgnoredFolders` | `["node_modules"]` | Folders skipped by the search                  |
+| `gitext.repositoryScanMaxDepth`       | `5`                | Folder levels searched for nested repositories |
+| `gitext.repositoryScanIgnoredFolders` | dependency, build and cache folders (`node_modules`, `dist`, `build`, `target`, `vendor`, …) | Folders never searched inside |
 | `gitext.browse.openOnStartup`         | `false`            | Open Browse when a repository is found         |
 | `gitext.statusBar.enabled`            | `true`             | Show the branch in the status bar              |
 | `gitext.outputChannel.showOnError`    | `true`             | Reveal the output when an operation fails      |

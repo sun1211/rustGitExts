@@ -12,7 +12,9 @@ import { OperationRunner } from "./services/operation-runner.js";
 import { CredentialPrompter } from "./composition/credential-prompter.js";
 import { createHostServices, GitNotFoundError, type HostServices } from "./composition/create-services.js";
 import { Emitter } from "./events.js";
-import { discoverRepositories } from "./repositories/discovery.js";
+import { REPOSITORY_SCAN_DEFAULT_DEPTH, discoverRepositoriesDetailed } from "./repositories/discovery.js";
+import { openFolderAsRepositories } from "./repositories/open-folder.js";
+import { DEFAULT_IGNORED_FOLDERS } from "@gitext/node";
 import { RepositoryRegistry } from "./repositories/repository-registry.js";
 import { BROWSE_VIEW_TYPE, BrowsePanelManager, type HostEvent } from "./webviews/browse-panel.js";
 import { GitExtCommands } from "./workbench/command-handlers.js";
@@ -312,10 +314,17 @@ export class ExtensionHost implements vscode.Disposable {
       return;
     }
     const roots = (vscode.workspace.workspaceFolders ?? []).map((folder) => folder.uri.fsPath);
-    const found = await discoverRepositories(roots, {
-      maxDepth: this.config().get<number>("repositoryScanMaxDepth", 1),
-      ignoredFolders: this.config().get<string[]>("repositoryScanIgnoredFolders", ["node_modules"]),
+    const discovery = await discoverRepositoriesDetailed(roots, {
+      maxDepth: this.config().get<number>("repositoryScanMaxDepth", REPOSITORY_SCAN_DEFAULT_DEPTH),
+      ignoredFolders: this.config().get<string[]>("repositoryScanIgnoredFolders", [...DEFAULT_IGNORED_FOLDERS]),
     });
+    const found = discovery.repositories;
+    // A search that hit a limit may have missed repositories: say so where the user looks for answers
+    if (discovery.truncatedBy !== undefined) {
+      this.output.warn(
+        `Repository search stopped early (${discovery.truncatedBy}); some repositories may be missing. Add folders to gitext.repositoryScanIgnoredFolders or lower gitext.repositoryScanMaxDepth.`,
+      );
+    }
     // A repository opened by hand (outside the workspace folders) stays in the list
     const manual = registry.repos.filter(
       (repo) => !found.some((entry) => entry.path === repo.path) && this.manualRepos.has(repo.path),
@@ -331,16 +340,21 @@ export class ExtensionHost implements vscode.Disposable {
     if (folder === undefined || this.registry === undefined) {
       return;
     }
-    const found = await discoverRepositories([folder], { maxDepth: 0, ignoredFolders: [] });
-    const repo = found[0];
-    if (repo === undefined) {
-      ui.error(`GitExt: "${folder}" is not a git repository.`);
-      return;
+    const registry = this.registry;
+    // The folder is a repository, or a parent of several to choose from (a projects folder)
+    const outcome = await openFolderAsRepositories(ui, folder, {
+      add: (repositories) => {
+        for (const repository of repositories) {
+          this.manualRepos.add(repository.path);
+        }
+        const added = new Set(repositories.map((repository) => repository.path));
+        registry.setRepositories([...registry.repos.filter((entry) => !added.has(entry.path)), ...repositories]);
+      },
+      activate: (path) => registry.setActive(path),
+    });
+    if (outcome === "opened") {
+      this.panel?.show();
     }
-    this.manualRepos.add(repo.path);
-    this.registry.setRepositories([...this.registry.repos.filter((entry) => entry.path !== repo.path), repo]);
-    this.registry.setActive(repo.path);
-    this.panel?.show();
   }
 
   /**

@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- **Smart Search:** a new panel above the commit grid (`GitExt: Search Commits`, `Ctrl/Cmd+Alt+G /`, or **Smart search** in the find bar) that ranks commits by keywords (BM25, with half-typed words expanded), by meaning (built-in offline semantic matching) and by an exact commit id or branch/tag name, then fuses the rankings. Toggles for **Match case**, **Whole word**, **Semantic** and **All branches**; operators `author:` `committer:` `path:` `since:` `until:`, `"phrases"` and `-exclusions`. Each result shows which signals found it, with rank and score in the tooltip. Picking a result jumps the grid to the commit. The existing find bar and filter are unchanged. Searches are read-only.
+- **Parent folders of many repositories:** **Open a git repository** now accepts a folder that is not a repository itself but holds some. The repositories inside it are offered in a multi-select (all selected for up to 50, none for a bigger folder) instead of "not a git repository".
+- **Deeper repository search:** the workspace is now searched five folder levels deep (it was one), so clones kept in `<workspace>/<org>/<team>/<repo>` show up in the Repositories view. The depth setting now goes up to 12, and the default ignore list covers build output and caches as well as `node_modules`. A repository that itself carries an ignored name (`build`, `vendor`) is still found.
+- **Honest limits:** a very large folder is searched within a time and size budget, and when the search stops early the GitExt output channel says so instead of silently listing fewer repositories.
+
 ## 1.0.6
 
 - **Open File button in the diff editor:** when a commit's changed file is open in VS Code's diff editor, the title bar now has an **Open File** button that jumps to that file in the working tree, where it can be edited. It also shows for a file opened at a revision. If the commit deleted the file, or it is no longer in the working tree, a short message explains why nothing opened.

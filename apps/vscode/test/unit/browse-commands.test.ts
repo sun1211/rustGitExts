@@ -230,14 +230,16 @@ describe("navigation, find and filters", () => {
     expect(host.workbench.requests.at(-1)).toEqual({ kind: "reveal", id: rev("main~2") });
   });
 
-  it("asks the grid to navigate, find and filter", () => {
+  it("asks the grid to navigate, find, search and filter", () => {
     host.grid.goTo("parent");
     host.grid.findInList();
+    host.grid.searchCommits();
     host.grid.filterForBranch("feature/login");
     host.grid.filterForBranch("--all");
     expect(host.workbench.requests).toEqual([
       { kind: "navigate", to: "parent" },
       { kind: "find" },
+      { kind: "search" },
       { kind: "filter", filter: { scope: "filtered", branchFilter: "feature/login" } },
     ]);
   });

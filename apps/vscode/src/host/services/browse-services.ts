@@ -9,9 +9,11 @@
 import type { GitItemStatus, GitRef, ObjectId } from "@gitext/core/domain";
 import {
   classifyBranchFamily,
+  emptySearchResponse,
   findRevisionLinks,
   LINK_DEFINITIONS_SETTING_KEY,
   nonRelativeDimmingOf,
+  normalizeSearchRequest,
   parseLinkDefinitions,
   type AppSettings,
 } from "@gitext/core/features";
@@ -28,6 +30,8 @@ import type {
   RevisionPageBaseModel,
   RevisionPageModel,
   RevisionRequest,
+  SearchRequestModel,
+  SearchResponseModel,
   TreeEntryModel,
   VsCodeServices,
 } from "../../shared/service-contract.js";
@@ -218,6 +222,13 @@ export function createBrowseServices(deps: BrowseServicesDeps): VsCodeServices {
       const limit = historyLimit(request);
       const total = (model.reused ?? 0) + model.rows.length;
       return limit !== undefined && total >= limit ? { ...model, hasMore: false } : model;
+    },
+
+    async searchCommits(request: SearchRequestModel): Promise<SearchResponseModel> {
+      const session = requireSession(deps);
+      // The request comes from the webview (not trusted): rebuilt field by field, never passed on as received
+      const response = await session.search.search(normalizeSearchRequest(request));
+      return response ?? emptySearchResponse();
     },
 
     async locateRevision(

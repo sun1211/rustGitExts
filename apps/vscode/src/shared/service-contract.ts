@@ -288,10 +288,85 @@ export const DEFAULT_APPEARANCE: AppearanceModel = {
   dateFormat: "relative",
 };
 
+/**
+ * Hybrid commit search (ADR 0019). These mirror core's `SearchRequest` / `SearchResponse` field for field and
+ * are spelled out here because the webview must not import core; the host returns core's own objects, which
+ * are structurally these types.
+ */
+export type SearchSignalName = "exact" | "lexical" | "semantic";
+export type SearchScopeName = "current-branch" | "all-branches";
+
+export interface SearchRequestModel {
+  /** Words, "phrases", `author:` `committer:` `path:` `since:` `until:` and `-exclusions`. */
+  readonly query: string;
+  readonly scope: SearchScopeName;
+  readonly matchCase: boolean;
+  readonly wholeWord: boolean;
+  readonly semantic: boolean;
+  readonly limit?: number;
+}
+
+export interface SearchRangeModel {
+  readonly start: number;
+  readonly end: number;
+}
+
+export interface SearchSignalDetailModel {
+  readonly rank: number;
+  readonly score: number;
+  readonly contribution: number;
+}
+
+export interface SearchHitModel {
+  readonly objectId: string;
+  readonly subject: string;
+  readonly author: string | undefined;
+  /** Author time, Unix seconds. */
+  readonly unixTime: number;
+  readonly score: number;
+  /** The signals that found the commit, best contributor first (empty for an operators-only query). */
+  readonly matchedBy: readonly SearchSignalName[];
+  readonly signals: Readonly<Partial<Record<SearchSignalName, SearchSignalDetailModel>>>;
+  readonly subjectRanges: readonly SearchRangeModel[];
+  readonly snippet: { readonly text: string; readonly ranges: readonly SearchRangeModel[] } | undefined;
+}
+
+export type SearchNoticeKindName =
+  | "query-truncated"
+  | "terms-dropped"
+  | "exclusions-only"
+  | "invalid-date"
+  | "invalid-path"
+  | "semantic-unavailable"
+  | "window-truncated";
+
+export interface SearchNoticeModel {
+  readonly kind: SearchNoticeKindName;
+  readonly detail?: string;
+}
+
+export interface SearchResponseModel {
+  readonly hits: readonly SearchHitModel[];
+  readonly poolSize: number;
+  readonly status: {
+    readonly indexedCommits: number;
+    readonly windowLimit: number;
+    readonly isWindowTruncated: boolean;
+    readonly semanticModelId: string | undefined;
+    readonly semanticCoverage: number;
+  };
+  readonly notices: readonly SearchNoticeModel[];
+}
+
 /** What the webview may ask the host to do. Mutating work goes through `runCommand` (principle G4). */
 export interface VsCodeServices {
   getState(): Promise<BrowseStateModel>;
   getRevisions(request: RevisionRequest, base?: RevisionPageBaseModel): Promise<RevisionPageModel>;
+  /**
+   * Hybrid commit search over the active repository: exact id/ref, keywords and (when asked) semantic
+   * similarity, fused by rank. Read-only; the request is rebuilt by the host, which does not trust it.
+   */
+  searchCommits(request: SearchRequestModel): Promise<SearchResponseModel>;
   /**
    * Position (0-based) of commit `id` in the history `request` describes, looking at most `searchLimit` commits
    * deep; `undefined` when it is not there. Lets the grid load exactly enough rows to include HEAD, which with
@@ -335,6 +410,8 @@ export type BrowseRequest =
   | { readonly kind: "navigate"; readonly to: "parent" | "child" | "head" }
   /** Open the find bar. */
   | { readonly kind: "find" }
+  /** Open Smart Search (hybrid commit search). */
+  | { readonly kind: "search" }
   | { readonly kind: "filter"; readonly filter: Partial<RevisionFilterModel> }
   | { readonly kind: "resetFilters" }
   | { readonly kind: "advancedFilter" };

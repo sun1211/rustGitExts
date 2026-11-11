@@ -2,6 +2,8 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { GitProcess, GitRunner } from "@gitext/core/interfaces";
+import { DEFAULT_IGNORED_FOLDERS } from "@gitext/node";
+import { REPOSITORY_SCAN_DEFAULT_DEPTH } from "../../src/host/repositories/discovery.js";
 import { CommandLog, LoggingGitRunner } from "../../src/host/composition/command-log.js";
 import { RepositoryRegistry } from "../../src/host/repositories/repository-registry.js";
 import { createFixture, type Fixture } from "../support/fixture-repo.js";
@@ -262,7 +264,9 @@ describe("manifest conformance (contributions-spec)", () => {
       expect(value.description.length).toBeGreaterThan(10);
     }
     expect(manifest.contributes.configuration.properties["gitext.git.path"]?.default).toBe("");
-    expect(manifest.contributes.configuration.properties["gitext.repositoryScanMaxDepth"]?.default).toBe(1);
+    // The manifest default and the host's fallback must agree, or an unset setting would behave differently from the documented one
+    expect(manifest.contributes.configuration.properties["gitext.repositoryScanMaxDepth"]?.default).toBe(REPOSITORY_SCAN_DEFAULT_DEPTH);
+    expect(manifest.contributes.configuration.properties["gitext.repositoryScanIgnoredFolders"]?.default).toEqual(DEFAULT_IGNORED_FOLDERS);
   });
 
   it("contributes the view container and its welcome views", () => {

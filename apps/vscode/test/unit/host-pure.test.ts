@@ -9,7 +9,12 @@ import {
   type MessagePort,
 } from "../../src/shared/post-message-transport.js";
 import { HOST_EVENTS, type BrowseStateModel } from "../../src/shared/service-contract.js";
-import { discoverRepositories } from "../../src/host/repositories/discovery.js";
+import { DEFAULT_IGNORED_FOLDERS } from "@gitext/node";
+import {
+  REPOSITORY_SCAN_DEFAULT_DEPTH,
+  discoverRepositories,
+  discoverRepositoriesDetailed,
+} from "../../src/host/repositories/discovery.js";
 import {
   buildWebviewHtml,
   contentSecurityPolicy,
@@ -423,5 +428,50 @@ describe("repository discovery", () => {
     expect(await discoverRepositories(["/definitely/not/here"], { maxDepth: 1, ignoredFolders: [] })).toEqual(
       [],
     );
+  });
+
+  it("finds clones kept several levels below the workspace folder", async () => {
+    // Regression: with the old default depth of 1, `<workspace>/<org>/<team>/<repo>` never showed up
+    const root = mkdtempSync(join(tmpdir(), "gitext-discovery-"));
+    try {
+      const repo = join(root, "org", "team", "service");
+      mkdirSync(join(repo, ".git"), { recursive: true });
+      const found = await discoverRepositories([root], {
+        maxDepth: REPOSITORY_SCAN_DEFAULT_DEPTH,
+        ignoredFolders: DEFAULT_IGNORED_FOLDERS,
+      });
+      expect(found.map((entry) => entry.path)).toEqual([repo]);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("merges several roots without listing a repository twice, sorted by name", async () => {
+    const first = mkdtempSync(join(tmpdir(), "gitext-discovery-"));
+    const second = mkdtempSync(join(tmpdir(), "gitext-discovery-"));
+    try {
+      mkdirSync(join(first, "zeta", ".git"), { recursive: true });
+      mkdirSync(join(second, "alpha", ".git"), { recursive: true });
+      // The second root is also reachable through the first (a nested workspace folder)
+      const found = await discoverRepositories([first, first, second], { maxDepth: 2, ignoredFolders: [] });
+      expect(found.map((entry) => entry.name)).toEqual(["alpha", "zeta"]);
+    } finally {
+      rmSync(first, { recursive: true, force: true });
+      rmSync(second, { recursive: true, force: true });
+    }
+  });
+
+  it("reports which limit cut a search short", async () => {
+    const root = mkdtempSync(join(tmpdir(), "gitext-discovery-"));
+    try {
+      for (let index = 0; index < 5; index += 1) {
+        mkdirSync(join(root, `repo-${index}`, ".git"), { recursive: true });
+      }
+      const complete = await discoverRepositoriesDetailed([root], { maxDepth: 3, ignoredFolders: [] });
+      expect(complete.truncatedBy).toBeUndefined();
+      expect(complete.repositories).toHaveLength(5);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 });

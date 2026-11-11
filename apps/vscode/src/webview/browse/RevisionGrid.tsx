@@ -91,6 +91,8 @@ export interface RevisionGridProps {
   readonly filterText: string;
   /** Bumped by `gitext.findInList` (Ctrl/Cmd+F through VS Code): opens the find bar. */
   readonly findRequest: number;
+  /** Opens Smart Search (hybrid commit search), offered from the find bar. */
+  readonly onSmartSearch: () => void;
   /** The user's graph column width (dragged in the header); `undefined` sizes it to the lanes. */
   readonly graphWidth?: number | undefined;
   readonly columns: ColumnLayout;
@@ -476,6 +478,7 @@ function renderFindBar(
   isMissing: boolean,
   setText: (text: string | undefined) => void,
   find: (direction: 1 | -1) => void,
+  onSmartSearch: () => void,
 ): ReactElement | undefined {
   if (text === undefined) {
     return undefined;
@@ -486,6 +489,7 @@ function renderFindBar(
       isMissing={isMissing}
       onTextChange={setText}
       onFind={find}
+      onSmartSearch={onSmartSearch}
       onClose={() => setText(undefined)}
     />
   );
@@ -771,6 +775,7 @@ export function RevisionGrid(props: RevisionGridProps): ReactElement {
           setIsFindMissing(false);
         },
         find,
+        props.onSmartSearch,
       )}
       <div
         className="vsc-scroll"

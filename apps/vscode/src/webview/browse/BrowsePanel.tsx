@@ -22,6 +22,8 @@ import {
   type FileTarget,
   type GridRowModel,
   type RevisionFilterModel,
+  type SearchRequestModel,
+  type SearchResponseModel,
 } from "../../shared/service-contract.js";
 import { Icon } from "../icons.js";
 import { useRuntime } from "../runtime.js";
@@ -57,6 +59,7 @@ import {
   type RevealTarget,
 } from "./hooks.js";
 import { RevisionGrid } from "./RevisionGrid.js";
+import { SearchPanel } from "./search/SearchPanel.js";
 import { Toolbar } from "./Toolbar.js";
 
 /** A rejected call has already been reported by the host to the user. */
@@ -443,6 +446,18 @@ function renderReopenDetails(isOpen: boolean, reopen: () => void): ReactElement 
   );
 }
 
+function renderSearchPanel(
+  isOpen: boolean,
+  search: (request: SearchRequestModel) => Promise<SearchResponseModel>,
+  onReveal: (objectId: string) => void,
+  onClose: () => void,
+): ReactElement | undefined {
+  if (!isOpen) {
+    return undefined;
+  }
+  return <SearchPanel search={search} onReveal={onReveal} onClose={onClose} />;
+}
+
 function renderAdvancedFilter(
   isOpen: boolean,
   filter: RevisionFilterModel,
@@ -522,6 +537,8 @@ export function BrowsePanel(props: BrowsePanelProps): ReactElement {
   const [isDragging, setIsDragging] = useState(false);
   const [isAdvancedOpen, setIsAdvancedOpen] = useState(false);
   const [findRequest, setFindRequest] = useState(0);
+  // Smart Search (hybrid commit search): its own surface above the grid, apart from the find bar and the filter
+  const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [notice, setNotice] = useState<string | undefined>(undefined);
   const rootRef = useRef<HTMLDivElement>(null);
   // The history token at the time Refresh was pressed; HEAD is revealed once a newer one has been read
@@ -611,6 +628,9 @@ export function BrowsePanel(props: BrowsePanelProps): ReactElement {
       }
       case "find":
         setFindRequest((value) => value + 1);
+        return;
+      case "search":
+        setIsSearchOpen(true);
         return;
       case "filter":
         changeFilter(request.filter);
@@ -768,6 +788,12 @@ export function BrowsePanel(props: BrowsePanelProps): ReactElement {
       <RepoStateBanner state={state} onCommand={runCommand} />
       {renderBanner("danger", feed.error, feed.reload, feed.reload)}
       {renderBanner("warning", notice, () => setNotice(undefined))}
+      {renderSearchPanel(
+        isSearchOpen,
+        (request) => services.searchCommits(request),
+        revealCommit,
+        () => setIsSearchOpen(false),
+      )}
       <div className="vsc-grid-area vsc-grid-area-fill">
         <RevisionGrid
           rows={feed.rows}
@@ -784,6 +810,7 @@ export function BrowsePanel(props: BrowsePanelProps): ReactElement {
           isFilterActive={isFilterActive(view.filter)}
           filterText={view.filter.text}
           findRequest={findRequest}
+          onSmartSearch={() => setIsSearchOpen(true)}
           graphWidth={view.graphWidth}
           columns={view.columns}
           onGraphWidthChange={(graphWidth) => updateView({ graphWidth })}

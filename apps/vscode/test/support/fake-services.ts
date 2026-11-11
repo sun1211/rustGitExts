@@ -14,6 +14,8 @@ import {
   type GridRowModel,
   type RevisionPageModel,
   type RevisionRequest,
+  type SearchRequestModel,
+  type SearchResponseModel,
   type VsCodeServices,
 } from "../../src/shared/service-contract.js";
 
@@ -179,6 +181,14 @@ export const BRANCHES: readonly BranchOptionModel[] = [
   { name: "origin/main", isCurrent: false, isRemote: true },
 ];
 
+/** A search that found nothing in an empty index. */
+export const EMPTY_SEARCH_RESPONSE: SearchResponseModel = {
+  hits: [],
+  poolSize: 0,
+  status: { indexedCommits: 0, windowLimit: 20_000, isWindowTruncated: false, semanticModelId: undefined, semanticCoverage: 0 },
+  notices: [],
+};
+
 export interface FakeHost {
   state: BrowseStateModel;
   rows: readonly GridRowModel[];
@@ -189,6 +199,9 @@ export interface FakeHost {
   headId: string | undefined;
   /** Set to make `getRevisions` reject. */
   revisionError: string | undefined;
+  /** What `searchCommits` answers (default: no hits); set `searchError` to make it reject instead. */
+  searchResponse: SearchResponseModel;
+  searchError: string | undefined;
   appearance: AppearanceModel;
   readonly spies: {
     readonly getRevisions: ReturnType<typeof vi.fn<(request: RevisionRequest) => void>>;
@@ -198,6 +211,7 @@ export interface FakeHost {
     readonly selectRepository: ReturnType<typeof vi.fn<(path: string) => void>>;
     readonly getBranches: ReturnType<typeof vi.fn<() => void>>;
     readonly locateRevision: ReturnType<typeof vi.fn<(id: string, searchLimit: number) => void>>;
+    readonly searchCommits: ReturnType<typeof vi.fn<(request: SearchRequestModel) => void>>;
     readonly setSelection: ReturnType<typeof vi.fn<(ids: readonly string[]) => void>>;
     readonly getFilesBetween: ReturnType<typeof vi.fn<(fromId: string, toId: string) => void>>;
     readonly getTree: ReturnType<typeof vi.fn<(id: string, path: string) => void>>;
@@ -241,6 +255,8 @@ export function createFakeHost(
     hasMore: patch.hasMore ?? false,
     headId: patch.headId,
     revisionError: undefined,
+    searchResponse: EMPTY_SEARCH_RESPONSE,
+    searchError: undefined,
     appearance: patch.appearance ?? DEFAULT_APPEARANCE,
     spies: {
       getRevisions: vi.fn(),
@@ -250,6 +266,7 @@ export function createFakeHost(
       selectRepository: vi.fn(),
       getBranches: vi.fn(),
       locateRevision: vi.fn(),
+      searchCommits: vi.fn(),
       setSelection: vi.fn(),
       getFilesBetween: vi.fn(),
       getTree: vi.fn(),
@@ -272,6 +289,13 @@ export function createFakeHost(
         hasMore: host.hasMore || host.rows.length > request.maxCount,
         headId: host.headId ?? host.rows[0]?.id,
       };
+    },
+    searchCommits: async (request) => {
+      host.spies.searchCommits(request);
+      if (host.searchError !== undefined) {
+        throw new Error(host.searchError);
+      }
+      return host.searchResponse;
     },
     locateRevision: async (_request, id, searchLimit) => {
       host.spies.locateRevision(id, searchLimit);

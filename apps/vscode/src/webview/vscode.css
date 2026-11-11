@@ -445,6 +445,117 @@ button.chip-hash {
   height: 26px;
 }
 
+/* ---- Smart Search (hybrid commit search), above the grid ---- */
+.vsc-search-panel {
+  display: flex;
+  flex-direction: column;
+  flex: none;
+  max-height: 55%;
+  border-bottom: 1px solid var(--separator);
+  background: var(--window);
+}
+.vsc-search-bar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 14px;
+}
+.vsc-search-field {
+  flex: 1;
+  min-width: 0;
+  height: 26px;
+}
+.vsc-search-toggle {
+  flex: none;
+  white-space: nowrap;
+}
+.vsc-search-toggle-on {
+  background: var(--accent-tint);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.vsc-search-status {
+  padding: 0 14px 4px;
+  color: var(--label-3);
+  font-size: 12px;
+}
+.vsc-search-status-error {
+  color: var(--danger);
+}
+.vsc-search-notices {
+  margin: 0;
+  padding: 0 14px 4px 30px;
+  color: var(--label-3);
+  font-size: 12px;
+}
+.vsc-search-results {
+  overflow: auto;
+  min-height: 0;
+  border-top: 1px solid var(--separator);
+  background: var(--content);
+}
+.vsc-search-empty {
+  padding: 8px 14px;
+  border-top: 1px solid var(--separator);
+  color: var(--label-3);
+}
+.vsc-search-hit {
+  padding: 4px 14px;
+  cursor: pointer;
+  border-bottom: 1px solid var(--separator);
+}
+.vsc-search-hit-active {
+  background: var(--accent-tint);
+}
+.vsc-search-hit-subject {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--label);
+}
+.vsc-search-hit mark {
+  background: var(--accent-tint);
+  color: inherit;
+  font-weight: 600;
+  border-radius: 2px;
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+.vsc-search-hit-snippet {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--label-2);
+  font-size: 12px;
+}
+.vsc-search-hit-meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--label-3);
+  font-size: 12px;
+}
+.vsc-search-hit-id {
+  font-family: var(--font-mono);
+}
+.vsc-search-hit-signals {
+  display: inline-flex;
+  gap: 4px;
+  margin-left: auto;
+}
+.vsc-search-badge {
+  padding: 0 6px;
+  border-radius: 8px;
+  font-size: 11px;
+  background: var(--control-hover);
+}
+.vsc-search-badge-exact {
+  background: var(--accent-tint);
+  color: var(--accent);
+}
+.vsc-search-badge-semantic {
+  background: var(--success);
+  color: var(--on-accent);
+}
+
 /* ---- Commit hover card (desktop styles.css "Commit hover card") ---- */
 .commit-hover-card {
   position: fixed;

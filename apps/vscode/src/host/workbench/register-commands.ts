@@ -118,6 +118,7 @@ export function registerCommands(bindings: CommandBindings): vscode.Disposable {
     register("gitext.goToCommit", () => grid.goToCommit()),
     register("gitext.goToMergeBase", (arg?: WebviewContextArg) => grid.goToMergeBase(arg)),
     register("gitext.findInList", () => grid.findInList()),
+    register("gitext.searchCommits", () => grid.searchCommits()),
     register("gitext.filterForBranch", (name?: unknown) => grid.filterForBranch(name)),
     register("gitext.grep", (arg?: WebviewContextArg) => grid.grep(arg)),
     register("gitext.compareSelected", (arg?: WebviewContextArg) => grid.compareSelected(arg)),
