@@ -37,6 +37,18 @@ function isIgnored(relativePath: string, ignore: ReadonlySet<string>): boolean {
   return false;
 }
 
+/**
+ * True when `relativePath` is one of `ignorePaths` or inside one, matched on whole path segments: `dist` covers
+ * `dist` and `dist/a.js` but not `distribution/x`. Both `/` and `\` separate segments, whichever the platform reports.
+ */
+export function isUnderIgnoredPath(relativePath: string, ignorePaths: readonly string[]): boolean {
+  if (ignorePaths.length === 0) {
+    return false;
+  }
+  const normalized = relativePath.replaceAll("\\", "/");
+  return ignorePaths.some((ignored) => normalized === ignored || normalized.startsWith(`${ignored}/`));
+}
+
 export class NativeFileWatcher implements FileWatcher {
   private readonly fallbackIntervalMs: number;
 
@@ -76,6 +88,12 @@ export class NativeFileWatcher implements FileWatcher {
         // No name means "something in the tree changed" (some platforms omit it): report the root
         const path = filename === null ? "" : filename.toString();
         if (path.length > 0 && isIgnored(path, ignore)) {
+          return;
+        }
+        // Folders git ignores (a build's `dist/`): read on every event, as the caller may fill the list in later.
+        // Linux note: a recursive `fs.watch` still registers these folders with inotify; this drops what they
+        // report, which is what triggered a status of the whole tree per build pause
+        if (path.length > 0 && isUnderIgnoredPath(path, options.ignorePaths ?? [])) {
           return;
         }
         // fs.watch can't tell create/update/delete apart reliably; callers only need "it changed"

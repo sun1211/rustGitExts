@@ -61,6 +61,11 @@ export class VectorIndex {
     this.vectors.set(ordinal, vector);
   }
 
+  /** The vector stored for `ordinal` (for renumbering the index when it is compacted). */
+  get(ordinal: number): Float32Array | undefined {
+    return this.vectors.get(ordinal);
+  }
+
   remove(ordinal: number): void {
     this.vectors.delete(ordinal);
   }

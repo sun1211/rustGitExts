@@ -78,6 +78,13 @@ export class CliGitRepository implements GitRepository {
     this.module = new GitModule(deps);
   }
 
+  background(): GitRepository {
+    // The same repository, its reads at background priority: `module.background()` shares the slots and the cache
+    const view = Object.create(this) as { module: GitModule };
+    view.module = this.module.background();
+    return view as unknown as GitRepository;
+  }
+
   getState(): Promise<RepoState> {
     return this.module.getState();
   }
@@ -169,6 +176,10 @@ export class CliGitRepository implements GitRepository {
 
   getBranchTracking(): Promise<readonly BranchTracking[]> {
     return this.module.getBranchTracking();
+  }
+
+  getIgnoredDirectories(): Promise<readonly string[]> {
+    return this.module.getIgnoredDirectories();
   }
 
   getAheadBehind(branch: string, upstream: string): Promise<AheadBehind | undefined> {

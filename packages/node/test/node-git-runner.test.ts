@@ -46,6 +46,30 @@ describe("NodeGitRunner (integration: spawns the real system git)", () => {
   });
 });
 
+describe("NodeGitRunner pathPrepend", () => {
+  // `!` aliases run in a shell with git's own environment: the cheapest way to read the PATH git was given
+  async function pathSeenByGit(pathPrepend: readonly string[] | undefined): Promise<string> {
+    const discovered = await discoverGit();
+    const runner = new NodeGitRunner({ gitPath: discovered!.path, platform: "linux", gitVersion: discovered!.version, pathPrepend });
+    const process = runner.run({ argv: ["-c", "alias.showpath=!printenv PATH", "showpath"], cwd: tmpdir() });
+    const stdout = await readAll(process.stdout);
+    await process.exit;
+    return stdout.trim();
+  }
+
+  it.skipIf(globalThis.process.platform === "win32")("puts the folders in front of the inherited PATH", async () => {
+    const seen = await pathSeenByGit(["/gitext/first", "/gitext/second"]);
+    // git puts its own exec-path in front of an alias's PATH, so look for the folders and what follows them
+    expect(seen).toContain(`/gitext/first:/gitext/second:${globalThis.process.env["PATH"] ?? ""}`);
+  });
+
+  it.skipIf(globalThis.process.platform === "win32")("leaves PATH exactly as inherited without any", async () => {
+    const seen = await pathSeenByGit(undefined);
+    expect(seen.endsWith(globalThis.process.env["PATH"] ?? "")).toBe(true);
+    expect(seen).not.toContain("/gitext/first");
+  });
+});
+
 describe("NodeGitRunner askpass bridge (integration: real git credential fill)", () => {
   it("answers a credential prompt through GIT_ASKPASS and returns it as the fill result", async () => {
     const discovered = await discoverGit();

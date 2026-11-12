@@ -43,3 +43,24 @@ describe("textCodec matches the iconv-lite codec it replaced", () => {
     expect(textCodec.decode(new Uint8Array([0x63, 0x61, 0x66, 0xe9]), "iso-8859-1")).toBe("café");
   });
 });
+
+describe("textCodec matches iconv-lite itself over random bytes", () => {
+  it("decodes 1,000 random byte arrays, valid and invalid UTF-8 alike, exactly as iconv-lite does", async () => {
+    const { default: iconv } = await import("iconv-lite");
+    let seed = 987654;
+    const next = (): number => {
+      seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+      return seed;
+    };
+    for (let round = 0; round < 1000; round += 1) {
+      const length = next() % 64;
+      const bytes = new Uint8Array(length);
+      for (let index = 0; index < length; index += 1) {
+        const pick = next() % 4;
+        bytes[index] = pick === 0 ? next() % 128 : pick === 1 ? 0x80 + (next() % 64) : pick === 2 ? 0xc0 + (next() % 40) : next() % 256;
+      }
+      const withBom = next() % 8 === 0 ? new Uint8Array([0xef, 0xbb, 0xbf, ...bytes]) : bytes;
+      expect(textCodec.decode(withBom, "utf-8")).toBe(iconv.decode(Buffer.from(withBom), "utf-8"));
+    }
+  });
+});

@@ -445,6 +445,18 @@ describe("SearchService: index lifecycle", () => {
     expect(repository.revListCalls).toHaveLength(lists);
   });
 
+  it("does not re-read anything after a config-only change (a remote or user.email edit)", async () => {
+    const bus = new RepoChangedBus();
+    const { service, repository } = setup(HISTORY, { bus });
+    await service.search(request("retry"));
+    const reads = repository.readRevisionCalls.length;
+    const lists = repository.revListCalls.length;
+    bus.notify("/repo", "config");
+    await service.search(request("retry"));
+    expect(repository.readRevisionCalls).toHaveLength(reads);
+    expect(repository.revListCalls).toHaveLength(lists);
+  });
+
   it("re-reads the whole window instead when a change added many commits", async () => {
     const bus = new RepoChangedBus();
     const { service, repository } = setup(HISTORY, { bus });
@@ -573,5 +585,152 @@ describe("SearchService: request handling", () => {
     expect(events).toEqual([]);
     // And every command it ran was a read
     expect(repository.executedCommands.every((command) => !command.changesRepoState && !command.accessesRemote)).toBe(true);
+  });
+});
+
+describe("SearchService.releaseIndex", () => {
+  it("drops the index but keeps the service usable: the next search rebuilds it and returns the same hits", async () => {
+    const bus = new RepoChangedBus();
+    const { service, repository } = setup(HISTORY, { bus });
+    const before = await subjectsOf(service, request("theme"));
+    expect(before.length).toBeGreaterThan(0);
+    const reads = repository.readRevisionCalls.length;
+    service.releaseIndex();
+    const after = await subjectsOf(service, request("theme"));
+    expect(after).toEqual(before);
+    // The index had to be built again: the history was read again
+    expect(repository.readRevisionCalls.length).toBeGreaterThan(reads);
+  });
+
+  it("keeps listening to the bus (unlike dispose): a later history change still brings new commits in", async () => {
+    const bus = new RepoChangedBus();
+    const { service, repository } = setup(HISTORY, { bus });
+    await service.search(request("retry"));
+    service.releaseIndex();
+    repository.pushCommit({ subject: "feat: zebra stripes in the grid" });
+    bus.notify("/repo", "operation");
+    expect(await subjectsOf(service, request("zebra"))).toEqual(["feat: zebra stripes in the grid"]);
+  });
+
+  it("can be called before anything was built, and twice", async () => {
+    const { service } = setup(HISTORY);
+    service.releaseIndex();
+    service.releaseIndex();
+    expect((await subjectsOf(service, request("retry"))).length).toBeGreaterThan(0);
+  });
+});
+
+describe("SearchService: compaction of an index full of holes", () => {
+  /** `count` commits, each with a distinct word, newest first. */
+  const wordsHistory = (count: number): FakeCommitSpec[] => Array.from({ length: count }, (_, index) => ({ subject: `feat: ${["alpha", "bravo", "charlie", "delta", "echo"][index % 5]} change number${index}`, author: "Ana Silva", time: 1_700_000_000 + count - index }));
+  type Inspectable = { indexes: Map<string, { docs: unknown[]; ordinalById: Map<string, number> }> };
+  const indexOf = (service: SearchService): { docs: unknown[]; ordinalById: Map<string, number> } | undefined => (service as unknown as Inspectable).indexes.get("current-branch");
+
+  it("renumbers the live documents when more than a quarter of the ordinals are holes, and the same queries return the same hits", async () => {
+    const bus = new RepoChangedBus();
+    const { service, repository } = setup(wordsHistory(20), { bus });
+    const before = await service.search(request("alpha"));
+    expect(indexOf(service)?.docs).toHaveLength(20);
+    // A rebase drops 8 of 20 commits (40%)
+    for (let number = 2; number <= 16; number += 2) {
+      repository.removeCommit(fakeCommitId(number));
+    }
+    bus.notify("/repo", "watcher");
+    const after = await service.search(request("alpha"));
+    const index = indexOf(service);
+    // No holes left: the array holds exactly the live documents
+    expect(index?.docs).toHaveLength(12);
+    expect(index?.docs.every((doc) => doc !== undefined)).toBe(true);
+    expect(index?.ordinalById.size).toBe(12);
+    // The hits that survived are the very same ones, in the same order
+    const survivors = (before?.hits ?? []).filter((hit) => (after?.hits ?? []).some((candidate) => candidate.objectId === hit.objectId));
+    expect((after?.hits ?? []).map((hit) => hit.objectId)).toEqual(survivors.map((hit) => hit.objectId));
+    expect((after?.hits ?? []).length).toBeGreaterThan(0);
+  });
+
+  it("returns identical results before and after compaction for every query it is asked", async () => {
+    const bus = new RepoChangedBus();
+    const { service, repository } = setup(wordsHistory(20), { bus });
+    await service.search(request("alpha"));
+    for (let number = 2; number <= 16; number += 2) {
+      repository.removeCommit(fakeCommitId(number));
+    }
+    // Compaction happens on this refresh; compare with a service that never saw the removed commits at all
+    bus.notify("/repo", "watcher");
+    const compacted = await service.search(request("change delta"));
+    const fresh = setup(wordsHistory(20).filter((_, index) => !(20 - index >= 2 && 20 - index <= 16 && (20 - index) % 2 === 0)));
+    const reference = await fresh.service.search(request("change delta"));
+    expect((compacted?.hits ?? []).map((hit) => hit.subject)).toEqual((reference?.hits ?? []).map((hit) => hit.subject));
+  });
+
+  it("does not compact below the ratio", async () => {
+    const bus = new RepoChangedBus();
+    const { service, repository } = setup(wordsHistory(20), { bus });
+    await service.search(request("alpha"));
+    // 4 of 20 (20%): below a quarter
+    for (const number of [3, 7, 11, 15]) {
+      repository.removeCommit(fakeCommitId(number));
+    }
+    bus.notify("/repo", "watcher");
+    await service.search(request("alpha"));
+    expect(indexOf(service)?.docs).toHaveLength(20);
+  });
+
+  it("keeps the vectors of the survivors on their new ordinals (the semantic hit is still found)", async () => {
+    const bus = new RepoChangedBus();
+    // The revert is the OLDEST commit, so every commit removed before it shifts its ordinal
+    const specs: FakeCommitSpec[] = [...Array.from({ length: 11 }, (_, index) => ({ subject: `chore: bump dependency number${index}`, author: "Ana Silva" })), { subject: 'Revert "feat: add quick filter bar"', author: "Bo Li" }];
+    const { service, repository } = setup(specs, { bus });
+    const before = await service.search(request("undo last change", { semantic: true }));
+    const revert = (response: typeof before): { score: number } | undefined => response?.hits.find((hit) => hit.subject === 'Revert "feat: add quick filter bar"')?.signals.semantic;
+    const scoreBefore = revert(before)?.score;
+    expect(scoreBefore).toBeGreaterThan(0);
+    // Five of the twelve (the newest ones) leave the history: 41% holes
+    for (const number of [12, 11, 10, 9, 8]) {
+      repository.removeCommit(fakeCommitId(number));
+    }
+    bus.notify("/repo", "watcher");
+    const after = await service.search(request("undo last change", { semantic: true }));
+    expect(indexOf(service)?.docs).toHaveLength(7);
+    // Its vector moved from ordinal 11 to ordinal 6 with it: the semantic signal still reaches the commit, with the very same score
+    expect(revert(after)?.score).toBe(scoreBefore);
+  });
+});
+
+describe("SearchService: the index build yields to the event loop", () => {
+  it("lets a timer queued at the start run before a 5,000-document build ends", async () => {
+    const specs: FakeCommitSpec[] = Array.from({ length: 5000 }, (_, index) => ({ subject: `feat: change number ${index} touching module${index % 50}`, author: "Ana Silva", time: 1_700_000_000 + 5000 - index }));
+    const { service } = setup(specs);
+    let timerRanAt = -1;
+    let buildEndedAt = -1;
+    let tick = 0;
+    const search = service.search(request("module7")).then(() => {
+      buildEndedAt = tick;
+    });
+    setTimeout(() => {
+      timerRanAt = tick;
+    }, 0);
+    // A heartbeat that counts event-loop turns: a build that never yields finishes within one turn
+    const heartbeat = setInterval(() => {
+      tick += 1;
+    }, 1);
+    await search;
+    clearInterval(heartbeat);
+    expect(timerRanAt).toBeGreaterThanOrEqual(0);
+    expect(timerRanAt).toBeLessThanOrEqual(buildEndedAt);
+  });
+
+  it("a search aborted during the build leaves a complete index for the next one", async () => {
+    const specs: FakeCommitSpec[] = Array.from({ length: 1500 }, (_, index) => ({ subject: `feat: change ${index} in module${index % 10}`, author: "Ana Silva", time: 1_700_000_000 + 1500 - index }));
+    const { service, repository } = setup(specs);
+    const controller = new AbortController();
+    const first = service.search(request("module3"), controller.signal).catch(() => "aborted");
+    controller.abort();
+    expect(await first).toBe("aborted");
+    // The shared build kept going; the next search gets a complete index without reading the history again
+    const second = await service.search(request("module3"));
+    expect((second?.hits ?? []).length).toBeGreaterThan(0);
+    expect(second?.status.indexedCommits).toBe(1500);
+    expect(repository.readRevisionCalls.length).toBe(1);
   });
 });

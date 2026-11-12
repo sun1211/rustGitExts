@@ -23,7 +23,15 @@ export interface FsEvent {
   readonly path: string;
 }
 export interface WatchOptions {
+  /** Folder or file NAMES that are ignored wherever they appear (`node_modules`). */
   readonly ignore?: readonly string[];
+  /**
+   * Folder paths relative to the watched root (`dist`, `packages/app/build`) whose events are dropped, matched on
+   * whole path segments (`dist` covers `dist/a.js` but not `distribution/x`). Read on every event, so a caller may
+   * give an options object whose `ignorePaths` is a getter and update the list later (git's ignored folders are
+   * only known after a first `git ls-files`, and change with `.gitignore`).
+   */
+  readonly ignorePaths?: readonly string[];
 }
 export type Unsubscribe = () => void;
 

@@ -41,6 +41,7 @@ GitExt follows your VS Code theme.
 | `gitext.git.path`                     | `""`               | Explicit git executable                        |
 | `gitext.repositoryScanMaxDepth`       | `5`                | Folder levels searched for nested repositories |
 | `gitext.repositoryScanIgnoredFolders` | dependency, build and cache folders (`node_modules`, `dist`, `build`, `target`, `vendor`, …) | Folders never searched inside |
+| `gitext.showAllRepositoriesInSourceControl` | `false`      | Also open the listed repositories (at most 10, the active one first) in VS Code's Source Control. VS Code's own Git then watches each one and runs `git status` on it, so leave it off for workspaces with many repositories |
 | `gitext.browse.openOnStartup`         | `false`            | Open Browse when a repository is found         |
 | `gitext.statusBar.enabled`            | `true`             | Show the branch in the status bar              |
 | `gitext.outputChannel.showOnError`    | `true`             | Reveal the output when an operation fails      |

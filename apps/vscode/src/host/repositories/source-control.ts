@@ -48,6 +48,39 @@ export async function listSourceControlRepositories(): Promise<readonly Discover
   }));
 }
 
+/**
+ * The most repositories GitExt opens in Source Control in one session. VS Code's own Git watches each one it has
+ * open and runs `git status` on it at start-up and after every change, so opening dozens makes VS Code itself slow.
+ */
+export const SOURCE_CONTROL_OPEN_LIMIT = 10;
+
+export interface SourceControlOpenPlan {
+  /** What to open now, in order. */
+  readonly toOpen: readonly string[];
+  /** Candidates left out because the limit was reached. */
+  readonly skipped: number;
+}
+
+/**
+ * Chooses which of `candidates` to open in Source Control. `preferred` (the active repository, then the ones the
+ * user opened by hand) come first, then the rest in the order given (the list is sorted by name). Paths already
+ * opened earlier in this session are not opened again, and they count against `limit`.
+ */
+export function planSourceControlOpens(
+  candidates: readonly string[],
+  preferred: readonly string[],
+  alreadyOpened: ReadonlySet<string>,
+  limit: number = SOURCE_CONTROL_OPEN_LIMIT,
+): SourceControlOpenPlan {
+  const fresh = candidates.filter((path) => !alreadyOpened.has(path));
+  const freshSet = new Set(fresh);
+  const preferredFresh = [...new Set(preferred)].filter((path) => freshSet.has(path));
+  const preferredSet = new Set(preferredFresh);
+  const ordered = [...preferredFresh, ...fresh.filter((path) => !preferredSet.has(path))];
+  const room = Math.max(0, limit - alreadyOpened.size);
+  return { toOpen: ordered.slice(0, room), skipped: Math.max(0, ordered.length - room) };
+}
+
 /** Opens repositories in Source Control (VS Code's git only auto-detects a shallow set, so nested ones are missing). */
 export async function openInSourceControl(paths: readonly string[]): Promise<void> {
   const api = await getGitApi();

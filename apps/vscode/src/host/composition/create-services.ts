@@ -102,6 +102,8 @@ export async function createHostServices(options: CreateServicesOptions): Promis
       gitPath: git.path,
       platform: toRunnerPlatform(options.platform),
       gitVersion: git.version,
+      // Only set when discovery resolved past a launcher that adds these folders itself (Windows, opt-in)
+      pathPrepend: git.pathPrepend,
     });
   // Order matters: logging sees the argv the askpass wrapper forwards, askpass wraps the real runner
   const runner = new LoggingGitRunner(new AskpassSafeGitRunner(base, askpassPlatform), commandLog);

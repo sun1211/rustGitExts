@@ -7,14 +7,22 @@ import { join } from "node:path";
 import * as vscode from "vscode";
 import type { RepositorySession } from "@gitext/core/services";
 import { createBrowseServices } from "./services/browse-services.js";
-import { computeBrowseState, EMPTY_STATE } from "./services/browse-state.js";
+import { computeBrowseState, EMPTY_STATE, StateScopeAccumulator, type BrowseStateScope } from "./services/browse-state.js";
 import { OperationRunner } from "./services/operation-runner.js";
 import { CredentialPrompter } from "./composition/credential-prompter.js";
 import { createHostServices, GitNotFoundError, type HostServices } from "./composition/create-services.js";
 import { Emitter } from "./events.js";
 import { REPOSITORY_SCAN_DEFAULT_DEPTH, discoverRepositoriesDetailed } from "./repositories/discovery.js";
 import { openFolderAsRepositories } from "./repositories/open-folder.js";
-import { listSourceControlRepositories, openInSourceControl, watchSourceControlRepositories } from "./repositories/source-control.js";
+import { createFocusCheck } from "./repositories/focus-check.js";
+import { stateScopeFor, toRepoChangedPayload } from "./repositories/repo-change.js";
+import {
+  listSourceControlRepositories,
+  openInSourceControl,
+  planSourceControlOpens,
+  SOURCE_CONTROL_OPEN_LIMIT,
+  watchSourceControlRepositories,
+} from "./repositories/source-control.js";
 import { DEFAULT_IGNORED_FOLDERS } from "@gitext/node";
 import { RepositoryRegistry } from "./repositories/repository-registry.js";
 import { BROWSE_VIEW_TYPE, BrowsePanelManager, type HostEvent } from "./webviews/browse-panel.js";
@@ -53,9 +61,17 @@ export class ExtensionHost implements vscode.Disposable {
   private runner: OperationRunner | undefined;
   private panel: BrowsePanelManager | undefined;
   private stateTimer: ReturnType<typeof setTimeout> | undefined;
+  /** Which part of the state the debounced refresh must read: a save changes the work state only (see `BrowseStateScope`). */
+  private readonly stateScope = new StateScopeAccumulator();
+  /** The model published last: a work-only refresh keeps its branch, tracking and stash count. */
+  private lastState: BrowseStateModel | undefined;
   /** Repositories opened by hand (outside the workspace folders): kept across re-discovery. */
   private readonly manualRepos = new Set<string>();
   private openingInSourceControl = false;
+  /** Repositories GitExt already opened in Source Control this session: a re-run of `discover()` opens only new ones. */
+  private readonly openedInSourceControl = new Set<string>();
+  /** The skipped count last written to the output channel, so an unchanged number is not logged again. */
+  private lastSkippedLogged = 0;
   /** The Browse grid's selection, primary first: what palette commands and keybindings act on. */
   private selection: readonly string[] = [];
 
@@ -169,16 +185,18 @@ export class ExtensionHost implements vscode.Disposable {
         set: (path) => void this.context.workspaceState.update(ACTIVE_REPO_KEY, path),
       });
       this.disposables.push(
-        { dispose: this.registry.onDidChangeActive.subscribe(() => this.scheduleState()) },
-        { dispose: this.registry.onDidChangeRepositories.subscribe(() => this.scheduleState()) },
+        // Another repository, a changed list or a busy label: nothing of the last model can be reused
+        { dispose: this.registry.onDidChangeActive.subscribe(() => this.scheduleState("all")) },
+        { dispose: this.registry.onDidChangeRepositories.subscribe(() => this.scheduleState("all")) },
         {
           dispose: this.registry.onDidChangeRepo.subscribe((change) => {
-            const payload: RepoChangedPayload = { historyChanged: change.reason !== "worktree" };
+            const payload: RepoChangedPayload = toRepoChangedPayload(change.reason);
             this.events.emit({ name: HOST_EVENTS.repoChanged, payload });
-            this.scheduleState();
+            // An editor save raises `worktree`, which can change no branch, upstream or stash: only the work state is re-read
+            this.scheduleState(stateScopeFor(change.reason));
           }),
         },
-        { dispose: this.runner.onDidChangeBusy.subscribe(() => this.scheduleState()) },
+        { dispose: this.runner.onDidChangeBusy.subscribe(() => this.scheduleState("all")) },
       );
       this.disposables.push(
         new GitextContentProvider(
@@ -188,6 +206,7 @@ export class ExtensionHost implements vscode.Disposable {
       );
     }
 
+    const focusCheck = createFocusCheck(() => void this.registry?.checkActiveNow());
     const commands = new GitExtCommands({
       ui,
       runner: this.runner,
@@ -254,6 +273,11 @@ export class ExtensionHost implements vscode.Disposable {
       vscode.window.registerWebviewPanelSerializer(BROWSE_VIEW_TYPE, this.panel),
       vscode.window.registerTreeDataProvider("gitext.repositories", this.tree),
       vscode.workspace.onDidChangeWorkspaceFolders(() => void this.discover()),
+      // Coming back to the window (or the machine waking up with it): look once for changes the file events
+      // missed. The extension host cannot see a wake from sleep, but VS Code reports the window focus
+      vscode.window.onDidChangeWindowState(
+        (state) => focusCheck(state.focused),
+      ),
       vscode.workspace.onDidChangeConfiguration((event) => {
         if (
           event.affectsConfiguration("gitext.statusBar") ||
@@ -351,18 +375,47 @@ export class ExtensionHost implements vscode.Disposable {
       (repo) => !found.some((entry) => entry.path === repo.path) && this.manualRepos.has(repo.path),
     );
     registry.setRepositories([...found, ...manual]);
-    // Mirror the list into Source Control; the watcher ignores the open events this causes
-    if (this.config().get<boolean>("showAllRepositoriesInSourceControl", true)) {
-      this.openingInSourceControl = true;
-      try {
-        await openInSourceControl([...found, ...manual].map((repo) => repo.path));
-      } finally {
-        this.openingInSourceControl = false;
-      }
+    // Mirror the list into Source Control (off by default: see the setting's description); the watcher ignores the open events this causes
+    if (this.config().get<boolean>("showAllRepositoriesInSourceControl", false)) {
+      await this.mirrorIntoSourceControl([...found, ...manual].map((repo) => repo.path), scmRepos.map((entry) => entry.path));
     }
     if (found.length > 0 && this.config().get<boolean>("browse.openOnStartup", false)) {
       this.panel?.show();
     }
+  }
+
+  /**
+   * Opens `paths` in VS Code's Source Control: at most `SOURCE_CONTROL_OPEN_LIMIT`, the active repository first,
+   * then the ones opened by hand, then by name. Repositories Source Control already shows are left alone, and
+   * so are ones opened earlier in this session (`discover()` runs again on every workspace folder change).
+   */
+  private async mirrorIntoSourceControl(paths: readonly string[], alreadyShown: readonly string[]): Promise<void> {
+    const shown = new Set(alreadyShown);
+    const remembered = this.context.workspaceState.get<string>(ACTIVE_REPO_KEY);
+    const preferred = [this.registry?.activeRepo, remembered, ...this.manualRepos].filter((path): path is string => path !== undefined);
+    const plan = planSourceControlOpens(
+      paths.filter((path) => !shown.has(path)),
+      preferred,
+      this.openedInSourceControl,
+    );
+    if (plan.toOpen.length > 0) {
+      this.openingInSourceControl = true;
+      try {
+        await openInSourceControl(plan.toOpen);
+        for (const path of plan.toOpen) {
+          this.openedInSourceControl.add(path);
+        }
+      } finally {
+        this.openingInSourceControl = false;
+      }
+    }
+    // Say what was left out and which setting controls it, once per distinct number
+    if (plan.skipped > 0 && plan.skipped !== this.lastSkippedLogged) {
+      this.output.appendLine(
+        `Opened ${this.openedInSourceControl.size} repositories in Source Control and skipped ${plan.skipped} more (limit ${SOURCE_CONTROL_OPEN_LIMIT}, setting gitext.showAllRepositoriesInSourceControl). Use "Select active repository" to switch to any of them.`,
+      );
+    }
+    this.lastSkippedLogged = plan.skipped;
   }
 
   private async openRepository(ui: VsCodeCommandUi): Promise<void> {
@@ -440,7 +493,7 @@ export class ExtensionHost implements vscode.Disposable {
     }
   }
 
-  private async computeState(): Promise<BrowseStateModel> {
+  private async computeState(scope: BrowseStateScope = "all"): Promise<BrowseStateModel> {
     const registry = this.registry;
     if (registry === undefined) {
       return { ...EMPTY_STATE, gitFound: false };
@@ -451,10 +504,17 @@ export class ExtensionHost implements vscode.Disposable {
       activeRepo: registry.activeRepo,
       session: registry.activeSession,
       busy: registry.activeRepo === undefined ? undefined : this.runner?.busyLabel(registry.activeRepo),
+      scope,
+      previous: this.lastState,
     });
   }
 
-  private scheduleState(): void {
+  /**
+   * Refreshes the state after `STATE_DEBOUNCE_MS`. The scopes asked for within one window are merged: any
+   * `"all"` makes the whole refresh `"all"`, so a save followed by a checkout reads everything once.
+   */
+  private scheduleState(scope: BrowseStateScope): void {
+    this.stateScope.request(scope);
     if (this.stateTimer !== undefined) {
       clearTimeout(this.stateTimer);
     }
@@ -465,7 +525,8 @@ export class ExtensionHost implements vscode.Disposable {
   }
 
   private async publishState(): Promise<void> {
-    const state = await this.computeState();
+    const state = await this.computeState(this.stateScope.take());
+    this.lastState = state;
     this.events.emit({ name: HOST_EVENTS.stateChanged, payload: state });
     this.statusBar.update(state, this.config().get<boolean>("statusBar.enabled", true));
     this.tree.update(state.repos, state.activeRepo);

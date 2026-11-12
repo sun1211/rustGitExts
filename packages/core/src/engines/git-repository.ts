@@ -133,7 +133,15 @@ export interface GitRepository {
   getRevision(objectId: ObjectId): Promise<GitRevision | undefined>;
   getRemotes(): Promise<readonly Remote[]>;
   getStashes(): Promise<readonly Stash[]>;
+  /**
+   * The same repository with every read it runs waiting at background priority (docs/plan/04-performance R5-03): for
+   * work nobody is waiting for. The user's own reads (the history page, commit details, a diff) overtake it in the queue
+   * and at most two background reads run at once. An engine without a read queue returns itself.
+   */
+  background(): GitRepository;
   getBranchTracking(): Promise<readonly BranchTracking[]>;
+  /** Folders git ignores that hold nothing tracked, as relative paths (see `parseIgnoredDirectories`). */
+  getIgnoredDirectories(): Promise<readonly string[]>;
   getAheadBehind(branch: string, upstream: string): Promise<AheadBehind | undefined>;
   getBranchesContaining(objectId: string, includeRemote: boolean): Promise<readonly string[]>;
   getTagsContaining(objectId: string): Promise<readonly string[]>;

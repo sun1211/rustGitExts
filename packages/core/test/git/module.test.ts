@@ -260,3 +260,77 @@ describe("GitModule read environment", () => {
     expect(runner.calls[0]?.env).toEqual({ GIT_OPTIONAL_LOCKS: "0" });
   });
 });
+
+describe("GitModule read priorities", () => {
+  /** A runner whose processes end only when the test says so, to hold read slots open. */
+  function gatedRunner(): { runner: import("../../src/interfaces/git-runner.js").GitRunner; started: string[]; finish: (label: string) => void } {
+    const started: string[] = [];
+    const gates = new Map<string, () => void>();
+    const empty: AsyncIterable<Uint8Array> = {
+      async *[Symbol.asyncIterator]() {
+        // no output
+      },
+    };
+    const runner = {
+      info: { gitVersion: "2.47.1", platform: "linux" as const },
+      run: (request: { argv: readonly string[] }) => {
+        // The label travels as the revision argument of a `rev-parse`
+        const label = request.argv[request.argv.length - 1] ?? "?";
+        started.push(label);
+        const exit = new Promise<{ code: number }>((resolve) => {
+          gates.set(label, () => resolve({ code: 0 }));
+        });
+        return { stdout: empty, stderr: empty, exit, kill: () => undefined };
+      },
+    };
+    return { runner, started, finish: (label) => gates.get(label)?.() };
+  }
+  const read = async (module: GitModule, label: string, view?: GitModule): Promise<unknown> => (view ?? module).execute((await import("../../src/git/commands/index.js")).commands.revParse([label]));
+  const tick = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 5));
+
+  it("a user read overtakes queued background reads when a slot frees, and background reads run at most two at a time", async () => {
+    const { runner, started, finish } = gatedRunner();
+    const module = new GitModule({ runner, codec: identityTextCodec, workingDir: "/repo" });
+    const background = module.background();
+    // Eight user reads hold every slot
+    for (let index = 0; index < 8; index += 1) {
+      void read(module, `n${index}`);
+    }
+    // Six background reads queue behind them, and then one more user read
+    for (let index = 0; index < 6; index += 1) {
+      void read(module, `b${index}`, background);
+    }
+    void read(module, "late");
+    await tick();
+    expect(started).toEqual(["n0", "n1", "n2", "n3", "n4", "n5", "n6", "n7"]);
+    finish("n0");
+    await tick();
+    // The user's read starts next, ahead of the six background reads that were queued first
+    expect(started[8]).toBe("late");
+    finish("n1");
+    finish("n2");
+    finish("n3");
+    await tick();
+    // Free slots now go to background reads, but only two at once
+    expect(started.slice(9)).toEqual(["b0", "b1"]);
+    finish("b0");
+    await tick();
+    expect(started.slice(9)).toEqual(["b0", "b1", "b2"]);
+    for (const label of ["n4", "n5", "n6", "n7", "late", "b1", "b2", "b3", "b4", "b5"]) {
+      finish(label);
+      await tick();
+    }
+    expect(started).toHaveLength(15);
+  });
+
+  it("a background view shares the module's limit and runner: it is the same repository", async () => {
+    const { runner, started, finish } = gatedRunner();
+    const module = new GitModule({ runner, codec: identityTextCodec, workingDir: "/repo" });
+    const view = module.background();
+    expect(view.workingDir).toBe("/repo");
+    void read(module, "x", view);
+    await tick();
+    expect(started).toEqual(["x"]);
+    finish("x");
+  });
+});

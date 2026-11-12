@@ -356,8 +356,10 @@ describe("Browse panel", () => {
       const list = events
         .filter((event) => event.name === HOST_EVENTS.stateChanged)
         .map((event) => event.payload as BrowseStateModel);
-      return list.some((state) => state.behind === 1) ? list : undefined;
-    }, "stateChanged with behind=1");
+      // The fetch's result and the end of its busy label are two refreshes: wait for the one after it finished, or the
+      // poll can land between them (as it did when the machine was loaded)
+      return list.some((state) => state.behind === 1 && state.busy === undefined) ? list : undefined;
+    }, "stateChanged with behind=1 once the command finished");
     expect(states.at(-1)).toMatchObject({ behind: 1, busy: undefined });
     expect(fake.state.progressTitles).toContain("GitExt: Fetch");
   });
@@ -381,6 +383,27 @@ describe("Browse panel", () => {
         ),
       "repoChanged",
     );
+  });
+
+  it("holds repository changes back while the panel is in a background tab and sends one when it is shown again", async () => {
+    const { panel, events } = await openBrowse();
+    // Let the start-up events settle, then hide the tab
+    await new Promise((resolve) => setTimeout(resolve, 700));
+    panel.setVisible(false);
+    const repoChangedCount = (): number => events.filter((event) => event.name === HOST_EVENTS.repoChanged).length;
+    const before = repoChangedCount();
+    await fake.state.commands.get("gitext.refresh")?.();
+    await fake.state.commands.get("gitext.refresh")?.();
+    await new Promise((resolve) => setTimeout(resolve, 700));
+    // Nothing reached the page while nobody could see it: it would only have fetched data for nothing
+    expect(repoChangedCount()).toBe(before);
+    panel.setVisible(true);
+    await until(() => repoChangedCount() === before + 1, "the held repoChanged after the panel was shown");
+    const last = events.filter((event) => event.name === HOST_EVENTS.repoChanged).at(-1);
+    expect((last?.payload as { historyChanged: boolean }).historyChanged).toBe(true);
+    // One merged event, not one per refresh
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(repoChangedCount()).toBe(before + 1);
   });
 
   it("restores the panel after a window reload through the serializer, but never two", async () => {

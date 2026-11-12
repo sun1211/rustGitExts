@@ -86,7 +86,8 @@ function buildSession(workingDir: string, repository: GitRepository, clock: Cloc
     bus,
     operations,
     revisions: new RevisionService(repository, bus),
-    search: new SearchService(repository, { bus }),
+    // The index reads the history in the background: its reads queue behind the user's (`GitRepository.background`)
+    search: new SearchService(repository.background(), { bus }),
     refs: new RefsService(repository),
     info: new RepositoryInfoService(repository),
     config: new ConfigService(operations),
@@ -193,6 +194,11 @@ export class WorkspaceService {
     }
     this.currentRepoId = undefined;
     this.currentChanged.emit(undefined);
+  }
+
+  /** The open session of `workingDir`, whether or not it is the current one (a background tab's). */
+  getSession(workingDir: string): RepositorySession | undefined {
+    return this.sessions.get(workingDir);
   }
 
   getCurrent(): RepositorySession | undefined {

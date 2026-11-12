@@ -245,6 +245,15 @@ export class FakeGitRepository implements GitRepository {
     return Promise.resolve(this.branchTracking);
   }
 
+  background(): GitRepository {
+    return this;
+  }
+
+  ignoredDirectories: readonly string[] = [];
+  getIgnoredDirectories(): Promise<readonly string[]> {
+    return Promise.resolve(this.ignoredDirectories);
+  }
+
   getAheadBehind(_branch: string, _upstream: string): Promise<AheadBehind | undefined> {
     return Promise.resolve(undefined);
   }

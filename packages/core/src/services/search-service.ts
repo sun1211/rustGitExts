@@ -21,6 +21,8 @@ import {
   HashingEmbeddingProvider,
   SEARCH_BATCH_SIZE,
   SEARCH_CANDIDATE_LIMIT,
+  SEARCH_COMPACT_HOLE_RATIO,
+  SEARCH_YIELD_EVERY,
   SEARCH_DEFAULT_RESULTS,
   SEARCH_EXACT_WEIGHT,
   SEARCH_INCREMENTAL_CHUNK,
@@ -49,7 +51,7 @@ import {
   type WeightedTerm,
 } from "../features/search/index.js";
 import type { EmbeddingProvider } from "../interfaces/embedding-provider.js";
-import type { RepoChangedBus } from "./repo-changed-bus.js";
+import { isHistoryAffecting, type RepoChangedBus } from "./repo-changed-bus.js";
 import type { Unsubscribe } from "./event-bus.js";
 
 export interface SearchServiceOptions {
@@ -61,12 +63,15 @@ export interface SearchServiceOptions {
   readonly indexWindow?: number;
 }
 
+/** Lets queued work (input, timers, IPC) run before the next slice of an index build. */
+const yieldToEventLoop = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0));
+
 /** Weight of a prefix expansion relative to the word as typed: `ret` → `retry` counts, but less than `ret` itself. */
 const PREFIX_TERM_WEIGHT = 0.4;
 
 /** The index of one scope: documents, their BM25 postings and (once asked for) their vectors. */
 interface ScopeIndex {
-  /** ordinal → document; `undefined` where a commit left the history. Ordinals are never reused. */
+  /** ordinal → document; `undefined` where a commit left the history. Ordinals are not reused until the index is compacted. */
   readonly docs: (SearchDoc | undefined)[];
   readonly ordinalById: Map<string, number>;
   readonly bm25: Bm25Index;
@@ -98,13 +103,27 @@ export class SearchService {
     this.repository = repository;
     this.embeddings = options.embeddings ?? new HashingEmbeddingProvider();
     this.window = options.indexWindow ?? SEARCH_INDEX_WINDOW;
-    // Working-tree and index edits never change the commit list, so they keep the index (like RevisionService)
+    // Working-tree, index and config changes never change the commit list, so they keep the index (like RevisionService)
     this.unsubscribe = options.bus?.onChanged((event) => {
-      if (event.reason !== "worktree") {
+      if (isHistoryAffecting(event.reason)) {
         this.generation += 1;
         this.refsCache = undefined;
       }
     });
+  }
+
+  /**
+   * Drops the index and the cached refs but keeps the service usable (docs/plan/04-performance R5-01): the next search
+   * builds the index again, lazily. Unlike `dispose` it keeps the bus subscription and does not end the service, so a
+   * repository tab that has been in the background for a while gives its memory back (up to 20,000 documents, and
+   * their vectors once semantic search was used) and still searches when the user comes back.
+   */
+  releaseIndex(): void {
+    this.indexes.clear();
+    this.builds.clear();
+    this.refsCache = undefined;
+    // A build still in flight finishes into an index nobody asked for: bumping the generation makes it a stale one
+    this.generation += 1;
   }
 
   /** Releases the index memory and stops listening (the repository was closed). */
@@ -269,6 +288,10 @@ export class SearchService {
         this.removeDoc(index, id, ordinal);
       }
     }
+    // Many holes (a long session with rebases): renumber the live documents, so the arrays and postings stop growing
+    if (this.shouldCompact(index)) {
+      index = await this.compact(index);
+    }
     index.isTruncated = isTruncated;
     index.builtGeneration = generation;
     // The service may have been disposed while the history was read: do not resurrect its memory
@@ -276,6 +299,44 @@ export class SearchService {
       this.indexes.set(scope, index);
     }
     return index;
+  }
+
+  /** More than a quarter of the ordinals are holes, and no embedding run is using them (it holds ordinals). */
+  private shouldCompact(index: ScopeIndex): boolean {
+    const holes = index.docs.length - index.ordinalById.size;
+    return index.docs.length > 0 && holes / index.docs.length > SEARCH_COMPACT_HOLE_RATIO && index.vectorBuild === undefined;
+  }
+
+  /**
+   * A new index holding only the live documents, renumbered from 0: BM25 postings rebuilt from the documents' own
+   * text (no git read), vectors moved to their new ordinals. Results cannot change: BM25 statistics depend only on the
+   * live documents, and hits are ids, not ordinals. A NEW object, so a search that is running keeps the old, consistent
+   * index; it also yields to the event loop every `SEARCH_YIELD_EVERY` documents.
+   */
+  private async compact(index: ScopeIndex): Promise<ScopeIndex> {
+    const compacted = this.createIndex();
+    compacted.vectorModelId = index.vectorModelId;
+    compacted.vectors = index.vectors === undefined ? undefined : new VectorIndex(index.vectors.dimensions);
+    let sinceYield = 0;
+    for (const [oldOrdinal, doc] of index.docs.entries()) {
+      if (doc === undefined) {
+        continue;
+      }
+      const ordinal = compacted.docs.length;
+      compacted.docs.push(doc);
+      compacted.ordinalById.set(doc.id, ordinal);
+      compacted.bm25.add(ordinal, termFrequencies(doc));
+      const vector = index.vectors?.get(oldOrdinal);
+      if (vector !== undefined) {
+        compacted.vectors?.set(ordinal, vector);
+      }
+      sinceYield += 1;
+      if (sinceYield >= SEARCH_YIELD_EVERY) {
+        sinceYield = 0;
+        await yieldToEventLoop();
+      }
+    }
+    return compacted;
   }
 
   private createIndex(): ScopeIndex {
@@ -304,7 +365,7 @@ export class SearchService {
   /** Streams the newest `window` commits of the scope into `index` (one `git log`, however long the history). */
   private async readWindow(index: ScopeIndex, scopeArgs: readonly string[]): Promise<void> {
     for await (const batch of this.repository.readRevisions({ extraArgs: scopeArgs, maxCount: this.window })) {
-      this.addBatch(index, batch);
+      await this.addBatch(index, batch);
     }
   }
 
@@ -314,13 +375,18 @@ export class SearchService {
       const chunk = ids.slice(start, start + SEARCH_INCREMENTAL_CHUNK);
       // --no-walk=unsorted: just these commits, not their ancestors
       for await (const batch of this.repository.readRevisions({ extraArgs: ["--no-walk=unsorted", ...chunk] })) {
-        this.addBatch(index, batch);
+        await this.addBatch(index, batch);
       }
     }
   }
 
-  /** Adds each commit of `batch` that the index does not hold yet. */
-  private addBatch(index: ScopeIndex, batch: readonly GitRevision[]): void {
+  /**
+   * Adds each commit of `batch` that the index does not hold yet, yielding to the event loop every
+   * `SEARCH_YIELD_EVERY` documents: this runs on the Electron main thread, which also routes input, and a 500-commit
+   * batch tokenized in one go is a stall the user can feel.
+   */
+  private async addBatch(index: ScopeIndex, batch: readonly GitRevision[]): Promise<void> {
+    let sinceYield = 0;
     for (const revision of batch) {
       // A commit reachable twice (two refs) is one document
       if (index.ordinalById.has(revision.objectId)) {
@@ -334,6 +400,11 @@ export class SearchService {
       index.docs.push(doc);
       index.ordinalById.set(doc.id, ordinal);
       index.bm25.add(ordinal, termFrequencies(doc));
+      sinceYield += 1;
+      if (sinceYield >= SEARCH_YIELD_EVERY) {
+        sinceYield = 0;
+        await yieldToEventLoop();
+      }
     }
   }
 
@@ -599,8 +670,14 @@ export class SearchService {
         pending.push(ordinal);
       }
     });
-    for (let start = 0; start < pending.length; start += SEARCH_BATCH_SIZE) {
-      const ordinals = pending.slice(start, start + SEARCH_BATCH_SIZE);
+    // Slices of `SEARCH_YIELD_EVERY` (within `SEARCH_BATCH_SIZE`): hashing 500 texts of up to 4,000 characters is a
+    // stretch of main-thread time, so each slice is followed by a yield to the event loop
+    const sliceSize = Math.min(SEARCH_YIELD_EVERY, SEARCH_BATCH_SIZE);
+    for (let start = 0; start < pending.length; start += sliceSize) {
+      if (start > 0) {
+        await yieldToEventLoop();
+      }
+      const ordinals = pending.slice(start, start + sliceSize);
       const texts = ordinals.map((ordinal) => {
         const doc = index.docs[ordinal];
         return doc === undefined ? "" : embeddingTextOf(doc).slice(0, provider.maxInputChars);

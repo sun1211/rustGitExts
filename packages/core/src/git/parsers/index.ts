@@ -13,3 +13,4 @@ export * from "./credential.js";
 export * from "./branch-tracking.js";
 export * from "./grep.js";
 export * from "./fsck.js";
+export * from "./ignored-directories.js";

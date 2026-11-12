@@ -35,6 +35,13 @@ export interface GitExtClient {
   readonly services: GitExtServices;
   /** Subscribes to pushed event frames (`repoChanged`, ...); returns an unsubscribe function. */
   subscribeToEvents(listener: (name: string, payload: unknown) => void): () => void;
+  /**
+   * The id of the repository this client's queries read right now (`undefined` on the Dashboard, or for a
+   * client that has a single repository). When set, a `repoChanged` event naming another repository is not
+   * ours: background repository tabs keep their watchers, and their events must not reload the visible one.
+   * A client that leaves it out gets every event, as before.
+   */
+  readonly currentRepoId?: () => string | undefined;
 }
 
 const GitExtClientContext = createContext<GitExtClient | undefined>(undefined);

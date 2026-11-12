@@ -21,6 +21,7 @@ import { CommandCache, runGit } from "./execution.js";
 import {
   parseBlamePorcelain,
   parseBranchTracking,
+  parseIgnoredDirectories,
   parseConfigListOutput,
   parseDiffNameStatus,
   parseDiffNumstat,
@@ -45,40 +46,13 @@ import {
 } from "./parsers/index.js";
 import type { RelativePath } from "../domain/primitives.js";
 import { parseGitVersion, type GitVersion } from "./version.js";
+import { ReadSlots, type ReadPriority } from "./read-slots.js";
 
 /** How many read-only git processes one repository runs at the same time (see `GitModule.execute`). */
 const MAX_CONCURRENT_READS = 8;
 
 /** Environment for read commands: git takes no optional locks (see `GitModule.execute`). */
 const READ_ENV: Readonly<Record<string, string>> = { GIT_OPTIONAL_LOCKS: "0" };
-
-/** A minimal FIFO async semaphore: at most `limit` holders; the rest wait their turn in arrival order. */
-class ReadSlots {
-  private free: number;
-  private readonly waiting: (() => void)[] = [];
-
-  constructor(limit: number) {
-    this.free = limit;
-  }
-
-  async acquire(): Promise<void> {
-    if (this.free > 0) {
-      this.free -= 1;
-      return;
-    }
-    await new Promise<void>((resolve) => this.waiting.push(resolve));
-  }
-
-  release(): void {
-    const next = this.waiting.shift();
-    if (next === undefined) {
-      this.free += 1;
-      return;
-    }
-    // The slot passes straight to the next waiter
-    next();
-  }
-}
 
 export interface GitModuleDeps {
   readonly runner: GitRunner;
@@ -96,12 +70,29 @@ export class GitModule {
   private readonly encoding: string;
   private readonly cache = new CommandCache();
   private readonly readSlots = new ReadSlots(MAX_CONCURRENT_READS);
+  /**
+   * The priority a read takes when its caller names none. `normal` for the module itself; the view `background()`
+   * returns sets `background`.
+   */
+  private readonly defaultPriority: ReadPriority = "normal";
 
   constructor(deps: GitModuleDeps) {
     this.runner = deps.runner;
     this.codec = deps.codec;
     this.workingDir = deps.workingDir;
     this.encoding = deps.encoding ?? "utf-8";
+  }
+
+  /**
+   * A view of this same module whose reads wait with `background` priority (docs/plan/04-performance R5-03): for work
+   * nobody is waiting for (the commit-graph write, the search index). It shares the read slots, the cache and the runner,
+   * so the limit of 8 still holds for everything together, but a background read never takes a slot a `normal` read is
+   * waiting for, and at most two run at once.
+   */
+  background(): GitModule {
+    const view = Object.create(this) as { defaultPriority: ReadPriority };
+    view.defaultPriority = "background";
+    return view as unknown as GitModule;
   }
 
   /** Runs any `GitCommand` (the low-level escape hatch `OperationService` and read helpers below both use). */
@@ -114,6 +105,8 @@ export class GitModule {
       readonly interactive?: InteractiveHooks | undefined;
       /** Live stderr text (transfer progress), see `RunGitOptions.onStderr`. */
       readonly onStderr?: ((text: string) => void) | undefined;
+      /** How a read waits for a slot; only reads wait at all. Default: this module's (`normal`, or `background` for the view). */
+      readonly priority?: ReadPriority | undefined;
     } = {},
   ) {
     // Opening a repository fires 30+ read commands at once (history, refs, status, overview probes). Run all at
@@ -121,8 +114,10 @@ export class GitModule {
     // finishes last; a few at a time they finish sooner and the first rows appear earlier. Only plain reads are
     // limited: a user's own mutation or a network operation never waits behind background reads.
     const isLimited = command.kind === "read";
+    // The user's own reads (history page, commit details, diff) are `normal` and overtake queued background work
+    const priority = options.priority ?? this.defaultPriority;
     if (isLimited) {
-      await this.readSlots.acquire();
+      await this.readSlots.acquire(priority);
     }
     let result;
     try {
@@ -141,7 +136,7 @@ export class GitModule {
       });
     } finally {
       if (isLimited) {
-        this.readSlots.release();
+        this.readSlots.release(priority);
       }
     }
     // Invalidate the read-only cache for any command that can have changed refs/index/worktree.
@@ -340,6 +335,12 @@ export class GitModule {
   async getBranchTracking(): Promise<readonly BranchTracking[]> {
     const result = await this.execute(commands.branchTracking());
     return parseBranchTracking(result.stdout);
+  }
+
+  /** Whole folders that git ignores and that hold nothing tracked (`dist`, `node_modules`, `.venv`), for the file watcher. */
+  async getIgnoredDirectories(): Promise<readonly string[]> {
+    const result = await this.execute(commands.listIgnoredDirectories());
+    return parseIgnoredDirectories(result.stdout);
   }
 
   /** Branch ref names containing `objectId` (`refs/heads/x`, and `refs/remotes/...` when `includeRemote`). */

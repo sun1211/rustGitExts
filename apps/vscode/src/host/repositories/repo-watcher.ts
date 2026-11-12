@@ -1,164 +1,216 @@
-// Ported from apps/desktop/src/main/repo-watcher.ts @ 91672f7; keep behaviour in step.
-// Unchanged logic: one watcher per open repository (working tree + .git metadata) that notifies the session bus.
+// Ported from apps/desktop/src/main/repo-watcher.ts (docs/plan/04-performance R2-03, R2-07); keep behaviour in step.
+// Differences: the working tree is watched through VS Code's own watcher when the repository is inside a workspace
+// folder (working-tree-watcher.ts, R5-06); the git dir is still watched by `GitDirWatcher`. The desktop calls
+// `setWindowVisible` from Electron window events; the extension host has no equivalent, so a watcher that fell back
+// to polling just keeps polling here.
 /**
- * H1 (2026-09-26 desktop review): a file watcher existed (`@gitext/node`'s `PollingFileWatcher`)
- * but nothing used it, and there was no focus-based refresh either — external changes (an editor,
- * a terminal `git commit`) never showed up until the user pressed Refresh by hand. This wires one
- * watcher per open repository session: the working tree (via the existing polling watcher, which
- * already ignores `.git`/`node_modules`) plus the handful of `.git` metadata paths that change on
- * every commit/checkout/branch move, which the working-tree watcher deliberately skips.
+ * One watcher per open repository session: external changes (an editor, a terminal `git commit`, a `git
+ * fetch`) reach the `repoChanged` bus without the user pressing Refresh.
+ *
+ * - The working tree: `NativeFileWatcher` (the OS's own notifications), batches of paths. A batch is
+ *   `worktree`, or `config` when it touches `.gitmodules`.
+ * - The git dir: `GitDirWatcher` (docs/plan/04-performance R2-02), also event-driven, which classifies each
+ *   change as `watcher` (HEAD, refs, the stash, a merge/rebase marker), `config` or `worktree` (the index).
+ *   It replaces a 2-second poll that kept the main process awake forever and missed fetches, nested branch
+ *   names and the stash. Only a platform that cannot watch recursively still polls, and that poll is paused
+ *   while no window is visible.
+ *
+ * The working-tree watcher skips folders git ignores (`dist/`, `build/`, `.venv/`): a build writes thousands of
+ * files there, and each pause in it used to cost a status of the whole tree for an answer that had not changed.
+ * The list comes from one `git ls-files` after the watcher starts (until then nothing is skipped, as before) and is
+ * read again, debounced, when `.gitignore` or `.git/info/exclude` changes.
+ *
+ * Both feed one 400 ms debounce, in which the strongest reason wins (`watcher` > `config` > `worktree`).
+ * The handle can be paused (a background tab: events are held and delivered as one on `resume`) and asked
+ * to look right now (`checkNow`: window focus, wake from sleep).
  */
-import { readdir, readFile, stat } from "node:fs/promises";
-import { isAbsolute, join } from "node:path";
-import { NativeFileWatcher } from "@gitext/node";
+import { resolveGitDirs, strongestReason, watchGitDirs, type GitDirWatcher } from "@gitext/node";
+import { watchWorkingTree, type WorkingTreeListener } from "./working-tree-watcher.js";
 import type { RepoChangedReason, RepositorySession } from "@gitext/core/services";
 
-/** The pieces of `.git` that change on a commit, checkout, or ref update — deliberately not a
- *  recursive walk of `.git` (that would mean re-stat'ing every loose object on each poll). */
-const GIT_METADATA_FILES = ["HEAD", "packed-refs", join("logs", "HEAD")];
-/** The index changes on every stage/unstage: it affects status, never history (see `RepoChangedReason`). */
-const GIT_INDEX_FILE = "index";
-const GIT_METADATA_DIRS = [join("refs", "heads"), join("refs", "tags"), join("refs", "remotes")];
-const GIT_DIR_POLL_MS = 2000;
 const DEBOUNCE_MS = 400;
-
-/**
- * `workingDir/.git` is only a directory for a normal, non-linked clone. Linked worktrees
- * (`git worktree add`) and submodules instead leave a *file* there containing `gitdir: <path>`
- * pointing at the real metadata directory (e.g. `.git/worktrees/<name>` in the main checkout, or
- * the superproject's `.git/modules/<name>`). Without resolving that pointer, every stat/readdir
- * below silently misses ("-" every poll, forever), so branch switches and commits in such repos
- * were never detected at all. `<path>` may be relative to `workingDir`.
- */
-async function resolveGitDir(workingDir: string): Promise<string> {
-  const dotGit = join(workingDir, ".git");
-  const info = await stat(dotGit).catch(() => undefined);
-  if (info?.isDirectory() === true) {
-    return dotGit;
-  }
-  try {
-    const contents = await readFile(dotGit, "utf8");
-    const match = /^gitdir:\s*(.+)$/m.exec(contents);
-    const pointedPath = match?.[1]?.trim();
-    if (pointedPath !== undefined && pointedPath.length > 0) {
-      return isAbsolute(pointedPath) ? pointedPath : join(workingDir, pointedPath);
-    }
-  } catch {
-    // Fall through to the plain-directory guess below (e.g. `.git` doesn't exist yet).
-  }
-  return dotGit;
-}
-
-/** The index file's mtime, or "-" while it doesn't exist. */
-async function snapshotIndex(gitDir: string): Promise<string> {
-  const info = await stat(join(gitDir, GIT_INDEX_FILE)).catch(() => undefined);
-  return info === undefined ? "-" : String(info.mtimeMs);
-}
-
-async function snapshotGitMetadata(gitDir: string): Promise<string> {
-  const parts: string[] = [];
-  for (const file of GIT_METADATA_FILES) {
-    try {
-      const info = await stat(join(gitDir, file));
-      parts.push(`${file}:${info.mtimeMs}`);
-    } catch {
-      parts.push(`${file}:-`);
-    }
-  }
-  for (const dir of GIT_METADATA_DIRS) {
-    try {
-      // Shallow listing only: enough to notice a branch/tag created or deleted, without recursing
-      // into however many refs a real repo has (each ref is its own tiny file).
-      const entries = await readdir(join(gitDir, dir));
-      parts.push(`${dir}:${entries.sort().join(",")}`);
-    } catch {
-      parts.push(`${dir}:-`);
-    }
-  }
-  return parts.join("|");
-}
-
-function watchGitMetadata(
-  workingDir: string,
-  pollMs: number,
-  onChange: (reason: RepoChangedReason) => void,
-): () => void {
-  let previous: string | undefined;
-  let previousIndex: string | undefined;
-  let stopped = false;
-  let isTicking = false;
-  let gitDir: string | undefined;
-  async function tick(): Promise<void> {
-    // A slow disk can make one snapshot outlast the poll interval: skip rather than pile them up
-    if (isTicking) {
-      return;
-    }
-    isTicking = true;
-    try {
-      // Resolved once and cached: a linked worktree/submodule's pointer file doesn't move mid-session.
-      gitDir ??= await resolveGitDir(workingDir);
-      const [next, nextIndex] = await Promise.all([snapshotGitMetadata(gitDir), snapshotIndex(gitDir)]);
-      if (stopped) {
-        return;
-      }
-      // HEAD, a ref or the reflog moved: history may differ. Only the index: staging, history is the same.
-      if (previous !== undefined && previous !== next) {
-        onChange("watcher");
-      } else if (previousIndex !== undefined && previousIndex !== nextIndex) {
-        onChange("worktree");
-      }
-      previous = next;
-      previousIndex = nextIndex;
-    } finally {
-      isTicking = false;
-    }
-  }
-  void tick();
-  const handle = setInterval(() => void tick(), pollMs);
-  return () => {
-    stopped = true;
-    clearInterval(handle);
-  };
-}
+/** After a `.gitignore` edit, the ignored folders are read again once this quiet period has passed. */
+const IGNORE_RELOAD_MS = 2000;
 
 export interface WatchRepoOptions {
-  /** How often to re-check `.git` metadata (default 2000ms; tests use a much shorter interval). */
-  readonly gitPollMs?: number;
+  /** How often the fallback poll runs on a platform without recursive `fs.watch` (default 2000ms; tests use a much shorter interval). */
+  readonly fallbackPollMs?: number;
   /** Quiet period after the last change before notifying (default 400ms). */
   readonly debounceMs?: number;
+  /** Replaces how the working tree is watched (tests). Default: VS Code's watcher for a workspace folder, else `NativeFileWatcher`. */
+  readonly watchWorkingTree?: (workingDir: string, options: { readonly ignorePaths?: readonly string[] }, listener: WorkingTreeListener) => () => void;
+}
+
+export interface RepoWatcher {
+  /** Stops both watchers and any pending notification. */
+  stop(): void;
+  /**
+   * Looks at the repository's metadata right now (the backstop for events the OS dropped, e.g. across a
+   * sleep) and notifies when something differs. Resolves with whether something did.
+   */
+  checkNow(): Promise<boolean>;
+  /** While paused, changes are remembered instead of notified. */
+  pause(): void;
+  /** Ends a pause: when something changed meanwhile, notifies once with the strongest reason held. */
+  resume(): void;
+  /** Tells the watcher whether any window is visible: the fallback poll (if there is one) sleeps while none is. */
+  setWindowVisible(isVisible: boolean): void;
+}
+
+/** True when a batch of working-tree paths includes the submodule list, whose change is a `config` change. */
+function touchesGitmodules(paths: readonly string[]): boolean {
+  return paths.some((path) => path === ".gitmodules" || path.endsWith("/.gitmodules") || path.endsWith("\\.gitmodules"));
+}
+
+/** True when a batch includes a `.gitignore` (at any depth): the set of ignored folders may have changed. */
+function touchesGitignore(paths: readonly string[]): boolean {
+  return paths.some((path) => path === ".gitignore" || path.endsWith("/.gitignore") || path.endsWith("\\.gitignore"));
 }
 
 /**
- * Starts watching `session`'s working directory and `.git` metadata, calling
- * `session.bus.notify(session.repoId, "watcher")` (debounced) whenever either changes. Returns an
- * unsubscribe that stops both watchers.
+ * Starts watching `session`'s working directory and git dir, calling `session.bus.notify(session.repoId,
+ * reason)` (debounced) whenever either changes.
  */
-export function watchRepoForChanges(session: RepositorySession, options: WatchRepoOptions = {}): () => void {
-  const gitPollMs = options.gitPollMs ?? GIT_DIR_POLL_MS;
+export function watchRepoForChanges(session: RepositorySession, options: WatchRepoOptions = {}): RepoWatcher {
   const debounceMs = options.debounceMs ?? DEBOUNCE_MS;
   let timer: ReturnType<typeof setTimeout> | undefined;
-  // Within one debounce window a ref change outranks a working-tree change: any "watcher" reason
-  // in the burst makes the whole burst a "watcher" notification (history must reload then)
+  // Within one debounce window the strongest reason wins: a ref change makes the whole burst a "watcher"
+  // notification (history must reload then), a config change outranks a plain save
   let pendingReason: RepoChangedReason | undefined;
+  let paused = false;
+  let heldReason: RepoChangedReason | undefined;
+  let stopped = false;
+
+  function notifyNow(reason: RepoChangedReason): void {
+    if (!stopped) {
+      session.bus.notify(session.repoId, reason);
+    }
+  }
+
   function notifyChanged(reason: RepoChangedReason): void {
-    pendingReason = pendingReason === "watcher" ? "watcher" : reason;
+    if (paused) {
+      // A parked (background) repository must not wake anything: remember the strongest change for `resume`
+      heldReason = strongestReason(heldReason, reason);
+      return;
+    }
+    pendingReason = strongestReason(pendingReason, reason);
     clearTimeout(timer);
     timer = setTimeout(() => {
       const fired = pendingReason ?? "watcher";
       pendingReason = undefined;
-      session.bus.notify(session.repoId, fired);
+      notifyNow(fired);
     }, debounceMs);
   }
 
-  // OS change notifications, not a polling walk: an idle working tree costs the main process nothing
-  const stopWorkingTree = new NativeFileWatcher().watch(session.workingDir, {}, () =>
-    notifyChanged("worktree"),
-  );
-  const stopGitDir = watchGitMetadata(session.workingDir, gitPollMs, notifyChanged);
+  // Folders git ignores, filled in after start-up and replaced when the rules change. The watcher reads
+  // `ignorePaths` on every event (a getter), so a new list takes effect at once
+  let ignoredFolders: readonly string[] = [];
+  let ignoreReloadTimer: ReturnType<typeof setTimeout> | undefined;
+  async function loadIgnoredFolders(): Promise<void> {
+    try {
+      const folders = await session.repository.getIgnoredDirectories();
+      if (!stopped) {
+        ignoredFolders = folders;
+      }
+    } catch {
+      // The list is an optimization: without it nothing is skipped, exactly as before
+    }
+  }
+  function scheduleIgnoreReload(): void {
+    clearTimeout(ignoreReloadTimer);
+    ignoreReloadTimer = setTimeout(() => void loadIgnoredFolders(), IGNORE_RELOAD_MS);
+  }
 
-  return () => {
-    clearTimeout(timer);
-    stopWorkingTree();
-    stopGitDir();
+  // OS change notifications, not a polling walk: an idle working tree costs the main process nothing
+  const watchTree = options.watchWorkingTree ?? watchWorkingTree;
+  const stopWorkingTree = watchTree(
+    session.workingDir,
+    {
+      get ignorePaths() {
+        return ignoredFolders;
+      },
+    },
+    (paths) => {
+      if (touchesGitignore(paths)) {
+        scheduleIgnoreReload();
+      }
+      notifyChanged(touchesGitmodules(paths) ? "config" : "worktree");
+    },
+  );
+  void loadIgnoredFolders();
+
+  // The git dirs are found asynchronously (a linked worktree's `.git` is a pointer file): everything that
+  // needs the watcher goes through `started`
+  let gitDirWatcher: GitDirWatcher | undefined;
+  // True while a `checkNow()` is running: what it finds is announced at once, not after the debounce
+  let isChecking = false;
+  let windowVisible = true;
+  const started: Promise<void> = resolveGitDirs(session.workingDir).then((dirs) => {
+    if (stopped) {
+      return;
+    }
+    gitDirWatcher = watchGitDirs(
+      dirs,
+      (reason) => {
+        if (isChecking && !paused) {
+          notifyNow(reason);
+        } else {
+          notifyChanged(reason);
+        }
+      },
+      {
+        ...(options.fallbackPollMs === undefined ? {} : { fallbackPollMs: options.fallbackPollMs }),
+        // `.git/info/exclude` is the other place ignore rules live
+        onExcludeChanged: scheduleIgnoreReload,
+      },
+    );
+    gitDirWatcher.setPollingEnabled(windowVisible);
+  });
+
+  return {
+    stop: () => {
+      stopped = true;
+      clearTimeout(timer);
+      clearTimeout(ignoreReloadTimer);
+      stopWorkingTree();
+      gitDirWatcher?.stop();
+    },
+    checkNow: async () => {
+      await started;
+      if (gitDirWatcher === undefined || stopped) {
+        return false;
+      }
+      isChecking = true;
+      try {
+        return await gitDirWatcher.checkNow();
+      } finally {
+        isChecking = false;
+      }
+    },
+    pause: () => {
+      if (paused) {
+        return;
+      }
+      paused = true;
+      // What was waiting for its debounce is held too, not lost and not sent
+      heldReason = strongestReason(heldReason, pendingReason);
+      pendingReason = undefined;
+      clearTimeout(timer);
+    },
+    resume: () => {
+      if (!paused) {
+        return;
+      }
+      paused = false;
+      const held = heldReason;
+      heldReason = undefined;
+      if (held !== undefined) {
+        notifyNow(held);
+      }
+    },
+    setWindowVisible: (isVisible) => {
+      windowVisible = isVisible;
+      gitDirWatcher?.setPollingEnabled(isVisible);
+    },
   };
 }

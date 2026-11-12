@@ -3,6 +3,7 @@
  * Original: `Executable`/`ExecutableExtensions`. Shared by desktop main and the agent (ADR 0015).
  */
 import { spawn, type ChildProcess } from "node:child_process";
+import { delimiter } from "node:path";
 import type { GitProcess, GitProcessExit, GitRunner, GitRunnerInfo, GitRunRequest } from "@gitext/core/interfaces";
 import { startAskpassSession, type AskpassSession } from "./askpass-bridge.js";
 
@@ -21,6 +22,8 @@ export interface NodeGitRunnerOptions {
   readonly gitPath: string;
   readonly platform: GitRunnerInfo["platform"];
   readonly gitVersion: string;
+  /** Folders placed at the front of the child's `PATH` (see `DiscoveredGit.pathPrepend`). */
+  readonly pathPrepend?: readonly string[] | undefined;
 }
 
 interface SpawnResult {
@@ -28,12 +31,24 @@ interface SpawnResult {
   readonly session: AskpassSession | undefined;
 }
 
+/**
+ * `env` with `folders` in front of its PATH. The variable is found case-insensitively: on Windows the
+ * inherited name is usually `Path`, and adding a second `PATH` key would leave git with whichever the OS picks.
+ */
+function withPathPrepended(env: Record<string, string | undefined>, folders: readonly string[]): Record<string, string | undefined> {
+  const key = Object.keys(env).find((name) => name.toUpperCase() === "PATH") ?? "PATH";
+  const current = env[key];
+  return { ...env, [key]: [...folders, ...(current === undefined || current.length === 0 ? [] : [current])].join(delimiter) };
+}
+
 export class NodeGitRunner implements GitRunner {
   readonly info: GitRunnerInfo;
   private readonly gitPath: string;
+  private readonly pathPrepend: readonly string[];
 
   constructor(options: NodeGitRunnerOptions) {
     this.gitPath = options.gitPath;
+    this.pathPrepend = options.pathPrepend ?? [];
     this.info = { gitVersion: options.gitVersion, platform: options.platform };
   }
 
@@ -42,7 +57,7 @@ export class NodeGitRunner implements GitRunner {
     // on fixed English/porcelain output. GIT_TERMINAL_PROMPT=0: never block on an interactive
     // terminal prompt core can't answer — GIT_ASKPASS (below, only when the caller passed
     // `interactive.onCredentialPrompt`) is the actual credential flow.
-    const baseEnv = {
+    const unpreparedEnv = {
       ...process.env,
       ...request.env,
       LC_ALL: "C",
@@ -54,6 +69,8 @@ export class NodeGitRunner implements GitRunner {
       // *before* this line only for keys the caller may legitimately override, so re-apply it.
       GIT_EDITOR: request.env?.["GIT_EDITOR"] ?? "true",
     };
+    // Only when git was resolved past a launcher that adds these folders itself (Windows, opt-in): otherwise untouched
+    const baseEnv = this.pathPrepend.length === 0 ? unpreparedEnv : withPathPrepended(unpreparedEnv, this.pathPrepend);
 
     let spawnedChild: ChildProcess | undefined;
 

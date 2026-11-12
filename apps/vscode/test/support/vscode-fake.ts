@@ -59,6 +59,32 @@ export class Uri {
   }
 }
 
+/** `vscode.RelativePattern`: a base folder (as a Uri) and a glob inside it. */
+export class RelativePattern {
+  readonly baseUri: Uri;
+  readonly base: string;
+  readonly pattern: string;
+  constructor(base: Uri | { uri: Uri }, pattern: string) {
+    this.baseUri = base instanceof Uri ? base : base.uri;
+    this.base = this.baseUri.fsPath;
+    this.pattern = pattern;
+  }
+}
+
+/** A `FileSystemWatcher` the test drives by hand: it records its pattern and whether it was disposed. */
+export interface FakeFileSystemWatcher {
+  readonly pattern: RelativePattern;
+  disposed: boolean;
+  readonly onDidCreate: (listener: Listener<Uri>) => { dispose(): void };
+  readonly onDidChange: (listener: Listener<Uri>) => { dispose(): void };
+  readonly onDidDelete: (listener: Listener<Uri>) => { dispose(): void };
+  dispose(): void;
+  /** Test helpers: VS Code reporting a file. */
+  fireCreate(uri: Uri): void;
+  fireChange(uri: Uri): void;
+  fireDelete(uri: Uri): void;
+}
+
 export class ThemeColor {
   readonly id: string;
   constructor(id: string) {
@@ -119,6 +145,8 @@ export interface FakePanel {
   title: string;
   iconPath: unknown;
   active: boolean;
+  /** `WebviewPanel.visible`: false while the panel's tab is in the background. */
+  visible: boolean;
   disposed: boolean;
   readonly webview: {
     html: string;
@@ -137,6 +165,38 @@ export interface FakePanel {
   dispose(): void;
   /** Test helper. */
   setActive(active: boolean): void;
+  /** Test helper: the tab goes to the background (or comes back) and the view-state event fires. */
+  setVisible(visible: boolean): void;
+}
+
+/** The built-in `vscode.git` extension's API, as far as GitExt uses it (`source-control.ts`). */
+export interface FakeGitApi {
+  readonly repositories: { rootUri: Uri }[];
+  /** Every path `openRepository` was asked for, in order: what GitExt mirrored into Source Control. */
+  readonly openedPaths: string[];
+  readonly onDidOpenRepository: (listener: Listener<{ rootUri: Uri }>) => { dispose(): void };
+  readonly onDidCloseRepository: (listener: Listener<{ rootUri: Uri }>) => { dispose(): void };
+  openRepository(root: Uri): Promise<{ rootUri: Uri } | null>;
+}
+
+/** A fake Source Control that already lists `paths` (what VS Code's own Git found by itself). */
+export function createFakeGitApi(paths: readonly string[] = []): FakeGitApi {
+  const opened = new EventEmitter<{ rootUri: Uri }>();
+  const closed = new EventEmitter<{ rootUri: Uri }>();
+  const api: FakeGitApi = {
+    repositories: paths.map((path) => ({ rootUri: Uri.file(path) })),
+    openedPaths: [],
+    onDidOpenRepository: opened.event,
+    onDidCloseRepository: closed.event,
+    openRepository: async (root) => {
+      api.openedPaths.push(root.fsPath);
+      const repository = { rootUri: root };
+      api.repositories.push(repository);
+      opened.fire(repository);
+      return repository;
+    },
+  };
+  return api;
 }
 
 export interface QuickPickCall {
@@ -172,6 +232,11 @@ class State {
   trustListeners = new EventEmitter<void>();
   foldersListeners = new EventEmitter<void>();
   configListeners = new EventEmitter<{ affectsConfiguration(section: string): boolean }>();
+  windowStateListeners = new EventEmitter<{ focused: boolean }>();
+  /** Every watcher `workspace.createFileSystemWatcher` made, in order. */
+  fileWatchers: FakeFileSystemWatcher[] = [];
+  /** `undefined`: the built-in git extension is not installed (the fake then has no Source Control at all). */
+  gitApi: FakeGitApi | undefined;
 }
 
 export const fake = { state: new State() };
@@ -206,6 +271,8 @@ export const commands = {
 };
 
 export const window = {
+  onDidChangeWindowState: (listener: (state: { focused: boolean }) => void): { dispose(): void } =>
+    fake.state.windowStateListeners.event(listener),
   createOutputChannel(): {
     appendLine(line: string): void;
     error(line: string): void;
@@ -311,6 +378,7 @@ export function makePanel(viewType: string, title: string, options: Record<strin
     title,
     iconPath: undefined,
     active: true,
+    visible: true,
     disposed: false,
     webview: {
       html: "",
@@ -336,13 +404,50 @@ export function makePanel(viewType: string, title: string, options: Record<strin
       panel.active = active;
       viewState.fire({ webviewPanel: panel });
     },
+    setVisible: (visible) => {
+      panel.visible = visible;
+      // A hidden tab is not the active one either
+      panel.active = visible && panel.active;
+      viewState.fire({ webviewPanel: panel });
+    },
   };
   fake.state.panels.push(panel);
   return panel;
 }
 
+function makeFileSystemWatcher(pattern: RelativePattern): FakeFileSystemWatcher {
+  const created = new EventEmitter<Uri>();
+  const changed = new EventEmitter<Uri>();
+  const deleted = new EventEmitter<Uri>();
+  const watcher: FakeFileSystemWatcher = {
+    pattern,
+    disposed: false,
+    onDidCreate: created.event,
+    onDidChange: changed.event,
+    onDidDelete: deleted.event,
+    dispose: () => {
+      watcher.disposed = true;
+      created.dispose();
+      changed.dispose();
+      deleted.dispose();
+    },
+    fireCreate: (uri) => created.fire(uri),
+    fireChange: (uri) => changed.fire(uri),
+    fireDelete: (uri) => deleted.fire(uri),
+  };
+  fake.state.fileWatchers.push(watcher);
+  return watcher;
+}
+
 export const workspace = {
   getConfiguration: configurationFor,
+  /** The workspace folder containing `uri` (the folder itself included), as VS Code answers it. */
+  getWorkspaceFolder(uri: Uri): { uri: Uri; name: string } | undefined {
+    return fake.state.workspaceFolders?.find((folder) => uri.path === folder.uri.path || uri.path.startsWith(`${folder.uri.path}/`));
+  },
+  createFileSystemWatcher(pattern: RelativePattern): FakeFileSystemWatcher {
+    return makeFileSystemWatcher(pattern);
+  },
   get workspaceFolders(): { uri: Uri; name: string }[] | undefined {
     return fake.state.workspaceFolders;
   },
@@ -362,6 +467,17 @@ export const workspace = {
   ): Disposable {
     fake.state.contentProviders.set(scheme, provider);
     return new Disposable(() => void fake.state.contentProviders.delete(scheme));
+  },
+};
+
+export const extensions = {
+  getExtension(id: string): { isActive: boolean; exports: unknown; activate(): Promise<unknown> } | undefined {
+    const api = fake.state.gitApi;
+    if (id !== "vscode.git" || api === undefined) {
+      return undefined;
+    }
+    const exports = { getAPI: () => api };
+    return { isActive: true, exports, activate: async () => exports };
   },
 };
 

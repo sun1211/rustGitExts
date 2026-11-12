@@ -1219,8 +1219,8 @@
         },
         "gitext.showAllRepositoriesInSourceControl": {
           "type": "boolean",
-          "default": true,
-          "description": "Open every repository GitExt lists (nested repositories and submodules included) in VS Code's Source Control view, which otherwise only auto-detects a shallow set."
+          "default": false,
+          "description": "Open the repositories GitExt lists (nested repositories and submodules included) in VS Code's Source Control view, which otherwise only auto-detects a shallow set. At most 10 are opened, the active one first. VS Code's own Git then watches every repository it has open and runs `git status` on each at start-up and after changes, which slows a workspace with many repositories: leave this off unless you want them all in Source Control."
         },
         "gitext.repositoryListSource": {
           "type": "string",
@@ -1313,6 +1313,7 @@
     "lint": "eslint \"src/**/*.{ts,tsx}\"",
     "test": "vitest run",
     "check:isolation": "node scripts/check-isolation.mjs",
+    "perf": "node scripts/perf.mjs",
     "package": "pnpm build && node scripts/build-package-readme.mjs && vsce package --no-dependencies --skip-license --allow-missing-repository --readme-path dist/README.package.md --no-rewrite-relative-links -o gitext.vsix"
   },
   "dependencies": {

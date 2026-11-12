@@ -282,8 +282,21 @@ export function revParse(args: readonly string[]): GitCommand {
  * cache file under `objects/info`; refs, history and the working tree are untouched, so it is
  * flagged as a read (no repo-changed event, no cache invalidation).
  */
-export function writeCommitGraph(): GitCommand {
-  return readCommand(["commit-graph", "write", "--reachable", "--no-progress"]);
+export function writeCommitGraph(options: { readonly split?: boolean } = {}): GitCommand {
+  // `--split --size-multiple=4` appends a small graph file for the commits added since (the layout `git maintenance`
+  // uses): it costs about the size of the new commits, not the whole history, and merges files only when they pile up
+  const split = options.split === true ? ["--split", "--size-multiple=4"] : [];
+  return readCommand(["commit-graph", "write", "--reachable", ...split, "--no-progress"]);
+}
+
+/**
+ * `git ls-files -z --others --ignored --exclude-standard --directory`: the untracked-and-ignored paths, with a whole
+ * folder listed as one entry (`dist/`) when nothing in it is tracked. The working-tree watcher skips events under
+ * those folders (a build writes thousands of files there, none of which changes `git status`). A read: it only
+ * looks at the index and the ignore rules.
+ */
+export function listIgnoredDirectories(): GitCommand {
+  return readCommand(["ls-files", "-z", "--others", "--ignored", "--exclude-standard", "--directory"]);
 }
 
 /**

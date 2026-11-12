@@ -68,6 +68,11 @@ describe("CommandLog", () => {
   });
 });
 
+/** A watcher that watches nothing: the registry tests drive the session bus themselves. */
+function noWatcher(): { stop(): void; checkNow(): Promise<boolean> } {
+  return { stop: () => undefined, checkNow: async () => false };
+}
+
 describe("RepositoryRegistry", () => {
   let fixture: Fixture;
   beforeEach(() => {
@@ -91,7 +96,7 @@ describe("RepositoryRegistry", () => {
     const registry = new RepositoryRegistry(
       host.services.workspace,
       store,
-      (session) => () => stops.push(session.repoId),
+      (session) => ({ stop: () => void stops.push(session.repoId), checkNow: async () => false }),
     );
     const activations: (string | undefined)[] = [];
     registry.onDidChangeActive.subscribe((session) => activations.push(session?.repoId));
@@ -115,14 +120,14 @@ describe("RepositoryRegistry", () => {
     const remembered = new RepositoryRegistry(
       host.services.workspace,
       memoryStore(second),
-      () => () => undefined,
+      () => noWatcher(),
     );
     remembered.setRepositories(repos);
     expect(remembered.activeRepo).toBe(second);
     const missing = new RepositoryRegistry(
       host.services.workspace,
       memoryStore("/gone"),
-      () => () => undefined,
+      () => noWatcher(),
     );
     missing.setRepositories(repos);
     expect(missing.activeRepo).toBe(fixture.dir);
@@ -130,7 +135,7 @@ describe("RepositoryRegistry", () => {
 
   it("keeps the active repository across a re-discovery and clears it when it disappears", async () => {
     const host = await createRealHost(fixture.dir, fixture.root);
-    const registry = new RepositoryRegistry(host.services.workspace, memoryStore(), () => () => undefined);
+    const registry = new RepositoryRegistry(host.services.workspace, memoryStore(), () => noWatcher());
     registry.setRepositories([{ path: fixture.dir, name: "demo-repo" }]);
     const session = registry.activeSession;
     registry.setRepositories([{ path: fixture.dir, name: "demo-repo" }]);
@@ -142,7 +147,7 @@ describe("RepositoryRegistry", () => {
 
   it("forwards repository change events of the active session only", async () => {
     const host = await createRealHost(fixture.dir, fixture.root);
-    const registry = new RepositoryRegistry(host.services.workspace, memoryStore(), () => () => undefined);
+    const registry = new RepositoryRegistry(host.services.workspace, memoryStore(), () => noWatcher());
     registry.setRepositories([{ path: fixture.dir, name: "demo-repo" }]);
     const changes: string[] = [];
     registry.onDidChangeRepo.subscribe((change) => changes.push(change.reason));
@@ -156,7 +161,7 @@ describe("RepositoryRegistry", () => {
 
   it("a real commit through core notifies subscribers (the refresh pipeline)", async () => {
     const host = await createRealHost(fixture.dir, fixture.root);
-    const registry = new RepositoryRegistry(host.services.workspace, memoryStore(), () => () => undefined);
+    const registry = new RepositoryRegistry(host.services.workspace, memoryStore(), () => noWatcher());
     registry.setRepositories([{ path: fixture.dir, name: "demo-repo" }]);
     const reasons: string[] = [];
     registry.onDidChangeRepo.subscribe((change) => reasons.push(change.reason));

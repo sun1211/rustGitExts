@@ -56,3 +56,17 @@ export const SEARCH_SHA_SHORT_MIN_LENGTH = 4;
 
 /** At most this many commits answer one SHA prefix; more means the prefix is ambiguous and it is ignored. */
 export const SEARCH_SHA_MAX_MATCHES = 5;
+
+/**
+ * The share of an index's ordinals that may be holes (commits that left the history: a rebase, a deleted branch) before
+ * the index is rebuilt from its live documents. Ordinals are never reused, so without this a session open for weeks, with
+ * many rebases, grows the document array and the BM25 postings without bound.
+ */
+export const SEARCH_COMPACT_HOLE_RATIO = 0.25;
+
+/**
+ * Documents indexed (or embedded, or renumbered) between two yields to the event loop. The index is built on the
+ * Electron main thread, which also routes input: one uninterrupted pass over 20,000 commits would hold it for the whole
+ * build, so the work is cut into slices this size.
+ */
+export const SEARCH_YIELD_EVERY = 100;

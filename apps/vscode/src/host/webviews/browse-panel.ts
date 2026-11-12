@@ -6,17 +6,14 @@
 import * as vscode from "vscode";
 import { publishEvent, serveServices, type ServiceMap } from "@gitext/protocol";
 import { createPostMessageTransport } from "../../shared/post-message-transport.js";
-import { HOST_EVENTS, type VsCodeServices } from "../../shared/service-contract.js";
+import type { VsCodeServices } from "../../shared/service-contract.js";
 import type { Emitter } from "../events.js";
+import { createEventGate, type HostEvent } from "./event-gate.js";
 import { buildWebviewHtml, createNonce } from "./html.js";
 
 export const BROWSE_VIEW_TYPE = "gitext.browse";
 
-/** A host-side event the panel forwards to the webview. */
-export interface HostEvent {
-  readonly name: (typeof HOST_EVENTS)[keyof typeof HOST_EVENTS];
-  readonly payload: unknown;
-}
+export type { HostEvent } from "./event-gate.js";
 
 export interface BrowsePanelDeps {
   readonly extensionUri: vscode.Uri;
@@ -88,12 +85,20 @@ export class BrowsePanelManager implements vscode.WebviewPanelSerializer {
     });
     // The typed services object is a `ServiceMap` of async methods; `serveServices` never exposes anything else
     const stopServing = serveServices(this.deps.services as unknown as ServiceMap, transport);
-    const stopEvents = this.deps.events.subscribe((event) =>
-      publishEvent(transport, event.name, event.payload),
+    // `retainContextWhenHidden` keeps the page alive in a background tab, so without the gate every repository
+    // change would make it fetch revisions and changes for a panel nobody sees (see event-gate.ts)
+    const gate = createEventGate(
+      () => panel.visible,
+      (event) => publishEvent(transport, event.name, event.payload),
     );
-    const focus = panel.onDidChangeViewState((change) =>
-      this.deps.onFocusChanged(change.webviewPanel.active),
-    );
+    const stopEvents = this.deps.events.subscribe((event) => gate.offer(event));
+    const focus = panel.onDidChangeViewState((change) => {
+      this.deps.onFocusChanged(change.webviewPanel.active);
+      // Shown again: one merged change brings the page up to date
+      if (change.webviewPanel.visible) {
+        gate.flush();
+      }
+    });
     this.deps.onFocusChanged(panel.active);
 
     panel.onDidDispose(() => {

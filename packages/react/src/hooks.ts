@@ -5,7 +5,8 @@ import type { GitItemStatus } from "@gitext/core/domain";
 import type { RepoState } from "@gitext/core/domain";
 import type { RevisionFilter, AppSettings } from "@gitext/core/features";
 import type { GraphRow } from "@gitext/core/features";
-import { useGitExtClient } from "./context.js";
+import { dependencyOf, isSameData, isSameRepoId, toRepoChangedReason, type RepoChangedReason } from "@gitext/core/features";
+import { useGitExtClient, type GitExtClient } from "./context.js";
 
 export interface AsyncState<T> {
   readonly data: T | undefined;
@@ -16,6 +17,13 @@ export interface AsyncState<T> {
 /** After a reload starts, further events within this window share one trailing reload. */
 const REPO_CHANGED_COALESCE_MS = 250;
 
+/** What a query's answer can depend on (see core's `dependencyOf`): the part of a repository a change touched. */
+export type QueryDependency = "history" | "worktree" | "config";
+
+const ALL_DEPENDENCIES: readonly QueryDependency[] = ["history", "worktree", "config"];
+/** What `ignoreWorktreeChanges` has always meant: everything but working-tree files and the index. */
+const WITHOUT_WORKTREE: readonly QueryDependency[] = ["history", "config"];
+
 /**
  * Runs `load()` on mount and whenever `deps` change, and again every time a `repoChanged` event
  * arrives (architect §7.2-§7.3: stores invalidate on repoChanged). "Latest request wins": a
@@ -23,18 +31,69 @@ const REPO_CHANGED_COALESCE_MS = 250;
  */
 export interface RepoQueryOptions {
   /**
+   * Which kinds of change reload this query. Default: all of them. An answer that cannot change on a save
+   * (the commit list, refs, remotes) names what it does depend on, and the rest skip it:
+   *
+   * - `history`: commits, refs, the stash, repository-state markers (reason `watcher`);
+   * - `worktree`: working-tree files and the index (reason `worktree`);
+   * - `config`: `.git/config`, `.gitmodules`, linked worktrees (reason `config`).
+   *
+   * An explicit request (`operation`, `focus`, `manual`: Refresh, a finished operation) always reloads,
+   * whatever is listed. A function is called when each event arrives, so a query can depend on its own
+   * last answer (the repository state reloads on every save only while a merge or rebase is in progress).
+   */
+  readonly dependsOn?: readonly QueryDependency[] | (() => readonly QueryDependency[]);
+  /**
    * Skip the reload when only working-tree files or the index changed (`repoChanged` with reason
-   * `worktree`): for data that depends on commits and refs alone, like the revision list, where a
-   * reload on every editor save re-read the whole history for nothing.
+   * `worktree`). An alias for `dependsOn: ["history", "config"]`; `dependsOn` wins when both are given.
    */
   readonly ignoreWorktreeChanges?: boolean;
+  /**
+   * Keep the previous answer (the very same object) when a reload returns equal data (default `true`). Everything
+   * memoized on it downstream then does nothing: refs → the sidebar tree and every ref label, the overview → the
+   * remote colors of every grid row. The comparison costs O(size of the answer) (about 4 ms for 7,000 refs); a query
+   * that already returns the same object when nothing changed (`useRevisions`) turns it off.
+   */
+  readonly compareAnswers?: boolean;
+  /**
+   * Events never call `load`: the query tells `onRepoChanged` (every event its dependencies accept, with its reason)
+   * and the caller reloads with `refetch`, whenever and however it chooses. For a query whose reload should depend on
+   * state the hook cannot see: the revision list reads only as many rows as the viewport needs after a change.
+   * Without it, behavior is as it always was.
+   */
+  readonly manualReload?: boolean;
+  readonly onRepoChanged?: ((reason: RepoChangedReason | undefined) => void) | undefined;
+}
+
+/**
+ * Whether a `repoChanged` payload should reload a query that depends on `dependsOn`. A payload without a
+ * known reason, and every explicit reason, reloads.
+ */
+export function shouldReloadFor(payload: unknown, dependsOn: readonly QueryDependency[]): boolean {
+  const reason = toRepoChangedReason(typeof payload === "object" && payload !== null ? (payload as { readonly reason?: unknown }).reason : undefined);
+  if (reason === undefined) {
+    return true;
+  }
+  const dependency = dependencyOf(reason);
+  return dependency === "explicit" || dependsOn.includes(dependency);
+}
+
+function resolveDependencies(options: RepoQueryOptions): readonly QueryDependency[] {
+  const declared = options.dependsOn;
+  if (declared !== undefined) {
+    return typeof declared === "function" ? declared() : declared;
+  }
+  return options.ignoreWorktreeChanges === true ? WITHOUT_WORKTREE : ALL_DEPENDENCIES;
 }
 
 export function useRepoQuery<T>(load: () => Promise<T>, deps: readonly unknown[], options: RepoQueryOptions = {}): AsyncState<T> & { readonly refetch: () => void } {
   const client = useGitExtClient();
   const [state, setState] = useState<AsyncState<T>>({ data: undefined, isLoading: true, error: undefined });
   const requestId = useRef(0);
-  const ignoreWorktreeChanges = options.ignoreWorktreeChanges === true;
+  const compareAnswers = options.compareAnswers !== false;
+  // Read when an event arrives, so a `dependsOn` function sees the query's latest answer
+  const optionsRef = useRef(options);
+  optionsRef.current = options;
 
   const run = useCallback(() => {
     const myRequestId = (requestId.current += 1);
@@ -42,7 +101,8 @@ export function useRepoQuery<T>(load: () => Promise<T>, deps: readonly unknown[]
     load()
       .then((data) => {
         if (requestId.current === myRequestId) {
-          setState({ data, isLoading: false, error: undefined });
+          // An equal answer keeps the previous object: nothing downstream re-renders for a reload that found nothing new
+          setState((previous) => (compareAnswers && previous.data !== undefined && isSameData(previous.data, data) ? { data: previous.data, isLoading: false, error: undefined } : { data, isLoading: false, error: undefined }));
         }
       })
       .catch((error: unknown) => {
@@ -65,7 +125,16 @@ export function useRepoQuery<T>(load: () => Promise<T>, deps: readonly unknown[]
       if (name !== "repoChanged") {
         return;
       }
-      if (ignoreWorktreeChanges && isWorktreeOnly(payload)) {
+      // A background repository tab's watcher fires too: its change is not about the repository this reads
+      if (isForAnotherRepository(client, payload)) {
+        return;
+      }
+      if (!shouldReloadFor(payload, resolveDependencies(optionsRef.current))) {
+        return;
+      }
+      if (optionsRef.current.manualReload === true) {
+        // The caller decides what to reload and when; this only reports that something relevant happened
+        optionsRef.current.onRepoChanged?.(toRepoChangedReason(typeof payload === "object" && payload !== null ? (payload as { readonly reason?: unknown }).reason : undefined));
         return;
       }
       // An explicit request (Refresh, a finished operation, window focus) reloads at once and also covers any
@@ -94,19 +163,28 @@ export function useRepoQuery<T>(load: () => Promise<T>, deps: readonly unknown[]
       clearTimeout(timer);
       off();
     };
-  }, [client, run, ignoreWorktreeChanges]);
+  }, [client, run]);
 
   return { ...state, refetch: run };
+}
+
+/**
+ * True when `payload` names a repository and the client says it is reading a different one. Either side
+ * unknown (no `repoId` in the event, no `currentRepoId` on the client, or the Dashboard) means "reload",
+ * which is what every client did before this check existed.
+ */
+function isForAnotherRepository(client: GitExtClient, payload: unknown): boolean {
+  const eventRepoId = typeof payload === "object" && payload !== null ? (payload as { readonly repoId?: unknown }).repoId : undefined;
+  if (typeof eventRepoId !== "string") {
+    return false;
+  }
+  const current = client.currentRepoId?.();
+  return current !== undefined && !isSameRepoId(current, eventRepoId);
 }
 
 /** A `repoChanged` payload raised by the file watcher (as opposed to an explicit refresh or operation). */
 function isWatcherEvent(payload: unknown): boolean {
   return typeof payload === "object" && payload !== null && (payload as { readonly reason?: unknown }).reason === "watcher";
-}
-
-/** A `repoChanged` payload that says only working-tree files or the index changed. */
-function isWorktreeOnly(payload: unknown): boolean {
-  return typeof payload === "object" && payload !== null && (payload as { readonly reason?: unknown }).reason === "worktree";
 }
 
 export interface RevisionsResult {
@@ -117,7 +195,15 @@ export interface RevisionsResult {
 }
 
 /** Streams (currently: fetches in one shot — architect §7.2 streaming lands with a real transport) history for `filter`. */
-export function useRevisions(filter: RevisionFilter): AsyncState<RevisionsResult> & { readonly refetch: () => void } {
+export interface UseRevisionsOptions {
+  /**
+   * Called instead of reloading when a history change arrives; the caller then reloads with `refetch` (the same rows)
+   * or with a different filter (fewer rows). Without it the list reloads itself, as it always did.
+   */
+  readonly onRepoChanged?: ((reason: RepoChangedReason | undefined) => void) | undefined;
+}
+
+export function useRevisions(filter: RevisionFilter, options: UseRevisionsOptions = {}): AsyncState<RevisionsResult> & { readonly refetch: () => void } {
   const client = useGitExtClient();
   // The last page received, as the base of the next request: "load more" and refreshes then carry only
   // the rows that changed instead of the whole loaded history again (core `IncrementalPageOptions`)
@@ -133,8 +219,14 @@ export function useRevisions(filter: RevisionFilter): AsyncState<RevisionsResult
     }
     return result;
   };
-  // History only changes with commits/refs: a working-tree save must not re-read it
-  return useRepoQuery(load, [client, JSON.stringify(filter)], { ignoreWorktreeChanges: true });
+  // The commit list depends on commits and refs alone: a working-tree save or a config edit must not re-read it
+  // `mergeRevisionPage` already returns the same object when nothing changed, so no equality scan of up to 50k rows
+  return useRepoQuery(load, [client, JSON.stringify(filter)], {
+    dependsOn: ["history"],
+    compareAnswers: false,
+    manualReload: options.onRepoChanged !== undefined,
+    onRepoChanged: options.onRepoChanged,
+  });
 }
 
 interface HeldPage {
@@ -177,13 +269,30 @@ export function useStatus(): AsyncState<readonly GitItemStatus[]> & { readonly r
 
 export function useRefs(): AsyncState<readonly GitRef[]> & { readonly refetch: () => void } {
   const client = useGitExtClient();
-  return useRepoQuery(() => client.services.getRefs(), [client], { ignoreWorktreeChanges: true });
+  // Branches, tags and remote-tracking refs are refs: a working-tree save or a config edit cannot change them
+  return useRepoQuery(() => client.services.getRefs(), [client], { dependsOn: ["history"] });
+}
+
+/**
+ * What the repository state (clean / merging / rebasing / …) depends on, given its last answer.
+ *
+ * Its probes (`MERGE_HEAD` and the other markers, `bisect log`, `am --show-current-patch`) can only change when a
+ * marker file appears or goes in the git dir, and the git-dir watcher reports those as `watcher` (history). So on a
+ * clean repository a saved file cannot change the answer, and it skips saves. While an operation is in progress its
+ * `hasConflicts` follows the index, so it then reloads on every save, as before. With no answer yet it reloads on everything.
+ */
+export function repoStateDependencies(state: RepoState | undefined): readonly QueryDependency[] {
+  return state?.kind === "clean" ? ["history"] : ALL_DEPENDENCIES;
 }
 
 /** The repo's mid-operation state (clean/merging/rebasing/...) — drives the busy banner + conflict panel. */
 export function useRepoState(): AsyncState<RepoState> & { readonly refetch: () => void } {
   const client = useGitExtClient();
-  return useRepoQuery(() => client.services.getRepoState(), [client]);
+  // The function is called when an event arrives, so it reads the latest answer through a ref
+  const latest = useRef<RepoState | undefined>(undefined);
+  const query = useRepoQuery(() => client.services.getRepoState(), [client], { dependsOn: () => repoStateDependencies(latest.current) });
+  latest.current = query.data;
+  return query;
 }
 
 export interface UseSettingsResult {

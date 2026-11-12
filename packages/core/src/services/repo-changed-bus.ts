@@ -3,13 +3,11 @@
  * event, or focus refresh; drives store/UI invalidation. One instance per open repository.
  */
 import { EventBus, type Unsubscribe } from "./event-bus.js";
+import type { RepoChangedReason } from "../features/repo-changed/reasons.js";
 
-/**
- * Why the repository may have changed. `worktree`: only working-tree files or the index changed
- * (an editor save, `git add` in a terminal) — history and refs are untouched, so listeners that
- * only depend on commits/refs (the revision list) can skip their reload.
- */
-export type RepoChangedReason = "operation" | "watcher" | "worktree" | "focus" | "manual";
+// The reasons and what each can affect are defined once, in `features` (the React hooks use them too)
+export { dependencyOf, isHistoryAffecting, toRepoChangedReason } from "../features/repo-changed/reasons.js";
+export type { RepoChangedReason, RepoDependency } from "../features/repo-changed/reasons.js";
 
 export interface RepoChangedEvent {
   readonly repoId: string;

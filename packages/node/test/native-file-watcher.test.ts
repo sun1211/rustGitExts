@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { NativeFileWatcher } from "../src/native-file-watcher.js";
+import { isUnderIgnoredPath, NativeFileWatcher } from "../src/native-file-watcher.js";
 import type { FsEvent } from "@gitext/core/interfaces";
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -51,6 +51,55 @@ describe("NativeFileWatcher", () => {
     try {
       await wait(500);
       expect(events).toEqual([]);
+    } finally {
+      stop();
+    }
+  });
+});
+
+describe("isUnderIgnoredPath", () => {
+  it("matches the folder itself and anything inside, on whole segments", () => {
+    expect(isUnderIgnoredPath("dist", ["dist"])).toBe(true);
+    expect(isUnderIgnoredPath("dist/a.js", ["dist"])).toBe(true);
+    expect(isUnderIgnoredPath("dist/deep/er/a.js", ["dist"])).toBe(true);
+    expect(isUnderIgnoredPath("distribution/x", ["dist"])).toBe(false);
+    expect(isUnderIgnoredPath("src/dist/a.js", ["dist"])).toBe(false);
+    expect(isUnderIgnoredPath("packages/app/build/x.js", ["packages/app/build"])).toBe(true);
+    expect(isUnderIgnoredPath("packages/app/buildings/x.js", ["packages/app/build"])).toBe(false);
+  });
+
+  it("understands Windows separators and an empty list", () => {
+    expect(isUnderIgnoredPath("dist\\a.js", ["dist"])).toBe(true);
+    expect(isUnderIgnoredPath("dist/a.js", [])).toBe(false);
+  });
+});
+
+describe("NativeFileWatcher ignorePaths", () => {
+  it("drops events under an ignored folder, reports a tracked file, and follows a list filled in later", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "gitext-native-watch-"));
+    mkdirSync(join(dir, "dist"));
+    mkdirSync(join(dir, "distribution"));
+    const events: FsEvent[] = [];
+    let ignored: readonly string[] = [];
+    // A getter, like the repository watcher uses: the list is only known after the first `git ls-files`
+    const options = { get ignorePaths() { return ignored; } };
+    const stop = new NativeFileWatcher(20).watch(dir, options, (batch) => events.push(...batch));
+    try {
+      await wait(400);
+      // Nothing is ignored yet: behavior as before
+      writeFileSync(join(dir, "dist", "early.js"), "x");
+      await wait(300);
+      expect(events.some((event) => event.path.includes("early.js"))).toBe(true);
+      events.length = 0;
+      ignored = ["dist"];
+      writeFileSync(join(dir, "dist", "late.js"), "x");
+      writeFileSync(join(dir, "distribution", "kept.js"), "x");
+      writeFileSync(join(dir, "tracked.txt"), "x");
+      await wait(500);
+      const paths = events.map((event) => event.path);
+      expect(paths.some((path) => path.includes("late.js"))).toBe(false);
+      expect(paths.some((path) => path.includes("kept.js"))).toBe(true);
+      expect(paths.some((path) => path.includes("tracked.txt"))).toBe(true);
     } finally {
       stop();
     }

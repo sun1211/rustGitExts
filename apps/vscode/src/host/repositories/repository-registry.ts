@@ -4,10 +4,10 @@
  * file watcher, and fans change events out to the status bar, trees and webviews.
  */
 import { nodeFileSystem } from "@gitext/node";
-import { ensureCommitGraph, type RepoChangedReason, type RepositorySession, type WorkspaceService } from "@gitext/core/services";
+import { scheduleCommitGraph, type CommitGraphSchedule, type RepoChangedReason, type RepositorySession, type WorkspaceService } from "@gitext/core/services";
 import { Emitter, type Disposer } from "../events.js";
 import type { DiscoveredRepository } from "./discovery.js";
-import { watchRepoForChanges } from "./repo-watcher.js";
+import { watchRepoForChanges, type RepoWatcher } from "./repo-watcher.js";
 
 /** Persists the user's choice across reloads (a `Memento` in production). */
 export interface ActiveRepoStore {
@@ -20,7 +20,10 @@ export interface RepoChange {
   readonly reason: RepoChangedReason;
 }
 
-export type WatchFactory = (session: RepositorySession) => () => void;
+/** What the registry needs from a repository watcher: stop it, and ask it to look right now. */
+export type RepoWatcherHandle = Pick<RepoWatcher, "stop" | "checkNow">;
+
+export type WatchFactory = (session: RepositorySession) => RepoWatcherHandle;
 
 export class RepositoryRegistry {
   private readonly workspace: WorkspaceService;
@@ -29,7 +32,8 @@ export class RepositoryRegistry {
   private repositories: readonly DiscoveredRepository[] = [];
   private activePath: string | undefined;
   private session: RepositorySession | undefined;
-  private stopWatching: (() => void) | undefined;
+  private watcher: RepoWatcherHandle | undefined;
+  private commitGraph: CommitGraphSchedule | undefined;
   private stopBus: Disposer | undefined;
 
   readonly onDidChangeRepositories = new Emitter<readonly DiscoveredRepository[]>();
@@ -79,14 +83,24 @@ export class RepositoryRegistry {
     if (path !== undefined) {
       const opened = this.workspace.openRepository(path);
       this.session = opened;
-      // Background: git's commit-graph makes every history page ~15× faster on a large repository
-      void ensureCommitGraph(opened, nodeFileSystem);
-      this.stopWatching = this.watch(opened);
+      // Background: git's commit-graph makes every history page ~15× faster on a large repository. Written after the
+      // first page was served, and refreshed incrementally after history changes (see `scheduleCommitGraph`)
+      this.commitGraph = scheduleCommitGraph(opened, nodeFileSystem);
+      this.watcher = this.watch(opened);
       this.stopBus = opened.bus.onChanged((event) =>
         this.onDidChangeRepo.emit({ path: event.repoId, reason: event.reason }),
       );
     }
     this.onDidChangeActive.emit(this.session);
+  }
+
+  /**
+   * Asks the active repository's watcher to compare its metadata with what it last saw, and to announce a
+   * difference. The backstop for events the OS dropped (the window was in the background). Resolves with
+   * whether something changed.
+   */
+  checkActiveNow(): Promise<boolean> {
+    return this.watcher?.checkNow() ?? Promise.resolve(false);
   }
 
   /** Re-announces the active repository (manual Refresh). */
@@ -104,9 +118,11 @@ export class RepositoryRegistry {
     // The session stays cached in the workspace, but its open `git log` streams (one per query, idle between
     // pages) are stopped: switching between many repositories must not leave a git process behind for each
     this.session?.revisions.dispose();
-    this.stopWatching?.();
+    this.watcher?.stop();
+    this.commitGraph?.dispose();
+    this.commitGraph = undefined;
     this.stopBus?.();
-    this.stopWatching = undefined;
+    this.watcher = undefined;
     this.stopBus = undefined;
     this.session = undefined;
   }

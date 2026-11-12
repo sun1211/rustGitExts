@@ -17,6 +17,11 @@ export interface GridColumn {
   readonly hidden?: boolean | undefined;
 }
 
+/** What a row tells `renderCell` about itself besides its index: state that changes per row, not per grid. */
+export interface GridRowState {
+  readonly isSelected: boolean;
+}
+
 export interface VirtualGridHandle {
   scrollToIndex(index: number): void;
 }
@@ -25,7 +30,13 @@ export interface VirtualGridProps {
   readonly rowCount: number;
   readonly rowHeight: number;
   readonly columns: readonly GridColumn[];
-  readonly renderCell: (column: GridColumn, index: number) => ReactNode;
+  /**
+   * The cell for `column` of row `index`. The optional third argument carries the row's own state (`isSelected`), so
+   * a caller need not depend on the whole selection: a selection change then re-renders only the two rows whose
+   * flag flipped instead of every row (the caller's `renderCell` keeps its identity). Callers that take two
+   * arguments compile and behave as before.
+   */
+  readonly renderCell: (column: GridColumn, index: number, rowState: GridRowState) => ReactNode;
   readonly onColumnWidthChange?: ((columnId: string, width: number) => void) | undefined;
   readonly showHeader?: boolean | undefined;
   /** Height of the header row in px (default 22; the mac design uses 26). */
@@ -184,7 +195,7 @@ interface VirtualRowProps {
   readonly rowHeight: number;
   readonly template: string;
   readonly columns: readonly GridColumn[];
-  readonly renderCell: (column: GridColumn, index: number) => ReactNode;
+  readonly renderCell: (column: GridColumn, index: number, rowState: GridRowState) => ReactNode;
   readonly events: RowEvents;
 }
 
@@ -196,6 +207,7 @@ interface VirtualRowProps {
  */
 const VirtualRow = memo(function VirtualRow(props: VirtualRowProps): ReactElement {
   const { index, events } = props;
+  const rowState: GridRowState = { isSelected: props.isSelected };
   return (
     <div
       className={props.className}
@@ -209,7 +221,7 @@ const VirtualRow = memo(function VirtualRow(props: VirtualRowProps): ReactElemen
     >
       {props.columns.map((column) => (
         <div key={column.id} className={`ui-grid-cell ui-grid-cell-${column.id}`} role="gridcell">
-          {props.renderCell(column, index)}
+          {props.renderCell(column, index, rowState)}
         </div>
       ))}
     </div>
