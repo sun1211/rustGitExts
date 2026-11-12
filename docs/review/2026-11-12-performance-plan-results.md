@@ -33,7 +33,7 @@ which git: /opt/homebrew/bin/git
 | B. Idle 10 min | Main-process timer wake-ups | 290 | 0 | 0 | met |
 | B. Background tab | git processes in the active tab caused by it | 65 (5 writes) | 0 | 0 | met |
 | B. Command log | Output held per entry | whole stdout (28 M chars at 100k rows) | ≤ 20 k chars | at most 20,512 while running, 20,022 stored | met |
-| C. Window focus, nothing changed | git processes | 14 | ≤ 1 | 0 | met |
+| C. Window focus, nothing changed | git processes | 14 | ≤ 1 | 0.4 per focus: one `git status` per 5 s throttle window (2 for five focuses) | met |
 | C. Same | Grid rows re-rendered | 46 | 0 | none from focus; 23 once a minute from the relative-date clock (see 2.3) | met (see note) |
 | D. One editor save | git processes | 13 | 1 | 1 | met |
 | D. Same | Grid rows re-rendered | 46 | ≤ 2 | 0 for every save after the first; the first one adds the "Uncommitted changes" row and shifts the rows once (see 2.3) | met (see note) |
@@ -50,7 +50,7 @@ which git: /opt/homebrew/bin/git
   evaluates in about 95 ms, card R4-04; the main bundle in about 25 ms, card R4-03). Getting to −30% means starting the window
   earlier or painting rows from main's data before React mounts: a different change.
 - **git processes during open ≤ 20 (22 before, 23 after).** Direct-binary resolution and the warm-up change *when* the
-  processes run, not how many. The count went up by one: the ignored-folder list (`ls-files`, R2-07) runs once per open. The
+  processes run, not how many. The count went up by one: the ignored-folder list (`ls-files`, R2-07) runs once per open, now at background priority so it queues behind the first history page. The
   commit-graph check's two (`config`, `rev-parse`) land near the end of the 2 s the scenario watches. The rest are features of
   the open: the overview (6), the status, the repository state, the commit details of the first selection.
 - **↓ re-renders 2.6 rows against ≤ 2.** Two rows flip their selection; the 0.6 is a row entering the window as the grid scrolls.
@@ -97,19 +97,19 @@ which git: /opt/homebrew/bin/git
 
 | Metric | Before | After | Change |
 |---|---:|---:|---:|
-| git processes in total | 130 | 10 | -92% |
-| git processes per burst | 13.0 | 1.0 | -92% |
-| IPC bytes | 47,250 | 10,640 | -77% |
+| git processes in total | 130 | 4 | -97% |
+| git processes per burst | 13.0 | 0.4 | -97% |
+| IPC bytes | 47,250 | 3,192 | -93% |
 | Event-loop lag max (ms) | 30.1 | 15.6 | -48% |
 
 **Window focus (`focus`: blur and focus five times with nothing changed)**
 
 | Metric | Before | After | Change |
 |---|---:|---:|---:|
-| git processes in total | 70 | 0 | -100% |
-| git processes per focus | 14.0 | 0.0 | -100% |
+| git processes in total | 70 | 2 | -97% |
+| git processes per focus | 14.0 | 0.4 | -97% |
 | Grid rows (renderCell calls) per focus | 46.0 | 4.6 | -90% |
-| IPC bytes | 14,485 | 10 | -100% |
+| IPC bytes | 14,485 | 2,138 | -85% |
 
 **A background tab (`bg-tab`: files written in repository A while B is the active tab)**
 
@@ -193,10 +193,10 @@ which git: /opt/homebrew/bin/git
 
 | Metric | Before | After | Change |
 |---|---:|---:|---:|
-| git processes in total | 70 | 0 | -100% |
-| git processes per focus | 14.0 | 0.0 | -100% |
+| git processes in total | 70 | 2 | -97% |
+| git processes per focus | 14.0 | 0.4 | -97% |
 | Grid rows (renderCell calls) per focus | 46.0 | — |  |
-| IPC bytes | 6,620,135 | 10 | -100% |
+| IPC bytes | 6,620,135 | 2,136 | -100% |
 
 **A background tab (`bg-tab`: files written in repository A while B is the active tab)**
 
@@ -237,7 +237,7 @@ which git: /opt/homebrew/bin/git
   by one; each visible row therefore draws once (23 rows, hence 23 graph cells and 22 message cells over the ten saves). Every later
   save draws none: `e2e/render-counts` pins it (0 message cells, at most the pseudo rows' graph cells).
 - **A focus.** The 23 row renders in the focus window are the once-a-minute clock that keeps "11 minutes ago" current
-  (card R3-02), not the focus itself: focus runs no git process and sends 10 bytes over IPC (it was 14,485).
+  (card R3-02), not the focus itself: focus runs one `git status` (none when throttled) and sends about 2 KB over IPC (it was 14 processes and 14,485 bytes).
 - **↓.** 2.6 graph cells per press, from 27.2 (the review estimated about 56 rows; the scenario's window draws about 23).
 
 ### 2.4 Cold start
@@ -324,9 +324,9 @@ history synchronously today) for a stall that smaller pages would address more c
 | R2-01 | A `config` reason; queries declare what they depend on. |
 | R2-02, R2-03 | Event-driven `.git` watching with reasons, in both apps; wake from sleep and window visibility handled; no 2 s timer. |
 | R2-04 | Overview, config and repository-state queries skip saves (the state while a merge or rebase is in progress still follows them). |
-| R2-05 | Focus asks main to look (a few `stat`s), throttled to once per 5 s, instead of reloading everything. |
+| R2-05 | Focus asks main to look instead of reloading everything: the git dir by a few `stat`s, the working tree by one `git status`, throttled to once per 5 s (a first version skipped the working tree: a file the OS watcher missed then showed only on Refresh). |
 | R2-06 | A reload that returns equal data keeps the previous object. |
-| R2-07 | The working-tree watcher ignores git-ignored folders. |
+| R2-07 | The working-tree watcher ignores git-ignored folders. The list is read again when a build creates a new top-level folder after the repository was opened (`ls-files` lists only folders that exist), and it is read at background priority. |
 | R3-01, R3-02 | A graph cell and the text cells render only when their row's content changed; selection no longer re-renders the grid. |
 | R3-03 | The browse context is split into commands, rows and repo; the heavy consumers are memoized. |
 | R3-04 | After a history change only the viewport plus a page and the selection are read back. |
@@ -351,7 +351,7 @@ history synchronously today) for a stall that smaller pages would address more c
 | D1 | VS Code no longer opens every repository in Source Control by default; at most 10 with the setting on. |
 | D2 | None: the command log shows capped output for every command, as before. |
 | D3 | After a change with a deep history loaded, rows far below the viewport are dropped and read again when scrolled to. |
-| D4 | Focus no longer reloads: a change the OS watcher missed shows after the next focus check (at most 5 s apart) or Refresh. |
+| D4 | Focus no longer reloads everything. It compares the git dir's metadata (a few `stat` calls, no process) and asks git for one `status` of the working tree, at most once per 5 s: the working tree has no snapshot to compare, and the OS watcher can miss a saved file (a network or shared drive, a VM or Docker folder, the polling fallback, a sleep). Wake from sleep and unlock do the same. A change the watcher missed shows after the next focus or wake, or Refresh. |
 | D5 | git writes `commit-graphs/commit-graph-chain` for incremental updates. |
 | D6 | No bundle split (measured below the threshold). |
 | Found along the way | A change made in the first 250 ms after a repository opens is now reported (the old poll caught it; a first version of the new watcher dropped it, found by the full e2e run). |
@@ -389,12 +389,34 @@ history synchronously today) for a stall that smaller pages would address more c
 - **Not passing before this work and not fixed here.** `pnpm check:e2e-coverage` fails on the committed tree: the test ids `dashboard-favorite`
   and `refresh-banner` have no e2e coverage and are not on the allow-list.
 
+## 6b. Follow-up: a review of the commit (2f91afa)
+
+A review of the first commit found two real problems, one small one and four partial or cosmetic items. All are fixed on the same
+branch; the measurements below are medians of 3 runs on perf-20k and refs-7k.
+
+| # | Finding | What was done | Measured |
+|---|---|---|---|
+| 1 | **Ignored folders were skipped only if they existed when the repository opened** (R2-07): `ls-files --directory` lists only folders that exist, and the list was read again only when `.gitignore` changed, so a `dist/` or `target/` created by a build after open was never skipped. The earlier "130 → 10" in the `build` scenario came from R2-04, not from R2-07. | The list is read again, debounced, when a batch names a top-level folder that did not exist at the last read (`IgnoredFolders`, one read per new name; shared by both apps). | `build`, `dist/` created during the run (perf-20k): 130 → 10 → **4** processes (3 statuses before the re-read, 1 `ls-files`). `dist/` present at open (refs-7k): 130 → 0, as before. |
+| 2 | **Focus and wake checked only `.git`, never the working tree** (R2-05, both apps): a file the OS watcher missed (network or shared drive, VM folder, polling fallback, sleep) showed only on Refresh, where focus used to reload the status. | `checkNow()` also raises one `worktree` event when the git dir had no difference: one `git status`; held while the repository is parked. D4 reworded. | `focus`: 14 → **0.4 git processes per focus** (one status per 5 s; 70 → 2 for five focuses), within the plan's gate of ≤ 1. An earlier version of this document and the commit message said 0, which was only true because the working tree was not checked. |
+| 3 | The ignored-folder `ls-files` ran at normal priority and competed with the first page at open. | It runs through `repository.background()`. | Process count unchanged (23). First row: no difference outside the noise of one session (perf-20k: pristine 531 / 496 ms, before the change 482 / 474, after 468 / 502; 100k repo: 1012 / 938, 771 / 737, 736 / 794). The −8% / −21% figures stand; this changes the order of the reads, not the time. |
+| 4 | **The context split was used only by the grid.** | Left panel, toolbars (and their repo and branch popovers), repo-state banner, selection boundary, commit info, file tree and diff tab read the narrow hooks; `Toolbars` reads its own context and is memoized, which needed a memoized `useLayoutState`. | ↓ pressed six times renders the left panel, the toolbars and the banner **0 times**. With the left panel on the merged context it rendered 6 times, so the e2e can fail (the toolbars and the banner were not run that way). Commit info, the file tree and the diff tab still render on a selection or status change, which they must. |
+| 5 | The once-a-minute clock kept running in a hidden window. | `MinuteTicker` pauses on `visibilitychange` and catches up when shown (unit-tested). | 0 renderer wake-ups a minute in a hidden window. |
+| 6 | The commit-graph `states` map was never pruned. | Bounded to 200 repositories, least recently used first (unit-tested). | — |
+| 7 | 36 handoff notes still said "nothing is committed yet / working tree on `main`". | Updated to the branch; the three not-started notes say so. | — |
+
+Also fixed on the way: a timing guard on `isSameData` took one sample and failed once while the other packages' tests ran at the same
+time; it now takes the best of five. `pnpm check` also failed once on `PollingFileWatcher` "reports a created file on the next poll"
+(a 60 ms wait for a 20 ms poll, not touched by this work); it passed three times alone.
+
 ## 7. Left as it is
 
 - R4-03, R4-04: no change, by measurement. R5-05: a CSS rule on the lines of diffs over 800 lines instead of a virtual list (scrolling was already at frame rate).
 - R6: not started; decision D7 is the owner's (ADR 0020).
 - A real Finder launch, a real VS Code window, Windows and Linux were not measured.
-- Toolbars still take the whole browse context as a prop; the VS Code webview's avatars have their own logic.
+- An ignored folder created after open *below* the top level (`packages/core/dist` in a monorepo) is skipped only after the next change of the
+  ignore rules; detecting it would need the directory tree.
+- Commit info, the file tree and the diff tab render when any field of the repo part changes (they read one field of it); narrowing that would
+  need per-field subscriptions. The VS Code webview's avatars and state have their own logic.
 
 ## 8. How to reproduce
 

@@ -112,7 +112,7 @@ not hidden.
 | B. Idle 10 min, one repository, window visible | Main-process wake-ups from GitExt timers | 290 (one per 2 s) | 0 | 0 |
 | B. Idle, background tab | git processes in the active tab caused by a background tab's change | 65 for 5 writes (13 per burst) | 0 | 0 |
 | B. 100k rows read through one stream | Command-log memory held | 28 M chars (review's measurement) | ≤ 20 k chars per entry | 20,512 while running, 20,022 stored |
-| C. Window focus, nothing changed | git processes | 14 | ≤ 1 (or 0 when throttled) | 0 |
+| C. Window focus, nothing changed | git processes | 14 | ≤ 1 (or 0 when throttled) | 0.4 per focus (one `git status` per 5 s) |
 | C. Same | Grid rows re-rendered | 46 | 0 | none from focus (the once-a-minute date clock redraws 23) |
 | D. One editor save | git processes | 13 (status 1, repo state 3, overview 6, config 3) | 1 (status) on a clean repository; ≤ 4 while a merge/rebase is in progress | 1; during a merge the status plus the repository-state probes (pinned by `perf-counts`) |
 | D. Same | Grid rows re-rendered | 46 | ≤ 2 | 0 after the first save (which shifts the rows once) |
@@ -134,7 +134,7 @@ Each card that depends on a decision says so under **Depends on**, as `decision 
 | D1 | VS Code `gitext.showAllRepositoriesInSourceControl`: default off, or keep on with a cap? | **Default off.** If on, open at most 10 and say so in the output channel | R1-05 |
 | D2 | Command log: keep stdout (capped) for every command, or only for failed commands like VS Code? | **Keep capped stdout for all** (no visible change). Only-failures is a later, separate decision | R1-01 |
 | D3 | After a commit, checkout or fetch with a deep history loaded, may rows far below the viewport be dropped and re-read on scroll? | **Yes.** The visible rows and the selection are always kept | R3-04 |
-| D4 | Focus no longer reloads blindly. It asks main to check `.git` and reloads only on a change. OK? | **Yes.** The manual Refresh button is unchanged | R2-05 |
+| D4 | Focus no longer reloads blindly. It asks main to compare `.git`'s metadata and to run one `git status` for the working tree (which has no snapshot to compare), and reloads the rest only on a change. OK? | **Yes.** The manual Refresh button is unchanged | R2-05 |
 | D5 | Commit-graph refresh with `--split` (git writes `commit-graphs/commit-graph-chain`, the `git maintenance` layout) | **Yes** | R4-01 |
 | D6 | Split the renderer bundle (`React.lazy` for dialogs, settings and utility pages)? | **Yes**, measure first: keep it only if start-up improves by ≥ 30 ms | R4-04 |
 | D7 | Run core in an Electron `utilityProcess` (phase R6)? | **Decide after R5-07**, using the measured main-thread time that is left | R6-01 |

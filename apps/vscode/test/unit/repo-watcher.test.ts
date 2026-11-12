@@ -218,14 +218,33 @@ describe("watchRepoForChanges: reasons, pause and resume", () => {
     rmSync(dir, { recursive: true, force: true });
   }, 15_000);
 
-  it("checkNow finds nothing when nothing changed", async () => {
+  it("checkNow finds nothing in the git dir when nothing changed, and raises one working-tree event", async () => {
     const dir = await makeSettledRepo();
     const { session, notified } = fakeSession(dir);
     const watcher = watchRepoForChanges(session as never, { debounceMs: 20 });
     try {
       await sleep(500);
+      // The git dir has a snapshot to compare; the working tree has none, so one status asks git about it (a file the OS
+      // watcher missed on a network drive, or across a sleep, would otherwise show only on Refresh)
+      expect(await watcher.checkNow()).toBe(false);
+      expect(notified).toEqual([{ repoId: dir, reason: "worktree" }]);
+    } finally {
+      watcher.stop();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 15_000);
+
+  it("checkNow on a parked repository holds its working-tree event until resume", async () => {
+    const dir = await makeSettledRepo();
+    const { session, notified } = fakeSession(dir);
+    const watcher = watchRepoForChanges(session as never, { debounceMs: 20 });
+    try {
+      await sleep(500);
+      watcher.pause();
       expect(await watcher.checkNow()).toBe(false);
       expect(notified).toEqual([]);
+      watcher.resume();
+      expect(notified).toEqual([{ repoId: dir, reason: "worktree" }]);
     } finally {
       watcher.stop();
       rmSync(dir, { recursive: true, force: true });
@@ -250,12 +269,14 @@ describe("watchRepoForChanges: git-ignored folders", () => {
   function sessionWithIgnored(workingDir: string, lists: readonly (readonly string[])[]) {
     const notified: { repoId: string; reason: string }[] = [];
     let calls = 0;
+    // The watcher reads the list through `background()` (nobody waits for it); here it is the same object
+    const repository = { getIgnoredDirectories: async () => lists[Math.min(calls++, lists.length - 1)] ?? [], background: () => repository };
     return {
       session: {
         workingDir,
         repoId: workingDir,
         bus: { notify: (repoId: string, reason: string) => notified.push({ repoId, reason }) },
-        repository: { getIgnoredDirectories: async () => lists[Math.min(calls++, lists.length - 1)] ?? [] },
+        repository,
       },
       notified,
       calls: () => calls,
@@ -312,10 +333,87 @@ describe("watchRepoForChanges: git-ignored folders", () => {
     }
   }, 30_000);
 
+  it("reads the list again when a build creates a new top-level folder after the repository was opened", async () => {
+    const dir = await makeSettledRepo();
+    // `ls-files --directory` only lists folders that exist: the first read has no `dist`, the second has
+    const { session, notified, calls } = sessionWithIgnored(dir, [[], ["dist"]]);
+    const watcher = watchRepoForChanges(session as never, { debounceMs: 20 });
+    try {
+      await sleep(600);
+      expect(calls()).toBe(1);
+      mkdirSync(join(dir, "dist"));
+      writeFileSync(join(dir, "dist", "main.js"), "built");
+      await sleep(400);
+      // Not skipped yet: the folder is new to the list
+      expect(notified.length).toBeGreaterThan(0);
+      // The read is debounced by 2 s
+      await sleep(2800);
+      expect(calls()).toBe(2);
+      notified.length = 0;
+      for (let index = 0; index < 20; index += 1) {
+        writeFileSync(join(dir, "dist", `chunk-${index}.js`), "built");
+      }
+      await sleep(500);
+      expect(notified).toEqual([]);
+    } finally {
+      watcher.stop();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 30_000);
+
+  it("does not read the list again for a folder that already existed when the repository was opened", async () => {
+    const dir = await makeSettledRepo();
+    mkdirSync(join(dir, "src"));
+    const { session, calls } = sessionWithIgnored(dir, [[]]);
+    const watcher = watchRepoForChanges(session as never, { debounceMs: 20 });
+    try {
+      await sleep(600);
+      writeFileSync(join(dir, "src", "a.ts"), "x");
+      await sleep(3000);
+      expect(calls()).toBe(1);
+    } finally {
+      watcher.stop();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 20_000);
+
+  it("reads the list through the repository's background view, so it queues behind the user's reads", async () => {
+    const dir = await makeSettledRepo();
+    let foreground = 0;
+    let background = 0;
+    const notified: unknown[] = [];
+    const session = {
+      workingDir: dir,
+      repoId: dir,
+      bus: { notify: (...args: unknown[]) => notified.push(args) },
+      repository: {
+        getIgnoredDirectories: async () => {
+          foreground += 1;
+          return [] as string[];
+        },
+        background: () => ({
+          getIgnoredDirectories: async () => {
+            background += 1;
+            return [] as string[];
+          },
+        }),
+      },
+    };
+    const watcher = watchRepoForChanges(session as never, { debounceMs: 20 });
+    try {
+      await sleep(600);
+      expect(background).toBe(1);
+      expect(foreground).toBe(0);
+    } finally {
+      watcher.stop();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 20_000);
+
   it("works as before when the list cannot be read", async () => {
     const dir = await makeSettledRepo();
     const { session, notified } = sessionWithIgnored(dir, [[]]);
-    (session.repository as { getIgnoredDirectories: () => Promise<never> }).getIgnoredDirectories = async () => {
+    (session.repository as unknown as { getIgnoredDirectories: () => Promise<never> }).getIgnoredDirectories = async () => {
       throw new Error("git failed");
     };
     const watcher = watchRepoForChanges(session as never, { debounceMs: 20 });

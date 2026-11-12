@@ -36,15 +36,36 @@ interface GraphState {
   checkedAt: number | undefined;
 }
 
+/**
+ * Most repositories whose state is remembered. A session that opens thousands of repositories one after another (a scan, a
+ * folder of clones) must not keep an entry for each forever; the oldest-used one is forgotten first. A forgotten
+ * repository only loses the "checked within the hour" memory: its next open judges the graph by its age, as a new session would.
+ */
+export const MAX_TRACKED_GRAPH_STATES = 200;
+
 const states = new Map<string, GraphState>();
 
 function stateOf(repoId: string): GraphState {
   let state = states.get(repoId);
   if (state === undefined) {
     state = { generation: 0, writtenGeneration: 0, checkedAt: undefined };
-    states.set(repoId, state);
+  } else {
+    // Used now: move it to the end of the insertion order, which is the eviction order
+    states.delete(repoId);
+  }
+  states.set(repoId, state);
+  if (states.size > MAX_TRACKED_GRAPH_STATES) {
+    const oldest = states.keys().next().value;
+    if (oldest !== undefined) {
+      states.delete(oldest);
+    }
   }
   return state;
+}
+
+/** How many repositories' states are held (tests and diagnostics). */
+export function trackedGraphStateCount(): number {
+  return states.size;
 }
 
 /** Notes that commits or refs may have changed: the next check may bring the graph up to date. */

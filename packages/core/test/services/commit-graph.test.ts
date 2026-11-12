@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { afterEach, beforeEach, vi } from "vitest";
-import { ensureCommitGraph, noteHistoryChange, scheduleCommitGraph } from "../../src/services/commit-graph.js";
+import { ensureCommitGraph, MAX_TRACKED_GRAPH_STATES, noteHistoryChange, scheduleCommitGraph, trackedGraphStateCount } from "../../src/services/commit-graph.js";
 import { RepoChangedBus } from "../../src/services/repo-changed-bus.js";
 import type { RepositorySession } from "../../src/services/workspace-service.js";
 import type { FileStat } from "../../src/interfaces/platform.js";
@@ -214,5 +214,55 @@ describe("ensureCommitGraph runs at background priority", () => {
     const { session } = fakeSession();
     await ensureCommitGraph(session, fileSystem({}), () => 10 * DAY);
     expect(backgroundViews).toBeGreaterThan(before);
+  });
+});
+
+describe("the remembered state of repositories is bounded", () => {
+  const HOUR = 60 * 60 * 1000;
+
+  /** Opens a repository whose graph is fresh at `T`, so its state records that it was checked then. */
+  async function checkedAt(repoId: string, time: number) {
+    const { session, ran } = fakeSession([], repoId);
+    const fs = fileSystem({ "/repo/.git/objects/info/commit-graph": time });
+    await ensureCommitGraph(session, fs, () => time);
+    return { session, ran, fs };
+  }
+
+  it("never holds more than the limit, however many repositories were opened", () => {
+    for (let index = 0; index < MAX_TRACKED_GRAPH_STATES + 100; index += 1) {
+      noteHistoryChange(`/bounded-${index}`);
+    }
+    expect(trackedGraphStateCount()).toBe(MAX_TRACKED_GRAPH_STATES);
+  });
+
+  it("forgets the least recently used repository first: a forgotten one is judged by the file's age again", async () => {
+    const T = 100 * DAY;
+    const first = await checkedAt("/lru-forgotten", T);
+    // The checked repository would write a split graph after an hour with new history; once forgotten it is judged
+    // like a repository opened in a new session, by the age of its file (2 h: not stale)
+    for (let index = 0; index < MAX_TRACKED_GRAPH_STATES + 10; index += 1) {
+      noteHistoryChange(`/lru-other-${index}`);
+    }
+    noteHistoryChange("/lru-forgotten");
+    first.ran.length = 0;
+    await ensureCommitGraph(first.session, first.fs, () => T + 2 * HOUR);
+    expect(writes(first.ran)).toBe(0);
+  });
+
+  it("keeps a repository that was used recently over older ones", async () => {
+    const T = 200 * DAY;
+    const kept = await checkedAt("/lru-kept", T);
+    for (let index = 0; index < MAX_TRACKED_GRAPH_STATES - 50; index += 1) {
+      noteHistoryChange(`/lru-older-${index}`);
+    }
+    // Used again: it moves to the newest end, so the repositories opened after this push out older ones, not it
+    noteHistoryChange("/lru-kept");
+    for (let index = 0; index < MAX_TRACKED_GRAPH_STATES - 50; index += 1) {
+      noteHistoryChange(`/lru-newer-${index}`);
+    }
+    kept.ran.length = 0;
+    await ensureCommitGraph(kept.session, kept.fs, () => T + 2 * HOUR);
+    // Its remembered check is an hour old and history changed since: the split write runs
+    expect(splitWrites(kept.ran)).toBe(1);
   });
 });

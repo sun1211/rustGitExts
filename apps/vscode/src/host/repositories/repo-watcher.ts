@@ -18,19 +18,21 @@
  * The working-tree watcher skips folders git ignores (`dist/`, `build/`, `.venv/`): a build writes thousands of
  * files there, and each pause in it used to cost a status of the whole tree for an answer that had not changed.
  * The list comes from one `git ls-files` after the watcher starts (until then nothing is skipped, as before) and is
- * read again, debounced, when `.gitignore` or `.git/info/exclude` changes.
+ * read again, debounced, when `.gitignore` or `.git/info/exclude` changes, and when a batch names a top-level folder
+ * that did not exist at the last read (a build creating `dist/` after the repository was opened: `ls-files` only
+ * lists folders that exist). It is read at background priority, so it never competes with the first history page.
  *
  * Both feed one 400 ms debounce, in which the strongest reason wins (`watcher` > `config` > `worktree`).
  * The handle can be paused (a background tab: events are held and delivered as one on `resume`) and asked
- * to look right now (`checkNow`: window focus, wake from sleep).
+ * to look right now (`checkNow`: window focus, wake from sleep). Looking compares the git dir's metadata (a few `stat`
+ * calls) and raises one `worktree` event for the working tree, which has no snapshot to compare: a file the OS
+ * watcher missed (a network drive, a shared folder, the polling fallback) shows up after one status, not never.
  */
-import { resolveGitDirs, strongestReason, watchGitDirs, type GitDirWatcher } from "@gitext/node";
+import { IgnoredFolders, resolveGitDirs, strongestReason, watchGitDirs, type GitDirWatcher } from "@gitext/node";
 import { watchWorkingTree, type WorkingTreeListener } from "./working-tree-watcher.js";
 import type { RepoChangedReason, RepositorySession } from "@gitext/core/services";
 
 const DEBOUNCE_MS = 400;
-/** After a `.gitignore` edit, the ignored folders are read again once this quiet period has passed. */
-const IGNORE_RELOAD_MS = 2000;
 
 export interface WatchRepoOptions {
   /** How often the fallback poll runs on a platform without recursive `fs.watch` (default 2000ms; tests use a much shorter interval). */
@@ -45,8 +47,10 @@ export interface RepoWatcher {
   /** Stops both watchers and any pending notification. */
   stop(): void;
   /**
-   * Looks at the repository's metadata right now (the backstop for events the OS dropped, e.g. across a
-   * sleep) and notifies when something differs. Resolves with whether something did.
+   * Looks at the repository right now (the backstop for events the OS dropped, e.g. across a sleep): the git dir's
+   * metadata is compared with what was last seen and a difference is announced with its own reason; the working
+   * tree is announced once as `worktree` (one status) when the git dir had nothing, since a saved file leaves no
+   * snapshot to compare. Resolves with whether the GIT DIR differed. While paused the working-tree event is held.
    */
   checkNow(): Promise<boolean>;
   /** While paused, changes are remembered instead of notified. */
@@ -102,24 +106,13 @@ export function watchRepoForChanges(session: RepositorySession, options: WatchRe
     }, debounceMs);
   }
 
-  // Folders git ignores, filled in after start-up and replaced when the rules change. The watcher reads
-  // `ignorePaths` on every event (a getter), so a new list takes effect at once
-  let ignoredFolders: readonly string[] = [];
-  let ignoreReloadTimer: ReturnType<typeof setTimeout> | undefined;
-  async function loadIgnoredFolders(): Promise<void> {
-    try {
-      const folders = await session.repository.getIgnoredDirectories();
-      if (!stopped) {
-        ignoredFolders = folders;
-      }
-    } catch {
-      // The list is an optimization: without it nothing is skipped, exactly as before
-    }
-  }
-  function scheduleIgnoreReload(): void {
-    clearTimeout(ignoreReloadTimer);
-    ignoreReloadTimer = setTimeout(() => void loadIgnoredFolders(), IGNORE_RELOAD_MS);
-  }
+  // Folders git ignores, filled in after start-up and read again when the rules change or a new top-level folder
+  // appears. The watcher reads `ignorePaths` on every event (a getter), so a new list takes effect at once. The read
+  // is `background()`: nobody waits for it, and at open it must not queue ahead of the first history page
+  const ignored = new IgnoredFolders({
+    workingDir: session.workingDir,
+    load: () => session.repository.background().getIgnoredDirectories(),
+  });
 
   // OS change notifications, not a polling walk: an idle working tree costs the main process nothing
   const watchTree = options.watchWorkingTree ?? watchWorkingTree;
@@ -127,17 +120,19 @@ export function watchRepoForChanges(session: RepositorySession, options: WatchRe
     session.workingDir,
     {
       get ignorePaths() {
-        return ignoredFolders;
+        return ignored.paths;
       },
     },
     (paths) => {
       if (touchesGitignore(paths)) {
-        scheduleIgnoreReload();
+        ignored.rulesChanged();
       }
+      // A folder the last read could not list (`dist/` made by a build that started after open) asks for another read
+      ignored.noteBatch(paths);
       notifyChanged(touchesGitmodules(paths) ? "config" : "worktree");
     },
   );
-  void loadIgnoredFolders();
+  ignored.start();
 
   // The git dirs are found asynchronously (a linked worktree's `.git` is a pointer file): everything that
   // needs the watcher goes through `started`
@@ -161,7 +156,7 @@ export function watchRepoForChanges(session: RepositorySession, options: WatchRe
       {
         ...(options.fallbackPollMs === undefined ? {} : { fallbackPollMs: options.fallbackPollMs }),
         // `.git/info/exclude` is the other place ignore rules live
-        onExcludeChanged: scheduleIgnoreReload,
+        onExcludeChanged: () => ignored.rulesChanged(),
       },
     );
     gitDirWatcher.setPollingEnabled(windowVisible);
@@ -171,18 +166,30 @@ export function watchRepoForChanges(session: RepositorySession, options: WatchRe
     stop: () => {
       stopped = true;
       clearTimeout(timer);
-      clearTimeout(ignoreReloadTimer);
+      ignored.stop();
       stopWorkingTree();
       gitDirWatcher?.stop();
     },
     checkNow: async () => {
       await started;
-      if (gitDirWatcher === undefined || stopped) {
+      if (stopped) {
         return false;
       }
       isChecking = true;
       try {
-        return await gitDirWatcher.checkNow();
+        const gitDirDiffered = gitDirWatcher === undefined ? false : await gitDirWatcher.checkNow();
+        // The git dir has a snapshot to compare, the working tree has none: a file saved while the OS watcher was not
+        // looking (a network or shared drive, the polling fallback, a sleep) is only found by asking git. One status
+        // per check. When the git dir differed, its own event (any reason reloads the status) already covers this one
+        if (!gitDirDiffered) {
+          if (paused) {
+            // A parked repository wakes nothing: the check is held with the rest and delivered on `resume`
+            heldReason = strongestReason(heldReason, "worktree");
+          } else {
+            notifyNow("worktree");
+          }
+        }
+        return gitDirDiffered;
       } finally {
         isChecking = false;
       }

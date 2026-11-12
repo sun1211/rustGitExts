@@ -1,6 +1,7 @@
 export * from "./askpass-bridge.js";
 export * from "./git-dir-watcher.js";
 export * from "./git-discovery.js";
+export * from "./ignored-folders.js";
 export * from "./iconv-text-codec.js";
 export * from "./node-clock-and-log.js";
 export * from "./node-file-system.js";

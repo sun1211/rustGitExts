@@ -43,9 +43,9 @@ Regenerate after adding/editing cards: `python3 docs/plan/01-master-parity/tools
 | R2-02 | `GitDirWatcher`: event-driven `.git` watching, with reasons | NODE | M | local-any | R2-01 | in-review | claude-cli |  | also compares with the start snapshot when the settle window ends |
 | R2-03 | Use `GitDirWatcher` in both apps; resume and visibility | DESK | M | local-mac | R2-02 | in-review | claude-cli |  |  |
 | R2-04 | Queries reload only when their answer can change | DESK | M | any | R2-01, R2-03 | in-review | claude-cli |  | save 13 → 1 git process |
-| R2-05 | Focus checks for changes instead of reloading everything | DESK | S | any | R2-03 | in-review | claude-cli |  | focus 14 → 0 git processes |
+| R2-05 | Focus checks for changes instead of reloading everything | DESK | S | any | R2-03 | in-review | claude-cli |  | focus 14 → 0.4 git processes (one status per 5 s) |
 | R2-06 | Same answer, same object: no re-render when nothing changed | CORE-F | S | any | R2-01 | in-review | claude-cli |  |  |
-| R2-07 | The working-tree watcher ignores git-ignored folders | NODE | M | local-any | R2-02 | in-review | claude-cli |  |  |
+| R2-07 | The working-tree watcher ignores git-ignored folders | NODE | M | local-any | R2-02 | in-review | claude-cli |  | build: 130 → 4 git processes when `dist/` is created after open, 130 → 0 when it existed; re-read on a new top-level folder |
 
 ## phase-r3-history-grid
 

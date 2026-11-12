@@ -217,20 +217,23 @@
 - **Creates / modifies:** `apps/desktop/src/main/service-map.ts` (`checkRepoNow`); `apps/desktop/src/main/index.ts` (pass the watcher map to the service map); `apps/desktop/src/renderer/services.ts` (typing); `browse-window.tsx`; `apps/desktop/e2e/perf-counts.test.ts` (focus case).
 - **Steps:**
   1. **`checkRepoNow()` (service-map):** it calls `checkNow()` on the current session's watcher and
-     returns whether something changed. When something changed, the watcher already raised
-     `repoChanged` with the right reason, so the queries reload through the normal path.
+     returns whether the git dir changed. When it did, the watcher already raised `repoChanged` with the
+     right reason, so the queries reload through the normal path. When it did not, `checkNow()` raises one
+     `worktree` event (one `git status`): the working tree has no snapshot to compare, and a file the OS
+     watcher missed (network or shared drive, VM folder, polling fallback, sleep) would otherwise show only
+     on Refresh. While the repository is paused (a background tab) the event is held until `resume`.
   2. **`browse-window.tsx`:** the `focus` listener calls `desktopServices.checkRepoNow()` instead of
      `refreshRef.current()`. It is throttled: at most one call per `FOCUS_CHECK_MIN_INTERVAL_MS =
      5000`. Comment why: the watchers already caught what changed while the window was in the
      background; this is only a backstop for missed events.
   3. **Unchanged:** the toolbar Refresh, ⌘R, F5 and the View menu keep `refreshAndFocusHead`.
   4. **Pin the count:** add a `perf-counts` case. Focus the window 3 times with no change and assert
-     0 new git processes. The throttle and the stat snapshot need no git.
+     exactly one new `git status` (the throttle lets one check through; the stat snapshot needs no git).
 - **Acceptance:**
-  - [ ] `perf-counts` focus case: 0 git processes for 3 focuses with nothing changed.
+  - [ ] `perf-counts` focus case: one `git status` for 3 focuses with nothing changed.
   - [ ] e2e `refresh-fetch-and-focus` and `auto-refresh` pass unchanged.
   - [ ] Test: a commit made in a terminal while the watcher is paused (simulate a missed event) appears after focus.
-  - [ ] R0 `focus` A/B: ~12 → 0 git processes per focus.
+  - [ ] R0 `focus` A/B: ~12 → ≤ 1 git process per focus (the plan's gate in README §5: ≤ 1).
 - **Verify:** `pnpm --filter @gitext/desktop test:e2e -- perf-counts refresh-fetch-and-focus auto-refresh`.
 - **Out of scope:** the re-render that a real change causes (R2-06, R3).
 
@@ -282,11 +285,17 @@
      path segments. `NativeFileWatcher` drops an event whose path starts with one of them. The
      existing `ignore` (names) keeps working.
   3. **`watchRepoForChanges`:**
-     - after the watcher starts, run `getIgnoredDirectories()` in the background;
+     - after the watcher starts, run `getIgnoredDirectories()` in the background (through
+       `repository.background()`, so it queues behind the first history page at open);
      - pass the result to the working-tree watcher;
      - re-run it (debounced 2 s) when a batch contains a path ending in `.gitignore`, or
-       `.git/info/exclude` changes.
+       `.git/info/exclude` changes, **or when a batch names a top-level folder that did not exist at the
+       last read** (`ls-files --directory` only lists folders that exist, so a `dist/` or `target/` made
+       by a build that started after the repository was opened is otherwise never skipped). One read per
+       new folder name, not per event.
      Until the first result, nothing is ignored, so the behavior is the same as today.
+     The logic is shared in `packages/node/src/ignored-folders.ts` (`IgnoredFolders`), used by both apps.
+     Folders deeper than the top level that appear after open are picked up at the next rules change.
   4. **Linux note, in a code comment:** recursive `fs.watch` still registers the ignored folders with
      inotify. This card removes the git processes they trigger, not the inotify watches. Track a
      per-directory watcher as a follow-up only if R0 shows `ENOSPC` fallbacks.
@@ -294,6 +303,7 @@
   - [ ] Core test: parser on a fixture output (folders kept, files dropped, cap applied).
   - [ ] Node test: an event under `dist/` is dropped when `dist/` is in `ignorePaths`; `distribution/x` is not (segment match).
   - [ ] Desktop test: after the ignored list loads, writing `dist/a.js` causes no notification; writing a tracked file does; editing `.gitignore` re-reads the list.
-  - [ ] R0 `build` A/B: writes under `dist/` cause 0 git processes.
+  - [ ] Unit + desktop/VS Code tests: a top-level folder created after open makes one (debounced) re-read and its later writes are skipped; a folder that existed at open, a path of one segment and `.git` make none; the read goes through `background()`.
+  - [ ] R0 `build` A/B: writes under `dist/` cause 0 git processes when `dist/` existed at open, and one status per burst until the re-read (about 2 s) when the build creates it.
 - **Verify:** `pnpm --filter @gitext/core test -- ignored`; `pnpm --filter @gitext/node test -- native-file-watcher`; `pnpm --filter @gitext/desktop test -- repo-watcher`.
 - **Out of scope:** `core.fsmonitor` / untracked cache (README §2 non-goals).
