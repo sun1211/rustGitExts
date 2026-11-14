@@ -122,8 +122,8 @@ apps/vscode/
 └── test/
     ├── unit/               ← vitest; host logic with a `vscode` module fake; shared helpers
     ├── webview/            ← vitest + jsdom + Testing Library; webview screens over a fake transport
-    ├── integration/        ← @vscode/test-cli + @vscode/test-electron; real VS Code + fixture repos
-    └── e2e/                ← WebdriverIO + wdio-vscode-service; webview smoke flows
+    ├── integration/        ← @vscode/test-cli (Mocha inside VS Code's extension host); real VS Code + fixture repos
+    └── e2e/                ← Playwright `_electron` drives the real VS Code window (see Q6); `test/README.md` explains the four layers
 ```
 
 Boundary rules added to `.dependency-cruiser.cjs` (V0-03, append-only):
@@ -202,7 +202,7 @@ V0-* ─► V1-01 ─► V1-02 ─┬─► V2-* (native)    ─┐
 | Q3 | License | GPL-3.0, same as the repo (architect §2.2); Marketplace allows it. Confirm | owner |
 | Q4 | Default keybindings | Few defaults that do not clash with VS Code (`contributions-spec.md` §5): everything else is unbound but available in Keyboard Shortcuts | owner |
 | Q5 | Telemetry | None in v1 (respect `vscode.env.isTelemetryEnabled` if ever added) | owner |
-| Q6 | Webview E2E tool | `wdio-vscode-service` for a small smoke set; most coverage via webview component tests + host integration tests | owner |
+| Q6 | Webview E2E tool | ~~`wdio-vscode-service`~~ **Playwright `_electron`** (the owner pointed V6-03 at the ViewDocs extension's suite, which uses it): the real window is driven through the page, plus a file-based control channel for what Playwright cannot reach. Host behaviour is covered by `@vscode/test-cli` integration tests, screens by webview component tests | decided |
 
 ## 8. Risks
 

@@ -24,7 +24,7 @@ Regenerate after adding/editing cards: `python3 docs/plan/01-master-parity/tools
 | V0-03 | Scaffold `apps/vscode`, boundary rules and isolation guard | INFRA | M | any | V0-02 | in-review | claude-cloud |  | apps/vscode scaffold, boundary rules, isolation guard (+ tests). No LICENSE file yet (Q3) |
 | V0-04 | Build: esbuild host and webview bundles, dev launch | INFRA | M | local-any | V0-02, V0-03 | in-review | claude-cloud |  | esbuild host (cjs) + webview (iife) bundles, F5 launch config, VSIX builds. F5 not yet exercised in a real VS Code |
 | V0-05 | `PostMessageTransport` for host and webview | PROTO-APP | S | any | V0-03 | in-review | claude-cloud |  | shared PostMessageTransport used by host and webview; round-trip tested |
-| V0-06 | Test harnesses: `vscode` fake, webview tests, integration runner, fixture repos | QA | M | local-any | V0-03 | in-progress | claude-cloud |  | Done: vscode fake, jsdom webview tests, real-git fixtures. Missing: @vscode/test-cli integration runner |
+| V0-06 | Test harnesses: `vscode` fake, webview tests, integration runner, fixture repos | QA | M | local-any | V0-03 | in-review | claude-cli |  | vscode fake, jsdom webview tests, real-git fixtures, and the @vscode/test-cli integration runner (36 tests in a real VS Code: `pnpm --filter ./apps/vscode test:integration`); see test/README.md. Not in CI yet |
 | V0-07 | Vertical slice: "hello repo" webview | VSC + UI | S | local-any | V0-04, V0-05, V0-06 | in-review | claude-cloud |  | Superseded by the full Browse panel |
 
 ## phase-v1-host-engine
@@ -107,7 +107,7 @@ Regenerate after adding/editing cards: `python3 docs/plan/01-master-parity/tools
 |---|---|---|---|---|---|---|---|---|---|
 | V6-01 | VSIX packaging | INFRA | M | local-any | V0-04 | in-progress | claude-cloud |  | VSIX builds (pnpm vscode:package); needs LICENSE, final publisher |
 | V6-02 | CI workflow for the extension | INFRA | M | any | V0-03, V0-06 | in-progress | claude-cloud |  | .github/workflows/vscode.yml: isolation, test (ubuntu, macOS), package; Windows not yet |
-| V6-03 | Webview E2E smoke suite | QA | L | local-any | V3-02, V4-01, V6-01 | todo |  |  |  |
+| V6-03 | Webview E2E smoke suite | QA | L | local-any | V3-02, V4-01, V6-01 | in-progress | claude-cli |  | Playwright `_electron` instead of WebdriverIO (Q6): 76 tests in 8 specs (`pnpm --filter ./apps/vscode test:e2e`, `--vsix`, `--visual`). Covered: browse, select, diff, commit and amend through the prompts, fetch/pull/push, force-push and reset confirmations, conflict abort, reload restores the panel. Not covered: pull with a credential prompt, interactive rebase, resolving a conflict, settings page (none yet), line staging (not built). Not in CI yet |
 | V6-04 | Performance budgets | QA | M | local-any | V3-03, V3-08 | todo |  |  |  |
 | V6-05 | Accessibility and keyboard | QA + UI | M | local-any | V3-*, V4-* | todo |  |  |  |
 | V6-06 | Remote development pass | QA | M | local-any | V6-01 | todo |  |  |  |
