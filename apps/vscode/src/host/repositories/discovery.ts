@@ -15,6 +15,23 @@ export interface DiscoveryOptions {
   readonly signal?: AbortSignal;
 }
 
+/**
+ * The settings whose change re-runs discovery (what is listed, or whether the status bar shows it). Each is named in full:
+ * VS Code matches a section by whole dotted segments, so `affectsConfiguration("gitext.repositoryScan")` is false for
+ * `gitext.repositoryScanMaxDepth` and `gitext.repositoryScanIgnoredFolders` (they are not "inside" a section of that name).
+ */
+export const REPOSITORY_LIST_SETTINGS = [
+  "gitext.statusBar.enabled",
+  "gitext.repositoryScanMaxDepth",
+  "gitext.repositoryScanIgnoredFolders",
+  "gitext.repositoryListSource",
+] as const;
+
+/** Whether a configuration change touches a setting in `REPOSITORY_LIST_SETTINGS`. */
+export function affectsRepositoryList(event: { affectsConfiguration(section: string): boolean }): boolean {
+  return REPOSITORY_LIST_SETTINGS.some((setting) => event.affectsConfiguration(setting));
+}
+
 export interface DiscoveredRepository {
   readonly path: string;
   readonly name: string;

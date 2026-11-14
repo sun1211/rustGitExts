@@ -23,10 +23,17 @@ export class StatusBar {
     this.operation.backgroundColor = new vscode.ThemeColor("statusBarItem.warningBackground");
   }
 
+  /** What each item shows now, `undefined` while it is hidden (an end-to-end run compares this with the real status bar). */
+  private shown: { branch: string | undefined; operation: string | undefined } = {
+    branch: undefined,
+    operation: undefined,
+  };
+
   update(state: BrowseStateModel, enabled: boolean): void {
     if (!enabled || state.activeRepo === undefined) {
       this.branch.hide();
       this.operation.hide();
+      this.shown = { branch: undefined, operation: undefined };
       return;
     }
     this.branch.text = branchItemText(state);
@@ -39,6 +46,12 @@ export class StatusBar {
       this.operation.text = operationText;
       this.operation.show();
     }
+    this.shown = { branch: this.branch.text, operation: operationText };
+  }
+
+  /** The text of the visible items (see `shown`). */
+  texts(): { readonly branch: string | undefined; readonly operation: string | undefined } {
+    return this.shown;
   }
 
   dispose(): void {

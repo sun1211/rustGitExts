@@ -119,6 +119,12 @@ export enum StatusBarAlignment {
   Left = 1,
   Right = 2,
 }
+export enum ConfigurationTarget {
+  Global = 1,
+  Workspace = 2,
+  WorkspaceFolder = 3,
+}
+
 export enum ProgressLocation {
   Notification = 15,
 }
@@ -246,11 +252,27 @@ export function resetVscodeFake(): void {
   fake.state = new State();
 }
 
-function configurationFor(section: string): { get<T>(key: string, fallback?: T): T | undefined } {
+function configurationFor(section = ""): {
+  get<T>(key: string, fallback?: T): T | undefined;
+  update(key: string, value: unknown, target?: unknown): Promise<void>;
+} {
+  const qualified = (key: string): string => (section === "" ? key : `${section}.${key}`);
   return {
     get: <T>(key: string, fallback?: T): T | undefined => {
-      const value = fake.state.config[`${section}.${key}`];
+      const value = fake.state.config[qualified(key)];
       return (value === undefined ? fallback : value) as T | undefined;
+    },
+    // Like VS Code: the value is stored, then listeners hear which key changed (a section matches by whole dotted segments)
+    update: async (key: string, value: unknown): Promise<void> => {
+      const changed = qualified(key);
+      if (value === undefined) {
+        delete fake.state.config[changed];
+      } else {
+        fake.state.config[changed] = value;
+      }
+      fake.state.configListeners.fire({
+        affectsConfiguration: (asked: string) => changed === asked || changed.startsWith(`${asked}.`),
+      });
     },
   };
 }
@@ -372,6 +394,19 @@ export function makePanel(viewType: string, title: string, options: Record<strin
   const received = new EventEmitter<unknown>();
   const viewState = new EventEmitter<{ webviewPanel: FakePanel }>();
   const disposed = new EventEmitter<void>();
+  const webview: FakePanel["webview"] = {
+    html: "",
+    options: {},
+    cspSource: "vscode-webview://fake",
+    posted: [],
+    asWebviewUri: (uri) => Uri.from({ scheme: "vscode-webview", path: uri.path }),
+    postMessage: async (message) => {
+      webview.posted.push(message);
+      return true;
+    },
+    onDidReceiveMessage: (listener) => received.event(listener),
+    receive: (message) => received.fire(message),
+  };
   const panel: FakePanel = {
     viewType,
     options,
@@ -380,18 +415,12 @@ export function makePanel(viewType: string, title: string, options: Record<strin
     active: true,
     visible: true,
     disposed: false,
-    webview: {
-      html: "",
-      options: {},
-      cspSource: "vscode-webview://fake",
-      posted: [],
-      asWebviewUri: (uri) => Uri.from({ scheme: "vscode-webview", path: uri.path }),
-      postMessage: async (message) => {
-        panel.webview.posted.push(message);
-        return true;
-      },
-      onDidReceiveMessage: (listener) => received.event(listener),
-      receive: (message) => received.fire(message),
+    // Like VS Code (`assertNotDisposed`): merely reading `webview` on a disposed panel throws, synchronously
+    get webview() {
+      if (panel.disposed) {
+        throw new Error("Webview is disposed");
+      }
+      return webview;
     },
     reveal: () => undefined,
     onDidChangeViewState: (listener) => viewState.event(listener),

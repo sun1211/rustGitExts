@@ -12,7 +12,7 @@ import { OperationRunner } from "./services/operation-runner.js";
 import { CredentialPrompter } from "./composition/credential-prompter.js";
 import { createHostServices, GitNotFoundError, type HostServices } from "./composition/create-services.js";
 import { Emitter } from "./events.js";
-import { REPOSITORY_SCAN_DEFAULT_DEPTH, discoverRepositoriesDetailed } from "./repositories/discovery.js";
+import { REPOSITORY_SCAN_DEFAULT_DEPTH, affectsRepositoryList, discoverRepositoriesDetailed } from "./repositories/discovery.js";
 import { openFolderAsRepositories } from "./repositories/open-folder.js";
 import { createFocusCheck } from "./repositories/focus-check.js";
 import { stateScopeFor, toRepoChangedPayload } from "./repositories/repo-change.js";
@@ -35,6 +35,8 @@ import { buildGitextQuery, GITEXT_SCHEME } from "./workbench/uri-codec.js";
 import { registerCommands } from "./workbench/register-commands.js";
 import { RepositoriesTreeProvider } from "./workbench/repositories-view.js";
 import { StatusBar } from "./workbench/status-bar.js";
+import { recordOutput } from "./testing/output-recorder.js";
+import type { GitExtTestApi } from "./testing/test-api.js";
 import { VsCodeCommandUi, VsCodeOperationUi, VsCodePromptUi } from "./workbench/vscode-ui.js";
 import {
   HOST_EVENTS,
@@ -49,9 +51,21 @@ const SECRET_PREFIX = "gitext.credential:";
 /** Coalesces bursts of repository events (a checkout touches HEAD, refs, index) into one state refresh. */
 const STATE_DEBOUNCE_MS = 120;
 
+/** What differs in an end-to-end run (`GITEXT_E2E=1`): the output channel is recorded and links are noted, not opened. */
+export interface ExtensionHostOptions {
+  readonly e2e?: boolean;
+}
+
 export class ExtensionHost implements vscode.Disposable {
   private readonly context: vscode.ExtensionContext;
   private readonly output: vscode.LogOutputChannel;
+  private readonly options: ExtensionHostOptions;
+  /** The recorded output lines of an end-to-end run; `undefined` in a user's window (nothing is copied). */
+  private readonly recordedLines: (() => readonly string[]) | undefined;
+  /** Every context key set so far, by name (read by the end-to-end probe). */
+  private readonly contextKeys = new Map<string, unknown>();
+  /** URLs the webview asked the host to open (kept so an end-to-end run can check them). */
+  private readonly openedUrls: string[] = [];
   private readonly disposables: vscode.Disposable[] = [];
   private readonly events = new Emitter<HostEvent>();
   private readonly statusBar = new StatusBar();
@@ -75,9 +89,14 @@ export class ExtensionHost implements vscode.Disposable {
   /** The Browse grid's selection, primary first: what palette commands and keybindings act on. */
   private selection: readonly string[] = [];
 
-  constructor(context: vscode.ExtensionContext) {
+  constructor(context: vscode.ExtensionContext, options: ExtensionHostOptions = {}) {
     this.context = context;
-    this.output = vscode.window.createOutputChannel("GitExt", { log: true });
+    this.options = options;
+    const channel = vscode.window.createOutputChannel("GitExt", { log: true });
+    // Only an end-to-end run keeps a copy of the channel: it is how the run checks that no secret is ever logged
+    const recording = options.e2e === true ? recordOutput(channel) : undefined;
+    this.output = recording?.channel ?? channel;
+    this.recordedLines = recording?.lines;
   }
 
   async start(): Promise<void> {
@@ -129,7 +148,23 @@ export class ExtensionHost implements vscode.Disposable {
   }
 
   private setContext(key: string, value: unknown): void {
+    this.contextKeys.set(key, value);
     void vscode.commands.executeCommand("setContext", key, value);
+  }
+
+  /** Read-only state for an end-to-end run (see `testing/test-api.ts`); the caller exposes it only when `GITEXT_E2E=1`. */
+  testApi(): GitExtTestApi {
+    return {
+      repositories: () => (this.registry?.repos ?? []).map((repo) => ({ path: repo.path, name: repo.name })),
+      activeRepository: () => this.registry?.activeRepo,
+      browseOpen: () => this.panel?.isOpen ?? false,
+      browseState: () => this.lastState,
+      selection: () => this.selection,
+      statusBar: () => this.statusBar.texts(),
+      contextKeys: () => Object.fromEntries(this.contextKeys),
+      logLines: () => this.recordedLines?.() ?? [],
+      openedUrls: () => [...this.openedUrls],
+    };
   }
 
   private async createServices(): Promise<void> {
@@ -243,7 +278,11 @@ export class ExtensionHost implements vscode.Disposable {
         this.selection = ids;
       },
       openExternal: async (url) => {
-        await vscode.env.openExternal(vscode.Uri.parse(url));
+        this.openedUrls.push(url);
+        // An end-to-end run must not start a browser on the machine it runs on: the URL is noted and that is all
+        if (this.options.e2e !== true) {
+          await vscode.env.openExternal(vscode.Uri.parse(url));
+        }
       },
     });
     this.panel = new BrowsePanelManager({
@@ -279,11 +318,7 @@ export class ExtensionHost implements vscode.Disposable {
         (state) => focusCheck(state.focused),
       ),
       vscode.workspace.onDidChangeConfiguration((event) => {
-        if (
-          event.affectsConfiguration("gitext.statusBar") ||
-          event.affectsConfiguration("gitext.repositoryScan") ||
-          event.affectsConfiguration("gitext.repositoryListSource")
-        ) {
+        if (affectsRepositoryList(event)) {
           void this.discover();
         }
       }),

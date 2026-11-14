@@ -30,6 +30,11 @@ export class BrowsePanelManager implements vscode.WebviewPanelSerializer {
     this.deps = deps;
   }
 
+  /** Whether the panel exists in this window (open, in front or behind another tab). */
+  get isOpen(): boolean {
+    return this.panel !== undefined;
+  }
+
   /** Reveals the panel, creating it on first use. */
   show(): void {
     if (this.panel !== undefined) {
@@ -76,8 +81,18 @@ export class BrowsePanelManager implements vscode.WebviewPanelSerializer {
     panel.iconPath = vscode.Uri.joinPath(this.deps.extensionUri, "media", "gitext.svg");
     panel.webview.html = this.html(panel.webview);
 
+    // Set the moment VS Code reports the tab closed. From then on even reading `panel.webview` throws ("Webview is disposed")
+    let isDisposed = false;
     const transport = createPostMessageTransport({
-      post: (message) => void panel.webview.postMessage(message),
+      post: (message) => {
+        // A reply can be ready after the tab was closed (the answer to a request that was still running): nobody is left to read it, and
+        // touching the disposed panel would throw inside the request handler, where nothing catches it
+        if (isDisposed) {
+          return;
+        }
+        // The post can also be refused after the fact (the other process already let the webview go): dropped for the same reason
+        void Promise.resolve(panel.webview.postMessage(message)).catch(() => undefined);
+      },
       listen: (handler) => {
         const subscription = panel.webview.onDidReceiveMessage(handler);
         return () => subscription.dispose();
@@ -102,6 +117,7 @@ export class BrowsePanelManager implements vscode.WebviewPanelSerializer {
     this.deps.onFocusChanged(panel.active);
 
     panel.onDidDispose(() => {
+      isDisposed = true;
       stopServing();
       stopEvents();
       focus.dispose();

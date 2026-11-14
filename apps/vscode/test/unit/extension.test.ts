@@ -16,6 +16,8 @@ import { fake, resetVscodeFake, Uri, type FakePanel } from "../support/vscode-fa
 
 let fixture: Fixture;
 
+const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
+
 function makeContext(): ExtensionContext & { subscriptions: { dispose(): void }[] } {
   const memento = new Map<string, unknown>();
   const secrets = new Map<string, string>();
@@ -212,6 +214,25 @@ describe("Browse panel", () => {
     const panel = fake.state.panels[0] as FakePanel;
     return { panel, ...connectWebview(panel) };
   }
+
+  it("leaves no unhandled rejection when the tab is closed while the host is still answering it", async () => {
+    // Regression: the host's `post` was `void panel.webview.postMessage(...)`, so a reply (or event) posted after the tab went away rejected with
+    // "Webview is disposed" and nobody handled it; VS Code's extension host logs that as "rejected promise not handled"
+    const { panel, services } = await openBrowse();
+    const unhandled: unknown[] = [];
+    const listener = (reason: unknown): void => void unhandled.push(reason);
+    process.on("unhandledRejection", listener);
+    try {
+      // The request is read from git, so its answer is posted after the panel is gone
+      const pending = services.getState().catch(() => undefined);
+      panel.dispose();
+      await Promise.race([pending, sleep(600)]);
+      await sleep(200);
+    } finally {
+      process.off("unhandledRejection", listener);
+    }
+    expect(unhandled).toEqual([]);
+  });
 
   it("creates one panel with scripts, retained context and a locked-down resource root, and a strict CSP", async () => {
     const { panel } = await openBrowse();
