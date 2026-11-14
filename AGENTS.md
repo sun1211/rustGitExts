@@ -1,45 +1,33 @@
 # GitExt: quick reference for AI agents
 
-Rebuilding Git Extensions (WinForms/.NET, Windows-only) as **GitExt**: one shared `@gitext/core`
-plus separate desktop (Electron), web, agent, and mobile apps. Full design: `docs/architect.md`.
-Rules: `docs/convention.md`. Plans and task cards: `docs/plan/` (`01-master-parity/` = the main plan, `02-mac-native/` = the macOS-native refinement).
+<!-- AGENTS.md is a byte-for-byte copy of this file: edit CLAUDE.md, then `cp CLAUDE.md AGENTS.md`. -->
 
-## Non-negotiable rules
+Read `docs/convention.md` (rules), `docs/architect.md` (design) and `docs/plan/01-master-parity/AGENT_PROTOCOL.md`
+(applies to every plan) before changing code.
 
-1. All non-UI functionality lives in `@gitext/core`. Apps compose core; they never reimplement git
-   logic (convention §0.1).
-2. Git runs only through `core/git/commands` (`ArgumentBuilder`) + a `GitRunner`/engine that core
-   owns. No app or UI spawns `git` or builds argv itself (§0.2, §11).
-3. Never lose user work: auto-stash, force-with-lease, confirmation rules, abort paths live in core
-   and cannot be bypassed by UI (§0.3, §11.4).
-4. Dependencies point one way: `core ← protocol/react ← ui-dom ← apps/*` (§0.4, §6). `core` never
-   imports React, DOM, Node built-ins, Electron, or native modules.
-5. **No inline conditions in JSX** — no ternary, `&&`, `||`, `??`, or IIFE deciding what renders.
-   Use a named `render*/get*/is*` helper instead (§8). Example:
-   ```tsx
-   // ❌ {isEnabled ? <Badge/> : ""}
-   // ✅ {renderBadge(isEnabled)}
-   ```
-6. Explain non-trivial logic inline, not only in the header JSDoc: every guard, argv choice, parser
-   rule, and workaround gets a short comment where it happens (§7.1). Example:
-   ```ts
-   // Nothing staged and not amending → nothing to commit
-   if (!hasStagedChanges && !options.amend) return { kind: "no-changes" };
-   ```
-7. Credentials and repository content never appear in logs, crash reports, or telemetry (§13).
-8. `undefined`, never `null`, in app code. No TS `enum`. No default exports (except allowed entry
-   files). Explicit `.js` extension on relative imports.
+## Core rules
 
-## Commands
+1. Non-UI logic lives in `@gitext/core`; git runs only through `core/git/commands` + a core `GitRunner`, never `shell: true` (§0, §11).
+2. Never lose user work: auto-stash, force-with-lease, confirmations and abort paths live in core, not UI (§11.4).
+3. No credentials or repository content in logs, crash reports or telemetry (§13).
+4. **No inline conditions in JSX**: `{a ? <X/> : ""}` → `{renderX(a)}` (§8).
+5. **Comment every step as you write it**: guards, branches, argv, parser rules, regex, workarounds (§7.1).
+   No script checks this yet; reviewers reject uncommented logic.
+6. Commits: Conventional Commits, **no `Co-Authored-By:` or AI trailer** (§17.1).
+7. **Keep E2E reports in sync:** when you add, change, remove or re-run an E2E, integration, visual or perf test case, update its
+   entry in the matching report (`apps/desktop/e2e/E2E-REPORT.md`, `apps/vscode/test/e2e/E2E-REPORT.md`,
+   `apps/vscode/test/integration/INTEGRATION-REPORT.md`) and record the latest result (pass/fail, date).
 
-- `pnpm i` — install
-- `pnpm check` — boundaries + typecheck + lint + test
-- `pnpm --filter <pkg> test` — unit tests of one package
-- `pnpm --filter @gitext/core test:browser` — core in Chromium
-- `pnpm boundaries` — dependency-cruiser only
-- `pnpm lint:render` — only the §8 rendering rule
+## Traps
 
-## Before any task
+- Original source `$ORIG` = `docs/researchs/gitextension_origin_windows/` at HEAD `a4d51838f5`: read-only, cite by
+  type/member.
 
-Read `docs/plan/01-master-parity/AGENT_PROTOCOL.md` (it applies to both plans). Original app reference: `docs/researchs/gitextension_origin_windows/`
-(cited as `$ORIG`), HEAD `a4d51838f5`, and `docs/researchs/gitextensions-electron-migration-research.md`.
+## How to answer
+
+Address the specific point directly; skip unrelated or long background explanations. Lead with **what can go wrong
+and what should be done about it**, with just enough context that someone new to the code can follow.
+
+## Before finishing
+
+`pnpm check` (includes tests).

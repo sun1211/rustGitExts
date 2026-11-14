@@ -337,7 +337,7 @@ async commit(options: CommitOptions, signal?: AbortSignal): Promise<CommitResult
 }
 ```
 
-**Enforcement:** it's part of the PR review checklist (§17). A PR that adds non-trivial logic (multi-step flows, guards, parsers, regexes, git argv, concurrency) without step comments is sent back. `CLAUDE.md` repeats this rule so AI-generated code follows it too.
+**Enforcement:** it's part of the PR review checklist (§17). A PR that adds non-trivial logic (multi-step flows, guards, parsers, regexes, git argv, concurrency) without step comments is sent back. `CLAUDE.md` and `AGENTS.md` repeat this rule so AI-generated code follows it too.
 
 **Review threshold (a measurable floor, for new and changed code):** every function whose body spans **6 or more lines** has at least `floor(lines / 10) + 1` inline comment lines inside it. Tests count too, and a header JSDoc does not. This is a floor, not a target: a short function with a tricky guard still needs its comment. No script checks it in this repo yet, so reviewers apply it by hand.
 
@@ -665,6 +665,9 @@ Repositories are unbounded input (a history can have millions of commits, a diff
 - Bug fixes add a regression test in the lowest layer where the bug lives.
 - Unit tests make no network calls and run no git. Real git runs only in `test/integration/`, each in its own temp dir, with `HOME`/`GIT_CONFIG_GLOBAL` isolated.
 - Every L3 flow of the original (`copilot-docs/L3-flows/*.md`) has at least one service test and one E2E scenario before its phase is marked done.
+- **Test hooks are designed in, not bolted on:** env switches and fakes that E2E needs (fixture repositories, a fake
+  `GitRunner`, a data dir) are read only in each app's composition root and are inert in packaged builds unless the
+  app is started for E2E.
 
 ---
 
@@ -720,6 +723,9 @@ Every commit follows the [Conventional Commits](https://www.conventionalcommits.
 - **Body** (optional, recommended for core changes): after one blank line, explain **why**, wrapped at 100 characters.
 - **Breaking changes** are marked with `!` or a `BREAKING CHANGE:` footer. Here, a breaking change is anything that changes a Contract (§14), a public package export, or `protocolVersion`.
 - **Footers:** `Refs: <task id>` for plan cards; `Protocol: vN` when the protocol changes; `Plugin-API: changed` when the plugin API changes.
+- **No co-author or AI trailers.** Commit messages contain **no** `Co-Authored-By:` lines, no "Generated with …"
+  lines, and no other trailer or text that attributes the commit to an AI tool or agent. This applies to every
+  author, human or agent. The agent id belongs in `STATUS.md`, handoff notes, and PR descriptions, not in commits.
 
 ---
 
