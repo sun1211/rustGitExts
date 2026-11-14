@@ -17,4 +17,6 @@ test-results/
 .env.*
 !.env.example
 release/
-.claude/
+.claude/*
+# Shared Claude Code hooks (comment check, convention §7.1); everything else under .claude/ stays local
+!.claude/settings.json
