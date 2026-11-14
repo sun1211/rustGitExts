@@ -12,7 +12,7 @@ Read `docs/convention.md` (rules), `docs/architect.md` (design) and `docs/plan/0
 3. No credentials or repository content in logs, crash reports or telemetry (§13).
 4. **No inline conditions in JSX**: `{a ? <X/> : ""}` → `{renderX(a)}` (§8).
 5. **Comment every step as you write it**: guards, branches, argv, parser rules, regex, workarounds (§7.1).
-   No script checks this yet; reviewers reject uncommented logic.
+   A hook checks each edit (`pnpm check:comments`); `tools/comment-baseline.json` may only shrink.
 6. Commits: Conventional Commits, **no `Co-Authored-By:` or AI trailer** (§17.1).
 7. **Keep E2E reports in sync:** when you add, change, remove or re-run an E2E, integration, visual or perf test case, update its
    entry in the matching report (`apps/desktop/e2e/E2E-REPORT.md`, `apps/vscode/test/e2e/E2E-REPORT.md`,

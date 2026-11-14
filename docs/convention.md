@@ -337,9 +337,23 @@ async commit(options: CommitOptions, signal?: AbortSignal): Promise<CommitResult
 }
 ```
 
-**Enforcement:** it's part of the PR review checklist (§17). A PR that adds non-trivial logic (multi-step flows, guards, parsers, regexes, git argv, concurrency) without step comments is sent back. `CLAUDE.md` and `AGENTS.md` repeat this rule so AI-generated code follows it too.
+**Enforcement (not optional).** It is machine-checked by `pnpm check:comments` (`tools/check-comments.mjs`, the same checker as ShareX) at four points:
 
-**Review threshold (a measurable floor, for new and changed code):** every function whose body spans **6 or more lines** has at least `floor(lines / 10) + 1` inline comment lines inside it. Tests count too, and a header JSDoc does not. This is a floor, not a target: a short function with a tricky guard still needs its comment. No script checks it in this repo yet, so reviewers apply it by hand.
+1. **Claude Code:** a PostToolUse hook (`.claude/settings.json`) checks each edited file and feeds violations back.
+2. **Commit:** `.githooks/pre-commit` (installed by `pnpm i` via `prepare`) checks the staged files.
+3. **`pnpm check`:** includes `check:comments` across the whole repo.
+4. **CI:** `.github/workflows/ci.yml` runs `pnpm check`. PR review (§17) still sends back uncommented logic the checker can't see.
+
+**What the checker enforces** (the single source of truth for the threshold):
+
+- Inside a function of 3+ statements, every control-flow statement (`if`, `for`, `for…of/in`, `while`, `do`, `switch`, `try`, `throw`) has a comment on the line above or at the end of its line. A run of one-line statements of the same kind directly after a commented one counts as one step.
+- Every regex literal inside a function has a comment within the four lines above it, at the end of its line, or above the statement that holds it.
+- **Density:** a function of 5+ statements has at least `ceil(statements / 12)` `//` comment lines in its body. A header JSDoc does not count.
+- Tests are checked like any other file. Generated files, `.d.ts`, fixtures and lint fixtures are exempt.
+
+**Baseline:** existing code with too few comments is listed in `tools/comment-baseline.json` (file → allowed violation count, 3,898 in 479 files when the checker landed on 2026-11-14). That file may only shrink: new files and new code have no allowance, and a file you touch should be brought to zero and removed with `node tools/check-comments.mjs --update-baseline`.
+
+The checker is a floor. Guards, argv choices, parser rules and workarounds that are not control-flow statements still need their comment by the table above. `CLAUDE.md` and `AGENTS.md` repeat this rule so AI-generated code follows it too.
 
 ---
 
