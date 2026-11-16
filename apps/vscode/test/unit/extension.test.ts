@@ -111,6 +111,20 @@ describe("manifest", () => {
     expect(manifest.contributes.keybindings.some((item) => item.command === "gitext.browseRepository")).toBe(false);
   });
 
+  it("puts a terminal icon button after Refresh in the Repositories view's title bar", () => {
+    const buttons = manifest.contributes.menus["view/title"] ?? [];
+    const refresh = buttons.find((item) => item.command === "gitext.refresh");
+    const terminal = buttons.find((item) => item.command === "gitext.openTerminal");
+    // Only the `navigation` group shows as an icon button, and the number after `@` sorts the buttons left to right
+    expect(terminal?.group?.startsWith("navigation@")).toBe(true);
+    const order = (group: string | undefined): number => Number(group?.split("@")[1]);
+    expect(order(terminal?.group)).toBeGreaterThan(order(refresh?.group));
+    // Like Refresh, it belongs to this view only and needs a repository to open a terminal in
+    expect(terminal?.when).toBe("view == gitext.repositories && gitext.hasRepo");
+    // Without an icon the toolbar would draw the title as text
+    expect(manifest.contributes.commands.find((item) => item.command === "gitext.openTerminal")?.icon).toBe("$(terminal)");
+  });
+
   it("puts an Open File icon button in the title bar of every editor showing a gitext: document", () => {
     const entry = manifest.contributes.menus["editor/title"]?.find((item) => item.command === "gitext.openFile");
     // A commit diff's right side is a read-only `gitext:` document; a working-tree diff's is the real file, which

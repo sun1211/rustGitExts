@@ -44,9 +44,20 @@ describe("toolbar (design: repo pill, branch pill, filter, Fetch/Push/Commit, Re
     const commit = within(toolbar).getByRole("button", { name: /Commit/ });
     expect(commit.className).toContain("btn-primary");
     expect(within(commit).getByText("3")).toBeTruthy();
-    for (const title of ["Refresh", "Filter options"]) {
+    for (const title of ["Refresh", "Open in terminal", "Filter options"]) {
       expect(within(toolbar).getByTitle(title)).toBeTruthy();
     }
+  });
+
+  it("puts the terminal button right after Refresh, and it opens a terminal through gitext.openTerminal", async () => {
+    const host = await mounted();
+    const toolbar = screen.getByRole("toolbar");
+    // The icon buttons in the order they are drawn, left to right
+    const titles = [...toolbar.querySelectorAll(".btn-icon-sm")].map((button) => button.getAttribute("title"));
+    expect(titles).toEqual(["Refresh", "Open in terminal", "Filter options"]);
+    // The button is named for assistive technology too, as the other icon buttons are
+    fireEvent.click(within(toolbar).getByRole("button", { name: "Open in terminal" }));
+    await waitFor(() => expect(host.spies.runCommand).toHaveBeenCalledWith("gitext.openTerminal"));
   });
 
   it("has no sidebar toggle and no commit count text (both removed by the design review)", async () => {
@@ -63,8 +74,8 @@ describe("toolbar (design: repo pill, branch pill, filter, Fetch/Push/Commit, Re
     expect(toolbar.querySelector(".field-search")).not.toBeNull();
     expect(toolbar.querySelector(".btn-split")).not.toBeNull();
     expect(toolbar.querySelector(".toolbar-sep")).not.toBeNull();
-    // Refresh and Filter options (the utility buttons were removed from the toolbar; their commands stay in the palette)
-    expect(toolbar.querySelectorAll(".btn-icon-sm").length).toBe(2);
+    // Refresh, Open in terminal and Filter options (Reveal and Command log were removed from the toolbar; their commands stay in the palette)
+    expect(toolbar.querySelectorAll(".btn-icon-sm").length).toBe(3);
   });
 
   it("stashes from the Stash button and offers the other stash actions in its menu", async () => {

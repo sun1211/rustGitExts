@@ -2,7 +2,7 @@
  * The Browse toolbar, laid out as the desktop's macOS main toolbar (`toolbars.tsx` `buildMacMainItems`): repo
  * pill, branch pill (whose popover also holds the branch scope, branch filter, reflog and first-parent switches,
  * as the desktop's), then the filter field, Fetch (with Pull in its menu), Push, Commit and Stash, the
- * utilities (Refresh, Reveal in file explorer, Terminal, Command log), the Filter options funnel and Settings.
+ * utilities (Refresh and Terminal; Reveal in file explorer and Command log are palette-only), the Filter options funnel and Settings.
  * Every action is a `gitext.*` command (G4); the filter itself is view state.
  */
 import { useState, type ChangeEvent, type KeyboardEvent, type MouseEvent, type ReactElement } from "react";
@@ -645,8 +645,10 @@ export function Toolbar(props: ToolbarProps): ReactElement {
       <div className="toolbar-sep" />
       {renderBusy(state)}
       {iconButton(props, "Refresh", "refresh", "gitext.refresh")}
+      {/* The terminal button sits right after Refresh: it opens a terminal in the active repository's root folder */}
+      {iconButton(props, "Open in terminal", "terminal", "gitext.openTerminal")}
+      {/* Reveal in file explorer and Command log stay out of the toolbar (their commands are in the palette) */}
       {/* {iconButton(props, "Reveal in file explorer", "reveal", "gitext.revealInOS")} */}
-      {/* {iconButton(props, "Open in terminal", "terminal", "gitext.openTerminal")} */}
       {/* {iconButton(props, "Command log", "log", "gitext.showCommandLog")} */}
       <FilterOptions {...props} />
       {/* <button

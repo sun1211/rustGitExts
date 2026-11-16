@@ -23,7 +23,8 @@ The config (`.vscode-test.mjs`) runs the files in three windows: activation alon
 
 ## Summary
 
-- **Total:** 36 test cases across 7 spec files.
+- **Total:** 37 test cases across 7 spec files.
+- **Latest result:** 2026-11-16: all 37 passed (4 in the activation window, 32 in the main suite, 1 in the source control window).
 - **Setup:** runs in three VS Code windows (activation, main suite, source control), so tests stay isolated.
 - **Weak tests:** none flagged by the review.
 
@@ -75,13 +76,19 @@ The config (`.vscode-test.mjs`) runs the files in three windows: activation alon
 - **Purpose:** Guards the Source Control button and protects against duplicate entries from trailing-separator paths.
 - **Expected output:** Each call activates the right repository and the list still has two entries.
 
-#### 4. [settings] the scan depth and the ignored folders change the repository list, live
+#### 4. [terminal button] Open in Terminal starts a terminal in the root of the active repository, and follows the active repository
+- **Input:** Two repositories; demo-repo active; scripts-repo sits two folders below the workspace folder.
+- **Flow:** 1. Select scripts-repo and wait for it to be active. 2. Run `gitext.openTerminal` and wait for a new terminal. 3. Check its `creationOptions.cwd` is the scripts-repo root and its name is "GitExt". 4. Repeat for demo-repo. 5. Dispose the terminals the test opened.
+- **Purpose:** Guards that the Repositories view's terminal button starts the shell in the active repository's root, whichever repository that is.
+- **Expected output:** One new terminal per run, with the root of the repository that was active.
+
+#### 5. [settings] the scan depth and the ignored folders change the repository list, live
 - **Input:** Default settings; scripts-repo sits two folders deep under `tools`.
 - **Flow:** 1. Set scan depth to 1 and wait until only demo-repo is listed. 2. Set depth back to 5 and wait for two repositories. 3. Ignore the `tools` folder and wait until only demo-repo is listed.
 - **Purpose:** Checks that scan settings take effect without a reload.
 - **Expected output:** The repository list follows each setting change.
 
-#### 5. [settings] the status bar item follows gitext.statusBar.enabled, live
+#### 6. [settings] the status bar item follows gitext.statusBar.enabled, live
 - **Input:** Default settings; status bar item visible.
 - **Flow:** 1. Check the status bar has a branch item. 2. Set `statusBar.enabled` to false and wait for the item to hide. 3. Set it to true and wait for the item to return.
 - **Purpose:** Guards the user's ability to hide and restore the status bar item.

@@ -52,6 +52,30 @@ describe("repositories and Browse", () => {
     assert.equal(api.repositories().length, 2, "a repository was listed twice");
   });
 
+  it("[terminal button] Open in Terminal starts a terminal in the root of the active repository, and follows the active repository", async () => {
+    // Scenario: the Repositories view's terminal button runs `gitext.openTerminal`; scripts-repo is two folders below the workspace folder, so its root is not where a plain terminal starts
+    const api = await activate();
+    const before = new Set(vscode.window.terminals);
+    try {
+      // Each repository in turn: the terminal's start folder is that repository's root
+      for (const root of [scripts, demo]) {
+        await vscode.commands.executeCommand("gitext.selectActiveRepository", root);
+        await untilState(api, (s) => s.activeRepo === root, `${root} to become active`);
+        const known = new Set(vscode.window.terminals);
+        await vscode.commands.executeCommand("gitext.openTerminal");
+        const opened = await until(() => vscode.window.terminals.find((terminal) => !known.has(terminal)), "a terminal to open");
+        assert.equal(String(opened.creationOptions.cwd), root);
+        assert.equal(opened.name, "GitExt");
+      }
+    } finally {
+      // The test leaves no shell running
+      for (const terminal of vscode.window.terminals) {
+        // Only the terminals this test opened
+        if (!before.has(terminal)) terminal.dispose();
+      }
+    }
+  });
+
   it("[settings] the scan depth and the ignored folders change the repository list, live", async () => {
     // Scenario: scripts-repo is two folders deep
     const api = await activate();

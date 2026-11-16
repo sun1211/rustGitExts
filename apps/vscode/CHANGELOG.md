@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.1.1:
+
+- **No separate GitExt icon in the activity bar:** the Repositories list now sits in the **Source Control** view as **GitExt Repositories**, below Changes and Graph. It has the same rows, the same Browse and Refresh buttons and the same "git was not found" and "no repository" messages as before. **Browse** is still one click away from the Source Control toolbar, the Command Palette and `Ctrl/Cmd+Alt+G B`.
+- **Terminal button next to Refresh:** a terminal icon right after the Refresh icon, in the Browse toolbar and in the **GitExt Repositories** title bar, opens a terminal in the root folder of the active repository (the same as `GitExt: Open in Terminal`).
+- **Fix: scan settings now apply at once:** changing `gitext.repositoryScanMaxDepth` or `gitext.repositoryScanIgnoredFolders` did not update the repository list until the next time repositories were searched (a workspace folder change or a reload). The list now updates as soon as the setting changes.
+- **Fix: no error after closing Browse:** a reply that arrived after the Browse tab was closed raised "Webview is disposed" in the GitExt host. The reply is now dropped quietly.
+
 ## 1.1.0:
 
 - **Much less work for each change:** a saved file now costs about one `git status` (it was seven git processes with the panel closed and ten with it hidden; 1.2 now in both cases). A hidden panel gets no messages at all (10 per ten saves before). Nothing runs on a timer while nothing changes: the two-second polling timers are gone (30 ticks a minute before, 0 now).

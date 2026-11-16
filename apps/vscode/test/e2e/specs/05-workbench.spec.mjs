@@ -5,6 +5,26 @@ import { join } from "node:path";
 import { browseFrame, byId, check, click, closeAllEditors, extensionState, MOD, openBrowse, page, paletteCommand, paletteHas, quickInputOpen, quickInputTitle, repos, root, rowIds, runCommandId, selectedRowIds, setUserSettings, shot, suite, test, until, untilFocusSettled, rowOf } from "../lib/harness.mjs";
 
 const manifest = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
+/**
+ * Waits for the terminal a button has just opened, has its shell say where it is, and checks that it names the folder of `repo` (the workspace
+ * folder above the repository has another name). The terminals are killed and the panel closed afterwards, so no shell is left for the next test.
+ */
+const expectTerminalIn = async (repo, shotName) => {
+  await until(async () => (await page().locator(".terminal-wrapper .xterm").count()) > 0, "the terminal to open");
+  await untilFocusSettled();
+  try {
+    const folder = repo.split(/[\\/]/).pop();
+    await page().keyboard.type("pwd");
+    await page().keyboard.press("Enter");
+    await until(async () => ((await page().locator(".terminal-wrapper .xterm-rows").first().textContent().catch(() => "")) ?? "").includes(folder), `the shell to name ${folder}`);
+    await shot(shotName);
+  } finally {
+    // The shell is killed and the panel closed, whether the check passed or not
+    await runCommandId("workbench.action.terminal.killAll");
+    await runCommandId("workbench.action.closePanel");
+  }
+};
+
 /** The theme the webview shows (`data-theme` on its root element). */
 const viewerTheme = (frame) => frame.evaluate(() => document.documentElement.dataset.theme);
 
@@ -35,16 +55,47 @@ await suite("workbench", {}, async () => {
     check(row && /\bC\b/.test(row) && /Command|Ctrl/.test(row), `the Commit row reads "${row}"`);
   });
 
-  await test("the GitExt view container has its Repositories view, and its toolbar buttons open Browse and refresh", async () => {
-    // Scenario: the activity bar's GitExt icon; the view's title buttons (`view/title`)
-    await runCommandId("workbench.view.extension.gitext");
-    await until(async () => (await page().locator(".sidebar .pane-header", { hasText: "Repositories" }).count()) > 0, "the Repositories view");
-    const actions = await page().locator(".sidebar .pane-header .action-label, .sidebar .title-actions .action-label").evaluateAll((els) => els.map((e) => e.getAttribute("aria-label") ?? ""));
+  await test("Source Control has the GitExt Repositories view and no GitExt activity bar icon, and the view's toolbar buttons open Browse and refresh", async () => {
+    // Scenario: the view lives in Source Control (no icon of its own in the activity bar); the view's title buttons (`view/title`)
+    await runCommandId("gitext.repositories.focus");
+    const pane = page().locator(".sidebar .pane", { has: page().locator(".pane-header", { hasText: "GitExt Repositories" }) });
+    await until(async () => (await pane.count()) > 0, "the GitExt Repositories view in Source Control");
+    // The activity bar holds no GitExt entry: the only way to reach the view is through Source Control
+    const activityBar = await page().locator(".activitybar .action-label").evaluateAll((els) => els.map((e) => e.getAttribute("aria-label") ?? ""));
+    check(!activityBar.some((label) => label.startsWith("GitExt")), `the activity bar still has a GitExt icon: ${activityBar.join(", ")}`);
+    check(activityBar.some((label) => label.startsWith("Source Control")), `the activity bar has no Source Control icon: ${activityBar.join(", ")}`);
+    // The buttons are read inside the GitExt pane: Source Control's own panes have title buttons too
+    const actions = await pane.locator(".pane-header .action-label, .title-actions .action-label").evaluateAll((els) => els.map((e) => e.getAttribute("aria-label") ?? ""));
     // (the label carries the key binding after the title: "Browse (⌥⌘G B)")
     check(actions.some((a) => a.startsWith("Browse")), `no Browse button in the view title: ${actions.join(", ")}`);
     check(actions.some((a) => a.startsWith("Refresh")), `no Refresh button in the view title: ${actions.join(", ")}`);
-    await page().locator(`.sidebar .action-label[aria-label^="Browse"]`).first().click();
+    await pane.locator(`.action-label[aria-label^="Browse"]`).first().click();
     await until(async () => (await extensionState()).browseOpen, "Browse to open from the view's button");
+    await closeAllEditors();
+  });
+
+  await test("the Repositories view's terminal button, next to Refresh, opens a terminal in the root of the active repository", async () => {
+    // Scenario: demo-repo is active and sits one folder below the workspace folder, so its root differs from where a plain terminal would start
+    await runCommandId("gitext.repositories.focus");
+    const pane = page().locator(".sidebar .pane", { has: page().locator(".pane-header", { hasText: "GitExt Repositories" }) });
+    await until(async () => (await pane.count()) > 0, "the GitExt Repositories view in Source Control");
+    // The buttons in the order they are drawn: the terminal button comes right after Refresh
+    const actions = await pane.locator(".pane-header .action-label, .title-actions .action-label").evaluateAll((els) => els.map((e) => e.getAttribute("aria-label") ?? ""));
+    const refresh = actions.findIndex((a) => a.startsWith("Refresh"));
+    check(refresh >= 0 && actions[refresh + 1]?.startsWith("Open in Terminal"), `the terminal button does not follow Refresh: ${actions.join(", ")}`);
+    await pane.locator(`.action-label[aria-label^="Open in Terminal"]`).first().click();
+    await expectTerminalIn(repos().demo, "workbench-terminal-button");
+  });
+
+  await test("the Browse toolbar's terminal button, next to Refresh, opens a terminal in the root of the active repository", async () => {
+    // Scenario: Browse is open on demo-repo; the toolbar's icon buttons are Refresh, Open in terminal and Filter options
+    const frame = await openBrowse();
+    const toolbar = frame.getByRole("toolbar");
+    // The icon buttons in the order they are drawn: the terminal button comes right after Refresh
+    const titles = await toolbar.locator(".btn-icon-sm").evaluateAll((els) => els.map((e) => e.getAttribute("title")));
+    check(titles.join() === "Refresh,Open in terminal,Filter options", `the toolbar's icon buttons are ${titles.join(", ")}`);
+    await click(toolbar.getByRole("button", { name: "Open in terminal" }));
+    await expectTerminalIn(repos().demo, "workbench-browse-terminal-button");
     await closeAllEditors();
   });
 

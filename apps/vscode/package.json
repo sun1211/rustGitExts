@@ -2,7 +2,7 @@
   "name": "gitext",
   "displayName": "GitExt",
   "description": "Git Extensions inside VS Code: revision graph, commit details, changed files and safe fetch/pull/push, powered by @gitext/core.",
-  "version": "1.1.0",
+  "version": "1.1.2",
   "publisher": "gitext",
   "license": "GPL-3.0-only",
   "private": true,
@@ -39,20 +39,11 @@
     "virtualWorkspaces": false
   },
   "contributes": {
-    "viewsContainers": {
-      "activitybar": [
-        {
-          "id": "gitext",
-          "title": "GitExt",
-          "icon": "media/gitext.svg"
-        }
-      ]
-    },
     "views": {
-      "gitext": [
+      "scm": [
         {
           "id": "gitext.repositories",
-          "name": "Repositories",
+          "name": "GitExt Repositories",
           "type": "tree"
         }
       ]
@@ -584,6 +575,7 @@
         "command": "gitext.openTerminal",
         "title": "Open in Terminal",
         "category": "GitExt",
+        "icon": "$(terminal)",
         "enablement": "gitext.hasRepo"
       },
       {
@@ -801,6 +793,11 @@
           "command": "gitext.refresh",
           "when": "view == gitext.repositories && gitext.hasRepo",
           "group": "navigation@2"
+        },
+        {
+          "command": "gitext.openTerminal",
+          "when": "view == gitext.repositories && gitext.hasRepo",
+          "group": "navigation@3"
         }
       ],
       "editor/title": [

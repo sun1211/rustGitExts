@@ -4,11 +4,24 @@ import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { browseFrame, byId, check, click, closeAllEditors, emptyFolder, extensionState, git, page, paletteCommand, pickFolder, quickInputOpen, quickInputRows, quickInputTitle, repos, rowIds, runCommandId, setUserSettings, shot, statusBarText, suite, test, until, untilFocusSettled, untilState, waitForNotification, waitForQuickPick, writeIn } from "../lib/harness.mjs";
 
+/**
+ * The GitExt Repositories pane inside the Source Control sidebar. Source Control's own panes (Changes, Repositories, Graph) and their welcome
+ * texts share that sidebar, so every selector below is scoped to this pane.
+ */
+const repositoriesPane = () => page().locator(".sidebar .pane", { has: page().locator(".pane-header", { hasText: "GitExt Repositories" }) });
+
+/** Reveals the view: VS Code registers `<view id>.focus` for every view, which opens Source Control, expands the pane and focuses it. */
+const showRepositoriesView = () => runCommandId("gitext.repositories.focus");
+
 /** The rows of the Repositories view as `{ name, active }` (what a user reads in the sidebar). */
-const treeRows = () => page().evaluate(() => [...document.querySelectorAll(".sidebar .monaco-list-row[role='treeitem']")].map((row) => {
-  const text = row.textContent ?? "";
-  return { name: text.replace(/active$/, ""), active: text.endsWith("active"), path: row.getAttribute("aria-label") ?? "" };
-}));
+const treeRows = () => page().evaluate(() => {
+  // Keep only the GitExt pane (found by its header), then read its tree rows
+  const panes = [...document.querySelectorAll(".sidebar .pane")].filter((pane) => (pane.querySelector(".pane-header")?.textContent ?? "").includes("GitExt Repositories"));
+  return panes.flatMap((pane) => [...pane.querySelectorAll(".monaco-list-row[role='treeitem']")]).map((row) => {
+    const text = row.textContent ?? "";
+    return { name: text.replace(/active$/, ""), active: text.endsWith("active"), path: row.getAttribute("aria-label") ?? "" };
+  });
+});
 
 /** The hashes of a repository's commits in the order the grid lists them. */
 const commitsOf = (repo) => git(repo, "log", "--topo-order", "--format=%H", "--all").split("\n");
@@ -18,14 +31,14 @@ const commitRows = async (frame) => (await rowIds(frame)).filter((id) => id !== 
 
 await suite("repositories", {}, async () => {
   await test("the Repositories view lists every repository with the active one marked, and choosing a row makes it active and opens Browse on it", async () => {
-    // Scenario: open the GitExt container; click the second row
-    await runCommandId("workbench.view.extension.gitext");
+    // Scenario: open the GitExt Repositories view in Source Control; click the second row
+    await showRepositoriesView();
     await until(async () => (await treeRows()).length === 2, "two rows in the Repositories view");
     let rows = await treeRows();
     check(rows[0].name === "demo-repo" && rows[0].active && rows[1].name === "scripts-repo" && !rows[1].active, JSON.stringify(rows));
     // The row's tooltip is the full path
     check(rows[1].path === repos().scripts, `the second row's path is ${rows[1].path}`);
-    await page().locator(".sidebar .monaco-list-row[role='treeitem']", { hasText: "scripts-repo" }).click();
+    await repositoriesPane().locator(".monaco-list-row[role='treeitem']", { hasText: "scripts-repo" }).click();
     const state = await untilState((s) => s.activeRepo === repos().scripts, "scripts-repo to become active");
     check(state.browseOpen, "choosing a repository did not open Browse");
     const frame = await browseFrame();
@@ -158,9 +171,10 @@ await suite("a window with no repository", { folder: emptyFolder() }, async () =
     check(state.repositories.length === 0 && state.active === undefined, "a repository was found in a plain folder");
     check(state.contextKeys["gitext.hasRepo"] === false && state.contextKeys["gitext.gitFound"] === true, JSON.stringify(state.contextKeys));
     check(state.statusBar.branch === undefined, "a status bar item shows without a repository");
-    await runCommandId("workbench.view.extension.gitext");
-    await until(async () => ((await page().locator(".sidebar .welcome-view-content").textContent().catch(() => "")) ?? "").includes("No git repository was found in this workspace."), "the welcome text");
-    check(await page().locator(".sidebar .welcome-view-content a, .sidebar .welcome-view-content .monaco-button", { hasText: "Open repository" }).count() > 0, "no Open repository link");
+    await showRepositoriesView();
+    // The welcome text is read inside the GitExt pane: Source Control's own "no repository" welcome text is in the same sidebar
+    await until(async () => ((await repositoriesPane().locator(".welcome-view-content").textContent().catch(() => "")) ?? "").includes("No git repository was found in this workspace."), "the welcome text");
+    check(await repositoriesPane().locator(".welcome-view-content a, .welcome-view-content .monaco-button", { hasText: "Open repository" }).count() > 0, "no Open repository link");
     await shot("no-repository-welcome");
   });
 
@@ -192,8 +206,9 @@ await suite("git is not installed", { settings: { "gitext.git.path": "/definitel
     // Scenario: the configured git path is not a git
     await until(async () => (await extensionState()).contextKeys["gitext.gitFound"] === false, "gitFound to be false");
     await waitForNotification("not a working git executable");
-    await runCommandId("workbench.view.extension.gitext");
-    await until(async () => ((await page().locator(".sidebar .welcome-view-content").textContent().catch(() => "")) ?? "").includes("git was not found"), "the welcome text");
+    await showRepositoriesView();
+    // Read inside the GitExt pane, so Source Control's own welcome text cannot satisfy the check
+    await until(async () => ((await repositoriesPane().locator(".welcome-view-content").textContent().catch(() => "")) ?? "").includes("git was not found"), "the welcome text");
     await runCommandId("gitext.browse");
     const frame = await browseFrame();
     await until(async () => ((await frame.locator(".vsc-root").textContent()) ?? "").includes("git was not found"), "the Browse screen");

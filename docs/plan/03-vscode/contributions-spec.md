@@ -22,7 +22,7 @@ extension (`git.*`) or others.
 
 | Container | View id | Type | Shown when | Card |
 |---|---|---|---|---|
-| Activity bar `gitext` ("GitExt", icon `media/gitext.svg`) | `gitext.repositories` | tree | always | V2-01 |
+| Source Control (the built-in `scm` container; GitExt adds **no** activity-bar icon of its own) | `gitext.repositories` ("GitExt Repositories") | tree | always | V2-01 |
 | | `gitext.branches` | tree | `gitext.hasRepo` | V2-02 |
 | | `gitext.remotes` | tree | `gitext.hasRepo` | V2-02 |
 | | `gitext.tags` | tree | `gitext.hasRepo` | V2-02 |

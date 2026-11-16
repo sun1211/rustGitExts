@@ -1,4 +1,4 @@
-/** The "Repositories" tree in the GitExt activity-bar container (V2-01): one row per repository, the active one marked. */
+/** The "GitExt Repositories" tree in the Source Control container (V2-01): one row per repository, the active one marked. */
 import * as vscode from "vscode";
 import type { RepoSummaryModel } from "../../shared/service-contract.js";
 

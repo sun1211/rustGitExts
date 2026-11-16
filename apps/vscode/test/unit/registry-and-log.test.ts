@@ -274,11 +274,16 @@ describe("manifest conformance (contributions-spec)", () => {
     expect(manifest.contributes.configuration.properties["gitext.repositoryScanIgnoredFolders"]?.default).toEqual(DEFAULT_IGNORED_FOLDERS);
   });
 
-  it("contributes the view container and its welcome views", () => {
-    expect(manifest.contributes.views["gitext"]?.map((view) => view.id)).toContain("gitext.repositories");
+  it("puts the Repositories view in Source Control, with no activity-bar icon of its own, and contributes its welcome views", () => {
+    // The view sits in VS Code's built-in Source Control container, so the manifest must not add a second activity-bar icon
+    expect(manifest.contributes.views["scm"]?.map((view) => view.id)).toContain("gitext.repositories");
+    expect((manifest.contributes as { viewsContainers?: unknown }).viewsContainers).toBeUndefined();
+    // No view may be left under the removed "gitext" container: VS Code would ignore it, and the tree would silently vanish
+    expect(Object.keys(manifest.contributes.views)).toEqual(["scm"]);
     expect(manifest.contributes.viewsWelcome.every((entry) => entry.view === "gitext.repositories")).toBe(
       true,
     );
+    // The file stays: the Browse panel's tab icon still uses it
     expect(existsSync(join(__dirname, "../../media/gitext.svg"))).toBe(true);
   });
 });

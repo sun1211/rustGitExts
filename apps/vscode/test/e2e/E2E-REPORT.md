@@ -27,7 +27,8 @@ Shared helpers live in `test/e2e/lib/harness.mjs` (launches VS Code, opens the G
 
 ## Summary
 
-- **Total:** 61 test cases across 8 spec files.
+- **Total:** 63 test cases across 8 spec files.
+- **Latest result:** 2026-11-16, after moving the Repositories view into Source Control and adding the terminal buttons (Repositories view title and Browse toolbar): `01-repositories` 15/15 passed, `05-workbench` 13/13 passed (VS Code on macOS). The other specs were not re-run for these changes.
 - **Opt-in suites:** `06-vsix` needs `--vsix`; `07-visual` needs `--visual`. Without those flags they are skipped.
 - **Weak tests to review:**
   - Two test names say more than their bodies check.
@@ -71,7 +72,7 @@ Shared helpers live in `test/e2e/lib/harness.mjs` (launches VS Code, opens the G
 #### 1. the Repositories view lists every repository with the active one marked, and choosing a row makes it active and opens Browse on it
 - **Input:** Two repositories, demo-repo active, scripts-repo second in the list.
 - **Flow:**
-  1. Open the GitExt view container and wait for two tree rows.
+  1. Reveal the GitExt Repositories view in Source Control and wait for two tree rows in that pane.
   2. Check the names, the active marker, and that the second row's tooltip is the scripts-repo path.
   3. Click scripts-repo and wait for it to become active with Browse open.
   4. Wait for the grid to show scripts-repo's history and check the toolbar branch includes "main".
@@ -553,17 +554,39 @@ Shared helpers live in `test/e2e/lib/harness.mjs` (launches VS Code, opens the G
 - **Purpose:** Guards the key binding labels that let users learn shortcuts from the palette.
 - **Expected output:** The Commit row's label contains the "C" key and "Command" or "Ctrl".
 
-#### 3. the GitExt view container has its Repositories view, and its toolbar buttons open Browse and refresh
+#### 3. Source Control has the GitExt Repositories view and no GitExt activity bar icon, and the view's toolbar buttons open Browse and refresh
 - **Input:** The demo workspace window, with no panel open.
 - **Flow:**
-  1. Open the GitExt activity bar container.
-  2. Wait for the Repositories pane header.
-  3. Read the view title's action labels and check Browse and Refresh exist.
+  1. Reveal the GitExt Repositories view (`gitext.repositories.focus`) and wait for its pane in the sidebar.
+  2. Read the activity bar's icon labels and check none starts with "GitExt" and one starts with "Source Control".
+  3. Read the GitExt pane's action labels and check Browse and Refresh exist (Source Control's own panes are not read).
   4. Click the Browse button and wait for Browse to open, then close the editors.
-- **Purpose:** Guards the `view/title` menu wiring of the GitExt sidebar.
-- **Expected output:** Browse and Refresh buttons are present, and clicking Browse opens the Browse panel.
+- **Purpose:** Guards that GitExt adds no activity bar icon (Source Control already has one), that its view is reachable from Source Control, and the `view/title` menu wiring.
+- **Expected output:** No GitExt icon in the activity bar; Browse and Refresh buttons are present in the pane, and clicking Browse opens the Browse panel.
 
-#### 4. Source Control's repository toolbar has the Git Extensions button, and it opens Browse on that repository
+#### 4. the Repositories view's terminal button, next to Refresh, opens a terminal in the root of the active repository
+- **Input:** The demo workspace window with demo-repo active; demo-repo sits one folder below the workspace folder.
+- **Flow:**
+  1. Reveal the GitExt Repositories view and wait for its pane.
+  2. Read the pane's action labels and check "Open in Terminal" comes right after "Refresh".
+  3. Click the terminal button and wait for a terminal to open.
+  4. Type `pwd` and wait until the terminal output names the demo-repo folder, then save a screenshot.
+  5. Kill the terminals and close the panel.
+- **Purpose:** Guards the terminal button in the view title, and that the terminal starts in the repository root, not in the workspace folder above it.
+- **Expected output:** The button follows Refresh, a terminal opens, and `pwd` prints the demo-repo path.
+
+#### 5. the Browse toolbar's terminal button, next to Refresh, opens a terminal in the root of the active repository
+- **Input:** The demo workspace window with demo-repo active; demo-repo sits one folder below the workspace folder.
+- **Flow:**
+  1. Open Browse and wait for the grid rows.
+  2. Read the toolbar's icon button titles and check they are, in order, "Refresh", "Open in terminal", "Filter options".
+  3. Click "Open in terminal" and wait for a terminal to open.
+  4. Type `pwd` and wait until the terminal output names the demo-repo folder, then save a screenshot.
+  5. Kill the terminals, close the panel and close the editors.
+- **Purpose:** Guards the terminal button in the Browse panel's own toolbar, and that the terminal starts in the repository root, not in the workspace folder above it.
+- **Expected output:** The button follows Refresh, a terminal opens, and `pwd` prints the demo-repo path.
+
+#### 6. Source Control's repository toolbar has the Git Extensions button, and it opens Browse on that repository
 - **Input:** The demo workspace window with demo-repo as the active repository.
 - **Flow:**
   1. Open the Source Control view and wait up to 20 s for the Git Extensions button.
@@ -572,7 +595,7 @@ Shared helpers live in `test/e2e/lib/harness.mjs` (launches VS Code, opens the G
 - **Purpose:** Guards the `scm/title` entry, and that it opens Browse for the right repository rather than another one.
 - **Expected output:** The button appears, and Browse opens with `active` equal to the demo-repo path.
 
-#### 5. the key chord Cmd/Ctrl+Alt+G then B opens Browse, and F fetches, from anywhere in the window
+#### 7. the key chord Cmd/Ctrl+Alt+G then B opens Browse, and F fetches, from anywhere in the window
 - **Input:** The demo workspace window with the editor area focused (no panel). demo-repo has its origin remote and is in sync.
 - **Flow:**
   1. Close the editors and focus the editor group, waiting for focus to settle.
@@ -582,7 +605,7 @@ Shared helpers live in `test/e2e/lib/harness.mjs` (launches VS Code, opens the G
 - **Purpose:** Guards the chords bound with `gitext.hasRepo`, which keyboard users depend on.
 - **Expected output:** The B chord opens Browse, and the F chord logs a Fetch.
 
-#### 6. keys that belong to the Browse panel act only while it has the keyboard: the context key follows the focus, and Cmd/Ctrl+G asks for a commit
+#### 8. keys that belong to the Browse panel act only while it has the keyboard: the context key follows the focus, and Cmd/Ctrl+G asks for a commit
 - **Input:** The Browse panel open on demo-repo, with its first row clicked so the panel has the keyboard.
 - **Flow:**
   1. Wait for the `gitext.browseFocused` context key to be true.
@@ -592,7 +615,7 @@ Shared helpers live in `test/e2e/lib/harness.mjs` (launches VS Code, opens the G
 - **Purpose:** Guards against the panel's key taking over VS Code's Go to Line in text editors.
 - **Expected output:** The "Go to commit" prompt appears while the panel has focus, and the context key is false once an editor has focus.
 
-#### 7. Cmd/Ctrl+R in the panel refreshes the repository: git is asked again
+#### 9. Cmd/Ctrl+R in the panel refreshes the repository: git is asked again
 - **Input:** The Browse panel open on demo-repo, with its first row clicked so the panel has the keyboard.
 - **Flow:**
   1. Wait for `gitext.browseFocused` to be true, wait 800 ms, and record the log length.
@@ -601,7 +624,7 @@ Shared helpers live in `test/e2e/lib/harness.mjs` (launches VS Code, opens the G
 - **Purpose:** Guards that the refresh key reaches the panel and makes the extension re-read git, so the view is not stale.
 - **Expected output:** More git calls are logged after the key press.
 
-#### 8. the Browse panel follows VS Code's light, dark and high-contrast themes live, and its graph colours change with them
+#### 10. the Browse panel follows VS Code's light, dark and high-contrast themes live, and its graph colours change with them
 - **Input:** The Browse panel open on demo-repo. The test changes `workbench.colorTheme` through settings.
 - **Flow:**
   1. Read the `--gitext-app-graph-branch-1` CSS variable.
@@ -611,7 +634,7 @@ Shared helpers live in `test/e2e/lib/harness.mjs` (launches VS Code, opens the G
 - **Purpose:** Guards live theme following and that the graph colours are defined per theme.
 - **Expected output:** Dark and light lane colours are both non-empty and differ, and the webview's `data-theme` matches each theme in turn.
 
-#### 9. Show Output and Show Command Log reveal the GitExt channel, with the git commands it ran
+#### 11. Show Output and Show Command Log reveal the GitExt channel, with the git commands it ran
 - **Input:** The demo workspace window. Startup has already run git, so the log is not empty.
 - **Flow:**
   1. Run `gitext.showOutput` and wait for the bottom panel to open.
@@ -621,7 +644,7 @@ Shared helpers live in `test/e2e/lib/harness.mjs` (launches VS Code, opens the G
 - **Purpose:** Guards the command trail users read when debugging. The test runs only "Show Output"; "Show Command Log" is not run here despite the title.
 - **Expected output:** Git command lines with exit codes are shown, and the panel's channel is GitExt.
 
-#### 10. Open GitExt Settings opens the Settings editor filtered to GitExt's settings
+#### 12. Open GitExt Settings opens the Settings editor filtered to GitExt's settings
 - **Input:** The demo workspace window with no Settings editor open.
 - **Flow:**
   1. Run `gitext.openSettings`.
