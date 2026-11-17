@@ -1,9 +1,11 @@
 // @vitest-environment jsdom
+import { useState, type ReactElement } from "react";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "../../src/webview/App.js";
 import { SearchPanel } from "../../src/webview/browse/search/SearchPanel.js";
-import { HOST_EVENTS, type SearchHitModel, type SearchRequestModel, type SearchResponseModel } from "../../src/shared/service-contract.js";
+import { useSmartSearch } from "../../src/webview/browse/search/use-smart-search.js";
+import { DEFAULT_REVISION_FILTER, HOST_EVENTS, type RevisionFilterModel, type SearchHitModel, type SearchRequestModel, type SearchResponseModel } from "../../src/shared/service-contract.js";
 import { EMPTY_SEARCH_RESPONSE, FEATURE_ID, MERGE_ID, NOW, createFakeHost, type FakeHost } from "../support/fake-services.js";
 
 afterEach(cleanup);
@@ -27,12 +29,31 @@ function respond(hits: readonly SearchHitModel[], overrides: Partial<SearchRespo
   return { ...EMPTY_SEARCH_RESPONSE, hits, poolSize: hits.length, status: { ...EMPTY_SEARCH_RESPONSE.status, indexedCommits: 42 }, ...overrides };
 }
 
-/** The panel with a recording `search` and spies for what the user does with a result. */
-function mountPanel(search: (request: SearchRequestModel) => Promise<SearchResponseModel>): { onReveal: ReturnType<typeof vi.fn>; onClose: ReturnType<typeof vi.fn> } {
+/**
+ * The toolbar's filter field in miniature: the real Toolbar owns the toggles and the input, so this stands in for it
+ * with a plain input, a button per toggle and the hit list, wired through the same `useSmartSearch` the Browse panel uses.
+ */
+function Harness(props: { readonly search: (request: SearchRequestModel) => Promise<SearchResponseModel>; readonly onReveal: (objectId: string) => void }): ReactElement {
+  const [filter, setFilter] = useState<RevisionFilterModel>({ ...DEFAULT_REVISION_FILTER, smart: true });
+  const change = (patch: Partial<RevisionFilterModel>): void => setFilter((current) => ({ ...current, ...patch }));
+  const smart = useSmartSearch({ filter, onFilterChange: change, search: props.search, onReveal: props.onReveal });
+  return (
+    <>
+      <input data-testid="search-input" value={filter.text} onChange={(event) => change({ text: event.target.value })} onKeyDown={smart.handleKey} />
+      <button data-testid="h-match-case" aria-pressed={filter.matchCase} onClick={() => change({ matchCase: !filter.matchCase })} />
+      <button data-testid="h-whole-word" aria-pressed={filter.wholeWord} onClick={() => change({ wholeWord: !filter.wholeWord })} />
+      <button data-testid="h-current" aria-pressed={filter.scope === "current"} onClick={() => change({ scope: "current" })} />
+      <button data-testid="h-plain" onClick={() => change({ smart: false })} />
+      <SearchPanel search={smart} />
+    </>
+  );
+}
+
+/** The harness with a recording `search` and a spy for what the user does with a result. */
+function mountPanel(search: (request: SearchRequestModel) => Promise<SearchResponseModel>): { onReveal: ReturnType<typeof vi.fn> } {
   const onReveal = vi.fn();
-  const onClose = vi.fn();
-  render(<SearchPanel search={search} onReveal={onReveal} onClose={onClose} />);
-  return { onReveal, onClose };
+  render(<Harness search={search} onReveal={onReveal} />);
+  return { onReveal };
 }
 
 const input = (): HTMLElement => screen.getByTestId("search-input");
@@ -71,20 +92,17 @@ describe("SearchPanel", () => {
     expect(search).toHaveBeenCalledTimes(1);
   });
 
-  it("sends the toggles with the request", async () => {
+  it("sends the field's toggles and the grid's branch scope with the request, and ranks by meaning only while both precision toggles are off", async () => {
     const search = vi.fn(async (_request: SearchRequestModel) => respond([hit()]));
     mountPanel(search);
     await typeAndWait("retry");
-    expect(search.mock.calls[0]?.[0]).toEqual({ query: "retry", scope: "current-branch", matchCase: false, wholeWord: false, semantic: false });
-    fireEvent.click(screen.getByTestId("search-match-case"));
-    fireEvent.click(screen.getByTestId("search-whole-word"));
-    fireEvent.click(screen.getByTestId("search-semantic"));
-    fireEvent.click(screen.getByTestId("search-scope"));
-    await waitFor(() => expect(search.mock.calls.at(-1)?.[0]).toEqual({ query: "retry", scope: "all-branches", matchCase: true, wholeWord: true, semantic: true }));
-    // The toggles say they are on
-    for (const id of ["search-match-case", "search-whole-word", "search-semantic", "search-scope"]) {
-      expect(screen.getByTestId(id).getAttribute("aria-pressed")).toBe("true");
-    }
+    // The grid starts on every branch, so the search reads every branch
+    expect(search.mock.calls[0]?.[0]).toEqual({ query: "retry", scope: "all-branches", matchCase: false, wholeWord: false, semantic: true });
+    fireEvent.click(screen.getByTestId("h-match-case"));
+    fireEvent.click(screen.getByTestId("h-whole-word"));
+    fireEvent.click(screen.getByTestId("h-current"));
+    // Match case and Whole word ask for literal precision: no match by meaning, and the scope follows the grid
+    await waitFor(() => expect(search.mock.calls.at(-1)?.[0]).toEqual({ query: "retry", scope: "current-branch", matchCase: true, wholeWord: true, semantic: false }));
   });
 
   it("ignores a late answer to an older query (latest request wins)", async () => {
@@ -138,11 +156,22 @@ describe("SearchPanel", () => {
     expect(onReveal).toHaveBeenLastCalledWith("b".repeat(40));
   });
 
-  it("closes on Escape and on the close button", () => {
-    const { onClose } = mountPanel(async () => respond([]));
+  it("clears the text on Escape, which closes the list", async () => {
+    mountPanel(async () => respond([hit()]));
+    await typeAndWait("retry");
+    expect(screen.getByTestId("search-panel")).toBeTruthy();
     fireEvent.keyDown(input(), { key: "Escape" });
-    fireEvent.click(screen.getByTestId("search-close"));
-    expect(onClose).toHaveBeenCalledTimes(2);
+    await waitFor(() => expect(screen.queryByTestId("search-panel")).toBeNull());
+    expect((input() as HTMLInputElement).value).toBe("");
+  });
+
+  it("is not a search at all once the field is back to a plain filter: no list, no request", async () => {
+    const search = vi.fn(async () => respond([hit()]));
+    mountPanel(search);
+    await typeAndWait("retry");
+    fireEvent.click(screen.getByTestId("h-plain"));
+    await waitFor(() => expect(screen.queryByTestId("search-panel")).toBeNull());
+    expect(search).toHaveBeenCalledTimes(1);
   });
 
   it("says when nothing matches, and shows the host's notices", async () => {
@@ -197,55 +226,158 @@ describe("Smart Search inside the Browse panel", () => {
     return host;
   }
 
-  it("opens when a command asks for it, and the Find bar keeps working beside it", async () => {
+  const field = (): HTMLElement => screen.getByTestId("toolbar-search");
+  const pressed = (id: string): string | null => screen.getByTestId(id).getAttribute("aria-pressed");
+
+  /** Types into the toolbar's field and waits until the status line answers exactly that text. */
+  async function searchFor(text: string): Promise<void> {
+    fireEvent.change(field(), { target: { value: text } });
+    await waitFor(() => expect(screen.getByTestId("search-status").getAttribute("data-query")).toBe(text));
+  }
+
+  it("is off until the Smart toggle is switched on, and then lists hits above the grid without filtering it", async () => {
+    const host = createFakeHost();
+    host.searchResponse = respond([hit({ objectId: FEATURE_ID, subject: "Login form", subjectRanges: [{ start: 0, end: 5 }] })]);
+    await mounted(host);
+    // Plain mode: typing filters the grid through the host, nothing is searched
+    fireEvent.change(field(), { target: { value: "login" } });
+    await waitFor(() => expect(host.spies.getRevisions.mock.calls.some((call) => (call[0] as { text: string }).text === "login")).toBe(true));
+    expect(host.spies.searchCommits).not.toHaveBeenCalled();
+    expect(screen.queryByTestId("search-panel")).toBeNull();
+    // Smart on: the same text now searches, and the grid is asked for everything again
+    fireEvent.click(screen.getByTestId("toolbar-smart"));
+    await screen.findByTestId("search-panel");
+    await waitFor(() => expect(screen.getByTestId("search-status").getAttribute("data-query")).toBe("login"));
+    await waitFor(() => expect(host.spies.getRevisions.mock.calls.at(-1)?.[0]).toMatchObject({ text: "", smart: false }));
+    expect(pressed("toolbar-smart")).toBe("true");
+    // Typing more in smart mode searches again but does not read the history again: the grid does not depend on it
+    const reads = host.spies.getRevisions.mock.calls.length;
+    await searchFor("login form");
+    expect(host.spies.getRevisions.mock.calls.length).toBe(reads);
+  });
+
+  it("opens when a command asks for it: Smart on and the cursor in the field, with the Find bar still its own surface", async () => {
     const host = await mounted();
     expect(screen.queryByTestId("search-panel")).toBeNull();
     host.emit(HOST_EVENTS.browseRequest, { kind: "search" });
-    await screen.findByTestId("search-panel");
-    // The old find bar is still its own surface
+    await waitFor(() => expect(pressed("toolbar-smart")).toBe("true"));
+    expect(document.activeElement).toBe(field());
     host.emit(HOST_EVENTS.browseRequest, { kind: "find" });
     await screen.findByTestId("find-bar");
-    expect(screen.getByTestId("search-panel")).toBeTruthy();
   });
 
   it("opens from the Find bar's Smart search button", async () => {
+    // The Find bar stays its own surface; its button only leads to the field
     const host = await mounted();
     host.emit(HOST_EVENTS.browseRequest, { kind: "find" });
     await screen.findByTestId("find-bar");
     fireEvent.click(screen.getByTestId("find-smart-search"));
-    await screen.findByTestId("search-panel");
+    await waitFor(() => expect(pressed("toolbar-smart")).toBe("true"));
+    expect(document.activeElement).toBe(field());
   });
 
-  it("asks the host to search, and selects the clicked commit in the grid", async () => {
+  it("asks the host to search with the field's toggles, and selects the clicked commit in the grid", async () => {
     const host = createFakeHost();
     host.searchResponse = respond([hit({ objectId: FEATURE_ID, subject: "Login form", subjectRanges: [{ start: 0, end: 5 }] })]);
     await mounted(host);
-    host.emit(HOST_EVENTS.browseRequest, { kind: "search" });
-    await screen.findByTestId("search-panel");
-    await typeAndWait("login");
-    expect(host.spies.searchCommits).toHaveBeenCalledWith({ query: "login", scope: "current-branch", matchCase: false, wholeWord: false, semantic: false });
+    fireEvent.click(screen.getByTestId("toolbar-smart"));
+    await searchFor("login");
+    expect(host.spies.searchCommits).toHaveBeenCalledWith({ query: "login", scope: "all-branches", matchCase: false, wholeWord: false, semantic: true });
     fireEvent.click(screen.getByTestId("search-hit"));
     // Revealing selects the commit: the host is told the new selection
     await waitFor(() => expect(host.spies.setSelection).toHaveBeenLastCalledWith([FEATURE_ID]));
   });
 
-  it("closes with Escape and leaves the grid as it was", async () => {
-    const host = await mounted();
-    host.emit(HOST_EVENTS.browseRequest, { kind: "search" });
-    await screen.findByTestId("search-panel");
-    fireEvent.keyDown(screen.getByTestId("search-input"), { key: "Escape" });
+  it("drives the hits from the field: Enter reveals the active one, and Escape clears the text and leaves the grid as it was", async () => {
+    const host = createFakeHost();
+    host.searchResponse = respond([hit({ objectId: FEATURE_ID, subject: "Login form", subjectRanges: [] })]);
+    await mounted(host);
+    fireEvent.click(screen.getByTestId("toolbar-smart"));
+    await searchFor("login");
+    fireEvent.keyDown(field(), { key: "Enter" });
+    await waitFor(() => expect(host.spies.setSelection).toHaveBeenLastCalledWith([FEATURE_ID]));
+    fireEvent.keyDown(field(), { key: "Escape" });
     await waitFor(() => expect(screen.queryByTestId("search-panel")).toBeNull());
+    expect((field() as HTMLInputElement).value).toBe("");
     expect(screen.getByTestId(`row-${MERGE_ID}`)).toBeTruthy();
+    // Smart stays on: the next thing typed searches again
+    expect(pressed("toolbar-smart")).toBe("true");
+  });
+
+  it("greys out Regex while Smart is on, and gives it back (still on) when Smart is switched off", async () => {
+    // Regex is set first, in plain mode, so the test can tell "forced off" from "never on"
+    await mounted();
+    fireEvent.click(screen.getByTestId("toolbar-regex"));
+    expect(pressed("toolbar-regex")).toBe("true");
+    fireEvent.click(screen.getByTestId("toolbar-smart"));
+    expect((screen.getByTestId("toolbar-regex") as HTMLButtonElement).disabled).toBe(true);
+    expect(pressed("toolbar-regex")).toBe("false");
+    fireEvent.click(screen.getByTestId("toolbar-smart"));
+    expect((screen.getByTestId("toolbar-regex") as HTMLButtonElement).disabled).toBe(false);
+    expect(pressed("toolbar-regex")).toBe("true");
+  });
+
+  it("gives every toggle a tooltip that says what it does, and the greyed-out Regex says why", async () => {
+    // Each button is named by its tooltip (title and accessible name), so a hover or a screen reader says what it does
+    await mounted();
+    const tip = (id: string): string => screen.getByTestId(id).getAttribute("title") ?? "";
+    expect(tip("toolbar-match-case")).toBe("Match case");
+    expect(tip("toolbar-whole-word")).toBe("Match whole word");
+    expect(tip("toolbar-regex")).toBe("Use regular expression");
+    // Smart's tooltip is long (it lists the operators), so only its opening words are pinned
+    expect(tip("toolbar-smart")).toMatch(/^Smart search: rank commits by words and by meaning/);
+    expect(screen.getByTestId("toolbar-match-case").getAttribute("aria-label")).toBe("Match case");
+    // Smart on: Regex is disabled, and its tooltip explains it instead of leaving a dead button
+    fireEvent.click(screen.getByTestId("toolbar-smart"));
+    // The tooltip's reason: regular expressions are for the filter, not for Smart search
+    expect(tip("toolbar-regex")).toMatch(/not to Smart search/);
+  });
+
+  it("names the mode in the field's hint", async () => {
+    await mounted();
+    expect(field().getAttribute("placeholder")).toBe("Filter commits, files…");
+    fireEvent.click(screen.getByTestId("toolbar-smart"));
+    expect(field().getAttribute("placeholder")).toBe("Smart search commits…");
   });
 
   it("shows a failed search without breaking the panel", async () => {
+    // The host rejects the search; the grid beside the panel must stay as it was
     const host = createFakeHost();
     host.searchError = "repository closed";
     await mounted(host);
-    host.emit(HOST_EVENTS.browseRequest, { kind: "search" });
-    await screen.findByTestId("search-panel");
-    fireEvent.change(screen.getByTestId("search-input"), { target: { value: "login" } });
+    fireEvent.click(screen.getByTestId("toolbar-smart"));
+    fireEvent.change(field(), { target: { value: "login" } });
     await waitFor(() => expect(screen.getByRole("alert").textContent).toContain("repository closed"));
     expect(screen.getByTestId(`row-${MERGE_ID}`)).toBeTruthy();
+  });
+});
+
+describe("the toolbar field's toggles in plain mode", () => {
+  async function mounted(host: FakeHost = createFakeHost()): Promise<FakeHost> {
+    render(<App runtime={host.runtime} now={() => NOW} />);
+    await screen.findByRole("toolbar");
+    await screen.findByTestId(`row-${MERGE_ID}`);
+    return host;
+  }
+
+  it("send Match case, Whole word and Regex to the host with the filter request", async () => {
+    // The toggles are part of the filter, so the host maps them to git flags and a pattern (see revision-request)
+    const host = await mounted();
+    fireEvent.change(screen.getByTestId("toolbar-search"), { target: { value: "login" } });
+    fireEvent.click(screen.getByTestId("toolbar-match-case"));
+    fireEvent.click(screen.getByTestId("toolbar-whole-word"));
+    fireEvent.click(screen.getByTestId("toolbar-regex"));
+    await waitFor(() => expect(host.spies.getRevisions.mock.calls.at(-1)?.[0]).toMatchObject({ text: "login", matchCase: true, wholeWord: true, regex: true, smart: false }));
+    expect(screen.getByTestId("toolbar-match-case").getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("keep the typed text and the focus when a toggle is clicked, so typing goes on", async () => {
+    await mounted();
+    const field = screen.getByTestId("toolbar-search");
+    fireEvent.change(field, { target: { value: "login" } });
+    // A press on a toggle is stopped from taking the focus away from the field
+    const notPrevented = fireEvent.mouseDown(screen.getByTestId("toolbar-whole-word"));
+    expect(notPrevented).toBe(false);
+    expect((field as HTMLInputElement).value).toBe("login");
   });
 });

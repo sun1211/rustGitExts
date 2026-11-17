@@ -7,7 +7,7 @@
  * `git log`, so a word that git would read as an option (`--output=…`) is refused, and a path filter must stay
  * inside the repository.
  */
-import type { RevisionFilter } from "@gitext/core/features";
+import { buildTextPattern, type RevisionFilter } from "@gitext/core/features";
 import { isSafeRelativePath, type RevisionRequest } from "../../shared/service-contract.js";
 
 /** Thrown for filter input that must not reach git; the grid shows the message. */
@@ -60,8 +60,20 @@ function revisionArgs(request: RevisionRequest): readonly string[] {
   return [];
 }
 
+/** The field's text as a filter: nothing in smart mode (the text then searches, it does not narrow the grid). */
+function filterText(request: RevisionRequest): string {
+  // `=== true`: the request comes from the webview, so a flag is only on when it really is the boolean `true`
+  if (request.smart === true) {
+    return "";
+  }
+  return request.text.trim();
+}
+
 export function toRevisionFilter(request: RevisionRequest): RevisionFilter {
-  const text = request.text.trim();
+  const text = filterText(request);
+  const matchCase = request.matchCase === true;
+  // The Match case / Whole word / Regex toggles, as the pattern and the two global flags git needs for them
+  const pattern = buildTextPattern(text, { matchCase, wholeWord: request.wholeWord === true, regex: request.regex === true });
   const path = request.pathFilter.trim();
   // The path is passed after `--`, but it still must not point outside the repository
   if (path.length > 0 && !isSafeRelativePath(path)) {
@@ -87,10 +99,13 @@ export function toRevisionFilter(request: RevisionRequest): RevisionFilter {
     previewBodies: true,
     ...(path.length > 0 ? { paths: [path] } : {}),
     // The toolbar text matches one field at a time, as the desktop's "Filter by"
-    ...(text.length > 0 && request.textKind === "message" ? { messagePattern: text } : {}),
-    ...(text.length > 0 && request.textKind === "author" ? { author: text } : {}),
-    ...(text.length > 0 && request.textKind === "committer" ? { committer: text } : {}),
-    ...(text.length > 0 && request.textKind === "diff" ? { diffContainsPattern: text } : {}),
+    // The flags are global to the walk, so the advanced filter's own patterns (applied below, and winning over the
+    // field) are read under them too: case-insensitive and extended, like the original app's `--regexp-ignore-case`
+    ...(pattern.length > 0 ? { extendedRegexp: true, ignoreCase: !matchCase } : {}),
+    ...(pattern.length > 0 && request.textKind === "message" ? { messagePattern: pattern } : {}),
+    ...(pattern.length > 0 && request.textKind === "author" ? { author: pattern } : {}),
+    ...(pattern.length > 0 && request.textKind === "committer" ? { committer: pattern } : {}),
+    ...(pattern.length > 0 && request.textKind === "diff" ? { diffContainsPattern: pattern } : {}),
     // The advanced filter is applied on top (desktop: `...filter.advanced` last, so it wins over the text)
     ...(since === undefined ? {} : { since }),
     ...(until === undefined ? {} : { until }),

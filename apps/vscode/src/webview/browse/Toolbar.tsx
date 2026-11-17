@@ -27,6 +27,8 @@ export interface ToolbarProps {
   loadBranches(): Promise<readonly BranchOptionModel[]>;
   /** Opens the advanced filter sheet. */
   onAdvancedFilter(): void;
+  /** The filter field's keys while Smart Search is on (arrows through the hits, Enter to reveal one). */
+  onFilterKeyDown(event: KeyboardEvent<HTMLInputElement>): void;
 }
 
 function pillClass(isOpen: boolean): string {
@@ -453,8 +455,11 @@ function StashButton(props: ToolbarProps): ReactElement {
 // ---- Filter field and options ----
 
 function FilterField(props: ToolbarProps): ReactElement {
-  const clearOnEscape = (event: KeyboardEvent<HTMLInputElement>): void => {
-    if (event.key === "Escape") {
+  const handleKeyDown = (event: KeyboardEvent<HTMLInputElement>): void => {
+    // Smart Search's hit list gets the arrows, Enter and (when it is showing) Escape first
+    props.onFilterKeyDown(event);
+    // Nobody took the key: Escape empties a plain filter, as it always did
+    if (event.key === "Escape" && !event.defaultPrevented) {
       props.onFilterChange({ text: "" });
     }
   };
@@ -462,22 +467,96 @@ function FilterField(props: ToolbarProps): ReactElement {
     <div className="field field-search vsc-toolbar-search">
       <Icon name="funnel" size={15} />
       <input
-        placeholder={getFilterPlaceholder(props.filter.textKind)}
+        placeholder={getFilterPlaceholder(props.filter)}
         value={props.filter.text}
         aria-label="Filter commits"
         data-testid="toolbar-search"
         onChange={(event: ChangeEvent<HTMLInputElement>) =>
           props.onFilterChange({ text: event.target.value })
         }
-        onKeyDown={clearOnEscape}
+        onKeyDown={handleKeyDown}
       />
+      {renderFilterToggles(props)}
     </div>
   );
 }
 
+/** The four toggles inside the field (ADR 0019, D12): the only place search is configured, for the filter and for Smart Search alike. */
+function renderFilterToggles(props: ToolbarProps): ReactElement {
+  const { filter, onFilterChange } = props;
+  return (
+    <>
+      {renderFieldToggle("toolbar-match-case", "Aa", "Match case", filter.matchCase, false, (isOn) => onFilterChange({ matchCase: isOn }))}
+      {renderFieldToggle("toolbar-whole-word", "ab", "Match whole word", filter.wholeWord, false, (isOn) => onFilterChange({ wholeWord: isOn }))}
+      {renderFieldToggle("toolbar-regex", ".*", getRegexTitle(filter), isRegexPressed(filter), filter.smart, (isOn) => onFilterChange({ regex: isOn }))}
+      {renderFieldToggle("toolbar-smart", "✦", SMART_TITLE, filter.smart, false, (isOn) => onFilterChange({ smart: isOn }))}
+    </>
+  );
+}
+
+const REGEX_OFF_IN_SMART_TITLE = "Regular expressions apply to the filter, not to Smart search (turn Smart off to use them)";
+const SMART_TITLE =
+  'Smart search: rank commits by words and by meaning, listed above the grid. Match case and Whole word make it literal (no matches by meaning). Operators: author:name path:src/ since:2026-01-01 "a phrase" -exclude';
+
+/** Regex means nothing to Smart search (ADR 0019 D4: a regex built from user input could hang the extension host). */
+function getRegexTitle(filter: RevisionFilterModel): string {
+  // Smart mode: the button is off and says why
+  if (filter.smart) {
+    return REGEX_OFF_IN_SMART_TITLE;
+  }
+  return "Use regular expression";
+}
+
+/** Regex shows as on only while it applies: in smart mode it is forced off, whatever it was set to before. */
+function isRegexPressed(filter: RevisionFilterModel): boolean {
+  // Smart mode ignores the Regex setting but keeps it, so it is back when Smart is switched off
+  if (filter.smart) {
+    return false;
+  }
+  return filter.regex;
+}
+
+function renderFieldToggle(
+  testId: string,
+  label: string,
+  title: string,
+  isOn: boolean,
+  isDisabled: boolean,
+  onChange: (isOn: boolean) => void,
+): ReactElement {
+  return (
+    <button
+      type="button"
+      className={getFieldToggleClass(isOn)}
+      aria-pressed={isOn}
+      aria-label={title}
+      title={title}
+      disabled={isDisabled}
+      data-testid={testId}
+      // A mouse press must not take the focus from the input: typing goes on right after a toggle is clicked
+      onMouseDown={(event) => event.preventDefault()}
+      onClick={() => onChange(!isOn)}
+    >
+      {label}
+    </button>
+  );
+}
+
+function getFieldToggleClass(isOn: boolean): string {
+  // Pressed reads as an accent chip, like the VS Code search box
+  if (isOn) {
+    return "vsc-field-toggle vsc-field-toggle-on";
+  }
+  return "vsc-field-toggle";
+}
+
 /** The field's hint names what it matches, so a choice made in the funnel menu is visible without opening it. */
-function getFilterPlaceholder(kind: TextFilterKind): string {
-  switch (kind) {
+function getFilterPlaceholder(filter: RevisionFilterModel): string {
+  // Smart mode searches instead of filtering, so the hint must not promise a filter
+  if (filter.smart) {
+    return "Smart search commits…";
+  }
+  switch (filter.textKind) {
     case "author":
       return "Filter by author…";
     case "committer":

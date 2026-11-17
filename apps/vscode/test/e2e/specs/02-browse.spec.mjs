@@ -90,6 +90,57 @@ await suite("browse", {}, async () => {
     await until(async () => (await commitsIn(frame)).join() === all.join(), "the whole list back");
   });
 
+  await test("the field's Aa, ab, .* and Smart toggles narrow the filter, and Smart lists ranked hits above the grid and selects the one picked", async () => {
+    // Scenario: the one filter field is also the search box; "auth" is in the subject "Add auth module" only
+    const all = await commitsIn(frame);
+    const field = byId(frame, "toolbar-search");
+    const toggle = (id) => byId(frame, `toolbar-${id}`);
+    const pressed = async (id) => (await toggle(id).getAttribute("aria-pressed")) === "true";
+    // Each toggle names itself on hover (the webview's tooltip is the element's title)
+    for (const [id, text] of [["match-case", "Match case"], ["whole-word", "Match whole word"], ["regex", "Use regular expression"], ["smart", "Smart search"]]) {
+      check(((await toggle(id).getAttribute("title")) ?? "").startsWith(text), `the ${id} toggle has no tooltip starting "${text}"`);
+    }
+    // Case is ignored by default; Match case then drops the commit
+    await field.fill("AUTH");
+    await until(async () => (await commitsIn(frame)).join() === commitOf("Add auth module"), "the case-insensitive match");
+    await click(toggle("match-case"));
+    await byId(frame, "grid-filter-empty").waitFor({ timeout: 15000 });
+    await click(toggle("match-case"));
+    // Whole word: "aut" is only a piece of "auth"
+    await field.fill("aut");
+    await until(async () => (await commitsIn(frame)).join() === commitOf("Add auth module"), "the substring match");
+    await click(toggle("whole-word"));
+    await byId(frame, "grid-filter-empty").waitFor({ timeout: 15000 });
+    await click(toggle("whole-word"));
+    // Regex: "^Add au" is literal text (no match) until Regex is on
+    await field.fill("^Add au");
+    await byId(frame, "grid-filter-empty").waitFor({ timeout: 15000 });
+    await click(toggle("regex"));
+    await until(async () => (await commitsIn(frame)).join() === commitOf("Add auth module"), "the regex match");
+    // A half-written expression: the error banner says what to check, instead of an empty list with no reason
+    await field.fill("(Add");
+    await byId(frame, "banner-danger").waitFor({ timeout: 15000 });
+    check(((await byId(frame, "banner-danger").textContent()) ?? "").includes("regular expression"), "the banner does not name the regular expression");
+    await field.fill("");
+    await click(toggle("regex"));
+    // Smart: the same field searches, the hits are listed above the grid, and the grid keeps every commit
+    await field.fill("auth");
+    await click(toggle("smart"));
+    await byId(frame, "search-panel").waitFor({ timeout: 15000 });
+    await until(async () => (await frame.locator("[data-testid='search-hit']").count()) > 0, "a hit for the word");
+    check((await frame.locator("[data-testid='search-hit']").first().getAttribute("data-object-id")) === commitOf("Add auth module"), "the best hit is not Add auth module");
+    check((await commitsIn(frame)).join() === all.join(), "Smart mode narrowed the grid");
+    check(await toggle("regex").isDisabled(), "Regex is still available in Smart mode");
+    await page().keyboard.press("Enter");
+    await until(async () => (await selectedRowIds(frame)).join() === commitOf("Add auth module"), "Enter to select the commit in the grid");
+    // Escape empties the field, which closes the list; Smart stays on until it is switched off
+    await page().keyboard.press("Escape");
+    await byId(frame, "search-panel").waitFor({ state: "detached", timeout: 15000 });
+    check(await pressed("smart"), "Smart switched itself off");
+    await click(toggle("smart"));
+    check((await field.inputValue()) === "", "the field kept its text");
+  });
+
   await test("the branch menu lists local and remote branches, and choosing one checks it out", async () => {
     // Scenario: the pill shows main; pick feature/login in its menu
     await click(byId(frame, "branch-pill"));

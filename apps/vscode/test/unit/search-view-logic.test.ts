@@ -1,12 +1,17 @@
 import { describe, expect, it } from "vitest";
 import type { SearchResponseModel } from "../../src/shared/service-contract.js";
+import { DEFAULT_REVISION_FILTER } from "../../src/shared/service-contract.js";
 import {
+  buildSmartSearchRequest,
+  describeHistoryError,
   describeNotice,
   describeStatus,
   formatHitDate,
   getShortId,
+  getSmartSearchScope,
   getSignalLabel,
   getSignalTitle,
+  isSmartSearchActive,
   moveActiveIndex,
   splitHighlight,
 } from "../../src/webview/browse/search/search-view-logic.js";
@@ -91,5 +96,57 @@ describe("moveActiveIndex", () => {
     expect(moveActiveIndex(4, 1, 5)).toBe(4);
     expect(moveActiveIndex(0, -1, 5)).toBe(0);
     expect(moveActiveIndex(0, 1, 0)).toBe(0);
+  });
+});
+
+describe("isSmartSearchActive", () => {
+  it("needs both the Smart toggle and some text to look for", () => {
+    expect(isSmartSearchActive({ smart: true, text: "retry" })).toBe(true);
+    expect(isSmartSearchActive({ smart: true, text: "   " })).toBe(false);
+    expect(isSmartSearchActive({ smart: false, text: "retry" })).toBe(false);
+  });
+});
+
+describe("getSmartSearchScope", () => {
+  it("reads every branch only while the grid shows every branch, so a hit can always be revealed", () => {
+    expect(getSmartSearchScope("all")).toBe("all-branches");
+    expect(getSmartSearchScope("current")).toBe("current-branch");
+    expect(getSmartSearchScope("filtered")).toBe("current-branch");
+  });
+});
+
+describe("buildSmartSearchRequest", () => {
+  it("carries the field's text and ranks by meaning too while no precision toggle is on", () => {
+    expect(buildSmartSearchRequest({ ...DEFAULT_REVISION_FILTER, text: "retry author:ana", scope: "current" })).toEqual({
+      query: "retry author:ana",
+      scope: "current-branch",
+      matchCase: false,
+      wholeWord: false,
+      semantic: true,
+    });
+  });
+
+  it("turns meaning-based matches off while Match case or Whole word is on, so those toggles can exclude commits", () => {
+    expect(buildSmartSearchRequest({ ...DEFAULT_REVISION_FILTER, text: "retry", matchCase: true })).toMatchObject({ matchCase: true, semantic: false });
+    expect(buildSmartSearchRequest({ ...DEFAULT_REVISION_FILTER, text: "retry", wholeWord: true })).toMatchObject({ wholeWord: true, semantic: false });
+  });
+});
+
+describe("describeHistoryError", () => {
+  it("shows nothing when nothing failed", () => {
+    expect(describeHistoryError(undefined, { regex: true, smart: false, text: "(x" })).toBeUndefined();
+  });
+
+  it("names the regular expression as the thing to check when Regex is on and text is typed, keeping git's line as detail", () => {
+    expect(describeHistoryError("git log exited with code 128", { regex: true, smart: false, text: "(x" })).toBe(
+      "That regular expression cannot be used. Check it, or turn Regex off. (git log exited with code 128)",
+    );
+  });
+
+  it("leaves any other failure as it is: Regex off, Smart on (the text filters nothing), or nothing typed", () => {
+    const message = "git log exited with code 128";
+    expect(describeHistoryError(message, { regex: false, smart: false, text: "(x" })).toBe(message);
+    expect(describeHistoryError(message, { regex: true, smart: true, text: "(x" })).toBe(message);
+    expect(describeHistoryError(message, { regex: true, smart: false, text: "  " })).toBe(message);
   });
 });

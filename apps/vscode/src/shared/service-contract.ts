@@ -71,6 +71,15 @@ export interface AdvancedFilterModel {
 export interface RevisionFilterModel {
   readonly text: string;
   readonly textKind: TextFilterKind;
+  /** The toggles inside the filter field (ADR 0019, D12): Match case (Aa), Whole word (ab) and Regex (.*). */
+  readonly matchCase: boolean;
+  readonly wholeWord: boolean;
+  readonly regex: boolean;
+  /**
+   * The Smart toggle: the field searches by meaning (ranked hits listed above the grid, nothing filtered) instead of
+   * narrowing the grid with `git log`.
+   */
+  readonly smart: boolean;
   readonly scope: BranchScope;
   /** Branch names or revision expressions, space separated (scope `filtered`). */
   readonly branchFilter: string;
@@ -85,6 +94,10 @@ export interface RevisionFilterModel {
 export const DEFAULT_REVISION_FILTER: RevisionFilterModel = {
   text: "",
   textKind: "message",
+  matchCase: false,
+  wholeWord: false,
+  regex: false,
+  smart: false,
   scope: "all",
   branchFilter: "",
   pathFilter: "",
@@ -97,7 +110,8 @@ export const DEFAULT_REVISION_FILTER: RevisionFilterModel = {
 export function isFilterActive(filter: RevisionFilterModel): boolean {
   return (
     filter.scope !== DEFAULT_REVISION_FILTER.scope ||
-    filter.text.trim().length > 0 ||
+    // In smart mode the text searches instead of filtering, so it does not narrow the list
+    (filter.text.trim().length > 0 && !filter.smart) ||
     filter.pathFilter.trim().length > 0 ||
     filter.firstParentOnly ||
     filter.reflog ||

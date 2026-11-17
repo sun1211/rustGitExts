@@ -5,7 +5,7 @@
  * The desktop app has the same helpers over core's types (`browse/search/search-panel.view-logic.ts`);
  * both are unit-tested against the same cases.
  */
-import type { SearchNoticeModel, SearchRangeModel, SearchResponseModel, SearchSignalDetailModel, SearchSignalName } from "../../../shared/service-contract.js";
+import type { RevisionFilterModel, SearchNoticeModel, SearchRangeModel, SearchRequestModel, SearchResponseModel, SearchScopeName, SearchSignalDetailModel, SearchSignalName } from "../../../shared/service-contract.js";
 
 /** A piece of a result's text: highlighted when it is part of a match. */
 export interface HighlightSegment {
@@ -124,4 +124,52 @@ export function moveActiveIndex(current: number, delta: number, count: number): 
     return 0;
   }
   return Math.max(0, Math.min(count - 1, current + delta));
+}
+
+/** `true` when the field is in smart mode and has something to look for: the results are listed and the grid is left alone. */
+export function isSmartSearchActive(filter: Pick<RevisionFilterModel, "smart" | "text">): boolean {
+  return filter.smart && filter.text.trim().length > 0;
+}
+
+/**
+ * The history Smart Search reads: every branch only while the grid shows every branch. With the current or a
+ * named selection the grid holds other commits than "all branches" would find, so a hit could not be revealed.
+ */
+export function getSmartSearchScope(scope: RevisionFilterModel["scope"]): SearchScopeName {
+  if (scope === "all") {
+    return "all-branches";
+  }
+  return "current-branch";
+}
+
+/**
+ * The request for a field in smart mode: the toggles beside the field, and meaning-based ranking on (that is what
+ * "smart" adds). Match case and Whole word ask for literal precision, which a match by meaning cannot give (it
+ * would keep listing "Retry…" for a case-sensitive "retry"), so while either is on the search is literal only.
+ */
+export function buildSmartSearchRequest(filter: Pick<RevisionFilterModel, "text" | "scope" | "matchCase" | "wholeWord">): SearchRequestModel {
+  return {
+    query: filter.text,
+    scope: getSmartSearchScope(filter.scope),
+    matchCase: filter.matchCase,
+    wholeWord: filter.wholeWord,
+    semantic: !filter.matchCase && !filter.wholeWord,
+  };
+}
+
+/**
+ * What the error banner says when the history could not be read. With Regex on and something typed, the usual
+ * cause is an expression git cannot compile (an open bracket, say), so the banner says what to check and keeps
+ * git's own line as detail; otherwise the message is shown as it is.
+ */
+export function describeHistoryError(message: string | undefined, filter: Pick<RevisionFilterModel, "regex" | "smart" | "text">): string | undefined {
+  // Nothing failed: no banner
+  if (message === undefined) {
+    return undefined;
+  }
+  // Regex on and a text that is filtering: the expression is the thing to check
+  if (filter.regex && !filter.smart && filter.text.trim().length > 0) {
+    return `That regular expression cannot be used. Check it, or turn Regex off. (${message})`;
+  }
+  return message;
 }

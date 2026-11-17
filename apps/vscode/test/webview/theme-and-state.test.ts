@@ -94,6 +94,14 @@ describe("view state parsing", () => {
     );
   });
 
+  it("keeps the search toggles, and starts them all off for a state saved before they existed", () => {
+    const saved = parseViewState({ filter: { text: "a", matchCase: true, wholeWord: true, regex: true, smart: true } });
+    expect(saved.filter).toMatchObject({ matchCase: true, wholeWord: true, regex: true, smart: true });
+    // An old state has none of them (the field then behaved as a plain filter), and a wrongly typed one counts as off
+    expect(parseViewState({ filter: { text: "a" } }).filter).toMatchObject({ matchCase: false, wholeWord: false, regex: false, smart: false });
+    expect(parseViewState({ filter: { smart: "yes", matchCase: 1 } }).filter).toMatchObject({ matchCase: false, smart: false });
+  });
+
   it("carries over the first version's flat filter and single selection", () => {
     expect(
       parseViewState({

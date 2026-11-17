@@ -445,7 +445,7 @@ button.chip-hash {
   height: 26px;
 }
 
-/* ---- Smart Search (hybrid commit search), above the grid ---- */
+/* ---- Smart Search hits (the toolbar field's Smart mode), above the grid ---- */
 .vsc-search-panel {
   display: flex;
   flex-direction: column;
@@ -453,25 +453,6 @@ button.chip-hash {
   max-height: 55%;
   border-bottom: 1px solid var(--separator);
   background: var(--window);
-}
-.vsc-search-bar {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  padding: 6px 14px;
-}
-.vsc-search-field {
-  flex: 1;
-  min-width: 0;
-  height: 26px;
-}
-.vsc-search-toggle {
-  flex: none;
-  white-space: nowrap;
-}
-.vsc-search-toggle-on {
-  background: var(--accent-tint);
-  box-shadow: inset 0 0 0 1px var(--accent);
 }
 .vsc-search-status {
   padding: 0 14px 4px;
@@ -616,11 +597,46 @@ button.chip-hash {
 
 /* ---- Toolbar and menus ---- */
 .vsc-toolbar-search {
-  width: 200px;
+  /* Wide enough for the hint, the funnel and the four toggles (Aa, ab, .*, Smart) */
+  width: 300px;
+  min-width: 200px;
   height: 30px;
-  padding: 0 8px;
+  padding: 0 6px 0 8px;
+  gap: 2px;
   border: 1px solid var(--separator-strong);
   border-radius: 6px;
+}
+.vsc-toolbar-search input {
+  margin-right: 4px;
+}
+/* The Aa / ab / .* / Smart buttons inside the filter field (like the VS Code search box): flat until pressed */
+.vsc-field-toggle {
+  flex: none;
+  min-width: 20px;
+  height: 22px;
+  padding: 0 2px;
+  font: inherit;
+  font-size: 12px;
+  line-height: 20px;
+  color: var(--label-3);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  cursor: pointer;
+}
+.vsc-field-toggle:hover:not(:disabled) {
+  color: var(--label);
+  background: var(--label-4);
+}
+.vsc-field-toggle-on,
+.vsc-field-toggle-on:hover:not(:disabled) {
+  color: var(--accent);
+  background: var(--accent-tint);
+  border-color: var(--accent);
+}
+.vsc-field-toggle:disabled {
+  opacity: 0.4;
+  cursor: default;
 }
 .vsc-pill-badge {
   height: 14px;

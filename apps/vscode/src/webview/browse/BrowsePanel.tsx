@@ -22,8 +22,6 @@ import {
   type FileTarget,
   type GridRowModel,
   type RevisionFilterModel,
-  type SearchRequestModel,
-  type SearchResponseModel,
 } from "../../shared/service-contract.js";
 import { Icon } from "../icons.js";
 import { useRuntime } from "../runtime.js";
@@ -60,6 +58,8 @@ import {
 } from "./hooks.js";
 import { RevisionGrid } from "./RevisionGrid.js";
 import { SearchPanel } from "./search/SearchPanel.js";
+import { describeHistoryError } from "./search/search-view-logic.js";
+import { useSmartSearch } from "./search/use-smart-search.js";
 import { Toolbar } from "./Toolbar.js";
 
 /** A rejected call has already been reported by the host to the user. */
@@ -446,18 +446,6 @@ function renderReopenDetails(isOpen: boolean, reopen: () => void): ReactElement 
   );
 }
 
-function renderSearchPanel(
-  isOpen: boolean,
-  search: (request: SearchRequestModel) => Promise<SearchResponseModel>,
-  onReveal: (objectId: string) => void,
-  onClose: () => void,
-): ReactElement | undefined {
-  if (!isOpen) {
-    return undefined;
-  }
-  return <SearchPanel search={search} onReveal={onReveal} onClose={onClose} />;
-}
-
 function renderAdvancedFilter(
   isOpen: boolean,
   filter: RevisionFilterModel,
@@ -537,8 +525,6 @@ export function BrowsePanel(props: BrowsePanelProps): ReactElement {
   const [isDragging, setIsDragging] = useState(false);
   const [isAdvancedOpen, setIsAdvancedOpen] = useState(false);
   const [findRequest, setFindRequest] = useState(0);
-  // Smart Search (hybrid commit search): its own surface above the grid, apart from the find bar and the filter
-  const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [notice, setNotice] = useState<string | undefined>(undefined);
   const rootRef = useRef<HTMLDivElement>(null);
   // The history token at the time Refresh was pressed; HEAD is revealed once a newer one has been read
@@ -600,6 +586,22 @@ export function BrowsePanel(props: BrowsePanelProps): ReactElement {
     setReveal({ id, nonce: revealNonce.current });
   }, []);
 
+  // Smart Search is a mode of the toolbar's filter field, not a second search box: the field's text, toggles and keys
+  // drive it, and its hits are listed above the grid
+  const smartSearch = useSmartSearch({
+    filter: view.filter,
+    onFilterChange: changeFilter,
+    search: (request) => services.searchCommits(request),
+    onReveal: revealCommit,
+  });
+  // `gitext.searchCommits` and the Find bar's button: switch the field to smart mode and put the cursor in it
+  const openSmartSearch = (): void => {
+    changeFilter({ smart: true });
+    const field = rootRef.current?.querySelector<HTMLInputElement>("[data-testid=toolbar-search]");
+    field?.focus();
+    field?.select();
+  };
+
   // Double-click: a working row opens the commit flow; a commit opens its details (and the pane, if closed)
   const activateRow = (id: string): void => {
     if (isWorkingRow(id)) {
@@ -630,7 +632,7 @@ export function BrowsePanel(props: BrowsePanelProps): ReactElement {
         setFindRequest((value) => value + 1);
         return;
       case "search":
-        setIsSearchOpen(true);
+        openSmartSearch();
         return;
       case "filter":
         changeFilter(request.filter);
@@ -784,16 +786,12 @@ export function BrowsePanel(props: BrowsePanelProps): ReactElement {
         onSelectRepository={(path) => void services.selectRepository(path)}
         loadBranches={() => services.getBranches()}
         onAdvancedFilter={() => setIsAdvancedOpen(true)}
+        onFilterKeyDown={smartSearch.handleKey}
       />
       <RepoStateBanner state={state} onCommand={runCommand} />
-      {renderBanner("danger", feed.error, feed.reload, feed.reload)}
+      {renderBanner("danger", describeHistoryError(feed.error, view.filter), feed.reload, feed.reload)}
       {renderBanner("warning", notice, () => setNotice(undefined))}
-      {renderSearchPanel(
-        isSearchOpen,
-        (request) => services.searchCommits(request),
-        revealCommit,
-        () => setIsSearchOpen(false),
-      )}
+      <SearchPanel search={smartSearch} />
       <div className="vsc-grid-area vsc-grid-area-fill">
         <RevisionGrid
           rows={feed.rows}
@@ -810,7 +808,7 @@ export function BrowsePanel(props: BrowsePanelProps): ReactElement {
           isFilterActive={isFilterActive(view.filter)}
           filterText={view.filter.text}
           findRequest={findRequest}
-          onSmartSearch={() => setIsSearchOpen(true)}
+          onSmartSearch={openSmartSearch}
           graphWidth={view.graphWidth}
           columns={view.columns}
           onGraphWidthChange={(graphWidth) => updateView({ graphWidth })}

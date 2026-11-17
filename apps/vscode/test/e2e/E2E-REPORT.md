@@ -27,8 +27,8 @@ Shared helpers live in `test/e2e/lib/harness.mjs` (launches VS Code, opens the G
 
 ## Summary
 
-- **Total:** 63 test cases across 8 spec files.
-- **Latest result:** 2026-11-16, after moving the Repositories view into Source Control and adding the terminal buttons (Repositories view title and Browse toolbar): `01-repositories` 15/15 passed, `05-workbench` 13/13 passed (VS Code on macOS). The other specs were not re-run for these changes.
+- **Total:** 64 test cases across 8 spec files.
+- **Latest result:** 2026-11-17, after moving search into the toolbar's filter field (Aa / ab / .* / Smart toggles): `02-browse` 13/13 passed (re-run after adding the toggle tooltip checks) and `07-visual` 6/6 passed against the existing baselines (VS Code on macOS). On 2026-11-16, after moving the Repositories view into Source Control and adding the terminal buttons: `01-repositories` 15/15 passed, `05-workbench` 13/13 passed. The other specs were not re-run for these changes.
 - **Opt-in suites:** `06-vsix` needs `--vsix`; `07-visual` needs `--visual`. Without those flags they are skipped.
 - **Weak tests to review:**
   - Two test names say more than their bodies check.
@@ -246,7 +246,18 @@ Shared helpers live in `test/e2e/lib/harness.mjs` (launches VS Code, opens the G
 - **Purpose:** Guards text filtering, the empty-result message, and clearing the filter.
 - **Expected output:** Each step shows the expected rows, and the full list returns.
 
-#### 7. the branch menu lists local and remote branches, and choosing one checks it out
+#### 7. the field's Aa, ab, .* and Smart toggles narrow the filter, and Smart lists ranked hits above the grid and selects the one picked
+- **Input:** The demo repository; "Add auth module" is the only commit whose message mentions "auth".
+- **Flow:**
+  1. Read the tooltips of the four toggles. Type "AUTH" in the toolbar field, then turn Match case on and off.
+  2. Type "aut", then turn Whole word on and off.
+  3. Type "^Add au" (no match as text), then turn Regex on; then type the half-written "(Add", read the error banner, clear the field and turn Regex off.
+  4. Type "auth" and turn Smart on; read the hits above the grid and check the grid still holds every commit and Regex is disabled.
+  5. Press Enter, then Escape, then turn Smart off.
+- **Purpose:** Guards that the one filter field carries the search options: case is ignored by default, Whole word and Regex change what git matches, and Smart searches without narrowing the grid.
+- **Expected output:** The tooltips read "Match case", "Match whole word", "Use regular expression" and start "Smart search". "AUTH" keeps only "Add auth module" and Match case empties the list; "aut" matches and Whole word empties it; "^Add au" empties the list until Regex is on, and a half-written "(Add" shows the error banner naming the regular expression; in Smart mode the first hit is "Add auth module", the grid is unchanged, Enter selects that commit, Escape empties the field and closes the list, and Smart stays on until switched off.
+
+#### 8. the branch menu lists local and remote branches, and choosing one checks it out
 - **Input:** demo-repo on main, with feature/login and origin/main present.
 - **Flow:**
   1. Click the branch pill to open its menu.
@@ -257,7 +268,7 @@ Shared helpers live in `test/e2e/lib/harness.mjs` (launches VS Code, opens the G
 - **Purpose:** Guards the branch picker's contents and checkout from Browse.
 - **Expected output:** All menu entries are present, and checkout changes the branch in git and in the pill.
 
-#### 8. a changed file in the working tree gets its own row, a staged one another, and a file's row opens a diff in the editor area
+#### 9. a changed file in the working tree gets its own row, a staged one another, and a file's row opens a diff in the editor area
 - **Input:** demo-repo on main; README.md edited, and staged.txt created and staged.
 - **Flow:**
   1. Wait for the "Uncommitted changes" row and the "Staged changes" row.
@@ -268,7 +279,7 @@ Shared helpers live in `test/e2e/lib/harness.mjs` (launches VS Code, opens the G
 - **Purpose:** Guards the working-tree and index rows and opening a working-tree diff.
 - **Expected output:** Both rows and their labels are as described and the diff tab opens. The reset and clean run only if the checks pass, so a failure can leave the repository changed.
 
-#### 9. a commit's changed file opens a read-only diff of the two revisions, and the editor title offers Open File
+#### 10. a commit's changed file opens a read-only diff of the two revisions, and the editor title offers Open File
 - **Input:** demo-repo; "Add auth module" changed src/app.ts.
 - **Flow:**
   1. Open Browse and click the "Add auth module" row.
@@ -278,7 +289,7 @@ Shared helpers live in `test/e2e/lib/harness.mjs` (launches VS Code, opens the G
 - **Purpose:** Guards the commit-to-commit diff and its title action. The name says read-only, but the body does not check that.
 - **Expected output:** Both revisions' text is shown and the Open File action exists.
 
-#### 10. find in the list (Cmd/Ctrl+F) opens the find bar inside the panel and selects the commit that matches
+#### 11. find in the list (Cmd/Ctrl+F) opens the find bar inside the panel and selects the commit that matches
 - **Input:** Browse open with the full history.
 - **Flow:**
   1. Open Browse and click the first commit row.
@@ -289,7 +300,7 @@ Shared helpers live in `test/e2e/lib/harness.mjs` (launches VS Code, opens the G
 - **Purpose:** Guards the find shortcut inside the panel and its selection of the match.
 - **Expected output:** The matching commit is selected and the find bar opens and closes.
 
-#### 11. every commit row carries the data the native context menu needs: its id, and the section the manifest's menu entries are scoped to
+#### 12. every commit row carries the data the native context menu needs: its id, and the section the manifest's menu entries are scoped to
 - **Input:** The Browse panel from test 10.
 - **Flow:**
   1. Read the data-vscode-context attribute of the "Add auth module" row.

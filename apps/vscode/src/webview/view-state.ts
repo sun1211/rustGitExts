@@ -118,6 +118,11 @@ function parseFilter(saved: Reader): RevisionFilterModel {
   return {
     text: text(record, "text", ""),
     textKind: choice(record, "textKind", TEXT_KINDS, "message"),
+    // A state saved before the search toggles existed has none of them: all off, which is how the field behaved
+    matchCase: flag(record, "matchCase", false),
+    wholeWord: flag(record, "wholeWord", false),
+    regex: flag(record, "regex", false),
+    smart: flag(record, "smart", false),
     scope: choice(record, "scope", SCOPES, "all"),
     branchFilter: text(record, "branchFilter", ""),
     pathFilter: text(record, "pathFilter", ""),

@@ -20,6 +20,13 @@ const request = (patch: Partial<RevisionRequest> = {}): RevisionRequest => ({
   ...patch,
 });
 
+describe("isFilterActive and smart mode", () => {
+  it("does not count the field's text as a filter while the field is in smart mode", () => {
+    expect(isFilterActive({ ...DEFAULT_REVISION_FILTER, text: "retry" })).toBe(true);
+    expect(isFilterActive({ ...DEFAULT_REVISION_FILTER, text: "retry", smart: true })).toBe(false);
+  });
+});
+
 describe("toRevisionFilter (desktop table)", () => {
   it.each([
     [
@@ -49,6 +56,37 @@ describe("toRevisionFilter (desktop table)", () => {
     ["limit caps the page", { advanced: { limit: 50 } }, { maxCount: 50 }],
   ] as const)("%s", (_name, patch, expected) => {
     expect(toRevisionFilter(request(patch as Partial<RevisionRequest>))).toMatchObject(expected);
+  });
+
+  it("reads the field's text literally and without regard to case by default, so a bracket cannot break the filter", () => {
+    const filter = toRevisionFilter(request({ text: "fix(core)" }));
+    expect(filter).toMatchObject({ messagePattern: "fix\\(core\\)", extendedRegexp: true, ignoreCase: true });
+  });
+
+  it("applies Match case, Whole word and Regex to whichever field the filter is on", () => {
+    // Match case turns the case-insensitive flag off
+    expect(toRevisionFilter(request({ text: "ana", matchCase: true })).ignoreCase).toBe(false);
+    // Whole word wraps the pattern, and it lands on the author when the filter is "by author"
+    const byAuthor = toRevisionFilter(request({ text: "ana", textKind: "author", wholeWord: true }));
+    expect(byAuthor.author).toBe("(^|[^[:alnum:]_])(ana)([^[:alnum:]_]|$)");
+    expect(byAuthor.messagePattern).toBeUndefined();
+    // Regex hands the text to git as typed
+    expect(toRevisionFilter(request({ text: "^fix|^feat", regex: true })).messagePattern).toBe("^fix|^feat");
+  });
+
+  it("adds no pattern and no flags for an empty field", () => {
+    const filter = toRevisionFilter(request({ text: "   ", matchCase: true, wholeWord: true, regex: true }));
+    expect(filter).toEqual(toRevisionFilter(request()));
+  });
+
+  it("leaves the grid unfiltered while the field is in smart mode: ranked hits are listed above it instead", () => {
+    expect(toRevisionFilter(request({ text: "retry", smart: true }))).toEqual(toRevisionFilter(request()));
+  });
+
+  it("only treats a toggle as on when it is the boolean true (the request comes from an untrusted webview)", () => {
+    const hostile = request({ text: "fix", matchCase: "yes" as unknown as boolean, smart: 1 as unknown as boolean });
+    // Neither a string nor a number counts: the text still filters, and the search stays case-insensitive
+    expect(toRevisionFilter(hostile)).toMatchObject({ messagePattern: "fix", ignoreCase: true });
   });
 
   it("turns dates into the start of that day", () => {

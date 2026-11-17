@@ -145,6 +145,19 @@ export function mergeRevisionPage(base: RevisionPageModel, reply: RevisionPageMo
   return { ...page, rows: base.rows.slice(0, reused).concat(page.rows) };
 }
 
+/**
+ * The filter as far as the history is concerned. In smart mode, or with nothing typed, the field's text and the
+ * toggles that qualify it change nothing git is asked, so they must not change the request either: a keystroke in
+ * smart mode would otherwise read the whole history again for an answer that cannot differ.
+ */
+export function toHistoryFilter(filter: RevisionFilterModel): RevisionFilterModel {
+  // Nothing narrows the grid by text: drop the text and every toggle that only qualifies it
+  if (filter.smart || filter.text.trim().length === 0) {
+    return { ...filter, text: "", matchCase: false, wholeWord: false, regex: false, smart: false };
+  }
+  return filter;
+}
+
 /** The request for the current filter (the host maps it exactly as the desktop's `toRevisionFilter`). */
 export function toRequest(filter: RevisionFilterModel, maxCount: number): RevisionRequest {
   return { ...filter, maxCount };
@@ -160,7 +173,7 @@ function filterKey(activeRepo: string | undefined, filter: RevisionFilterModel):
  * (the user typed another letter). "Load more" re-asks for a larger page, as the desktop grid does.
  */
 export function useRevisionFeed(
-  filter: RevisionFilterModel,
+  fieldFilter: RevisionFilterModel,
   activeRepo: string | undefined,
   changeToken: number,
   revealTarget?: RevealTarget,
@@ -179,6 +192,8 @@ export function useRevisionFeed(
   const [reloadToken, setReloadToken] = useState(0);
   const requestId = useRef(0);
 
+  // What git is asked for, not what the field shows (see `toHistoryFilter`)
+  const filter = toHistoryFilter(fieldFilter);
   // A different query or repository starts again from the first page (derived, so it costs no second request)
   const queryKey = filterKey(activeRepo, filter);
   const count = paging.key === queryKey ? paging.count : PAGE_SIZE;
