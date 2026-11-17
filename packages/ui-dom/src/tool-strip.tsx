@@ -67,6 +67,8 @@ export interface ToolStripComboItem extends ToolStripItemBase {
   readonly value: string;
   readonly options: readonly string[];
   readonly onChange: (value: string) => void;
+  /** Keys typed in the input, for a combo that also drives a result list (arrows, Enter, Escape). */
+  readonly onKeyDown?: ((event: React.KeyboardEvent<HTMLInputElement>) => void) | undefined;
   readonly width?: number | undefined;
   readonly placeholder?: string | undefined;
   readonly tooltip?: string | undefined;
@@ -229,6 +231,7 @@ export function ToolStrip(props: ToolStripProps): ReactElement {
           style={getComboStyle(item.width)}
           data-testid={`toolbar-${item.id}`}
           onChange={(event) => item.onChange(event.target.value)}
+          onKeyDown={item.onKeyDown}
         />
         <datalist id={listId}>{item.options.map(renderDatalistOption)}</datalist>
       </span>

@@ -538,6 +538,10 @@ export interface SearchFieldProps {
   readonly glyph?: "search" | "filter" | undefined;
   /** Values offered while typing (a native suggestion list), e.g. the branch names for a branch filter. */
   readonly suggestions?: readonly string[] | undefined;
+  /** Keys typed in the input, for a field that also drives a result list (arrows, Enter, Escape). */
+  readonly onKeyDown?: ((event: KeyboardEvent<HTMLInputElement>) => void) | undefined;
+  /** Controls inside the field after the input: the option toggles (match case, whole word, …). */
+  readonly trailing?: ReactNode | undefined;
 }
 
 /**
@@ -562,8 +566,10 @@ export function SearchField(props: SearchFieldProps): ReactElement {
         data-testid={props.testId}
         list={getSuggestionListId(props)}
         onChange={(event) => props.onValueChange(event.target.value)}
+        onKeyDown={props.onKeyDown}
       />
       {renderSuggestions(props)}
+      {props.trailing}
     </label>
   );
 }
@@ -628,6 +634,48 @@ function getSearchFieldStyle(width: number | string | undefined): { readonly wid
     return undefined;
   }
   return { width };
+}
+
+export interface SearchToggleProps {
+  /** What the button shows: `Aa`, `ab`, `.*`, … */
+  readonly label: string;
+  /** The tooltip and accessible name ("Match case"); the key hint goes in it too. */
+  readonly title: string;
+  readonly pressed: boolean;
+  readonly onToggle: (pressed: boolean) => void;
+  readonly testId?: string | undefined;
+  /** A toggle that does not apply right now (the title says why); it stays visible so the layout does not jump. */
+  readonly disabled?: boolean | undefined;
+}
+
+/**
+ * A small pressed/unpressed button inside a search field, like the Aa / ab / .* buttons of the VS Code search
+ * box. `aria-pressed` carries the state, so it reads as a toggle to assistive technology and to tests.
+ */
+export function SearchToggle(props: SearchToggleProps): ReactElement {
+  return (
+    <button
+      type="button"
+      className={getSearchToggleClassName(props.pressed)}
+      aria-pressed={props.pressed}
+      aria-label={props.title}
+      title={props.title}
+      disabled={props.disabled}
+      data-testid={props.testId}
+      // A mouse press must not take the focus from the input: typing goes on right after a toggle is clicked
+      onMouseDown={(event) => event.preventDefault()}
+      onClick={() => props.onToggle(!props.pressed)}
+    >
+      {props.label}
+    </button>
+  );
+}
+
+function getSearchToggleClassName(isPressed: boolean): string {
+  if (isPressed) {
+    return "ui-search-toggle ui-search-toggle-on";
+  }
+  return "ui-search-toggle";
 }
 
 export interface SpinnerProps {

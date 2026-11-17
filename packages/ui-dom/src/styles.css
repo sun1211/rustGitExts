@@ -338,6 +338,35 @@
   border-color: var(--gitext-danger, #d3000b);
   background: var(--gitext-danger-subtle, #ffe5e5);
 }
+/* The Aa / ab / .* buttons inside a search field (like the VS Code search box): flat until pressed */
+.ui-search-toggle {
+  flex: none;
+  min-width: 20px;
+  height: 18px;
+  padding: 0 3px;
+  font: inherit;
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--gitext-foreground-muted, #767676);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  cursor: pointer;
+}
+.ui-search-toggle:hover:not(:disabled) {
+  color: var(--gitext-foreground, #1e1e1e);
+  background: var(--gitext-hover, rgba(0, 0, 0, 0.08));
+}
+.ui-search-toggle-on,
+.ui-search-toggle-on:hover:not(:disabled) {
+  color: var(--gitext-accent, #0078d4);
+  background: var(--gitext-accent-subtle, rgba(0, 120, 212, 0.18));
+  border-color: var(--gitext-accent, #0078d4);
+}
+.ui-search-toggle:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
 .ui-textbox-invalid {
   border-color: var(--gitext-danger, #d3000b);
 }
