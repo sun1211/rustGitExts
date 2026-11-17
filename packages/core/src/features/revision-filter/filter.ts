@@ -19,6 +19,16 @@ export interface RevisionFilter {
   readonly messagePattern?: string;
   /** Matched against the actual diff content (`-S`/`-G` semantics via `--pickaxe-regex` when `messagePattern` isn't enough) */
   readonly diffContainsPattern?: string;
+  /**
+   * Match the author, committer, message and diff patterns without regard to letter case
+   * (`--regexp-ignore-case`; original `FilterInfo.IgnoreCase`). A global flag of the walk, so it covers every pattern.
+   */
+  readonly ignoreCase?: boolean;
+  /**
+   * Read the author, committer, message and diff patterns as extended regular expressions (`--extended-regexp`).
+   * Set together with a pattern from `buildTextPattern`, which is always one; a global flag, like `ignoreCase`.
+   */
+  readonly extendedRegexp?: boolean;
   readonly since?: Date;
   readonly until?: Date;
   readonly firstParentOnly?: boolean;
@@ -44,6 +54,15 @@ export function buildLogOptionsFromFilter(filter: RevisionFilter): LogOptions {
   extraArgs.push(...(filter.revisions ?? []));
   if (filter.allBranches === true) {
     extraArgs.push("--all");
+  }
+  // The dialect and case flags come before the patterns they apply to (git reads them for the whole walk, but
+  // a reader of the command line should see them first)
+  if (filter.extendedRegexp === true) {
+    extraArgs.push("--extended-regexp");
+  }
+  // Case-insensitive matching is git's opt-in, so a filter that does not ask for it stays case-sensitive
+  if (filter.ignoreCase === true) {
+    extraArgs.push("--regexp-ignore-case");
   }
   if (filter.author !== undefined && filter.author.length > 0) {
     extraArgs.push(`--author=${filter.author}`);

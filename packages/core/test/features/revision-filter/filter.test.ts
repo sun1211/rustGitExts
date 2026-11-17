@@ -12,6 +12,14 @@ describe("buildLogOptionsFromFilter", () => {
     expect(options.extraArgs).toEqual(expect.arrayContaining(["--author=Alice", "--committer=Bob", "--grep=fix"]));
   });
 
+  it("adds the case and dialect flags only when asked, and before the patterns", () => {
+    const flagged = buildLogOptionsFromFilter({ ignoreCase: true, extendedRegexp: true, messagePattern: "fix" }).extraArgs;
+    expect(flagged).toEqual(["--extended-regexp", "--regexp-ignore-case", "--grep=fix"]);
+    // Neither flag: git's own defaults (case-sensitive, basic regex), exactly as before this option existed
+    const plain = buildLogOptionsFromFilter({ messagePattern: "fix" }).extraArgs;
+    expect(plain).toEqual(["--grep=fix"]);
+  });
+
   it("adds --no-merges only when showMerges is explicitly false", () => {
     expect(buildLogOptionsFromFilter({ showMerges: false }).extraArgs).toContain("--no-merges");
     expect(buildLogOptionsFromFilter({}).extraArgs).not.toContain("--no-merges");
