@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.1.3:
+
+- **One search box:** the filter field in the Browse toolbar (**Filter commits, files…**) now carries every search option, like the VS Code search box: **Aa** match case, **ab** whole word, **.\*** regular expression and **✦** Smart. Hover a button for what it does; the toggles are remembered with the panel.
+- **Smart search lives in that field:** it no longer has a panel with its own box. Switch **✦** on (or use `GitExt: Search Commits`, `Ctrl/Cmd+Alt+G /`, or **Smart search** in the find bar, which switch it on and put the cursor in the field) and the same text is searched by keywords and by meaning, with the ranked hits listed above the grid. The grid is not filtered while Smart is on, and typing does not read the history again. The arrow keys and Enter in the field move through the hits and jump to one; Escape empties the field. Smart search follows the branches the grid shows, so the separate **Semantic** and **All branches** toggles are gone, and **Match case** and **Whole word** make it literal (no matches by meaning). **.\*** is greyed out while Smart is on, because Smart search does not use regular expressions; its tooltip says so.
+- **The filter now ignores case and reads your text literally:** it used to match case-sensitively and treat the text as a regular expression, so `Fix` did not find `fix`, and a stray `[` or `\` made git refuse the filter. Both are now off by default; turn on **Aa** for an exact-case match and **.\*** to type a regular expression. When git cannot compile one, the error above the grid now says to check the regular expression or turn **.\*** off.
+
 ## 1.1.1:
 
 - **No separate GitExt icon in the activity bar:** the Repositories list now sits in the **Source Control** view as **GitExt Repositories**, below Changes and Graph. It has the same rows, the same Browse and Refresh buttons and the same "git was not found" and "no repository" messages as before. **Browse** is still one click away from the Source Control toolbar, the Command Palette and `Ctrl/Cmd+Alt+G B`.
