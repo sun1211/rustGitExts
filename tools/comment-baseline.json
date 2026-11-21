@@ -61,7 +61,7 @@
   "apps/desktop/e2e/user-flows.test.ts": 15,
   "apps/desktop/e2e/visual/mac-visual.test.ts": 4,
   "apps/desktop/src/main/command-dispatcher.ts": 2,
-  "apps/desktop/src/main/command-log.ts": 9,
+  "apps/desktop/src/main/command-log.ts": 7,
   "apps/desktop/src/main/create-services.ts": 1,
   "apps/desktop/src/main/credential-bridge.ts": 5,
   "apps/desktop/src/main/electron-secure-store.ts": 3,
