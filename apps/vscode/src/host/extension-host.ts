@@ -215,10 +215,17 @@ export class ExtensionHost implements vscode.Disposable {
           });
 
     if (services !== undefined) {
-      this.registry = new RepositoryRegistry(services.workspace, {
-        get: () => this.context.workspaceState.get<string>(ACTIVE_REPO_KEY),
-        set: (path) => void this.context.workspaceState.update(ACTIVE_REPO_KEY, path),
-      });
+      // GITEXT_IDLE_RELEASE_MS: tests shorten the active repository's idle release (0 turns it off)
+      const idleOverride = process.env["GITEXT_IDLE_RELEASE_MS"];
+      this.registry = new RepositoryRegistry(
+        services.workspace,
+        {
+          get: () => this.context.workspaceState.get<string>(ACTIVE_REPO_KEY),
+          set: (path) => void this.context.workspaceState.update(ACTIVE_REPO_KEY, path),
+        },
+        undefined,
+        idleOverride === undefined || idleOverride === "" || !Number.isFinite(Number(idleOverride)) ? {} : { delayMs: Number(idleOverride) },
+      );
       this.disposables.push(
         // Another repository, a changed list or a busy label: nothing of the last model can be reused
         { dispose: this.registry.onDidChangeActive.subscribe(() => this.scheduleState("all")) },
@@ -290,6 +297,7 @@ export class ExtensionHost implements vscode.Disposable {
       services: browseServices,
       events: this.events,
       onFocusChanged: (focused) => this.setContext("gitext.browseFocused", focused),
+      onRequest: () => this.registry?.noteActivity(),
     });
 
     this.disposables.push(

@@ -20,6 +20,8 @@ export interface BrowsePanelDeps {
   readonly services: VsCodeServices;
   readonly events: Emitter<HostEvent>;
   readonly onFocusChanged: (focused: boolean) => void;
+  /** Runs for every request the page sends: the active repository is in use (its idle release, repository-registry.ts). */
+  readonly onRequest?: () => void;
 }
 
 export class BrowsePanelManager implements vscode.WebviewPanelSerializer {
@@ -94,7 +96,13 @@ export class BrowsePanelManager implements vscode.WebviewPanelSerializer {
         void Promise.resolve(panel.webview.postMessage(message)).catch(() => undefined);
       },
       listen: (handler) => {
-        const subscription = panel.webview.onDidReceiveMessage(handler);
+        const subscription = panel.webview.onDidReceiveMessage((message: unknown) => {
+          // Only the page's requests are use (it never sends anything else, but a stray frame must not count)
+          if (typeof message === "object" && message !== null && (message as { kind?: unknown }).kind === "request") {
+            this.deps.onRequest?.();
+          }
+          handler(message);
+        });
         return () => subscription.dispose();
       },
     });

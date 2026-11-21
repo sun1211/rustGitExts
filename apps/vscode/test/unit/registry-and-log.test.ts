@@ -1,11 +1,11 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { GitProcess, GitRunner } from "@gitext/core/interfaces";
 import { DEFAULT_IGNORED_FOLDERS } from "@gitext/node";
 import { REPOSITORY_SCAN_DEFAULT_DEPTH } from "../../src/host/repositories/discovery.js";
 import { CommandLog, LoggingGitRunner } from "../../src/host/composition/command-log.js";
-import { RepositoryRegistry } from "../../src/host/repositories/repository-registry.js";
+import { IDLE_RELEASE_MS, INDEX_IDLE_FACTOR, RepositoryRegistry } from "../../src/host/repositories/repository-registry.js";
 import { createFixture, type Fixture } from "../support/fixture-repo.js";
 import { createRealHost } from "../support/real-host.js";
 
@@ -169,6 +169,119 @@ describe("RepositoryRegistry", () => {
     host.ui.answerMany(["a.txt"]).answerText("Add a");
     await host.commands.commit();
     expect(reasons).toContain("operation");
+  });
+});
+
+/** A fake clock for the idle release: timers fire when `advance` passes their time. */
+function idleClock(): { options: { delayMs: number; now: () => number; setTimer: (callback: () => void, ms: number) => unknown; clearTimer: (handle: unknown) => void }; advance: (ms: number) => void; pending: () => number } {
+  let now = 0;
+  let next = 1;
+  const timers = new Map<number, { at: number; callback: () => void }>();
+  return {
+    options: {
+      delayMs: IDLE_RELEASE_MS,
+      now: () => now,
+      setTimer: (callback, ms) => {
+        timers.set(next, { at: now + ms, callback });
+        return next++;
+      },
+      clearTimer: (handle) => void timers.delete(handle as number),
+    },
+    advance: (ms) => {
+      now += ms;
+      // Every timer whose time has come, in the order they were set
+      for (const [id, timer] of [...timers]) {
+        // Not due yet
+        if (timer.at > now) continue;
+        timers.delete(id);
+        timer.callback();
+      }
+    },
+    pending: () => timers.size,
+  };
+}
+
+describe("RepositoryRegistry idle release (resource issue: the active repository held its git log and index forever)", () => {
+  let fixture: Fixture;
+  beforeEach(() => {
+    fixture = createFixture();
+  });
+  afterEach(() => fixture.cleanup());
+
+  it("stops the active session's git logs after IDLE_RELEASE_MS without a request and drops its index later, once each", async () => {
+    // Scenario: the active repository, one panel request, then nothing for longer than both stages
+    const host = await createRealHost(fixture.dir, fixture.root);
+    const clock = idleClock();
+    const registry = new RepositoryRegistry(host.services.workspace, { get: () => undefined, set: () => undefined }, () => noWatcher(), clock.options);
+    registry.setRepositories([{ path: fixture.dir, name: "demo-repo" }]);
+    const session = registry.activeSession;
+    const streams = vi.spyOn(session?.revisions as { releaseStreams(): void }, "releaseStreams");
+    const index = vi.spyOn(session?.search as { releaseIndex(): void }, "releaseIndex");
+    registry.noteActivity();
+    clock.advance(IDLE_RELEASE_MS - 1);
+    expect(streams).not.toHaveBeenCalled();
+    // 1. First stage: the git logs go, the index stays, the session itself stays active
+    clock.advance(1);
+    expect([streams.mock.calls.length, index.mock.calls.length, registry.isIdleReleased]).toEqual([1, 0, true]);
+    expect(registry.activeSession).toBe(session);
+    // 2. Second stage: the index goes INDEX_IDLE_FACTOR times the delay after the request
+    clock.advance(IDLE_RELEASE_MS * (INDEX_IDLE_FACTOR - 1));
+    expect(index).toHaveBeenCalledTimes(1);
+    // 3. Longer idle: nothing more to give back, no timer left
+    clock.advance(IDLE_RELEASE_MS * 10);
+    expect([streams.mock.calls.length, index.mock.calls.length, clock.pending()]).toEqual([1, 1, 0]);
+    // 4. In use again (a request), then quiet: the git logs go a second time
+    registry.noteActivity();
+    expect(registry.isIdleReleased).toBe(false);
+    clock.advance(IDLE_RELEASE_MS);
+    expect(streams).toHaveBeenCalledTimes(2);
+    registry.dispose();
+  });
+
+  it("requests keep moving the deadline; a repository left behind drops its index after the delay, unless it comes back first", async () => {
+    // Scenario: requests every 4 minutes, then the other repository becomes active, back and forth, then left for good
+    const host = await createRealHost(fixture.dir, fixture.root);
+    const second = join(fixture.root, "second");
+    fixture.gitIn(fixture.root, "init", "-q", "-b", "main", second);
+    const clock = idleClock();
+    const registry = new RepositoryRegistry(host.services.workspace, { get: () => undefined, set: () => undefined }, () => noWatcher(), clock.options);
+    registry.setRepositories([{ path: fixture.dir, name: "demo-repo" }, { path: second, name: "second" }]);
+    const first = registry.activeSession;
+    const streams = vi.spyOn(first?.revisions as { releaseStreams(): void }, "releaseStreams");
+    const index = vi.spyOn(first?.search as { releaseIndex(): void }, "releaseIndex");
+    // 1. A request every 4 minutes for 20 minutes: never idle for 5
+    for (let minute = 0; minute < 20; minute += 4) {
+      clock.advance(4 * 60_000);
+      registry.noteActivity();
+    }
+    expect(streams).not.toHaveBeenCalled();
+    // 2. Away and back within the delay: the first repository keeps its index (no rebuild on the next search)
+    registry.setActive(second);
+    clock.advance(60_000);
+    registry.setActive(fixture.dir);
+    clock.advance(IDLE_RELEASE_MS - 60_000);
+    expect(index).not.toHaveBeenCalled();
+    // 3. Left for good: its index goes once the delay has passed, not before
+    registry.setActive(second);
+    clock.advance(IDLE_RELEASE_MS - 1);
+    expect(index).not.toHaveBeenCalled();
+    clock.advance(1);
+    expect(index).toHaveBeenCalledTimes(1);
+    expect(registry.isIdleReleased).toBe(true);
+    // 4. Disposed: no timer left behind
+    registry.dispose();
+    expect(clock.pending()).toBe(0);
+  });
+
+  it("a delay of 0 turns the release off", async () => {
+    // Scenario: release off (the setting tests use), the repository left alone for an hour
+    const host = await createRealHost(fixture.dir, fixture.root);
+    const clock = idleClock();
+    const registry = new RepositoryRegistry(host.services.workspace, { get: () => undefined, set: () => undefined }, () => noWatcher(), { ...clock.options, delayMs: 0 });
+    registry.setRepositories([{ path: fixture.dir, name: "demo-repo" }]);
+    clock.advance(3_600_000);
+    expect([clock.pending(), registry.isIdleReleased]).toEqual([0, false]);
+    registry.dispose();
   });
 });
 

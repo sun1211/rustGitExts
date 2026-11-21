@@ -1,7 +1,8 @@
 import { readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { createRemoteServices, subscribeToEvents } from "@gitext/protocol";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { RevisionService, SearchService } from "@gitext/core/services";
 import type { ExtensionContext } from "vscode";
 import { activate, deactivate } from "../../src/extension.js";
 import { createPostMessageTransport } from "../../src/shared/post-message-transport.js";
@@ -260,6 +261,30 @@ describe("Browse panel", () => {
     // A second Browse reveals the same panel instead of opening another
     await fake.state.commands.get("gitext.browse")?.();
     expect(fake.state.panels).toHaveLength(1);
+  });
+
+  it("a quiet panel releases the active repository's git logs and index (GITEXT_IDLE_RELEASE_MS), and the next request is served as before", async () => {
+    // Scenario: idle release shortened to 300 ms; one page, a quiet second, then the next page
+    process.env["GITEXT_IDLE_RELEASE_MS"] = "300";
+    const streams = vi.spyOn(RevisionService.prototype, "releaseStreams");
+    const index = vi.spyOn(SearchService.prototype, "releaseIndex");
+    // The variable and the spies are put back whatever happens
+    try {
+      const { services } = await openBrowse();
+      const first = await services.getRevisions({ ...DEFAULT_REVISION_FILTER, scope: "current", maxCount: 50 });
+      streams.mockClear();
+      index.mockClear();
+      // 1. Quiet past both stages (300 ms for the git logs, three times that for the index): each released once
+      await sleep(1400);
+      expect([streams.mock.calls.length, index.mock.calls.length]).toEqual([1, 1]);
+      // 2. The panel asks again: the same rows, read again
+      const again = await services.getRevisions({ ...DEFAULT_REVISION_FILTER, scope: "current", maxCount: 50 });
+      expect(again.rows.map((row) => row.id)).toEqual(first.rows.map((row) => row.id));
+    } finally {
+      delete process.env["GITEXT_IDLE_RELEASE_MS"];
+      streams.mockRestore();
+      index.mockRestore();
+    }
   });
 
   it("serves the typed services to the webview over postMessage", async () => {
