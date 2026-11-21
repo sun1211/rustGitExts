@@ -20,3 +20,6 @@ release/
 .claude/*
 # Shared Claude Code hooks (comment check, convention §7.1); everything else under .claude/ stays local
 !.claude/settings.json
+# Performance harness output (scripts/perf/run.mjs, e2e/perf/soak.perf.ts)
+apps/desktop/perf-results/
+apps/vscode/perf-results/
