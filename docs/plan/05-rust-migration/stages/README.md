@@ -1,0 +1,216 @@
+# Rust migration · main plan
+
+Rebuild the GitExt desktop app (Electron + React + TypeScript) as one native Rust app with an `egui` UI, using the
+same method as the ShareX Rust rebuild. The new app must do everything v1.2 does: the same core behaviour, windows,
+layout, dialogs, settings and data. Unit tests, integration tests (real git) and E2E tests (the running app) prove
+each part.
+
+| File | What it holds |
+|---|---|
+| [`../ARCHITECTURE.md`](../ARCHITECTURE.md) | the new system: layers, crates, kernel, features, platform, UI, data files, test system, `$SRC` → Rust map |
+| [`../RULES.md`](../RULES.md) | every rule: master rules, project rules, VERIFY, TESTING RULES, master orchestrator + sub-agent roles |
+| this file | phases, decisions, and the **only status board** (§5) |
+| `P0-…md` … `P10-…md` | the work list of each phase: step, what to do, `$SRC` source, Rust target, tests, done when |
+
+- **`$SRC`**: `main` @ `89f2a32` (v1.2.0), read-only. It defines the behaviour, and its tests hold the expected
+  values.
+- **Target**: branch `migrate_rust`. It releases as v2.0.0 with the same app id.
+
+## 1. How the work runs (RULES §6)
+
+1. **Master** (the orchestrator session) reads `RULES.md`, `ARCHITECTURE.md` and this file, then runs
+   `git status` and `cargo xtask ci`.
+2. Master picks the first step in §5 that meets all three conditions:
+   - its status is `TODO`;
+   - all its "Depends on" steps are `DONE`;
+   - its "Runs on" matches the machine. `any` needs no display. `mac`, `win` and `linux` need that OS with a display.
+     `owner` is a person.
+3. Master opens the step's phase file and writes the **brief** (RULES §6.2), using the step's row: Do, Port from,
+   Rust target, Tests and Done when.
+4. **IMPLEMENTER** and **TESTER** sub-agents work in parallel, in separate worktrees. TESTER ports the listed `$SRC`
+   tests and shows them failing. IMPLEMENTER writes the code.
+5. **VERIFIER** sub-agent runs everything, does the red checks and the edge cases, and reports a verdict per task.
+6. Master re-runs the "Done when" commands itself and reviews against RULES §6.4. Then it either:
+   - (PASS) writes the step's **Result** note under the step in its phase file, sets §5 to `DONE <commit>`, and
+     commits; or
+   - (FAIL) sends the failing output back to the sub-agent, at most 3 rounds, and then sets the step to `BLOCKED`.
+
+## 2. Phases
+
+```
+ P0 Setup + spikes
+   └─► P1 Core: git libraries ─► P2 Core: other libraries + platform ─► P3 Core: kernel + features (headless)
+                                                                                     │
+ P4 UI foundation + walking skeleton ◄───────────────────────────────────────────────┘ (P4-01..03 may start after P0)
+   └─► P5 Browse window ─► P6 Daily-work dialogs ─► P7 All other screens ─► P8 Same look + macOS native skin
+                                                                                     │
+                                                    P9 Windows + Linux ◄─────────────┤ (P9-01/02 may start after P3)
+                                                                                     ▼
+                                                                     P10 Hardening + release v2.0.0
+```
+
+| Phase | File | What the user can do when it is done | Phase done when |
+|---|---|---|---|
+| P0 | [`P0-setup-and-spikes.md`](P0-setup-and-spikes.md) | nothing yet; the risky parts are proven | workspace + `cargo xtask ci` green on 3 OSes; 5 spikes pass their bars; `$SRC` baselines saved |
+| P1 | [`P1-core-git-libraries.md`](P1-core-git-libraries.md) | nothing visible: every git command, parser and the engine exist in Rust | 293 ported cases + argv table + engine contract suite on real git, 3 OSes |
+| P2 | [`P2-core-libraries-platform.md`](P2-core-libraries-platform.md) | nothing visible: all pure features and all OS adapters exist | 373 library cases + 102 platform cases (the other 18 node cases run in P3-05); reads real v1.2 data files |
+| P3 | [`P3-kernel-and-features.md`](P3-kernel-and-features.md) | nothing visible: every `$SRC` service runs headless as commands | 198 service cases + 32 cache cases as feature integration tests on real git; 8 safety policies proven |
+| P4 | [`P4-ui-foundation.md`](P4-ui-foundation.md) | open a repo, see its history, restart, see it in Recent | 83 ui-kit cases; control channel works; `walking_skeleton` E2E 20/20 |
+| P5 | [`P5-browse-window.md`](P5-browse-window.md) | browse history + graph, branches tree, diffs and files; auto refresh; dashboard | 15 browse-area E2E suites green |
+| P6 | [`P6-daily-dialogs.md`](P6-daily-dialogs.md) | commit (file/hunk/line), branches, tags, stash, fetch/pull/push/clone with credentials | daily-work suites + `user_flows` 3× green |
+| P7 | [`P7-all-other-screens.md`](P7-all-other-screens.md) | everything else v1.2 does (classic skin, macOS) | every remaining classic E2E suite green; all 64 dialogs + 14 settings pages |
+| P8 | [`P8-look-and-macos-native.md`](P8-look-and-macos-native.md) | looks like v1.2: classic + native skin, light + dark | 8 native suites green; visual bar met; owner sign-off |
+| P9 | [`P9-windows-linux.md`](P9-windows-linux.md) | the same on Windows and Linux | every suite green on `win-ref` and `linux-ref` |
+| P10 | [`P10-hardening-release.md`](P10-hardening-release.md) | install v2.0.0 over v1.2 and keep all data | perf ≥ v1.2; 2 h soak flat; data continuity on 3 OSes; signed installers; tag `v2.0.0` |
+
+**Size of `$SRC`**: about 50k lines of TypeScript (core 15.7k, node 1.7k, ui-dom 3.8k, desktop 27.4k). It has
+1,337 unit cases (core 864, node 120, ui-dom 86, desktop 219, react 32, tokens 14, i18n 7, protocol 5) and 680 E2E
+entries in 56 suites. VS Code is not included.
+
+## 3. Test counts per phase (what "all ported" means)
+
+| `$SRC` tests | Cases | Phase |
+|---|---|---|
+| `packages/core/test/{domain,git,log,engines}` | 293 | P1 |
+| `packages/core/test/features` | 373 | P2 |
+| `packages/node/test` | 120 | P2 (102) + P3-05 (search and text-filter integration, 18) |
+| `packages/core/test/services` | 198 | P3 |
+| `packages/react/test/hooks.test.tsx` | 32 | P3 |
+| `packages/{tokens,i18n,ui-dom}/test` | 21 + 83 (`native-menu-host` 3 → P8) | P4 |
+| `apps/desktop/e2e/visual` + `perf` | 7 states + 12 scenarios + soak | P8-04, P10-01, P10-02 |
+| `apps/desktop/test` | 219, split by screen | P3–P10 (each step lists its files) |
+| `apps/desktop/e2e` | 680 entries / 56 suites | P4–P9 (each step lists its suites) |
+| `packages/protocol/test` | 5 | not ported (no IPC); candidate in §6 |
+
+## 4. Decisions (already taken; when the owner changes one, the master updates the affected phase files)
+
+| Id | Decision | Why |
+|---|---|---|
+| D1 | Parallel rewrite on `migrate_rust`. `main` gets bug fixes only until v2.0.0, and each fix gets a row in §7 | one architecture at a time; v1.2 stays shippable |
+| D2 | Same method as ShareX Rust: pure Rust core (contracts, libs, kernel, features), platform traits + fakes, `egui`/`eframe` UI, control-channel E2E | your requirement; proven on ShareX |
+| D3 | Git: system `git` ≥ 2.43 through argv, same formats as `$SRC` | `$SRC` tests are argv + parsed output |
+| D4 | Threads + channels, no async runtime in the core | git is a child process |
+| D5 | v2 reads and writes v1's data folder and files (ARCHITECTURE §13). Remembered askpass answers are asked once more | no import step; downgrade possible |
+| D6 | Same app id `dev.gitext.desktop`, version 2.0.0. Updates: check GitHub Releases and open the download page | OS integrations keep working |
+| D7 | macOS first (arm64, x64), then Windows 10+ and Linux (X11; Wayland best-effort) | macOS is the dev machine |
+| D8 | Visual bar: same window sizes; per screen state ≤ 3 % changed pixels vs `$SRC` at threshold 16; owner looks at a side-by-side sheet | text rendering differs from Chromium |
+| D9 | `apps/vscode` stays TypeScript on `main` | out of scope |
+| D10 | Machines: `mac-primary` = this Mac (arm64). The owner names `win-ref` and `linux-ref` before P9 | E2E needs real displays |
+| D11 | Agents: one master orchestrator that plans, delegates, reviews, re-runs and commits, and never implements. Sub-agents IMPLEMENTER, TESTER and VERIFIER do the work (RULES §6) | independent checks |
+
+## 5. Status (the only status board; only the master edits it)
+
+States: `TODO` · `IN-PROGRESS <agent>` · `DONE <commit>` · `PARTIAL <missing>` · `BLOCKED <first error line>`.
+
+| Step | Title | Runs on | Depends on | Status |
+|---|---|---|---|---|
+| P0-01 | Branch, workspace, crate skeletons, `xtask ci` + `layers`, CI on 3 OSes | any | — | TODO |
+| P0-02 | Spike A: viewports, modals, native macOS menu, idle 0 frames | mac | P0-01 | TODO |
+| P0-03 | Spike B: revision grid + graph on 100k commits | mac | P0-01 | TODO |
+| P0-04 | Spike C: diff viewer with line checkboxes | mac | P0-01 | TODO |
+| P0-05 | Spike D: control channel drives the app by `$SRC` test ids | mac | P0-01 | TODO |
+| P0-06 | Spike E: askpass with the `gitext` binary | mac, win | P0-01 | TODO |
+| P0-07 | `$SRC` baselines: perf numbers, real v1.2 data files, fixture repo recipes | mac | — | TODO |
+| P1-01 | Contracts (ids, Origin, CancelToken, AppCommand ids, `GitRunner`) + `git-model` | any | P0-01 | TODO |
+| P1-02 | `redact` + `test-support` (TempRepo, FakeGitRunner) | any | P1-01 | TODO |
+| P1-03 | `git-commands`: ArgBuilder + path utils | any | P1-01 | TODO |
+| P1-04 | `git-commands`: 37 read builders + argv table from `$SRC` | any | P1-03 | TODO |
+| P1-05 | `git-commands`: 70 local-mutation builders | any | P1-04 | TODO |
+| P1-06 | `git-commands`: 13 remote builders | any | P1-04 | TODO |
+| P1-07 | `git-parsers` A: log, refs, status, branch-tracking, tree, config, worktree, submodule | any | P1-01 | TODO |
+| P1-08 | `git-parsers` B: diff, blame, grep, reflog, fsck, progress, credential, ignored-dirs | any | P1-01 | TODO |
+| P1-09 | `git-engine`: module, execution, log stream, read slots, version | any | P1-02, P1-04, P1-07 | TODO |
+| P1-10 | `git-engine`: `CliGitRepository` + contract suite on real git | any | P1-05, P1-06, P1-08, P1-09 | TODO |
+| P2-01 | `graph` | any | P1-01 | TODO |
+| P2-02 | `revision-filter` + `diff-model` | any | P1-08 | TODO |
+| P2-03 | `settings-model` + `GitExtensions.settings` import | any | P1-01 | TODO |
+| P2-04 | `hotkeys-model`, `scripts-model`, `menu-model` | any | P1-01 | TODO |
+| P2-05 | `search` | any | P1-01 | TODO |
+| P2-06 | `repo-model`, `links`, `desktop-model` | any | P1-01 | TODO |
+| P2-07 | Platform: traits + fakes; `StdGitRunner`, discovery, text codec | any | P1-10 | TODO |
+| P2-08 | Platform: file system, atomic KV store, data folder, v1.2 files | any | P2-07, P0-07 | TODO |
+| P2-09 | Platform: repo watcher, ignored folders, repo scanner | any | P2-07 | TODO |
+| P2-10 | Platform: askpass server, keychain, launcher, dialogs, HTTP, single instance, paths | mac | P2-07, P0-06 | TODO |
+| P3-01 | Kernel + test kernel harness | any | P1-01 | TODO |
+| P3-02 | Core features: settings, hotkeys, scripts, recent, command-log, appearance | any | P3-01, P2-03, P2-04, P2-08 | TODO |
+| P3-03 | `workspace` + `status` (status monitor, repo watcher, session parking) | any | P3-02, P2-06, P2-09 | TODO |
+| P3-04 | `revisions` (revision service, commit graph, latest-wins caches) | any | P3-03, P2-01, P2-02 | TODO |
+| P3-05 | `refs`, `files`, `search` | any | P3-03, P2-05 | TODO |
+| P3-06 | `operations` (queue, progress, scripts hooks, command log) | any | P3-03 | TODO |
+| P3-07 | `commit` (+ line staging), `branches`, `stash` | any | P3-06, P2-02 | TODO |
+| P3-08 | `history-ops`, `reset-clean`, `repo-tools` | any | P3-06 | TODO |
+| P3-09 | `remote` + credential flow (askpass end to end, headless) | mac | P3-06, P2-10 | TODO |
+| P3-10 | `external`, `updates`, `integration` + safety-policy suite | any | P3-07, P3-08, P3-09 | TODO |
+| P4-01 | Tokens, i18n catalog, fonts, icons, light/dark | any | P0-01 | TODO |
+| P4-02 | ui-kit part 1: controls, modal, list box, popover, tooltip, segmented, tabs | mac | P4-01 | TODO |
+| P4-03 | ui-kit part 2: menu + menu model, tool strip, tree view, split container, virtual grid | mac | P4-02 | TODO |
+| P4-04 | Shell + `apps/gitext` composition root: viewports, window state, menus, command + hotkey dispatch, modal stack | mac | P3-10, P4-03 | TODO |
+| P4-05 | Control channel, `e2e-client`, fixture repos, git HTTP server, E2E-REPORT | mac | P4-04, P0-05 | TODO |
+| P4-06 | Walking skeleton: dashboard → open → history → restart → recent | mac | P4-05 | TODO |
+| P5-01 | Browse frame: menu strip, toolbars, banners, layout | mac | P4-06 | TODO |
+| P5-02 | Revision grid, graph, columns, ref labels, context menu | mac | P5-01 | TODO |
+| P5-03 | Left panel (repo objects tree) | mac | P5-01 | TODO |
+| P5-04 | Lower pane: commit info, diff tab, file tree tab, file status list, file viewer | mac | P5-01 | TODO |
+| P5-05 | Refresh: auto refresh, focus refresh, head jump | mac | P5-02 | TODO |
+| P5-06 | Dashboard, open/init, recent + favourites, pick repos, session restore | mac | P5-01 | TODO |
+| P6-01 | Dialog base: alert, confirm, prompt, operation dialog, dialog rules | mac | P5-01 | TODO |
+| P6-02 | Process dialog + credential prompt | mac | P6-01 | TODO |
+| P6-03 | Commit dialog, templates, staging by file/hunk/line | mac | P6-01, P5-04 | TODO |
+| P6-04 | Branch and tag dialogs | mac | P6-01, P5-03 | TODO |
+| P6-05 | Stash dialog | mac | P6-01, P5-04 | TODO |
+| P6-06 | Pull, push, clone, remotes | mac | P6-02 | TODO |
+| P6-07 | Daily user flows | mac | P6-03..06, P5-05, P5-06 | TODO |
+| P7-01 | Merge, rebase, cherry-pick, revert, conflicts | mac | P6-07 | TODO |
+| P7-02 | Reset, reset another branch, reset changes, cleanup | mac | P6-07 | TODO |
+| P7-03 | Revision dialogs: go to commit, checkout revision, compare, quick selector, choose commit, filter | mac | P6-07 | TODO |
+| P7-04 | File history, blame, grep, reflog | mac | P6-07 | TODO |
+| P7-05 | Patches, archive, bisect, notes, verify / recover lost objects | mac | P6-07 | TODO |
+| P7-06 | Submodules, worktrees, sparse checkout | mac | P6-07 | TODO |
+| P7-07 | Repo tools: add files, gitignore, edit repo file, init, open directory, gc, index.lock | mac | P6-07 | TODO |
+| P7-08 | Settings dialog (14 pages) + recent repos settings | mac | P6-07 | TODO |
+| P7-09 | Hotkeys page + dispatch | mac | P7-08 | TODO |
+| P7-10 | Scripts page + running scripts | mac | P7-08 | TODO |
+| P7-11 | Command log (dialog + utility window) | mac | P6-02 | TODO |
+| P7-12 | About, changelog, check for updates, small components | mac | P6-07 | TODO |
+| P7-13 | Smart search | mac | P6-07 | TODO |
+| P7-14 | Avatars, external links, external refs, external tools | mac | P6-07 | TODO |
+| P7-15 | CLI verbs, single instance, open-file, drag and drop | mac | P6-07 | TODO |
+| P7-16 | Interface style switch, idle release, frame and process counts | mac | P6-07 | TODO |
+| P8-01 | Export `$SRC` screenshots of every screen state | mac | P7-16 | TODO |
+| P8-02 | Window sizes, minimum sizes, remembered bounds | mac | P7-16 | TODO |
+| P8-03 | Visual parity, classic skin (kit first, then screens) | mac | P8-01, P8-02 | TODO |
+| P8-04 | macOS native skin: menu bar, toolbar, sheets, system colours, dock | mac | P8-03 | TODO |
+| P8-05 | Accessibility and keyboard | mac | P8-03 | TODO |
+| P8-06 | Owner visual sign-off | owner | P8-04, P8-05 | TODO |
+| P9-01 | Windows platform backends | win | P3-10 | TODO |
+| P9-02 | Linux platform backends | linux | P3-10 | TODO |
+| P9-03 | Every E2E suite on Windows | win | P9-01, P7-16 | TODO |
+| P9-04 | Every E2E suite on Linux | linux | P9-02, P7-16 | TODO |
+| P9-05 | Classic-skin visual check on Windows and Linux | win, linux | P9-03, P9-04, P8-03 | TODO |
+| P10-01 | Performance budgets vs `$SRC` | mac, win, linux | P9-04, P0-07 | TODO |
+| P10-02 | Two-hour soak | mac | P8-06 | TODO |
+| P10-03 | Parser robustness (proptest / fuzz) | any | P1-10 | TODO |
+| P10-04 | Security and privacy review | any | P7-16 | TODO |
+| P10-05 | Data continuity from real v1.2 files on 3 OSes | mac, win, linux | P9-04 | TODO |
+| P10-06 | Installers, signing, notarization, OS integrations | mac, win, linux, owner | P9-04 | TODO |
+| P10-07 | v1.2.x "GitExt 2 is available" notice | mac | P10-06 | TODO |
+| P10-08 | Release candidate on 3 OSes, merge, tag v2.0.0 | owner | P10-01..07 | TODO |
+
+## 6. Approved differences from `$SRC`
+
+| Id | Difference | Approved by / date |
+|---|---|---|
+| — | — | — |
+
+Candidates waiting for the owner:
+
+- React render counts (`render-counts` E2E) become frame and repaint counts.
+- `packages/protocol` tests are not ported (no IPC).
+- Remembered askpass answers are asked once more after the upgrade (D5).
+- `graph-cell-props-cache` (a React memo) is not ported.
+
+## 7. `$SRC` fixes on `main` after `89f2a32` that must be ported
+
+| `main` commit | What changed | Port in step | Ported? |
+|---|---|---|---|
+| — | — | — | — |

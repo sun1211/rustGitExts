@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.0:
+
+- **A quiet window gives its memory back:** the active repository used to keep an open `git log` (one `git` process, about 22 MB here and more on a large repository) and its search index (up to 20,000 commits) for as long as the window stayed open, and every extension in the window shares that host. When the Browse panel sends no request, the `git log` is now stopped after 5 minutes and the search index is dropped after 15. In a 20-minute idle test on a 50,000-commit repository, the host's heap fell from 57 MB to 30 MB and the `git` process count from one to none. The file watcher keeps running, so changes made in a terminal still show up on their own.
+- **Repositories you switched away from no longer keep their search index:** every repository that was ever active kept its index (up to 20,000 commits) until the window closed. A repository you leave now drops it after 5 minutes, unless you switch back first, so going back and forth still costs no rebuild.
+- **What it costs:** the first page of history after the release takes about 0.3 s (0.14 s before) and the first search after 15 idle minutes about 0.7 s (0.07 s before), because git reopens the log (the rows the grid had loaded are forgotten too, so that page is sent whole, not as a change) and the index is rebuilt. Anything after that is as fast as before: history pages, details, searches and repository switches measured the same with the panel in use.
+
 ## 1.1.3:
 
 - **One search box:** the filter field in the Browse toolbar (**Filter commits, files…**) now carries every search option, like the VS Code search box: **Aa** match case, **ab** whole word, **.\*** regular expression and **✦** Smart. Hover a button for what it does; the toggles are remembered with the panel.
