@@ -181,6 +181,9 @@ export class RevisionService {
   releaseStreams(): void {
     this.cache = undefined;
     this.closeStreams();
+    // The last page sent to the grid held the same rows (up to the whole loaded history): forgetting it is what lets them go.
+    // The next incremental call finds no base and gets its page whole, once (docs/issues/desktop-resource-use-long-run.md)
+    this.lastSent = undefined;
   }
 
   /** Stops every `git log` still open (the repository was closed). */

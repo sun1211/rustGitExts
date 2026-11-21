@@ -518,6 +518,19 @@ describe("RevisionService.releaseStreams", () => {
     expect(again?.revisions.map((revision) => revision.subject)).toEqual(first?.revisions.map((revision) => revision.subject));
   });
 
+  it("forgets the page last sent, so its rows can go: the next incremental call with that base gets its page whole", async () => {
+    // Scenario: the grid holds an incremental page, the tab is released while idle, then asks again with its token
+    const repository = new StreamingRepository();
+    repository.revisionBatches = [makeRevisions(10)];
+    const service = new RevisionService(repository);
+    const first = await service.getRevisions({ maxCount: 5 }, undefined, {});
+    service.releaseStreams();
+    const again = await service.getRevisions({ maxCount: 5 }, undefined, { base: { token: first?.token as string, count: 5 } });
+    // Nothing reused (the base is unknown now), every row sent, and the same rows as before
+    expect(again?.reused).toBeUndefined();
+    expect(again?.revisions.map((revision) => revision.subject)).toEqual(first?.revisions.map((revision) => revision.subject));
+  });
+
   it("dispose does the same", async () => {
     const repository = new StreamingRepository();
     repository.revisionBatches = [makeRevisions(4)];
