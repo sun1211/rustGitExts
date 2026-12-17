@@ -1,5 +1,7 @@
 //! Timers on the injected clock (a fake clock in tests). A due timer becomes a command with origin `Timer`.
 
+use std::collections::HashMap;
+
 use crate::command::CommandRequest;
 
 /// Identifies a timer so it can be cancelled.
@@ -18,6 +20,9 @@ struct Timer {
 pub(crate) struct Scheduler {
     timers: Vec<Timer>,
     next_id: u64,
+    /// Timers a command set under a name: the same name replaces the older timer ("latest wins"), and the name can be
+    /// cancelled without knowing the id.
+    keyed: HashMap<String, TimerId>,
 }
 
 impl Scheduler {
@@ -39,6 +44,29 @@ impl Scheduler {
         id
     }
 
+    /// Sets the timer named `key`, replacing a timer that has the same name.
+    pub(crate) fn schedule_keyed(
+        &mut self,
+        key: &str,
+        now_ms: i64,
+        after_ms: i64,
+        every_ms: Option<i64>,
+        request: CommandRequest,
+    ) -> TimerId {
+        self.cancel_key(key);
+        let id = self.schedule(now_ms, after_ms, every_ms, request);
+        self.keyed.insert(key.to_owned(), id);
+        id
+    }
+
+    /// Cancels the timer named `key`, if it still waits.
+    pub(crate) fn cancel_key(&mut self, key: &str) -> bool {
+        match self.keyed.remove(key) {
+            Some(id) => self.cancel(id),
+            None => false,
+        }
+    }
+
     pub(crate) fn cancel(&mut self, id: TimerId) -> bool {
         let before = self.timers.len();
         self.timers.retain(|t| t.id != id);
@@ -57,6 +85,7 @@ impl Scheduler {
             }
         }
         self.timers.retain(|t| t.every_ms.is_some() || t.due_ms > now_ms);
+
         due.sort_by_key(|(due_ms, id, _)| (*due_ms, *id));
         due.into_iter().map(|(_, _, request)| request).collect()
     }

@@ -396,6 +396,24 @@ impl Kernel {
         for job in outbox.jobs {
             self.start_job(job);
         }
+        // 9b. Timers the command set or cancelled, in the order it asked.
+        for op in outbox.timers {
+            match op {
+                crate::command::TimerOp::Set {
+                    key,
+                    after_ms,
+                    every_ms,
+                    request,
+                } => {
+                    let now = self.clock.now_ms();
+                    self.scheduler
+                        .schedule_keyed(&key, now, after_ms, every_ms, request);
+                }
+                crate::command::TimerOp::Cancel { key } => {
+                    self.scheduler.cancel_key(&key);
+                }
+            }
+        }
         // 10. Events, in install order of their handlers.
         for event in &outbox.events {
             self.deliver(event);

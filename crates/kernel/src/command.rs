@@ -184,6 +184,7 @@ pub struct Ctx<'a> {
     pub(crate) effects: Vec<Effect>,
     pub(crate) jobs: Vec<JobSpec>,
     pub(crate) follow_ups: Vec<CommandRequest>,
+    pub(crate) timers: Vec<TimerOp>,
     origin: Origin,
     repo: Option<SessionId>,
     now_ms: i64,
@@ -195,6 +196,20 @@ pub(crate) struct Outbox {
     pub(crate) effects: Vec<Effect>,
     pub(crate) jobs: Vec<JobSpec>,
     pub(crate) follow_ups: Vec<CommandRequest>,
+    pub(crate) timers: Vec<TimerOp>,
+}
+
+/// A timer change a command asked for; applied after the commit, in order.
+pub(crate) enum TimerOp {
+    /// Set (or replace) the timer named `key`.
+    Set {
+        key: String,
+        after_ms: i64,
+        every_ms: Option<i64>,
+        request: CommandRequest,
+    },
+    /// Cancel the timer named `key`.
+    Cancel { key: String },
 }
 
 impl<'a> Ctx<'a> {
@@ -207,6 +222,7 @@ impl<'a> Ctx<'a> {
             effects: Vec::new(),
             jobs: Vec::new(),
             follow_ups: Vec::new(),
+            timers: Vec::new(),
             origin,
             repo,
             now_ms,
@@ -244,6 +260,7 @@ impl<'a> Ctx<'a> {
             effects: self.effects,
             jobs: self.jobs,
             follow_ups: self.follow_ups,
+            timers: self.timers,
         }
     }
 
@@ -384,6 +401,38 @@ impl<'a> Ctx<'a> {
     /// Queues a follow-up command, run after this one commits (same pipeline and policy).
     pub fn enqueue(&mut self, request: CommandRequest) {
         self.follow_ups.push(request);
+    }
+
+    /// Runs `request` (origin forced to `Timer`) once, `after` from now. A timer with the same `key` is replaced.
+    /// Applied after the commit: a failed command sets no timer.
+    pub fn timer_after(&mut self, key: &str, after: std::time::Duration, request: CommandRequest) {
+        // 1. Milliseconds, saturating (a huge duration never wraps to a negative, i.e. "already due", time).
+        let after_ms = i64::try_from(after.as_millis()).unwrap_or(i64::MAX);
+        // 2. Recorded, not applied: the kernel applies it once the command committed.
+        self.timers.push(TimerOp::Set {
+            key: key.to_owned(),
+            after_ms,
+            every_ms: None,
+            request,
+        });
+    }
+
+    /// Runs `request` every `every` (first run after one period). A timer with the same `key` is replaced.
+    pub fn timer_every(&mut self, key: &str, every: std::time::Duration, request: CommandRequest) {
+        // 1. Milliseconds (the scheduler clamps a zero period to 1 ms, so it cannot spin).
+        let every_ms = i64::try_from(every.as_millis()).unwrap_or(i64::MAX);
+        // 2. Recorded, not applied.
+        self.timers.push(TimerOp::Set {
+            key: key.to_owned(),
+            after_ms: every_ms,
+            every_ms: Some(every_ms),
+            request,
+        });
+    }
+
+    /// Cancels the timer named `key` (nothing happens when there is none).
+    pub fn cancel_timer(&mut self, key: &str) {
+        self.timers.push(TimerOp::Cancel { key: key.to_owned() });
     }
 }
 

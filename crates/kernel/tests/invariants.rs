@@ -83,6 +83,11 @@ impl Command for FailAfterChanges {
             run: Box::new(|_| CommandRequest::new("probe.inc", Origin::Job).with_params(json!({"by": 1}))),
         });
         ctx.enqueue(CommandRequest::new("probe.inc", Origin::Event).with_params(json!({"by": 5})));
+        ctx.timer_after(
+            "ghost-timer",
+            Duration::from_secs(1),
+            CommandRequest::new("probe.inc", Origin::Timer),
+        );
         Err(CommandError::Failed {
             key: "probe.failed".into(),
             detail: "boom".into(),
@@ -109,6 +114,35 @@ impl Command for Everything {
             CommandRequest::new("probe.note", Origin::Event).with_params(json!({"text": "follow-up"})),
         );
         ctx.emit("Probe.Everything", None, Value::Null);
+        Ok(())
+    }
+}
+
+/// Sets or cancels a named timer from inside a command.
+#[derive(Deserialize)]
+struct TimerParams {
+    /// "after", "every" or "cancel".
+    action: String,
+    key: String,
+    secs: u64,
+    text: String,
+}
+struct TimerCmd;
+impl Command for TimerCmd {
+    const ID: &'static str = "probe.timer";
+    type Params = TimerParams;
+    type Output = ();
+    fn metadata() -> CommandMeta {
+        CommandMeta::basic("probe.timer")
+    }
+    fn run(ctx: &mut Ctx<'_>, p: TimerParams) -> Result<(), CommandError> {
+        let request = CommandRequest::new("probe.note", Origin::Ui).with_params(json!({ "text": p.text }));
+        let secs = Duration::from_secs(p.secs);
+        match p.action.as_str() {
+            "after" => ctx.timer_after(&p.key, secs, request),
+            "every" => ctx.timer_every(&p.key, secs, request),
+            _ => ctx.cancel_timer(&p.key),
+        }
         Ok(())
     }
 }
@@ -375,6 +409,7 @@ impl Feature for ProbeFeature {
         ins.command::<FailAfterChanges>()?;
         ins.command::<Everything>()?;
         ins.command::<NoteCmd>()?;
+        ins.command::<TimerCmd>()?;
         ins.command::<UiOnly>()?;
         ins.command::<Gated>()?;
         ins.command::<OpenDoc>()?;
@@ -1004,6 +1039,97 @@ fn scheduler_due_timers_run_earliest_first() {
     k.clock.advance(10_000);
     assert!(k.settle());
     assert_eq!(probe(&k).log, vec!["early".to_owned(), "late".to_owned()]);
+}
+
+fn timer(k: &mut TestKernel, action: &str, key: &str, secs: u64, text: &str) {
+    k.run(
+        "probe.timer",
+        json!({ "action": action, "key": key, "secs": secs, "text": text }),
+    )
+    .expect("timer command");
+}
+
+#[test]
+fn scheduler_a_command_can_set_a_timer_that_fires_after_the_delay() {
+    let mut k = kernel();
+    timer(&mut k, "after", "t", 10, "fired");
+    assert_eq!(k.kernel.timer_count(), 1);
+    k.clock.advance(9_999);
+    assert!(k.settle());
+    assert!(probe(&k).log.is_empty());
+    k.clock.advance(1);
+    assert!(k.settle());
+    assert_eq!(probe(&k).log, vec!["fired".to_owned()]);
+}
+
+#[test]
+fn scheduler_a_command_timer_with_the_same_key_replaces_the_older_one() {
+    let mut k = kernel();
+    timer(&mut k, "after", "t", 10, "old");
+    timer(&mut k, "after", "t", 20, "new");
+    assert_eq!(k.kernel.timer_count(), 1);
+    k.clock.advance(20_000);
+    assert!(k.settle());
+    assert_eq!(probe(&k).log, vec!["new".to_owned()]);
+}
+
+#[test]
+fn scheduler_different_keys_are_independent_and_cancel_by_key() {
+    let mut k = kernel();
+    timer(&mut k, "after", "a", 5, "a");
+    timer(&mut k, "after", "b", 5, "b");
+    assert_eq!(k.kernel.timer_count(), 2);
+    timer(&mut k, "cancel", "a", 0, "");
+    assert_eq!(k.kernel.timer_count(), 1);
+    // Cancelling a key that is not waiting changes nothing.
+    timer(&mut k, "cancel", "zzz", 0, "");
+    assert_eq!(k.kernel.timer_count(), 1);
+    k.clock.advance(5_000);
+    assert!(k.settle());
+    assert_eq!(probe(&k).log, vec!["b".to_owned()]);
+}
+
+#[test]
+fn scheduler_a_command_can_set_a_periodic_timer_and_cancel_it() {
+    let mut k = kernel();
+    timer(&mut k, "every", "p", 60, "p");
+    for _ in 0..2 {
+        k.clock.advance(60_000);
+        assert!(k.settle());
+    }
+    assert_eq!(probe(&k).log.len(), 2);
+    timer(&mut k, "cancel", "p", 0, "");
+    k.clock.advance(120_000);
+    assert!(k.settle());
+    assert_eq!(probe(&k).log.len(), 2);
+}
+
+#[test]
+fn scheduler_a_zero_period_is_clamped_so_it_cannot_spin() {
+    let mut k = kernel();
+    timer(&mut k, "every", "z", 0, "z");
+    let now = k.kernel.now_ms();
+    // The first run is one clamped period (1 ms) away, never "already due" forever.
+    assert_eq!(k.kernel.next_timer_due_ms(), Some(now + 1));
+}
+
+#[test]
+fn scheduler_a_key_can_be_reused_after_its_one_shot_fired() {
+    let mut k = kernel();
+    timer(&mut k, "after", "t", 1, "one");
+    k.clock.advance(1_000);
+    assert!(k.settle());
+    // The fired timer is gone, so cancelling its key must not touch the new timer with a recycled id.
+    timer(&mut k, "after", "u", 5, "two");
+    timer(&mut k, "cancel", "t", 0, "");
+    assert_eq!(k.kernel.timer_count(), 1);
+}
+
+#[test]
+fn i2_a_failed_command_sets_no_timer() {
+    let mut k = kernel();
+    let _ = k.run("probe.fail_after_changes", Value::Null);
+    assert_eq!(k.kernel.timer_count(), 0);
 }
 
 // ---------------- inbox ----------------
