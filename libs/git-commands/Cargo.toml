@@ -3,9 +3,11 @@ name = "gx-git-commands"
 version = "0.0.0"
 edition = "2021"
 publish = false
-description = "L1 library git-commands"
+description = "L1 library git-commands: argv builders for every git command GitExt runs"
 
 [lints]
 workspace = true
 
 [dependencies]
+gx-git-model = { path = "../git-model" }
+thiserror = "2"

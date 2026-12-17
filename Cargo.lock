@@ -1001,6 +1001,10 @@ version = "0.0.0"
 [[package]]
 name = "gx-git-commands"
 version = "0.0.0"
+dependencies = [
+ "gx-git-model",
+ "thiserror 2.0.21",
+]
 
 [[package]]
 name = "gx-git-engine"
