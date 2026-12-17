@@ -3,17 +3,23 @@
 //! This crate (with `apps/gitext`) is the only place allowed to start processes, touch the OS or use `unsafe`.
 //! Ported from `$SRC` `packages/node/src/*` (P2-07 to P2-10).
 
+pub mod askpass;
 pub mod clock_log;
 pub mod file_system;
 pub mod git_discovery;
 pub mod git_runner;
 pub mod js_path;
 pub mod key_value_store;
+pub mod launcher;
 pub mod paths;
 pub mod repository_scanner;
 pub mod text_codec;
 pub mod watch;
 
+pub use askpass::{
+    run_askpass_client, start_askpass_session, start_askpass_session_with_timeout, AskpassSession, OnPrompt,
+    ENV_PORT, ENV_TOKEN,
+};
 pub use clock_log::{Clock, FileLogSink, LogEntry, LogLevel, LogSink, SystemClock};
 pub use file_system::{write_atomic, write_atomic_with, FileStat, FileSystem, StdFileSystem};
 pub use git_discovery::{
@@ -22,6 +28,7 @@ pub use git_discovery::{
 };
 pub use git_runner::StdGitRunner;
 pub use key_value_store::{JsonFileStore, KeyValueStore};
+pub use launcher::{LaunchKind, LaunchRequest, LaunchResult, Launcher, StdLauncher, SUPPORTED_KINDS};
 pub use paths::Paths;
 pub use repository_scanner::{
     scan_repositories, FoundRepository, ScanCancelled, ScanLimit, ScanOptions, ScanResult,

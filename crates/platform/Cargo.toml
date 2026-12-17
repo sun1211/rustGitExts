@@ -16,6 +16,8 @@ encoding_rs = "0.8"
 serde = "1"
 serde_json = "1"
 dirs = "6"
+# Why: the askpass token must be unguessable, so it comes from the OS random source.
+getrandom = "0.3"
 # Why: OS change notifications (inotify / FSEvents / ReadDirectoryChangesW) for the repository watchers.
 notify = { version = "8", default-features = false, features = ["macos_fsevent"] }
 thiserror = "2"
