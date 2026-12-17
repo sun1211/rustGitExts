@@ -21,9 +21,7 @@ fn lib_allowed(name: &str) -> Option<&'static [&'static str]> {
     Some(match name {
         "gx-git-model" | "gx-redact" | "gx-settings-model" => &[],
         "gx-git-commands" | "gx-git-parsers" | "gx-graph" | "gx-revision-filter" | "gx-hotkeys-model"
-        | "gx-scripts-model" | "gx-search" | "gx-repo-model" | "gx-links" | "gx-desktop-model" => {
-            &["gx-git-model"]
-        }
+        | "gx-scripts-model" | "gx-search" | "gx-repo-model" | "gx-links" => &["gx-git-model"],
         // Why: the engine's tests run against `FakeGitRunner` / `TempRepo` from the `gx-test-support` test crate.
         "gx-git-engine" => &[
             "gx-git-model",
@@ -35,6 +33,8 @@ fn lib_allowed(name: &str) -> Option<&'static [&'static str]> {
         ],
         // Why: the patch tests check built patches with the real `git apply` in a `TempRepo` from `gx-test-support`.
         "gx-diff-model" => &["gx-git-model", "gx-git-parsers", "gx-test-support"],
+        // Why: `os-integration` takes the dock-badge mode and `window-chrome` the interface style, both defined by the settings registry.
+        "gx-desktop-model" => &["gx-git-model", "gx-settings-model"],
         // Why: menu entries carry `AppCommand`s, which live in the L0 contracts crate.
         "gx-menu-model" => &["gx-git-model", "gx-hotkeys-model", "gx-contracts"],
         _ => return None,

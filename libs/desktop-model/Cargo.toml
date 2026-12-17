@@ -9,3 +9,7 @@ description = "L1 library desktop-model"
 workspace = true
 
 [dependencies]
+gx-git-model = { path = "../git-model" }
+gx-settings-model = { path = "../settings-model" }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["float_roundtrip"] }
