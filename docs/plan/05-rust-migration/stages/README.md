@@ -104,14 +104,14 @@ States: `TODO` · `IN-PROGRESS <agent>` · `DONE <commit>` · `PARTIAL <missing>
 
 | Step | Title | Runs on | Depends on | Status |
 |---|---|---|---|---|
-| P0-01 | Branch, workspace, crate skeletons, `xtask ci` + `layers`, CI on 3 OSes | any | — | TODO |
-| P0-02 | Spike A: viewports, modals, native macOS menu, idle 0 frames | mac | P0-01 | TODO |
-| P0-03 | Spike B: revision grid + graph on 100k commits | mac | P0-01 | TODO |
-| P0-04 | Spike C: diff viewer with line checkboxes | mac | P0-01 | TODO |
-| P0-05 | Spike D: control channel drives the app by `$SRC` test ids | mac | P0-01 | TODO |
-| P0-06 | Spike E: askpass with the `gitext` binary | mac, win | P0-01 | TODO |
-| P0-07 | `$SRC` baselines: perf numbers, real v1.2 data files, fixture repo recipes | mac | — | TODO |
-| P1-01 | Contracts (ids, Origin, CancelToken, AppCommand ids, `GitRunner`) + `git-model` | any | P0-01 | TODO |
+| P0-01 | Branch, workspace, crate skeletons, `xtask ci` + `layers`, CI on 3 OSes | any | — | PARTIAL CI on 3 OSes not run (local: ci exit 0, layers red/green, smoke exit 0 under Xvfb) |
+| P0-02 | Spike A: viewports, modals, native macOS menu, idle 0 frames | mac | P0-01 | BLOCKED needs macOS display (this machine: Linux, headless) |
+| P0-03 | Spike B: revision grid + graph on 100k commits | mac | P0-01 | BLOCKED needs macOS display (this machine: Linux, headless) |
+| P0-04 | Spike C: diff viewer with line checkboxes | mac | P0-01 | BLOCKED needs macOS display (this machine: Linux, headless) |
+| P0-05 | Spike D: control channel drives the app by `$SRC` test ids | mac | P0-01 | BLOCKED needs macOS display (this machine: Linux, headless) |
+| P0-06 | Spike E: askpass with the `gitext` binary | mac, win | P0-01 | BLOCKED needs macOS and Windows |
+| P0-07 | `$SRC` baselines: perf numbers, real v1.2 data files, fixture repo recipes | mac | — | BLOCKED needs $SRC running on macOS (perf, v1.2 data files) |
+| P1-01 | Contracts (ids, Origin, CancelToken, AppCommand ids, `GitRunner`) + `git-model` | any | P0-01 | PARTIAL done on Linux; 3-OS CI run not done (nextest not used: cargo test) |
 | P1-02 | `redact` + `test-support` (TempRepo, FakeGitRunner) | any | P1-01 | TODO |
 | P1-03 | `git-commands`: ArgBuilder + path utils | any | P1-01 | TODO |
 | P1-04 | `git-commands`: 37 read builders + argv table from `$SRC` | any | P1-03 | TODO |

@@ -3,9 +3,12 @@ name = "gx-contracts"
 version = "0.0.0"
 edition = "2021"
 publish = false
-description = "L0 contracts: ids, Origin, CancelToken, GitRunner, command ids"
+description = "L0 contracts: ids, Origin, CancelToken, Message, GitRunner, app command ids"
 
 [lints]
 workspace = true
 
 [dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
