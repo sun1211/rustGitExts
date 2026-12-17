@@ -1003,6 +1003,8 @@ name = "gx-git-commands"
 version = "0.0.0"
 dependencies = [
  "gx-git-model",
+ "serde",
+ "serde_json",
  "thiserror 2.0.21",
 ]
 

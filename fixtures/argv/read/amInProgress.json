@@ -1,0 +1,19 @@
+{
+  "builder": "amInProgress",
+  "group": "read",
+  "rows": [
+    {
+      "label": "default",
+      "args": [],
+      "command": {
+        "argv": [
+          "am",
+          "--show-current-patch=diff"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": false,
+        "kind": "read"
+      }
+    }
+  ]
+}

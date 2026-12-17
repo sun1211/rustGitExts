@@ -1,0 +1,26 @@
+{
+  "builder": "refsContaining",
+  "group": "read",
+  "rows": [
+    {
+      "label": "default",
+      "args": [
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      ],
+      "command": {
+        "argv": [
+          "for-each-ref",
+          "--contains",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "--format=%(refname)",
+          "refs/heads/",
+          "refs/remotes/",
+          "refs/tags/"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": false,
+        "kind": "read"
+      }
+    }
+  ]
+}

@@ -11,3 +11,7 @@ workspace = true
 [dependencies]
 gx-git-model = { path = "../git-model" }
 thiserror = "2"
+serde = { version = "1", features = ["derive"] }
+
+[dev-dependencies]
+serde_json = "1"

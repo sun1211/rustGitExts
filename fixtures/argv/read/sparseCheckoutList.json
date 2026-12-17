@@ -1,0 +1,19 @@
+{
+  "builder": "sparseCheckoutList",
+  "group": "read",
+  "rows": [
+    {
+      "label": "default",
+      "args": [],
+      "command": {
+        "argv": [
+          "sparse-checkout",
+          "list"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": false,
+        "kind": "read"
+      }
+    }
+  ]
+}

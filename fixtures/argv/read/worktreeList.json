@@ -1,0 +1,21 @@
+{
+  "builder": "worktreeList",
+  "group": "read",
+  "rows": [
+    {
+      "label": "default",
+      "args": [],
+      "command": {
+        "argv": [
+          "worktree",
+          "list",
+          "--porcelain",
+          "-z"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": false,
+        "kind": "read"
+      }
+    }
+  ]
+}

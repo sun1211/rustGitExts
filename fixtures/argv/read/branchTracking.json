@@ -1,0 +1,20 @@
+{
+  "builder": "branchTracking",
+  "group": "read",
+  "rows": [
+    {
+      "label": "default",
+      "args": [],
+      "command": {
+        "argv": [
+          "for-each-ref",
+          "--format=%(refname)%09%(upstream)%09%(upstream:track,nobracket)",
+          "refs/heads/"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": false,
+        "kind": "read"
+      }
+    }
+  ]
+}

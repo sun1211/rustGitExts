@@ -1,0 +1,93 @@
+{
+  "builder": "configList",
+  "group": "read",
+  "rows": [
+    {
+      "label": "default",
+      "args": [],
+      "command": {
+        "argv": [
+          "config",
+          "--list",
+          "-z",
+          "--show-origin"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": false,
+        "kind": "read"
+      }
+    },
+    {
+      "label": "local",
+      "args": [
+        "local"
+      ],
+      "command": {
+        "argv": [
+          "config",
+          "--list",
+          "-z",
+          "--show-origin",
+          "--local"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": false,
+        "kind": "read"
+      }
+    },
+    {
+      "label": "global",
+      "args": [
+        "global"
+      ],
+      "command": {
+        "argv": [
+          "config",
+          "--list",
+          "-z",
+          "--show-origin",
+          "--global"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": false,
+        "kind": "read"
+      }
+    },
+    {
+      "label": "system",
+      "args": [
+        "system"
+      ],
+      "command": {
+        "argv": [
+          "config",
+          "--list",
+          "-z",
+          "--show-origin",
+          "--system"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": false,
+        "kind": "read"
+      }
+    },
+    {
+      "label": "worktree",
+      "args": [
+        "worktree"
+      ],
+      "command": {
+        "argv": [
+          "config",
+          "--list",
+          "-z",
+          "--show-origin",
+          "--worktree"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": false,
+        "kind": "read"
+      }
+    }
+  ]
+}

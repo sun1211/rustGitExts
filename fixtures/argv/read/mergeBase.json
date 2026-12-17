@@ -1,0 +1,46 @@
+{
+  "builder": "mergeBase",
+  "group": "read",
+  "rows": [
+    {
+      "label": "two",
+      "args": [
+        [
+          "main",
+          "feature"
+        ]
+      ],
+      "command": {
+        "argv": [
+          "merge-base",
+          "main",
+          "feature"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": false,
+        "kind": "read"
+      }
+    },
+    {
+      "label": "three",
+      "args": [
+        [
+          "a",
+          "b",
+          "c"
+        ]
+      ],
+      "command": {
+        "argv": [
+          "merge-base",
+          "a",
+          "b",
+          "c"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": false,
+        "kind": "read"
+      }
+    }
+  ]
+}

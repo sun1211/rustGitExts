@@ -1,0 +1,44 @@
+{
+  "builder": "branchesContaining",
+  "group": "read",
+  "rows": [
+    {
+      "label": "local",
+      "args": [
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      ],
+      "command": {
+        "argv": [
+          "branch",
+          "--contains",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "--format=%(refname)"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": false,
+        "kind": "read"
+      }
+    },
+    {
+      "label": "with remote",
+      "args": [
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        {
+          "remote": true
+        }
+      ],
+      "command": {
+        "argv": [
+          "branch",
+          "-a",
+          "--contains",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "--format=%(refname)"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": false,
+        "kind": "read"
+      }
+    }
+  ]
+}

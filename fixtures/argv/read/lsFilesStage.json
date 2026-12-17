@@ -1,0 +1,20 @@
+{
+  "builder": "lsFilesStage",
+  "group": "read",
+  "rows": [
+    {
+      "label": "default",
+      "args": [],
+      "command": {
+        "argv": [
+          "ls-files",
+          "--stage",
+          "-z"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": false,
+        "kind": "read"
+      }
+    }
+  ]
+}

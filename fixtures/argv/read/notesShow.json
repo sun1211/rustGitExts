@@ -1,0 +1,22 @@
+{
+  "builder": "notesShow",
+  "group": "read",
+  "rows": [
+    {
+      "label": "default",
+      "args": [
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      ],
+      "command": {
+        "argv": [
+          "notes",
+          "show",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": false,
+        "kind": "read"
+      }
+    }
+  ]
+}

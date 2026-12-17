@@ -1,0 +1,42 @@
+{
+  "builder": "writeCommitGraph",
+  "group": "read",
+  "rows": [
+    {
+      "label": "default",
+      "args": [],
+      "command": {
+        "argv": [
+          "commit-graph",
+          "write",
+          "--reachable",
+          "--no-progress"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": false,
+        "kind": "read"
+      }
+    },
+    {
+      "label": "split",
+      "args": [
+        {
+          "split": true
+        }
+      ],
+      "command": {
+        "argv": [
+          "commit-graph",
+          "write",
+          "--reachable",
+          "--split",
+          "--size-multiple=4",
+          "--no-progress"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": false,
+        "kind": "read"
+      }
+    }
+  ]
+}

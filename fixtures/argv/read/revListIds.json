@@ -1,0 +1,48 @@
+{
+  "builder": "revListIds",
+  "group": "read",
+  "rows": [
+    {
+      "label": "default",
+      "args": [],
+      "command": {
+        "argv": [
+          "rev-list"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": false,
+        "kind": "read"
+      }
+    },
+    {
+      "label": "all options",
+      "args": [
+        {
+          "topoOrder": true,
+          "firstParentOnly": true,
+          "maxCount": 500,
+          "extraArgs": [
+            "HEAD"
+          ],
+          "paths": [
+            "dir with space/file name.txt"
+          ]
+        }
+      ],
+      "command": {
+        "argv": [
+          "rev-list",
+          "--first-parent",
+          "--topo-order",
+          "--max-count=500",
+          "HEAD",
+          "--",
+          "dir with space/file name.txt"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": false,
+        "kind": "read"
+      }
+    }
+  ]
+}

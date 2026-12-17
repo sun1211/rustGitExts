@@ -1,0 +1,70 @@
+{
+  "builder": "getRefs",
+  "group": "read",
+  "rows": [
+    {
+      "label": "default",
+      "args": [],
+      "command": {
+        "argv": [
+          "for-each-ref",
+          "--format=%(if)%(*objectname)%(then)%(*objectname)%(else)%(objectname)%(end)%09%(refname)",
+          "refs/heads/",
+          "refs/remotes/",
+          "refs/tags/"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": false,
+        "kind": "read"
+      }
+    },
+    {
+      "label": "heads",
+      "args": [
+        "heads"
+      ],
+      "command": {
+        "argv": [
+          "for-each-ref",
+          "--format=%(if)%(*objectname)%(then)%(*objectname)%(else)%(objectname)%(end)%09%(refname)",
+          "refs/heads/"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": false,
+        "kind": "read"
+      }
+    },
+    {
+      "label": "remotes",
+      "args": [
+        "remotes"
+      ],
+      "command": {
+        "argv": [
+          "for-each-ref",
+          "--format=%(if)%(*objectname)%(then)%(*objectname)%(else)%(objectname)%(end)%09%(refname)",
+          "refs/remotes/"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": false,
+        "kind": "read"
+      }
+    },
+    {
+      "label": "tags",
+      "args": [
+        "tags"
+      ],
+      "command": {
+        "argv": [
+          "for-each-ref",
+          "--format=%(if)%(*objectname)%(then)%(*objectname)%(else)%(objectname)%(end)%09%(refname)",
+          "refs/tags/"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": false,
+        "kind": "read"
+      }
+    }
+  ]
+}

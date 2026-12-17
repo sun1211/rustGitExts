@@ -1,0 +1,66 @@
+{
+  "builder": "lsTree",
+  "group": "read",
+  "rows": [
+    {
+      "label": "default",
+      "args": [
+        "HEAD"
+      ],
+      "command": {
+        "argv": [
+          "ls-tree",
+          "-z",
+          "HEAD"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": false,
+        "kind": "read"
+      }
+    },
+    {
+      "label": "recursive path",
+      "args": [
+        "HEAD",
+        {
+          "recursive": true,
+          "path": "dir with space/file name.txt"
+        }
+      ],
+      "command": {
+        "argv": [
+          "ls-tree",
+          "-r",
+          "-z",
+          "HEAD",
+          "--",
+          "dir with space/file name.txt"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": false,
+        "kind": "read"
+      }
+    },
+    {
+      "label": "unicode path",
+      "args": [
+        "main",
+        {
+          "path": "功能/ünï.txt"
+        }
+      ],
+      "command": {
+        "argv": [
+          "ls-tree",
+          "-z",
+          "main",
+          "--",
+          "功能/ünï.txt"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": false,
+        "kind": "read"
+      }
+    }
+  ]
+}

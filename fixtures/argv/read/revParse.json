@@ -1,0 +1,42 @@
+{
+  "builder": "revParse",
+  "group": "read",
+  "rows": [
+    {
+      "label": "verify",
+      "args": [
+        [
+          "--verify",
+          "refs/heads/main"
+        ]
+      ],
+      "command": {
+        "argv": [
+          "rev-parse",
+          "--verify",
+          "refs/heads/main"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": false,
+        "kind": "read"
+      }
+    },
+    {
+      "label": "toplevel",
+      "args": [
+        [
+          "--show-toplevel"
+        ]
+      ],
+      "command": {
+        "argv": [
+          "rev-parse",
+          "--show-toplevel"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": false,
+        "kind": "read"
+      }
+    }
+  ]
+}

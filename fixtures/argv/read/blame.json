@@ -1,0 +1,61 @@
+{
+  "builder": "blame",
+  "group": "read",
+  "rows": [
+    {
+      "label": "path only",
+      "args": [
+        "a.txt"
+      ],
+      "command": {
+        "argv": [
+          "blame",
+          "--porcelain",
+          "--",
+          "a.txt"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": false,
+        "kind": "read"
+      }
+    },
+    {
+      "label": "revision and space path",
+      "args": [
+        "dir with space/file name.txt",
+        "v1.0"
+      ],
+      "command": {
+        "argv": [
+          "blame",
+          "--porcelain",
+          "v1.0",
+          "--",
+          "dir with space/file name.txt"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": false,
+        "kind": "read"
+      }
+    },
+    {
+      "label": "unicode",
+      "args": [
+        "功能/ünï.txt",
+        "main"
+      ],
+      "command": {
+        "argv": [
+          "blame",
+          "--porcelain",
+          "main",
+          "--",
+          "功能/ünï.txt"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": false,
+        "kind": "read"
+      }
+    }
+  ]
+}

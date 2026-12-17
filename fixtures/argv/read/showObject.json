@@ -1,0 +1,36 @@
+{
+  "builder": "showObject",
+  "group": "read",
+  "rows": [
+    {
+      "label": "id:path",
+      "args": [
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:dir with space/file name.txt"
+      ],
+      "command": {
+        "argv": [
+          "show",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:dir with space/file name.txt"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": false,
+        "kind": "read"
+      }
+    },
+    {
+      "label": "unicode",
+      "args": [
+        "HEAD:功能/ünï.txt"
+      ],
+      "command": {
+        "argv": [
+          "show",
+          "HEAD:功能/ünï.txt"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": false,
+        "kind": "read"
+      }
+    }
+  ]
+}

@@ -1,0 +1,42 @@
+{
+  "builder": "describe",
+  "group": "read",
+  "rows": [
+    {
+      "label": "default",
+      "args": [
+        "HEAD"
+      ],
+      "command": {
+        "argv": [
+          "describe",
+          "HEAD"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": false,
+        "kind": "read"
+      }
+    },
+    {
+      "label": "tags and always",
+      "args": [
+        "v1.0",
+        {
+          "tags": true,
+          "always": true
+        }
+      ],
+      "command": {
+        "argv": [
+          "describe",
+          "--tags",
+          "--always",
+          "v1.0"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": false,
+        "kind": "read"
+      }
+    }
+  ]
+}

@@ -154,6 +154,17 @@ impl GitArgBuilder {
         })
     }
 
+    /// A builder for a command name that is a compile-time literal of this crate. Skips the alphabet check (the
+    /// argv-table test proves every literal); user-supplied names must use [`GitArgBuilder::new`].
+    pub(crate) fn literal(command: &'static str, git_options: &[&str]) -> Self {
+        Self {
+            args: ArgBuilder::new(),
+            command: command.to_string(),
+            git_options: git_options.iter().map(|s| (*s).to_string()).collect(),
+            config_items: Vec::new(),
+        }
+    }
+
     /// The command's own arguments (after the command name).
     pub fn args(&mut self) -> &mut ArgBuilder {
         &mut self.args

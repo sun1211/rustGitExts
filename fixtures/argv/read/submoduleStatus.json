@@ -1,0 +1,20 @@
+{
+  "builder": "submoduleStatus",
+  "group": "read",
+  "rows": [
+    {
+      "label": "default",
+      "args": [],
+      "command": {
+        "argv": [
+          "submodule",
+          "status",
+          "--recursive"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": false,
+        "kind": "read"
+      }
+    }
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "builder": "stashList",
+  "group": "read",
+  "rows": [
+    {
+      "label": "default",
+      "args": [],
+      "command": {
+        "argv": [
+          "stash",
+          "list",
+          "-z",
+          "--pretty=format:%gd%n%H%n%T%n%P%n%at%n%ct%n%aN%n%aE%n%cN%n%cE%n%B"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": false,
+        "kind": "read"
+      }
+    }
+  ]
+}

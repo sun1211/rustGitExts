@@ -1,0 +1,52 @@
+{
+  "builder": "diffNameStatus",
+  "group": "read",
+  "rows": [
+    {
+      "label": "default",
+      "args": [],
+      "command": {
+        "argv": [
+          "diff",
+          "--name-status",
+          "-M",
+          "-z"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": false,
+        "kind": "read"
+      }
+    },
+    {
+      "label": "staged range paths",
+      "args": [
+        {
+          "staged": true,
+          "fromRevision": "a1",
+          "toRevision": "b2",
+          "paths": [
+            "dir with space/file name.txt",
+            "功能/ünï.txt"
+          ]
+        }
+      ],
+      "command": {
+        "argv": [
+          "diff",
+          "--name-status",
+          "-M",
+          "-z",
+          "--cached",
+          "a1",
+          "b2",
+          "--",
+          "dir with space/file name.txt",
+          "功能/ünï.txt"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": false,
+        "kind": "read"
+      }
+    }
+  ]
+}

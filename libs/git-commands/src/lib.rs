@@ -3,5 +3,8 @@
 
 pub mod args;
 pub mod command;
+pub mod commands;
+pub mod formats;
+pub mod version;
 
 pub use command::{mutate_command, read_command, remote_command, GitCommand, GitCommandKind};

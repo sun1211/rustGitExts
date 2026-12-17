@@ -1,0 +1,66 @@
+{
+  "builder": "grep",
+  "group": "read",
+  "rows": [
+    {
+      "label": "default",
+      "args": [
+        "TODO"
+      ],
+      "command": {
+        "argv": [
+          "grep",
+          "-n",
+          "-I",
+          "-z",
+          "TODO"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": false,
+        "kind": "read"
+      }
+    },
+    {
+      "label": "ignore case revision",
+      "args": [
+        "fix me",
+        {
+          "ignoreCase": true,
+          "revision": "v1.0"
+        }
+      ],
+      "command": {
+        "argv": [
+          "grep",
+          "-n",
+          "-I",
+          "-z",
+          "-i",
+          "fix me",
+          "v1.0"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": false,
+        "kind": "read"
+      }
+    },
+    {
+      "label": "unicode pattern",
+      "args": [
+        "功能"
+      ],
+      "command": {
+        "argv": [
+          "grep",
+          "-n",
+          "-I",
+          "-z",
+          "功能"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": false,
+        "kind": "read"
+      }
+    }
+  ]
+}

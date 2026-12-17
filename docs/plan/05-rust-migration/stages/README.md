@@ -114,7 +114,7 @@ States: `TODO` · `IN-PROGRESS <agent>` · `DONE <commit>` · `PARTIAL <missing>
 | P1-01 | Contracts (ids, Origin, CancelToken, AppCommand ids, `GitRunner`) + `git-model` | any | P0-01 | PARTIAL done on Linux; 3-OS CI run not done (nextest not used: cargo test) |
 | P1-02 | `redact` + `test-support` (TempRepo, FakeGitRunner) | any | P1-01 | PARTIAL redact 10 + test-support 11 tests pass; red checks 6/7 (config isolation mutation not observable here: no global/system gitconfig); TempRepo recipes of fixtures/repos not built (P0-07 blocked) |
 | P1-03 | `git-commands`: ArgBuilder + path utils | any | P1-01 | PARTIAL 27 tests pass (TS 24 cases ported); red checks 5/5; 3-OS CI not run |
-| P1-04 | `git-commands`: 37 read builders + argv table from `$SRC` | any | P1-03 | TODO |
+| P1-04 | `git-commands`: 37 read builders + argv table from `$SRC` | any | P1-03 | PARTIAL: 37/37 read builders + formats + version (7 tests) ported; argv table 37 builders/70 rows byte-equal vs real $SRC output; 18 ported unit tests; break-it 5/5 red; CI (3 OS) not run |
 | P1-05 | `git-commands`: 70 local-mutation builders | any | P1-04 | TODO |
 | P1-06 | `git-commands`: 13 remote builders | any | P1-04 | TODO |
 | P1-07 | `git-parsers` A: log, refs, status, branch-tracking, tree, config, worktree, submodule | any | P1-01 | TODO |

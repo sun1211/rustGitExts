@@ -1,0 +1,22 @@
+{
+  "builder": "submoduleConfigList",
+  "group": "read",
+  "rows": [
+    {
+      "label": "default",
+      "args": [],
+      "command": {
+        "argv": [
+          "config",
+          "-f",
+          ".gitmodules",
+          "--list",
+          "-z"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": false,
+        "kind": "read"
+      }
+    }
+  ]
+}

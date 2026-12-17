@@ -1,0 +1,42 @@
+{
+  "builder": "status",
+  "group": "read",
+  "rows": [
+    {
+      "label": "default",
+      "args": [],
+      "command": {
+        "argv": [
+          "status",
+          "--porcelain=2",
+          "-z",
+          "--untracked-files=all"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": false,
+        "kind": "read"
+      }
+    },
+    {
+      "label": "background no untracked",
+      "args": [
+        {
+          "noOptionalLocks": true,
+          "includeUntracked": false
+        }
+      ],
+      "command": {
+        "argv": [
+          "--no-optional-locks",
+          "status",
+          "--porcelain=2",
+          "-z",
+          "--untracked-files=no"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": false,
+        "kind": "read"
+      }
+    }
+  ]
+}

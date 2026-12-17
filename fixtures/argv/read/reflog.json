@@ -1,0 +1,40 @@
+{
+  "builder": "reflog",
+  "group": "read",
+  "rows": [
+    {
+      "label": "default",
+      "args": [],
+      "command": {
+        "argv": [
+          "reflog",
+          "show",
+          "-z",
+          "--format=%H %gd: %gs",
+          "HEAD"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": false,
+        "kind": "read"
+      }
+    },
+    {
+      "label": "ref",
+      "args": [
+        "refs/heads/main"
+      ],
+      "command": {
+        "argv": [
+          "reflog",
+          "show",
+          "-z",
+          "--format=%H %gd: %gs",
+          "refs/heads/main"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": false,
+        "kind": "read"
+      }
+    }
+  ]
+}

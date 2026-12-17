@@ -1,0 +1,111 @@
+{
+  "builder": "diffFile",
+  "group": "read",
+  "rows": [
+    {
+      "label": "default",
+      "args": [
+        "a.txt"
+      ],
+      "command": {
+        "argv": [
+          "diff",
+          "--",
+          "a.txt"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": false,
+        "kind": "read"
+      }
+    },
+    {
+      "label": "all options",
+      "args": [
+        "a.txt",
+        {
+          "staged": true,
+          "contextLines": 9,
+          "whitespace": "all",
+          "fromRevision": "x",
+          "toRevision": "y"
+        }
+      ],
+      "command": {
+        "argv": [
+          "diff",
+          "--cached",
+          "-U9",
+          "-w",
+          "x",
+          "y",
+          "--",
+          "a.txt"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": false,
+        "kind": "read"
+      }
+    },
+    {
+      "label": "no-index space path",
+      "args": [
+        "dir with space/file name.txt",
+        {
+          "noIndex": true
+        }
+      ],
+      "command": {
+        "argv": [
+          "diff",
+          "--no-index",
+          "--",
+          "/dev/null",
+          "dir with space/file name.txt"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": false,
+        "kind": "read"
+      }
+    },
+    {
+      "label": "whitespace eol and change",
+      "args": [
+        "a.txt",
+        {
+          "whitespace": "eol"
+        }
+      ],
+      "command": {
+        "argv": [
+          "diff",
+          "--ignore-space-at-eol",
+          "--",
+          "a.txt"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": false,
+        "kind": "read"
+      }
+    },
+    {
+      "label": "whitespace change unicode",
+      "args": [
+        "功能/ünï.txt",
+        {
+          "whitespace": "change"
+        }
+      ],
+      "command": {
+        "argv": [
+          "diff",
+          "-b",
+          "--",
+          "功能/ünï.txt"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": false,
+        "kind": "read"
+      }
+    }
+  ]
+}

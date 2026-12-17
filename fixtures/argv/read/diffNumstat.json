@@ -1,0 +1,48 @@
+{
+  "builder": "diffNumstat",
+  "group": "read",
+  "rows": [
+    {
+      "label": "default",
+      "args": [],
+      "command": {
+        "argv": [
+          "diff",
+          "--numstat",
+          "-M",
+          "-z"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": false,
+        "kind": "read"
+      }
+    },
+    {
+      "label": "staged range",
+      "args": [
+        {
+          "staged": true,
+          "fromRevision": "a1",
+          "toRevision": "b2",
+          "paths": [
+            "ignored"
+          ]
+        }
+      ],
+      "command": {
+        "argv": [
+          "diff",
+          "--numstat",
+          "-M",
+          "-z",
+          "--cached",
+          "a1",
+          "b2"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": false,
+        "kind": "read"
+      }
+    }
+  ]
+}

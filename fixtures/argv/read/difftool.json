@@ -1,0 +1,75 @@
+{
+  "builder": "difftool",
+  "group": "read",
+  "rows": [
+    {
+      "label": "default",
+      "args": [
+        {}
+      ],
+      "command": {
+        "argv": [
+          "difftool",
+          "--no-prompt"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": false,
+        "kind": "read"
+      }
+    },
+    {
+      "label": "all options",
+      "args": [
+        {
+          "revisions": [
+            "a1",
+            "b2"
+          ],
+          "path": "dir with space/file name.txt",
+          "cached": true
+        },
+        [
+          "diff.tool=meld",
+          "difftool.meld.path=/usr/bin/meld"
+        ]
+      ],
+      "command": {
+        "argv": [
+          "-c",
+          "diff.tool=meld",
+          "-c",
+          "difftool.meld.path=/usr/bin/meld",
+          "difftool",
+          "--no-prompt",
+          "--cached",
+          "a1",
+          "b2",
+          "--",
+          "dir with space/file name.txt"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": false,
+        "kind": "read"
+      }
+    },
+    {
+      "label": "unicode path",
+      "args": [
+        {
+          "path": "功能/ünï.txt"
+        }
+      ],
+      "command": {
+        "argv": [
+          "difftool",
+          "--no-prompt",
+          "--",
+          "功能/ünï.txt"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": false,
+        "kind": "read"
+      }
+    }
+  ]
+}
