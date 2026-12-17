@@ -9,3 +9,12 @@ description = "L2 kernel: dispatcher, store, jobs, inbox, events, effects"
 workspace = true
 
 [dependencies]
+gx-contracts = { path = "../contracts" }
+# Why: the kernel needs only the `Clock` trait (a fake clock drives timers in tests); no async runtime (L0-L3 rule).
+gx-platform = { path = "../platform" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+
+[dev-dependencies]
+gx-test-support = { path = "../test-support" }

@@ -1285,6 +1285,14 @@ dependencies = [
 [[package]]
 name = "gx-kernel"
 version = "0.0.0"
+dependencies = [
+ "gx-contracts",
+ "gx-platform",
+ "gx-test-support",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+]
 
 [[package]]
 name = "gx-links"
@@ -1380,6 +1388,9 @@ name = "gx-test-support"
 version = "0.0.0"
 dependencies = [
  "gx-contracts",
+ "gx-kernel",
+ "gx-platform",
+ "serde_json",
  "tempfile",
 ]
 

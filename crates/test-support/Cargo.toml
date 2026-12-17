@@ -10,4 +10,7 @@ workspace = true
 
 [dependencies]
 gx-contracts = { path = "../contracts" }
+gx-kernel = { path = "../kernel" }
+gx-platform = { path = "../platform" }
+serde_json = "1"
 tempfile = "3"
