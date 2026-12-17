@@ -11,7 +11,8 @@ use std::time::{Duration, Instant};
 
 use gx_contracts::Origin;
 use gx_feature_status::{
-    RepoWatchHost, StatusFeature, StatusState, DEBOUNCE_MS, STATUS_MIN_UPDATE_INTERVAL_MS,
+    RepoWatchHost, StatusFeature, StatusState, DEBOUNCE_MS, PERIODIC_REFRESH_MS, PERIODIC_REFRESH_WSL_MS,
+    STATUS_MIN_UPDATE_INTERVAL_MS,
 };
 use gx_feature_workspace::WorkspaceFeature;
 use gx_kernel::{
@@ -81,7 +82,7 @@ fn kernel() -> (TestKernel, RepoWatchHost) {
     let host = RepoWatchHost::new(native_repo_watch_starter());
     let k = TestKernel::builder()
         .feature(WorkspaceFeature)
-        .feature(StatusFeature)
+        .feature(StatusFeature::new())
         .feature(Spy)
         .service(host.clone())
         .build()
@@ -324,6 +325,38 @@ fn a_newer_read_replaces_an_older_one_of_the_same_repository() {
     assert_eq!(seen(&k, "Status.Changed").len(), 1, "{stats:?}");
 }
 
+#[test]
+fn the_snapshot_carries_the_branch_and_a_clean_repository_state() {
+    let a = repo();
+    a.commit_file("a.txt", "one", "first").unwrap();
+    let (mut k, _h) = kernel();
+    let id = open(&mut k, a.path());
+    on(&mut k, id, "status.refresh", json!({})).unwrap();
+    let state = status(&k, id);
+    assert_eq!(state.branch(), Some("main"));
+    assert_eq!(
+        state.repo_state(),
+        Some(gx_git_model::models::repo_state::RepoState::Clean)
+    );
+}
+
+#[test]
+fn a_detached_head_has_no_branch_and_a_merge_in_progress_is_seen() {
+    let a = repo();
+    let head = a.commit_file("a.txt", "one", "first").unwrap();
+    let (mut k, _h) = kernel();
+    let id = open(&mut k, a.path());
+    a.git(&["checkout", "-q", "--detach"]).unwrap();
+    std::fs::write(a.path().join(".git/MERGE_HEAD"), format!("{}\n", head.trim())).unwrap();
+    on(&mut k, id, "status.refresh", json!({ "force": true })).unwrap();
+    let state = status(&k, id);
+    assert_eq!(state.branch(), None);
+    assert!(matches!(
+        state.repo_state(),
+        Some(gx_git_model::models::repo_state::RepoState::Merging { .. })
+    ));
+}
+
 // ---------------------------------------------------------------- RepoChanged: immediate, debounced, held
 
 #[test]
@@ -559,7 +592,7 @@ fn without_a_watch_host_nothing_is_watched_and_nothing_breaks() {
     let a = repo();
     let mut k = TestKernel::builder()
         .feature(WorkspaceFeature)
-        .feature(StatusFeature)
+        .feature(StatusFeature::new())
         .build()
         .unwrap();
     let id = open(&mut k, a.path());
@@ -618,4 +651,106 @@ fn the_window_state_reaches_the_host_without_error() {
         .unwrap();
     k.run("status.setWindowVisible", json!({ "visible": true }))
         .unwrap();
+}
+
+// ---------------------------------------------------------------- the periodic refresh (Contract timing)
+
+#[test]
+fn the_status_is_read_again_every_five_minutes() {
+    let a = repo();
+    let (mut k, _h) = kernel();
+    let id = open(&mut k, a.path());
+    on(&mut k, id, "status.refresh", json!({})).unwrap();
+    let before = status_calls(&k);
+    advance(&mut k, PERIODIC_REFRESH_MS as i64 - 1);
+    assert_eq!(status_calls(&k), before);
+    advance(&mut k, 1);
+    assert_eq!(status_calls(&k), before + 1);
+    // And again one period later.
+    advance(&mut k, PERIODIC_REFRESH_MS as i64);
+    assert_eq!(status_calls(&k), before + 2);
+    // Nothing the timers asked for was refused.
+    assert!(
+        k.kernel.follow_up_errors().is_empty(),
+        "{:?}",
+        k.kernel.follow_up_errors()
+    );
+}
+
+#[test]
+fn on_wsl_the_period_is_sixty_seconds() {
+    let a = repo();
+    let host = RepoWatchHost::new(native_repo_watch_starter());
+    let mut k = TestKernel::builder()
+        .feature(WorkspaceFeature)
+        .feature(StatusFeature::for_wsl())
+        .service(host.clone())
+        .build()
+        .unwrap();
+    host.bind(k.kernel.inbox());
+    let id = open(&mut k, a.path());
+    let before = status_calls(&k);
+    assert_eq!(PERIODIC_REFRESH_WSL_MS, 60_000);
+    advance(&mut k, 59_999);
+    assert_eq!(status_calls(&k), before);
+    advance(&mut k, 1);
+    assert_eq!(status_calls(&k), before + 1);
+    let _ = id;
+}
+
+#[test]
+fn a_parked_tab_does_not_read_in_the_background() {
+    let a = repo();
+    let (mut k, _h) = kernel();
+    let id = open(&mut k, a.path());
+    as_origin(&mut k, id, Origin::Event, "status.paused", Value::Null).unwrap();
+    let before = status_calls(&k);
+    advance(&mut k, PERIODIC_REFRESH_MS as i64 * 2);
+    assert_eq!(status_calls(&k), before);
+}
+
+#[test]
+fn a_closed_tab_stops_its_periodic_read() {
+    let a = repo();
+    let (mut k, _h) = kernel();
+    let id = open(&mut k, a.path());
+    k.kernel
+        .dispatch(CommandRequest::new("workspace.close", Origin::Ui).on_repo(id))
+        .unwrap();
+    k.settle();
+    assert_eq!(k.kernel.timer_count(), 0);
+}
+
+#[test]
+fn only_a_timer_may_run_the_periodic_command() {
+    let a = repo();
+    let (mut k, _h) = kernel();
+    let id = open(&mut k, a.path());
+    assert_eq!(
+        on(&mut k, id, "status.periodic", Value::Null),
+        Err(CommandError::Forbidden)
+    );
+}
+
+#[test]
+fn the_periodic_read_respects_the_minimum_interval() {
+    let a = repo();
+    let host = RepoWatchHost::new(native_repo_watch_starter());
+    let mut k = TestKernel::builder()
+        .feature(WorkspaceFeature)
+        .feature(StatusFeature::with_period(Duration::from_secs(10)))
+        .service(host.clone())
+        .build()
+        .unwrap();
+    host.bind(k.kernel.inbox());
+    let id = open(&mut k, a.path());
+    on(&mut k, id, "status.refresh", json!({})).unwrap();
+    let before = status_calls(&k);
+    // 10 s and 20 s after the read: the timer fires but the snapshot is younger than 30 s, so no git process.
+    advance(&mut k, 10_000);
+    advance(&mut k, 10_000);
+    assert_eq!(status_calls(&k), before);
+    // At 30 s the snapshot is old enough.
+    advance(&mut k, 10_000);
+    assert_eq!(status_calls(&k), before + 1);
 }

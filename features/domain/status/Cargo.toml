@@ -22,4 +22,5 @@ serde_json = "1"
 [dev-dependencies]
 gx-test-support = { path = "../../../crates/test-support" }
 gx-feature-workspace = { path = "../workspace" }
+gx-git-model = { path = "../../../libs/git-model" }
 tempfile = "3"

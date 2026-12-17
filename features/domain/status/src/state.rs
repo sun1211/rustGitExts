@@ -1,5 +1,6 @@
 //! The per-repository status state.
 
+use gx_git_model::models::repo_state::RepoState;
 use gx_git_model::models::status::GitItemStatus;
 use gx_kernel::Slice;
 use gx_repo_model::reasons::RepoChangedReason;
@@ -26,6 +27,10 @@ pub struct StatusState {
     pub(crate) held: Option<RepoChangedReason>,
     /// True once the OS watchers of this repository are open.
     pub(crate) watching: bool,
+    /// Merge, rebase, ... as of the last read.
+    pub(crate) repo_state: Option<RepoState>,
+    /// The checked-out branch as of the last read (`None`: detached or unknown).
+    pub(crate) branch: Option<String>,
 }
 
 impl Slice for StatusState {}
@@ -50,6 +55,14 @@ impl StatusState {
     /// The strongest reason held while paused.
     pub fn held(&self) -> Option<RepoChangedReason> {
         self.held
+    }
+    /// Merge, rebase, ... as of the last read.
+    pub fn repo_state(&self) -> Option<RepoState> {
+        self.repo_state
+    }
+    /// The checked-out branch as of the last read.
+    pub fn branch(&self) -> Option<&str> {
+        self.branch.as_deref()
     }
     /// True once the OS watchers are open.
     pub fn is_watching(&self) -> bool {

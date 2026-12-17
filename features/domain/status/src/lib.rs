@@ -23,10 +23,11 @@ use std::time::Duration;
 use gx_contracts::{Origin, RepoSessionInfo};
 use gx_git_commands::commands::read::StatusOptions;
 use gx_git_engine::GitModule;
+use gx_git_model::models::repo_state::RepoState;
 use gx_git_model::models::status::GitItemStatus;
 use gx_kernel::{
     Command, CommandError, CommandMeta, CommandRequest, Ctx, Feature, FeatureKind, InstallError, Installer,
-    JobKey, JobSpec, Pool, SessionId,
+    JobKey, JobSpec, Pool, SessionId, Slice,
 };
 use gx_platform::strongest_reason;
 use gx_repo_model::reasons::RepoChangedReason;
@@ -47,8 +48,52 @@ pub const STATUS_CHANGED_EVENT: &str = "Status.Changed";
 /// The command a watch posts.
 pub(crate) const COMMAND_TOUCHED: &str = "status.touched";
 
+/// How often a repository's status is read again by itself (the Contract timing).
+pub const PERIODIC_REFRESH_MS: u64 = 5 * 60_000;
+/// The same on WSL, where file notifications are unreliable.
+pub const PERIODIC_REFRESH_WSL_MS: u64 = 60_000;
+
 /// The feature.
-pub struct StatusFeature;
+pub struct StatusFeature {
+    periodic_ms: u64,
+}
+
+impl StatusFeature {
+    /// With the periodic refresh of a normal machine (5 minutes).
+    pub fn new() -> Self {
+        Self {
+            periodic_ms: PERIODIC_REFRESH_MS,
+        }
+    }
+
+    /// With the periodic refresh of a WSL machine (60 seconds).
+    pub fn for_wsl() -> Self {
+        Self {
+            periodic_ms: PERIODIC_REFRESH_WSL_MS,
+        }
+    }
+
+    /// With another period (tests).
+    pub fn with_period(period: Duration) -> Self {
+        Self {
+            periodic_ms: u64::try_from(period.as_millis()).unwrap_or(u64::MAX),
+        }
+    }
+}
+
+impl Default for StatusFeature {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+/// Settings the commands read.
+#[derive(Debug, Clone)]
+struct StatusConfig {
+    periodic_ms: u64,
+}
+
+impl Slice for StatusConfig {}
 
 impl Feature for StatusFeature {
     fn id(&self) -> &'static str {
@@ -58,8 +103,12 @@ impl Feature for StatusFeature {
         FeatureKind::Domain
     }
     fn install(&self, installer: &mut Installer<'_>) -> Result<(), InstallError> {
+        installer.slice(StatusConfig {
+            periodic_ms: self.periodic_ms,
+        })?;
         installer.session_slice::<StatusState>()?;
         installer.command::<Refresh>()?;
+        installer.command::<Periodic>()?;
         installer.command::<Refreshed>()?;
         installer.command::<RepoChanged>()?;
         installer.command::<Touched>()?;
@@ -179,16 +228,24 @@ impl Command for Refresh {
                     no_optional_locks: true,
                     include_untracked: true,
                 });
+                // The repository state (merge, rebase, ...) and the branch HEAD is on travel with the status: the
+                // window shows them together, so one job answers all three.
+                let repo_state = module.get_state().ok();
+                let branch = module.get_current_branch().ok().flatten();
                 let params = match result {
                     Ok(files) => RefreshedParams {
                         files,
                         refreshed_at: now,
                         error: None,
+                        repo_state,
+                        branch,
                     },
                     Err(error) => RefreshedParams {
                         files: Vec::new(),
                         refreshed_at: now,
                         error: Some(error.to_string()),
+                        repo_state: None,
+                        branch: None,
                     },
                 };
                 CommandRequest::new(Refreshed::ID, Origin::Job)
@@ -207,6 +264,8 @@ struct RefreshedParams {
     files: Vec<GitItemStatus>,
     refreshed_at: i64,
     error: Option<String>,
+    repo_state: Option<RepoState>,
+    branch: Option<String>,
 }
 
 /// `status.refreshed`: the refresh job's answer.
@@ -232,11 +291,47 @@ impl Command for Refreshed {
         }
         // 2. A good read replaces the snapshot and clears the error.
         state.last_error = None;
+        state.repo_state = p.repo_state;
+        state.branch = p.branch;
         state.snapshot = Some(StatusSnapshot {
             files: p.files,
             refreshed_at: p.refreshed_at,
         });
         ctx.emit(STATUS_CHANGED_EVENT, Some(id), Value::Null);
+        Ok(())
+    }
+}
+
+/// The key of a session's periodic timer.
+fn periodic_key(id: SessionId) -> String {
+    format!("status/periodic/{}", id.0)
+}
+
+/// `status.periodic`: the periodic timer fired (only a timer sends it): a normal, interval-gated refresh.
+struct Periodic;
+
+impl Command for Periodic {
+    const ID: &'static str = "status.periodic";
+    type Params = ();
+    type Output = ();
+    fn metadata() -> CommandMeta {
+        CommandMeta {
+            origins: &[Origin::Timer],
+            ..scoped("status.periodic")
+        }
+    }
+    fn run(ctx: &mut Ctx<'_>, _p: ()) -> Result<(), CommandError> {
+        let id = session(ctx)?;
+        // 1. A parked tab does no work in the background.
+        if ctx.session::<StatusState>(id)?.paused {
+            return Ok(());
+        }
+        // 2. A plain refresh: skipped when a read is recent enough.
+        ctx.enqueue(
+            CommandRequest::new(Refresh::ID, Origin::Timer)
+                .with_params(json!({}))
+                .on_repo(id),
+        );
         Ok(())
     }
 }
@@ -402,7 +497,14 @@ impl Command for StartWatching {
     fn run(ctx: &mut Ctx<'_>, _p: ()) -> Result<(), CommandError> {
         let id = session(ctx)?;
         let dir = PathBuf::from(&ctx.session::<RepoSessionInfo>(id)?.working_dir);
-        // A job: opening the watchers reads the folder, and the ignored list needs git (at background priority).
+        // 1. The status is read again by itself every period (the watchers can miss a change).
+        let period = Duration::from_millis(ctx.slice::<StatusConfig>()?.periodic_ms);
+        ctx.timer_every(
+            &periodic_key(id),
+            period,
+            CommandRequest::new(Periodic::ID, Origin::Timer).on_repo(id),
+        );
+        // 2. A job: opening the watchers reads the folder, and the ignored list needs git (at background priority).
         ctx.spawn(JobSpec {
             pool: Pool::Io,
             key: None,
@@ -477,8 +579,9 @@ impl Command for SessionClosed {
     }
     fn run(ctx: &mut Ctx<'_>, p: ClosedParams) -> Result<(), CommandError> {
         let id = SessionId(p.repo);
-        // 1. A pending notification of a closed tab must not fire.
+        // 1. A pending notification and the periodic read of a closed tab must not fire.
         ctx.cancel_timer(&debounce_key(id));
+        ctx.cancel_timer(&periodic_key(id));
         // 2. The OS watchers stop after the commit.
         ctx.effect("status-stop-watching", move |services| {
             if let Some(host) = services.get::<RepoWatchHost>() {
