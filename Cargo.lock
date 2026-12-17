@@ -975,6 +975,10 @@ version = "0.0.0"
 [[package]]
 name = "gx-diff-model"
 version = "0.0.0"
+dependencies = [
+ "gx-test-support",
+ "serde_json",
+]
 
 [[package]]
 name = "gx-e2e-client"
@@ -1159,6 +1163,9 @@ version = "0.0.0"
 [[package]]
 name = "gx-revision-filter"
 version = "0.0.0"
+dependencies = [
+ "serde_json",
+]
 
 [[package]]
 name = "gx-scripts-model"

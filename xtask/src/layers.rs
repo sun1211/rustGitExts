@@ -33,7 +33,8 @@ fn lib_allowed(name: &str) -> Option<&'static [&'static str]> {
             "gx-contracts",
             "gx-test-support",
         ],
-        "gx-diff-model" => &["gx-git-model", "gx-git-parsers"],
+        // Why: the patch tests check built patches with the real `git apply` in a `TempRepo` from `gx-test-support`.
+        "gx-diff-model" => &["gx-git-model", "gx-git-parsers", "gx-test-support"],
         "gx-menu-model" => &["gx-git-model", "gx-hotkeys-model"],
         _ => return None,
     })
