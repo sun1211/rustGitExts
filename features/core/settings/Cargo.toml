@@ -9,3 +9,16 @@ description = "L3 core feature settings"
 workspace = true
 
 [dependencies]
+gx-contracts = { path = "../../../crates/contracts" }
+gx-git-commands = { path = "../../../libs/git-commands" }
+gx-git-engine = { path = "../../../libs/git-engine" }
+gx-git-parsers = { path = "../../../libs/git-parsers" }
+gx-kernel = { path = "../../../crates/kernel" }
+gx-platform = { path = "../../../crates/platform" }
+gx-settings-model = { path = "../../../libs/settings-model" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[dev-dependencies]
+gx-test-support = { path = "../../../crates/test-support" }
+tempfile = "3"

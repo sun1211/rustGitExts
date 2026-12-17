@@ -54,8 +54,8 @@ impl ProgressCell {
 pub struct JobEnv<'a> {
     /// Platform pieces registered by the composition root.
     pub services: &'a Services,
-    /// The only way to run git (invariant I8).
-    pub git: &'a dyn GitRunner,
+    /// The only way to run git (invariant I8). An `Arc` so a job can hand it to a `GitModule`.
+    pub git: &'a Arc<dyn GitRunner>,
     /// Set when the job is replaced or the app shuts down; long work polls it.
     pub cancel: &'a CancelToken,
     /// Progress for the UI.

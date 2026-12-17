@@ -1219,6 +1219,19 @@ version = "0.0.0"
 [[package]]
 name = "gx-feature-settings"
 version = "0.0.0"
+dependencies = [
+ "gx-contracts",
+ "gx-git-commands",
+ "gx-git-engine",
+ "gx-git-parsers",
+ "gx-kernel",
+ "gx-platform",
+ "gx-settings-model",
+ "gx-test-support",
+ "serde",
+ "serde_json",
+ "tempfile",
+]
 
 [[package]]
 name = "gx-feature-stash"

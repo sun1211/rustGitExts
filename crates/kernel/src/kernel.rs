@@ -448,7 +448,7 @@ impl Kernel {
         let task = move || {
             let env = JobEnv {
                 services: &services,
-                git: git.as_ref(),
+                git: &git,
                 cancel: &token,
                 progress: &progress,
             };
