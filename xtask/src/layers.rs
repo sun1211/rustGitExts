@@ -113,8 +113,12 @@ fn scan_os_code(pkgs: &[Pkg], root: &str) -> Vec<String> {
         "use nix",
     ];
     for p in pkgs {
-        // 2. Skip the two crates that own OS code, plus xtask (a build tool).
-        if p.dir == "crates/platform" || p.dir.starts_with("apps/gitext") || p.dir == "xtask" {
+        // 2. Skip the crates that own OS code, test crates (they run real git) and xtask (a build tool).
+        if matches!(
+            p.dir.as_str(),
+            "crates/platform" | "crates/test-support" | "crates/e2e-client" | "xtask"
+        ) || p.dir.starts_with("apps/gitext")
+        {
             continue;
         }
         // 3. Read every .rs file under src/ and report the first banned pattern per file.

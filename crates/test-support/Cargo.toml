@@ -3,9 +3,11 @@ name = "gx-test-support"
 version = "0.0.0"
 edition = "2021"
 publish = false
-description = "test: TempRepo, FakeGitRunner, fixtures"
+description = "test: TempRepo, recipes, FakeGitRunner, ProcessGitRunner"
 
 [lints]
 workspace = true
 
 [dependencies]
+gx-contracts = { path = "../contracts" }
+tempfile = "3"
