@@ -1,0 +1,11 @@
+[package]
+name = "gx-diff-model"
+version = "0.0.0"
+edition = "2021"
+publish = false
+description = "L1 library diff-model"
+
+[lints]
+workspace = true
+
+[dependencies]

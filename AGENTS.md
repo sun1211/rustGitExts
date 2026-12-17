@@ -31,3 +31,5 @@ and what should be done about it**, with just enough context that someone new to
 ## Before finishing
 
 `pnpm check` (includes tests).
+
+Rust rebuild (branch `rust_migrate`): read `docs/plan/05-rust-migration/RULES.md` first; status board is `docs/plan/05-rust-migration/stages/README.md` §5.

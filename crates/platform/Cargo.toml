@@ -1,0 +1,11 @@
+[package]
+name = "gx-platform"
+version = "0.0.0"
+edition = "2021"
+publish = false
+description = "L1 platform traits, native implementations and fakes"
+
+[lints]
+workspace = true
+
+[dependencies]

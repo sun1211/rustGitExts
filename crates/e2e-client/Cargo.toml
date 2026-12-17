@@ -1,0 +1,11 @@
+[package]
+name = "gx-e2e-client"
+version = "0.0.0"
+edition = "2021"
+publish = false
+description = "test: control channel client and helpers"
+
+[lints]
+workspace = true
+
+[dependencies]

@@ -1,0 +1,11 @@
+[package]
+name = "gx-shell"
+version = "0.0.0"
+edition = "2021"
+publish = false
+description = "L4 viewports, frame loop, menus, modal stack"
+
+[lints]
+workspace = true
+
+[dependencies]

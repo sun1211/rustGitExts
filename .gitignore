@@ -23,3 +23,5 @@ release/
 # Performance harness output (scripts/perf/run.mjs, e2e/perf/soak.perf.ts)
 apps/desktop/perf-results/
 apps/vscode/perf-results/
+
+/target/

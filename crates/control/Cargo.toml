@@ -1,0 +1,11 @@
+[package]
+name = "gx-control"
+version = "0.0.0"
+edition = "2021"
+publish = false
+description = "L4 control channel (e2e builds only)"
+
+[lints]
+workspace = true
+
+[dependencies]

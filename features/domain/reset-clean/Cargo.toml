@@ -1,0 +1,11 @@
+[package]
+name = "gx-feature-reset-clean"
+version = "0.0.0"
+edition = "2021"
+publish = false
+description = "L3 domain feature reset-clean"
+
+[lints]
+workspace = true
+
+[dependencies]

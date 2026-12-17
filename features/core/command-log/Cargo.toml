@@ -1,0 +1,11 @@
+[package]
+name = "gx-feature-command-log"
+version = "0.0.0"
+edition = "2021"
+publish = false
+description = "L3 core feature command-log"
+
+[lints]
+workspace = true
+
+[dependencies]

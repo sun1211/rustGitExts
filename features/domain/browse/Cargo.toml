@@ -1,0 +1,11 @@
+[package]
+name = "gx-feature-browse"
+version = "0.0.0"
+edition = "2021"
+publish = false
+description = "L3 domain feature browse"
+
+[lints]
+workspace = true
+
+[dependencies]

@@ -1,0 +1,11 @@
+[package]
+name = "gx-ui-kit"
+version = "0.0.0"
+edition = "2021"
+publish = false
+description = "L4 widgets, tokens, icons, skins"
+
+[lints]
+workspace = true
+
+[dependencies]

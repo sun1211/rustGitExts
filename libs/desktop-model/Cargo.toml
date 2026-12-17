@@ -1,0 +1,11 @@
+[package]
+name = "gx-desktop-model"
+version = "0.0.0"
+edition = "2021"
+publish = false
+description = "L1 library desktop-model"
+
+[lints]
+workspace = true
+
+[dependencies]

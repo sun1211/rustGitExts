@@ -1,0 +1,11 @@
+[package]
+name = "gx-feature-scripts"
+version = "0.0.0"
+edition = "2021"
+publish = false
+description = "L3 core feature scripts"
+
+[lints]
+workspace = true
+
+[dependencies]

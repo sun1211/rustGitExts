@@ -1,0 +1,11 @@
+[package]
+name = "gx-feature-hotkeys"
+version = "0.0.0"
+edition = "2021"
+publish = false
+description = "L3 core feature hotkeys"
+
+[lints]
+workspace = true
+
+[dependencies]

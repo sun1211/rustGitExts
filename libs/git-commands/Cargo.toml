@@ -1,0 +1,11 @@
+[package]
+name = "gx-git-commands"
+version = "0.0.0"
+edition = "2021"
+publish = false
+description = "L1 library git-commands"
+
+[lints]
+workspace = true
+
+[dependencies]

@@ -1,0 +1,11 @@
+[package]
+name = "gx-feature-integration"
+version = "0.0.0"
+edition = "2021"
+publish = false
+description = "L3 domain feature integration"
+
+[lints]
+workspace = true
+
+[dependencies]

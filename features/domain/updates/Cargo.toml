@@ -1,0 +1,11 @@
+[package]
+name = "gx-feature-updates"
+version = "0.0.0"
+edition = "2021"
+publish = false
+description = "L3 domain feature updates"
+
+[lints]
+workspace = true
+
+[dependencies]

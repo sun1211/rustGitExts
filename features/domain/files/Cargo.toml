@@ -1,0 +1,11 @@
+[package]
+name = "gx-feature-files"
+version = "0.0.0"
+edition = "2021"
+publish = false
+description = "L3 domain feature files"
+
+[lints]
+workspace = true
+
+[dependencies]

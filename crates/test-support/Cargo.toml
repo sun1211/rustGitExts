@@ -1,0 +1,11 @@
+[package]
+name = "gx-test-support"
+version = "0.0.0"
+edition = "2021"
+publish = false
+description = "test: TempRepo, FakeGitRunner, fixtures"
+
+[lints]
+workspace = true
+
+[dependencies]

@@ -1,0 +1,11 @@
+[package]
+name = "gx-feature-settings"
+version = "0.0.0"
+edition = "2021"
+publish = false
+description = "L3 core feature settings"
+
+[lints]
+workspace = true
+
+[dependencies]

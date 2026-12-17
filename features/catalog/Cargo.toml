@@ -1,0 +1,11 @@
+[package]
+name = "gx-feature-catalog"
+version = "0.0.0"
+edition = "2021"
+publish = false
+description = "L3 feature install order"
+
+[lints]
+workspace = true
+
+[dependencies]

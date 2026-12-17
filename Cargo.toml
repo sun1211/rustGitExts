@@ -1,0 +1,26 @@
+# Workspace root of the GitExt Rust rebuild (ARCHITECTURE Appendix A).
+[workspace]
+resolver = "2"
+members = [
+    "crates/*",
+    "libs/*",
+    "features/catalog",
+    "features/core/*",
+    "features/domain/*",
+    "apps/gitext",
+    "xtask",
+]
+
+[workspace.package]
+edition = "2021"
+version = "0.0.0"
+
+# Lints every crate inherits ([lints] workspace = true); RULES §2.3.
+[workspace.lints.rust]
+unsafe_code = "deny"
+missing_docs = "allow"
+
+[workspace.lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"

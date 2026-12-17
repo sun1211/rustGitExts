@@ -1,0 +1,11 @@
+[package]
+name = "gx-feature-branches"
+version = "0.0.0"
+edition = "2021"
+publish = false
+description = "L3 domain feature branches"
+
+[lints]
+workspace = true
+
+[dependencies]

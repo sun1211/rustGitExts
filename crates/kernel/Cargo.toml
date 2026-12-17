@@ -1,0 +1,11 @@
+[package]
+name = "gx-kernel"
+version = "0.0.0"
+edition = "2021"
+publish = false
+description = "L2 kernel: dispatcher, store, jobs, inbox, events, effects"
+
+[lints]
+workspace = true
+
+[dependencies]
