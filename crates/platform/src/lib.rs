@@ -14,6 +14,7 @@ pub mod key_value_store;
 pub mod launcher;
 pub mod native;
 pub mod paths;
+pub mod repo_watch;
 pub mod repository_scanner;
 pub mod secure_store;
 pub mod single_instance;
@@ -41,6 +42,9 @@ pub use native::{
     UnsupportedPlatform,
 };
 pub use paths::Paths;
+pub use repo_watch::{
+    native_repo_watch_starter, LoadIgnoredFolders, OnRepoChange, RepoWatch, RepoWatchStarter,
+};
 pub use repository_scanner::{
     scan_repositories, FoundRepository, ScanCancelled, ScanLimit, ScanOptions, ScanResult,
     DEFAULT_IGNORED_FOLDERS, SCAN_DEFAULT_MAX_DEPTH,

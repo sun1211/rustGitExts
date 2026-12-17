@@ -1279,6 +1279,20 @@ version = "0.0.0"
 [[package]]
 name = "gx-feature-status"
 version = "0.0.0"
+dependencies = [
+ "gx-contracts",
+ "gx-feature-workspace",
+ "gx-git-commands",
+ "gx-git-engine",
+ "gx-git-model",
+ "gx-kernel",
+ "gx-platform",
+ "gx-repo-model",
+ "gx-test-support",
+ "serde",
+ "serde_json",
+ "tempfile",
+]
 
 [[package]]
 name = "gx-feature-updates"
