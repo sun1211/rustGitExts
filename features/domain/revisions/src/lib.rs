@@ -17,6 +17,7 @@
 //! - `getOverview` belongs to the `refs` feature (P3-05, `RepositoryInfoService`).
 
 mod cache;
+mod commit_graph;
 mod filter;
 
 use std::path::PathBuf;
@@ -36,6 +37,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
 pub use cache::{RevisionCache, MAX_OPEN_QUERIES};
+pub use commit_graph::{GraphBook, GraphState, Plan, MAX_TRACKED_GRAPH_STATES};
 pub use filter::{FilterParams, LoadParams};
 
 /// A page was stored. `repo` is the session.
@@ -57,6 +59,7 @@ impl Feature for RevisionsFeature {
     }
     fn install(&self, installer: &mut Installer<'_>) -> Result<(), InstallError> {
         installer.session_slice::<RevisionsState>()?;
+        commit_graph::install(installer)?;
         installer.command::<Load>()?;
         installer.command::<RowsRead>()?;
         installer.command::<PageReady>()?;
@@ -151,6 +154,8 @@ pub struct RevisionsState {
     last: Option<LoadParams>,
     error: Option<String>,
     first_page_served: bool,
+    /// The first commit-graph check was scheduled (once per session).
+    graph_scheduled: bool,
     located: Option<LocateAnswer>,
     resolved: Option<ResolveAnswer>,
     merge_base: Option<MergeBaseAnswer>,
@@ -399,6 +404,8 @@ impl Command for PageReady {
         };
         // 2. The page replaces the one shown; the error of an earlier failed load is over.
         state.error = None;
+        // The first page triggers the commit-graph scheduling (once; later pages change nothing).
+        let first = !state.first_page_served;
         state.first_page_served = true;
         state.page = Some(Page {
             seq: p.seq,
@@ -407,6 +414,9 @@ impl Command for PageReady {
             head_id: done.head,
         });
         ctx.emit(PAGE_READY_EVENT, Some(id), Value::Null);
+        if first {
+            commit_graph::start_pause(ctx, id)?;
+        }
         Ok(())
     }
 }

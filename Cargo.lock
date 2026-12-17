@@ -1243,6 +1243,7 @@ dependencies = [
  "gx-git-commands",
  "gx-git-engine",
  "gx-git-model",
+ "gx-git-parsers",
  "gx-graph",
  "gx-kernel",
  "gx-repo-model",
