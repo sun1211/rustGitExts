@@ -1135,6 +1135,9 @@ dependencies = [
 [[package]]
 name = "gx-hotkeys-model"
 version = "0.0.0"
+dependencies = [
+ "serde_json",
+]
 
 [[package]]
 name = "gx-kernel"
@@ -1147,6 +1150,13 @@ version = "0.0.0"
 [[package]]
 name = "gx-menu-model"
 version = "0.0.0"
+dependencies = [
+ "gx-contracts",
+ "gx-git-model",
+ "gx-hotkeys-model",
+ "serde",
+ "serde_json",
+]
 
 [[package]]
 name = "gx-platform"
@@ -1170,6 +1180,9 @@ dependencies = [
 [[package]]
 name = "gx-scripts-model"
 version = "0.0.0"
+dependencies = [
+ "serde_json",
+]
 
 [[package]]
 name = "gx-search"

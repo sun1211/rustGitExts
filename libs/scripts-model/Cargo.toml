@@ -9,3 +9,4 @@ description = "L1 library scripts-model"
 workspace = true
 
 [dependencies]
+serde_json = "1"

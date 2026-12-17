@@ -35,7 +35,8 @@ fn lib_allowed(name: &str) -> Option<&'static [&'static str]> {
         ],
         // Why: the patch tests check built patches with the real `git apply` in a `TempRepo` from `gx-test-support`.
         "gx-diff-model" => &["gx-git-model", "gx-git-parsers", "gx-test-support"],
-        "gx-menu-model" => &["gx-git-model", "gx-hotkeys-model"],
+        // Why: menu entries carry `AppCommand`s, which live in the L0 contracts crate.
+        "gx-menu-model" => &["gx-git-model", "gx-hotkeys-model", "gx-contracts"],
         _ => return None,
     })
 }
