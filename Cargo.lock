@@ -1130,6 +1130,15 @@ version = "0.0.0"
 [[package]]
 name = "gx-feature-appearance"
 version = "0.0.0"
+dependencies = [
+ "gx-contracts",
+ "gx-kernel",
+ "gx-platform",
+ "gx-settings-model",
+ "gx-test-support",
+ "serde_json",
+ "tempfile",
+]
 
 [[package]]
 name = "gx-feature-branches"

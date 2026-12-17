@@ -9,3 +9,12 @@ description = "L3 core feature appearance"
 workspace = true
 
 [dependencies]
+gx-contracts = { path = "../../../crates/contracts" }
+gx-kernel = { path = "../../../crates/kernel" }
+gx-platform = { path = "../../../crates/platform" }
+gx-settings-model = { path = "../../../libs/settings-model" }
+serde_json = "1"
+
+[dev-dependencies]
+gx-test-support = { path = "../../../crates/test-support" }
+tempfile = "3"
