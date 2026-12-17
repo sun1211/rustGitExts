@@ -9,3 +9,7 @@ description = "L1 library git-parsers"
 workspace = true
 
 [dependencies]
+gx-git-model = { path = "../git-model" }
+
+[dev-dependencies]
+proptest = "1"
