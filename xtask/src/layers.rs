@@ -24,12 +24,14 @@ fn lib_allowed(name: &str) -> Option<&'static [&'static str]> {
         | "gx-scripts-model" | "gx-search" | "gx-repo-model" | "gx-links" | "gx-desktop-model" => {
             &["gx-git-model"]
         }
+        // Why: the engine's tests run against `FakeGitRunner` / `TempRepo` from the `gx-test-support` test crate.
         "gx-git-engine" => &[
             "gx-git-model",
             "gx-git-commands",
             "gx-git-parsers",
             "gx-redact",
             "gx-contracts",
+            "gx-test-support",
         ],
         "gx-diff-model" => &["gx-git-model", "gx-git-parsers"],
         "gx-menu-model" => &["gx-git-model", "gx-hotkeys-model"],

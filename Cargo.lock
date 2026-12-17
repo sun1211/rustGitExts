@@ -1093,6 +1093,11 @@ dependencies = [
 [[package]]
 name = "gx-git-engine"
 version = "0.0.0"
+dependencies = [
+ "gx-git-commands",
+ "gx-git-parsers",
+ "gx-test-support",
+]
 
 [[package]]
 name = "gx-git-model"

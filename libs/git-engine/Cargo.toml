@@ -9,3 +9,8 @@ description = "L1 library git-engine"
 workspace = true
 
 [dependencies]
+
+[dev-dependencies]
+gx-git-commands = { path = "../git-commands" }
+gx-git-parsers = { path = "../git-parsers" }
+gx-test-support = { path = "../../crates/test-support" }

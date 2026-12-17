@@ -11,7 +11,7 @@ use proptest::prelude::*;
 
 /// Alphabet of real git output, so generated inputs look like (broken) records.
 const ALPHABET: &[u8] =
-    b"\0\n\t  0123456789abcdef1u2?!SMRCDAT.-+/:=@{}()stashrefsheadsremotesworktreeHEADbranchahead";
+    b"\0\n\r\t  0123456789abcdef1u2?!SMRCDAT.-+/:=@{}()%stashrefsheadsremotesworktreeHEADbranchahead";
 
 fn structured() -> impl Strategy<Value = Vec<u8>> {
     prop::collection::vec(prop::sample::select(ALPHABET.to_vec()), 0..600)
@@ -35,6 +35,18 @@ fn run_all(bytes: &[u8]) {
     let _ = parse_worktree_list_output(bytes);
     let _ = parse_submodule_status_output(bytes);
     let _ = parse_gitmodules_urls(bytes);
+    let _ = parse_diff_name_status(bytes);
+    let _ = parse_diff_numstat(bytes);
+    let _ = parse_blame_porcelain(bytes);
+    let _ = parse_grep_output(bytes);
+    let _ = parse_reflog_output(bytes);
+    let _ = parse_fsck_output(bytes);
+    let _ = parse_credential_output(bytes);
+    let _ = parse_ignored_directories(bytes);
+    let _ = condense_progress_output(bytes);
+    let _ = find_latest_progress(bytes);
+    // The line parser takes text: feed it the lossy decoding of the same bytes.
+    let _ = parse_git_progress_line(&String::from_utf8_lossy(bytes));
 }
 
 proptest! {

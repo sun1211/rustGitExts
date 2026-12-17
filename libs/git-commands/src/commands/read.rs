@@ -759,6 +759,24 @@ mod tests {
         );
     }
 
+    // Ported: $SRC test/git/ignored-directories.integration.test.ts (the `listIgnoredDirectories` describe block).
+    #[test]
+    fn read_list_ignored_directories_is_a_read_of_nul_separated_folders() {
+        let c = list_ignored_directories();
+        assert_eq!(c.kind, GitCommandKind::Read);
+        assert_eq!(
+            c.argv,
+            [
+                "ls-files",
+                "-z",
+                "--others",
+                "--ignored",
+                "--exclude-standard",
+                "--directory"
+            ]
+        );
+    }
+
     // Edge (P1-04): blank pattern / revision are dropped by the builder, `--skip=0` and a zero max-count behave as in
     // $SRC, and an option-looking pattern is passed through as data (no shell, so no injection).
     #[test]
