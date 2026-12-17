@@ -1122,6 +1122,11 @@ dependencies = [
 [[package]]
 name = "gx-graph"
 version = "0.0.0"
+dependencies = [
+ "gx-git-model",
+ "serde",
+ "serde_json",
+]
 
 [[package]]
 name = "gx-hotkeys-model"

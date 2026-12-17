@@ -3,9 +3,14 @@ name = "gx-graph"
 version = "0.0.0"
 edition = "2021"
 publish = false
-description = "L1 library graph"
+description = "L1 library graph: lane layout, spans, branch highlight"
 
 [lints]
 workspace = true
 
 [dependencies]
+gx-git-model = { path = "../git-model" }
+
+[dev-dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
