@@ -551,12 +551,15 @@ impl GitModule {
 
     /// Ahead/behind counts vs the branch's upstream, or `None` when it has none.
     pub fn get_ahead_behind(&self, branch: &str, upstream: &str) -> Result<Option<AheadBehind>, GitExtError> {
-        let args = vec![
+        // DEVIATION (finding): $SRC ran `git rev-parse --left-right --count`, which real git does not count with (it
+        // prints revision ids, so the numbers were garbage). `rev-list --left-right --count` prints "<behind>\t<ahead>".
+        let command = gx_git_commands::read_command(vec![
+            "rev-list".to_string(),
             "--left-right".to_string(),
             "--count".to_string(),
             format!("{upstream}...{branch}"),
-        ];
-        let result = self.run_accepting(&read::rev_parse(&args), &[128])?;
+        ]);
+        let result = self.run_accepting(&command, &[128])?;
         if result.exit_code != 0 {
             return Ok(None);
         }
@@ -1244,10 +1247,15 @@ mod tests {
         // Free slots now go to background reads, but only two at once.
         wait_until("two background", || gate.started().len() == 11);
         std::thread::sleep(Duration::from_millis(20));
-        assert_eq!(gate.started()[9..], ["b0", "b1"].map(String::from));
+        // The two grants are in order, but the two threads may reach the runner in either order.
+        let mut two = gate.started()[9..].to_vec();
+        two.sort();
+        assert_eq!(two, ["b0", "b1"].map(String::from));
         gate.finish("b0");
         wait_until("third background", || gate.started().len() == 12);
-        assert_eq!(gate.started()[9..], ["b0", "b1", "b2"].map(String::from));
+        let mut three = gate.started()[9..].to_vec();
+        three.sort();
+        assert_eq!(three, ["b0", "b1", "b2"].map(String::from));
         for l in ["n4", "n5", "n6", "n7", "late", "b1", "b2", "b3", "b4", "b5"] {
             gate.finish(l);
         }
@@ -1300,6 +1308,22 @@ mod tests {
         // `submodule status` answers nothing, the .gitmodules read blows up: no submodules, no error.
         let runner = fake(vec![ok(""), fail(2, "boom")]);
         assert!(make(&runner).get_submodules().expect("ok").is_empty());
+    }
+
+    #[test]
+    fn engine_module_get_ahead_behind_counts_with_rev_list_and_has_no_counts_for_an_unknown_branch() {
+        // `rev-list --left-right --count upstream...branch` prints "<behind>\t<ahead>".
+        let runner = fake(vec![ok("1\t2\n"), fail(128, "fatal: bad revision")]);
+        let module = make(&runner);
+        assert_eq!(
+            module.get_ahead_behind("main", "origin/main").expect("ok"),
+            Some(AheadBehind { ahead: 2, behind: 1 })
+        );
+        assert_eq!(module.get_ahead_behind("nope", "origin/main").expect("ok"), None);
+        assert_eq!(
+            runner.argv_calls()[0],
+            ["rev-list", "--left-right", "--count", "origin/main...main"]
+        );
     }
 
     #[test]

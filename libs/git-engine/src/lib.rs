@@ -2,11 +2,16 @@
 //! `git-model` values (architect §4.3). Synchronous: callers run it on an Io-pool thread (SD3: no async runtime).
 //! Ported: $SRC packages/core/src/git/{module,execution,log-stream,read-slots}.ts.
 
+pub mod engine;
 pub mod execution;
 pub mod log_stream;
 pub mod module;
 pub mod read_slots;
 
+pub use engine::{
+    BlameRequest, CliGitRepository, DiffRequest, DiffResult, EngineCapabilities, EngineCapabilityLevel,
+    EngineFeature, GitRepository, OperationResult, OperationResultKind, OperationSink,
+};
 pub use execution::{run_git, CommandCache, RunGitOptions, RunGitResult};
 pub use log_stream::{GitLogStream, RevisionStream};
 pub use module::{ExecuteOptions, GitModule};
