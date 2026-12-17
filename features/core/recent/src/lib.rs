@@ -90,6 +90,19 @@ impl Feature for RecentFeature {
         installer.command::<RenameCategory>()?;
         installer.command::<Clear>()?;
         installer.command::<SaveFailed>()?;
+        // The workspace feature announces a repository that opened; `$SRC` `WorkspaceService.openRepository` called
+        // `history.recordOpened` itself. Only the event name and its `path` payload are shared (I4).
+        installer.subscribe(
+            "Workspace.RepoOpened",
+            Arc::new(|_view, event| {
+                // 1. No usable path in the payload: nothing to record.
+                let Some(path) = event.payload.get("path").and_then(Value::as_str) else {
+                    return Vec::new();
+                };
+                // 2. Record it first in the list.
+                vec![CommandRequest::new(RecordOpened::ID, Origin::Event).with_params(Value::from(path))]
+            }),
+        );
         Ok(())
     }
 }

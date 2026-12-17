@@ -9,6 +9,9 @@ use std::collections::{BTreeMap, HashMap};
 /// A piece of state owned by one feature. `Clone` lets the dispatcher keep the old value while a command runs.
 pub trait Slice: Any + Clone + Send + Sync + 'static {}
 
+/// The shared session slice declared in `gx-contracts` (the kernel is the one place that may implement `Slice` for it).
+impl Slice for gx_contracts::RepoSessionInfo {}
+
 /// Object-safe view of a slice.
 pub(crate) trait AnySlice: Any + Send + Sync {
     fn clone_box(&self) -> Box<dyn AnySlice>;

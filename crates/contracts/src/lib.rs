@@ -49,6 +49,14 @@ pub enum Origin {
     Event,
 }
 
+/// What every feature may know about an open repository session: where it lives. A shared slice (ARCHITECTURE I4):
+/// the `workspace` feature writes it when it opens the session; every other feature only reads it.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct RepoSessionInfo {
+    /// The working folder git runs in (the path the user opened).
+    pub working_dir: String,
+}
+
 /// A value substituted into a translated message.
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 #[serde(untagged)]

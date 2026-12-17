@@ -366,3 +366,48 @@ fn a_later_successful_write_clears_the_save_error() {
     k.run("recent.recordOpened", json!("/b")).unwrap();
     assert_eq!(state(&k).save_error(), None);
 }
+
+/// Stands in for the workspace feature: a command that announces an opened repository (the shared contract is only
+/// the event name and its `path` payload, I4).
+struct Announcer;
+struct Announce;
+impl gx_kernel::Command for Announce {
+    const ID: &'static str = "probe.announce";
+    type Params = Value;
+    type Output = ();
+    fn metadata() -> gx_kernel::CommandMeta {
+        gx_kernel::CommandMeta::basic("probe.announce")
+    }
+    fn run(ctx: &mut gx_kernel::Ctx<'_>, payload: Value) -> Result<(), CommandError> {
+        ctx.emit("Workspace.RepoOpened", None, payload);
+        Ok(())
+    }
+}
+impl gx_kernel::Feature for Announcer {
+    fn id(&self) -> &'static str {
+        "announcer"
+    }
+    fn kind(&self) -> gx_kernel::FeatureKind {
+        gx_kernel::FeatureKind::Domain
+    }
+    fn install(&self, ins: &mut gx_kernel::Installer<'_>) -> Result<(), gx_kernel::InstallError> {
+        ins.command::<Announce>()
+    }
+}
+
+#[test]
+fn a_repository_that_the_workspace_opened_is_recorded() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut k = TestKernel::builder()
+        .feature(RecentFeature::new(file(&dir)))
+        .feature(Announcer)
+        .build()
+        .unwrap();
+    k.run("probe.announce", json!({ "path": "/work/a" })).unwrap();
+    assert!(k.settle());
+    assert_eq!(paths(&k), vec!["/work/a".to_owned()]);
+    // A payload without a path records nothing.
+    k.run("probe.announce", json!({})).unwrap();
+    assert!(k.settle());
+    assert_eq!(paths(&k), vec!["/work/a".to_owned()]);
+}
