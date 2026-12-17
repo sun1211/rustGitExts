@@ -8,11 +8,15 @@ pub mod clock_log;
 pub mod file_system;
 pub mod git_discovery;
 pub mod git_runner;
+pub mod http_client;
 pub mod js_path;
 pub mod key_value_store;
 pub mod launcher;
+pub mod native;
 pub mod paths;
 pub mod repository_scanner;
+pub mod secure_store;
+pub mod single_instance;
 pub mod text_codec;
 pub mod watch;
 
@@ -27,12 +31,25 @@ pub use git_discovery::{
     DiscoveryDeps, DiscoveryPlatform, SystemDiscoveryDeps,
 };
 pub use git_runner::StdGitRunner;
+pub use http_client::{
+    HttpClient, HttpError, HttpLimits, HttpMethod, HttpRequest, HttpResponse, UreqHttpClient,
+};
 pub use key_value_store::{JsonFileStore, KeyValueStore};
 pub use launcher::{LaunchKind, LaunchRequest, LaunchResult, Launcher, StdLauncher, SUPPORTED_KINDS};
+pub use native::{
+    Dialogs, NativeMenu, NativeMenuItem, OnMenuCommand, OsIntegration, SystemColors, Unsupported,
+    UnsupportedPlatform,
+};
 pub use paths::Paths;
 pub use repository_scanner::{
     scan_repositories, FoundRepository, ScanCancelled, ScanLimit, ScanOptions, ScanResult,
     DEFAULT_IGNORED_FOLDERS, SCAN_DEFAULT_MAX_DEPTH,
+};
+pub use secure_store::{KeyringSecureStore, MemorySecureStore, SecureStore, SecureStoreError};
+pub use single_instance::{
+    acquire as acquire_single_instance,
+    acquire_with_read_timeout as acquire_single_instance_with_read_timeout, forward_to_primary, Acquired,
+    OnSecondInstance, PrimaryInstance,
 };
 pub use text_codec::{EncodingRsCodec, TextCodec, TextCodecError};
 pub use watch::backend::{native_watch_fn, WatchFn, WatchHandle, WatchOpenError, WatchSignal, WatchSink};
