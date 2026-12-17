@@ -1,0 +1,146 @@
+{
+  "builder": "pushMultiple",
+  "group": "remote",
+  "rows": [
+    {
+      "label": "two refs",
+      "args": [
+        "origin",
+        [
+          {
+            "localBranch": "a",
+            "remoteBranch": "a"
+          },
+          {
+            "localBranch": "b"
+          }
+        ]
+      ],
+      "command": {
+        "argv": [
+          "push",
+          "--progress",
+          "origin",
+          "a:a",
+          "b"
+        ],
+        "accessesRemote": true,
+        "changesRepoState": true,
+        "kind": "remote"
+      }
+    },
+    {
+      "label": "force ref",
+      "args": [
+        "origin",
+        [
+          {
+            "localBranch": "a",
+            "remoteBranch": "a",
+            "force": "force-with-lease"
+          }
+        ]
+      ],
+      "command": {
+        "argv": [
+          "push",
+          "--progress",
+          "origin",
+          "--force-with-lease",
+          "a:a"
+        ],
+        "accessesRemote": true,
+        "changesRepoState": true,
+        "kind": "remote"
+      }
+    },
+    {
+      "label": "delete short",
+      "args": [
+        "origin",
+        [
+          {
+            "localBranch": "",
+            "remoteBranch": "old",
+            "delete": true
+          }
+        ]
+      ],
+      "command": {
+        "argv": [
+          "push",
+          "--progress",
+          "origin",
+          ":refs/heads/old"
+        ],
+        "accessesRemote": true,
+        "changesRepoState": true,
+        "kind": "remote"
+      }
+    },
+    {
+      "label": "delete tag",
+      "args": [
+        "origin",
+        [
+          {
+            "localBranch": "",
+            "remoteBranch": "refs/tags/v1",
+            "delete": true
+          }
+        ]
+      ],
+      "command": {
+        "argv": [
+          "push",
+          "--progress",
+          "origin",
+          ":refs/tags/v1"
+        ],
+        "accessesRemote": true,
+        "changesRepoState": true,
+        "kind": "remote"
+      }
+    },
+    {
+      "label": "delete without remote branch",
+      "args": [
+        "origin",
+        [
+          {
+            "localBranch": "x",
+            "delete": true
+          }
+        ]
+      ],
+      "command": {
+        "argv": [
+          "push",
+          "--progress",
+          "origin",
+          "x"
+        ],
+        "accessesRemote": true,
+        "changesRepoState": true,
+        "kind": "remote"
+      }
+    },
+    {
+      "label": "empty",
+      "args": [
+        "origin",
+        []
+      ],
+      "command": {
+        "argv": [
+          "push",
+          "--progress",
+          "origin"
+        ],
+        "accessesRemote": true,
+        "changesRepoState": true,
+        "kind": "remote"
+      }
+    }
+  ]
+}

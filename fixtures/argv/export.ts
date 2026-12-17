@@ -8,12 +8,13 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import * as localMutations from "../../packages/core/src/git/commands/local-mutations.js";
+import * as remote from "../../packages/core/src/git/commands/remote.js";
 import * as read from "../../packages/core/src/git/commands/read.js";
 import { CASES } from "./cases.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
-// Static imports (vite cannot resolve a computed dynamic import); add one line per new group (remote: P1-06).
-const modules: Record<string, Record<string, unknown>> = { read: read as never, "local-mutations": localMutations as never };
+// Static imports (vite cannot resolve a computed dynamic import); add one line per new group.
+const modules: Record<string, Record<string, unknown>> = { read: read as never, "local-mutations": localMutations as never, remote: remote as never };
 const only = process.argv.slice(2).find((a) => a.startsWith("--group="))?.slice("--group=".length);
 
 for (const [group, builders] of Object.entries(CASES)) {

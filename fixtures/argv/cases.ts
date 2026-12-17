@@ -360,4 +360,65 @@ export const CASES: Record<string, Record<string, readonly Row[]>> = {
     ],
     prune: [{ label: "default", args: [] }],
   },
+
+  remote: {
+    fetch: [
+      { label: "default", args: [] },
+      { label: "all options", args: [{ remote: "origin", branch: "main", prune: true, pruneTags: true, fetchTags: true, all: true, unshallow: true }] },
+      { label: "tag option all", args: [{ tagOption: "all" }] },
+      { label: "tag option none", args: [{ remote: "up stream", tagOption: "none" }] },
+    ],
+    pull: [
+      { label: "merge", args: [{ remote: "origin", strategy: "merge" }] },
+      { label: "rebase autostash all", args: [{ remote: "origin", branch: "main", strategy: "rebase", autoStash: true, prune: true, pruneTags: true, tagOption: "all", unshallow: true }] },
+      { label: "tag none", args: [{ remote: "origin", strategy: "merge", tagOption: "none" }] },
+      { label: "fetch-only", args: [{ remote: "origin", branch: "main", strategy: "fetch-only" }] },
+      { label: "fetch-only options", args: [{ remote: "origin", strategy: "fetch-only", prune: true, pruneTags: true, tagOption: "all", unshallow: true, autoStash: true }] },
+    ],
+    push: [
+      { label: "default", args: [{ remote: "origin", fromBranch: "main" }] },
+      { label: "to branch track", args: [{ remote: "origin", fromBranch: "main", toBranch: "release", track: true }] },
+      { label: "force-with-lease", args: [{ remote: "origin", fromBranch: "main", force: "force-with-lease" }] },
+      { label: "force", args: [{ remote: "origin", fromBranch: "main", force: "force" }] },
+      { label: "empty from uses HEAD", args: [{ remote: "origin", fromBranch: "", toBranch: "main" }] },
+      { label: "windows remote path trimmed", args: [{ remote: " C:\\repos\\central ", fromBranch: "main" }] },
+    ],
+    pushAll: [
+      { label: "default", args: ["origin"] },
+      { label: "force track", args: ["origin", { force: "force-with-lease", track: true }] },
+    ],
+    pushTag: [
+      { label: "all tags", args: ["origin", { all: true }] },
+      { label: "one tag with spaces", args: ["origin", { tag: "v 1.0" }] },
+      { label: "none selected", args: ["origin"] },
+      { label: "force", args: ["origin", { tag: "v1", force: "force" }] },
+    ],
+    pushMultiple: [
+      { label: "two refs", args: ["origin", [{ localBranch: "a", remoteBranch: "a" }, { localBranch: "b" }]] },
+      { label: "force ref", args: ["origin", [{ localBranch: "a", remoteBranch: "a", force: "force-with-lease" }]] },
+      { label: "delete short", args: ["origin", [{ localBranch: "", remoteBranch: "old", delete: true }]] },
+      { label: "delete tag", args: ["origin", [{ localBranch: "", remoteBranch: "refs/tags/v1", delete: true }]] },
+      { label: "delete without remote branch", args: ["origin", [{ localBranch: "x", delete: true }]] },
+      { label: "empty", args: ["origin", []] },
+    ],
+    deleteRemoteBranches: [
+      { label: "two", args: ["origin", ["a", "b"]] },
+      { label: "none", args: ["origin", []] },
+    ],
+    clone: [
+      { label: "default", args: ["https://h/r.git", "/tmp/r"] },
+      { label: "all options", args: [" https://h/r.git ", " /tmp/r r ", { bare: true, initSubmodules: true, branch: "dev", noCheckout: true, depth: 1, singleBranch: true }] },
+      { label: "no single branch", args: ["https://h/r.git", "/tmp/r", { singleBranch: false }] },
+      { label: "empty branch", args: ["https://h/r.git", "/tmp/r", { branch: "" }] },
+      { label: "unicode target", args: ["https://h/r.git", UNI] },
+    ],
+    addRemote: [{ label: "add", args: ["origin", "https://h/r.git"] }],
+    removeRemote: [{ label: "remove", args: ["origin"] }],
+    renameRemote: [{ label: "rename", args: ["origin", "upstream"] }],
+    setRemoteUrl: [
+      { label: "fetch url", args: ["origin", "https://h/r.git"] },
+      { label: "push url", args: ["origin", "ssh://h/r.git", { push: true }] },
+    ],
+    pruneRemote: [{ label: "prune", args: ["origin"] }],
+  },
 };

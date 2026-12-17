@@ -1,0 +1,24 @@
+{
+  "builder": "renameRemote",
+  "group": "remote",
+  "rows": [
+    {
+      "label": "rename",
+      "args": [
+        "origin",
+        "upstream"
+      ],
+      "command": {
+        "argv": [
+          "remote",
+          "rename",
+          "origin",
+          "upstream"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": true,
+        "kind": "mutate"
+      }
+    }
+  ]
+}

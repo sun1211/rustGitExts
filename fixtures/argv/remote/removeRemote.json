@@ -1,0 +1,22 @@
+{
+  "builder": "removeRemote",
+  "group": "remote",
+  "rows": [
+    {
+      "label": "remove",
+      "args": [
+        "origin"
+      ],
+      "command": {
+        "argv": [
+          "remote",
+          "remove",
+          "origin"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": true,
+        "kind": "mutate"
+      }
+    }
+  ]
+}

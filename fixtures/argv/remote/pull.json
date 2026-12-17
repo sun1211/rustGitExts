@@ -1,0 +1,129 @@
+{
+  "builder": "pull",
+  "group": "remote",
+  "rows": [
+    {
+      "label": "merge",
+      "args": [
+        {
+          "remote": "origin",
+          "strategy": "merge"
+        }
+      ],
+      "command": {
+        "argv": [
+          "pull",
+          "--no-rebase",
+          "--progress",
+          "origin"
+        ],
+        "accessesRemote": true,
+        "changesRepoState": true,
+        "kind": "remote"
+      }
+    },
+    {
+      "label": "rebase autostash all",
+      "args": [
+        {
+          "remote": "origin",
+          "branch": "main",
+          "strategy": "rebase",
+          "autoStash": true,
+          "prune": true,
+          "pruneTags": true,
+          "tagOption": "all",
+          "unshallow": true
+        }
+      ],
+      "command": {
+        "argv": [
+          "pull",
+          "--rebase",
+          "--autostash",
+          "--prune",
+          "--prune-tags",
+          "--tags",
+          "--unshallow",
+          "--progress",
+          "origin",
+          "main"
+        ],
+        "accessesRemote": true,
+        "changesRepoState": true,
+        "kind": "remote"
+      }
+    },
+    {
+      "label": "tag none",
+      "args": [
+        {
+          "remote": "origin",
+          "strategy": "merge",
+          "tagOption": "none"
+        }
+      ],
+      "command": {
+        "argv": [
+          "pull",
+          "--no-rebase",
+          "--no-tags",
+          "--progress",
+          "origin"
+        ],
+        "accessesRemote": true,
+        "changesRepoState": true,
+        "kind": "remote"
+      }
+    },
+    {
+      "label": "fetch-only",
+      "args": [
+        {
+          "remote": "origin",
+          "branch": "main",
+          "strategy": "fetch-only"
+        }
+      ],
+      "command": {
+        "argv": [
+          "fetch",
+          "--progress",
+          "origin",
+          "main"
+        ],
+        "accessesRemote": true,
+        "changesRepoState": true,
+        "kind": "remote"
+      }
+    },
+    {
+      "label": "fetch-only options",
+      "args": [
+        {
+          "remote": "origin",
+          "strategy": "fetch-only",
+          "prune": true,
+          "pruneTags": true,
+          "tagOption": "all",
+          "unshallow": true,
+          "autoStash": true
+        }
+      ],
+      "command": {
+        "argv": [
+          "fetch",
+          "--prune",
+          "--prune-tags",
+          "--tags",
+          "--unshallow",
+          "--progress",
+          "origin"
+        ],
+        "accessesRemote": true,
+        "changesRepoState": true,
+        "kind": "remote"
+      }
+    }
+  ]
+}

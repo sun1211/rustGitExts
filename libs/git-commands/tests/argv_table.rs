@@ -6,7 +6,7 @@
 //! builders and compares argv, both flags and kind byte for byte. The rows were produced by running the TypeScript
 //! builders (`fixtures/argv/export.ts`), so the expected values never come from the Rust code under test.
 
-use gx_git_commands::commands::{local, read};
+use gx_git_commands::commands::{local, read, remote};
 use gx_git_commands::{GitCommand, GitCommandKind};
 use serde::de::DeserializeOwned;
 use serde_json::Value;
@@ -207,6 +207,35 @@ fn global(a: &[Value], i: usize) -> bool {
     a.get(i).and_then(|o| o["global"].as_bool()).unwrap_or(false)
 }
 
+/// Calls the Rust remote builder named `name` with the row's positional arguments. Every row of the table is a
+/// valid input, so a rejection here is a test failure (rejections are covered by the unit tests).
+fn build_remote(name: &str, a: &[Value]) -> GitCommand {
+    let ok = "table rows are valid inputs";
+    match name {
+        "fetch" => remote::fetch(&opt(a, 0)).expect(ok),
+        "pull" => remote::pull(&opt(a, 0)).expect(ok),
+        "push" => remote::push(&opt(a, 0)).expect(ok),
+        "pushAll" => remote::push_all(&s(a, 0), &opt(a, 1)).expect(ok),
+        "pushTag" => remote::push_tag(&s(a, 0), &opt(a, 1)).expect(ok),
+        "pushMultiple" => {
+            remote::push_multiple(&s(a, 0), &val::<Vec<remote::PushRef>>(a, 1).expect("refs")).expect(ok)
+        }
+        "deleteRemoteBranches" => remote::delete_remote_branches(&s(a, 0), &strings(a, 1)).expect(ok),
+        "clone" => remote::clone(&s(a, 0), &s(a, 1), &opt(a, 2)).expect(ok),
+        "addRemote" => remote::add_remote(&s(a, 0), &s(a, 1)).expect(ok),
+        "removeRemote" => remote::remove_remote(&s(a, 0)).expect(ok),
+        "renameRemote" => remote::rename_remote(&s(a, 0), &s(a, 1)).expect(ok),
+        "setRemoteUrl" => remote::set_remote_url(
+            &s(a, 0),
+            &s(a, 1),
+            a.get(2).and_then(|o| o["push"].as_bool()).unwrap_or(false),
+        )
+        .expect(ok),
+        "pruneRemote" => remote::prune_remote(&s(a, 0)).expect(ok),
+        other => panic!("no Rust builder wired for remote.{other}"),
+    }
+}
+
 fn kind_name(kind: GitCommandKind) -> &'static str {
     match kind {
         GitCommandKind::Read => "read",
@@ -270,5 +299,13 @@ fn argv_table_local_builders_match_src() {
     let (builders, rows) = replay("local-mutations", build_local);
     // P1-05 done-when: a table row exists for all 70 local-mutation builders.
     assert_eq!(builders, 70, "one table per local-mutation builder");
+    assert!(rows >= builders, "every builder has at least one row");
+}
+
+#[test]
+fn argv_table_remote_builders_match_src() {
+    let (builders, rows) = replay("remote", build_remote);
+    // P1-06 done-when: a table row exists for all 13 remote builders.
+    assert_eq!(builders, 13, "one table per remote builder");
     assert!(rows >= builders, "every builder has at least one row");
 }

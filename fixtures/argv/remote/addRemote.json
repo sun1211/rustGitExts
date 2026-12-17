@@ -1,0 +1,24 @@
+{
+  "builder": "addRemote",
+  "group": "remote",
+  "rows": [
+    {
+      "label": "add",
+      "args": [
+        "origin",
+        "https://h/r.git"
+      ],
+      "command": {
+        "argv": [
+          "remote",
+          "add",
+          "origin",
+          "https://h/r.git"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": true,
+        "kind": "mutate"
+      }
+    }
+  ]
+}

@@ -1,0 +1,46 @@
+{
+  "builder": "setRemoteUrl",
+  "group": "remote",
+  "rows": [
+    {
+      "label": "fetch url",
+      "args": [
+        "origin",
+        "https://h/r.git"
+      ],
+      "command": {
+        "argv": [
+          "remote",
+          "set-url",
+          "origin",
+          "https://h/r.git"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": true,
+        "kind": "mutate"
+      }
+    },
+    {
+      "label": "push url",
+      "args": [
+        "origin",
+        "ssh://h/r.git",
+        {
+          "push": true
+        }
+      ],
+      "command": {
+        "argv": [
+          "remote",
+          "set-url",
+          "--push",
+          "origin",
+          "ssh://h/r.git"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": true,
+        "kind": "mutate"
+      }
+    }
+  ]
+}

@@ -1,0 +1,134 @@
+{
+  "builder": "push",
+  "group": "remote",
+  "rows": [
+    {
+      "label": "default",
+      "args": [
+        {
+          "remote": "origin",
+          "fromBranch": "main"
+        }
+      ],
+      "command": {
+        "argv": [
+          "push",
+          "--progress",
+          "origin",
+          "main"
+        ],
+        "accessesRemote": true,
+        "changesRepoState": true,
+        "kind": "remote"
+      }
+    },
+    {
+      "label": "to branch track",
+      "args": [
+        {
+          "remote": "origin",
+          "fromBranch": "main",
+          "toBranch": "release",
+          "track": true
+        }
+      ],
+      "command": {
+        "argv": [
+          "push",
+          "-u",
+          "--progress",
+          "origin",
+          "main:release"
+        ],
+        "accessesRemote": true,
+        "changesRepoState": true,
+        "kind": "remote"
+      }
+    },
+    {
+      "label": "force-with-lease",
+      "args": [
+        {
+          "remote": "origin",
+          "fromBranch": "main",
+          "force": "force-with-lease"
+        }
+      ],
+      "command": {
+        "argv": [
+          "push",
+          "--force-with-lease",
+          "--progress",
+          "origin",
+          "main"
+        ],
+        "accessesRemote": true,
+        "changesRepoState": true,
+        "kind": "remote"
+      }
+    },
+    {
+      "label": "force",
+      "args": [
+        {
+          "remote": "origin",
+          "fromBranch": "main",
+          "force": "force"
+        }
+      ],
+      "command": {
+        "argv": [
+          "push",
+          "--force",
+          "--progress",
+          "origin",
+          "main"
+        ],
+        "accessesRemote": true,
+        "changesRepoState": true,
+        "kind": "remote"
+      }
+    },
+    {
+      "label": "empty from uses HEAD",
+      "args": [
+        {
+          "remote": "origin",
+          "fromBranch": "",
+          "toBranch": "main"
+        }
+      ],
+      "command": {
+        "argv": [
+          "push",
+          "--progress",
+          "origin",
+          "HEAD:main"
+        ],
+        "accessesRemote": true,
+        "changesRepoState": true,
+        "kind": "remote"
+      }
+    },
+    {
+      "label": "windows remote path trimmed",
+      "args": [
+        {
+          "remote": " C:\\repos\\central ",
+          "fromBranch": "main"
+        }
+      ],
+      "command": {
+        "argv": [
+          "push",
+          "--progress",
+          "C:/repos/central",
+          "main"
+        ],
+        "accessesRemote": true,
+        "changesRepoState": true,
+        "kind": "remote"
+      }
+    }
+  ]
+}

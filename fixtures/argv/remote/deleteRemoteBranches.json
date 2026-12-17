@@ -1,0 +1,43 @@
+{
+  "builder": "deleteRemoteBranches",
+  "group": "remote",
+  "rows": [
+    {
+      "label": "two",
+      "args": [
+        "origin",
+        [
+          "a",
+          "b"
+        ]
+      ],
+      "command": {
+        "argv": [
+          "push",
+          "origin",
+          ":refs/heads/a",
+          ":refs/heads/b"
+        ],
+        "accessesRemote": true,
+        "changesRepoState": true,
+        "kind": "remote"
+      }
+    },
+    {
+      "label": "none",
+      "args": [
+        "origin",
+        []
+      ],
+      "command": {
+        "argv": [
+          "push",
+          "origin"
+        ],
+        "accessesRemote": true,
+        "changesRepoState": true,
+        "kind": "remote"
+      }
+    }
+  ]
+}

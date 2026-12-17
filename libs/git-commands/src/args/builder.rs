@@ -14,6 +14,10 @@ pub enum ArgError {
     /// `rebase` needs `from` and `onto` together or not at all (the TS version threw `Error`).
     #[error("\"from\" and \"onto\" must either both be set or both be omitted.")]
     FromOntoMismatch,
+    /// A remote name / URL / clone path that starts with `-` would be read by git as an option
+    /// (`--upload-pack=…` runs a program). The value is NOT part of the message: a URL may hold credentials.
+    #[error("The {0} must not start with \"-\" (git would treat it as an option).")]
+    OptionLikeValue(&'static str),
 }
 
 /// JS `String.prototype.trim` whitespace: Unicode White_Space plus the byte-order mark.

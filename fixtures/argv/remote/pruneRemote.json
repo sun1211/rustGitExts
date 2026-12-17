@@ -1,0 +1,22 @@
+{
+  "builder": "pruneRemote",
+  "group": "remote",
+  "rows": [
+    {
+      "label": "prune",
+      "args": [
+        "origin"
+      ],
+      "command": {
+        "argv": [
+          "remote",
+          "prune",
+          "origin"
+        ],
+        "accessesRemote": true,
+        "changesRepoState": true,
+        "kind": "remote"
+      }
+    }
+  ]
+}

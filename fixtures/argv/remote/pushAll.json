@@ -1,0 +1,46 @@
+{
+  "builder": "pushAll",
+  "group": "remote",
+  "rows": [
+    {
+      "label": "default",
+      "args": [
+        "origin"
+      ],
+      "command": {
+        "argv": [
+          "push",
+          "--progress",
+          "--all",
+          "origin"
+        ],
+        "accessesRemote": true,
+        "changesRepoState": true,
+        "kind": "remote"
+      }
+    },
+    {
+      "label": "force track",
+      "args": [
+        "origin",
+        {
+          "force": "force-with-lease",
+          "track": true
+        }
+      ],
+      "command": {
+        "argv": [
+          "push",
+          "--force-with-lease",
+          "-u",
+          "--progress",
+          "--all",
+          "origin"
+        ],
+        "accessesRemote": true,
+        "changesRepoState": true,
+        "kind": "remote"
+      }
+    }
+  ]
+}

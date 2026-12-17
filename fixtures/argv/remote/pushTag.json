@@ -1,0 +1,86 @@
+{
+  "builder": "pushTag",
+  "group": "remote",
+  "rows": [
+    {
+      "label": "all tags",
+      "args": [
+        "origin",
+        {
+          "all": true
+        }
+      ],
+      "command": {
+        "argv": [
+          "push",
+          "--progress",
+          "origin",
+          "--tags"
+        ],
+        "accessesRemote": true,
+        "changesRepoState": true,
+        "kind": "remote"
+      }
+    },
+    {
+      "label": "one tag with spaces",
+      "args": [
+        "origin",
+        {
+          "tag": "v 1.0"
+        }
+      ],
+      "command": {
+        "argv": [
+          "push",
+          "--progress",
+          "origin",
+          "tag",
+          "v1.0"
+        ],
+        "accessesRemote": true,
+        "changesRepoState": true,
+        "kind": "remote"
+      }
+    },
+    {
+      "label": "none selected",
+      "args": [
+        "origin"
+      ],
+      "command": {
+        "argv": [
+          "push",
+          "--progress",
+          "origin"
+        ],
+        "accessesRemote": true,
+        "changesRepoState": true,
+        "kind": "remote"
+      }
+    },
+    {
+      "label": "force",
+      "args": [
+        "origin",
+        {
+          "tag": "v1",
+          "force": "force"
+        }
+      ],
+      "command": {
+        "argv": [
+          "push",
+          "--force",
+          "--progress",
+          "origin",
+          "tag",
+          "v1"
+        ],
+        "accessesRemote": true,
+        "changesRepoState": true,
+        "kind": "remote"
+      }
+    }
+  ]
+}

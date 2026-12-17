@@ -1,0 +1,87 @@
+{
+  "builder": "fetch",
+  "group": "remote",
+  "rows": [
+    {
+      "label": "default",
+      "args": [],
+      "command": {
+        "argv": [
+          "fetch",
+          "--progress"
+        ],
+        "accessesRemote": true,
+        "changesRepoState": true,
+        "kind": "remote"
+      }
+    },
+    {
+      "label": "all options",
+      "args": [
+        {
+          "remote": "origin",
+          "branch": "main",
+          "prune": true,
+          "pruneTags": true,
+          "fetchTags": true,
+          "all": true,
+          "unshallow": true
+        }
+      ],
+      "command": {
+        "argv": [
+          "fetch",
+          "--all",
+          "--prune",
+          "--prune-tags",
+          "--tags",
+          "--unshallow",
+          "--progress",
+          "origin",
+          "main"
+        ],
+        "accessesRemote": true,
+        "changesRepoState": true,
+        "kind": "remote"
+      }
+    },
+    {
+      "label": "tag option all",
+      "args": [
+        {
+          "tagOption": "all"
+        }
+      ],
+      "command": {
+        "argv": [
+          "fetch",
+          "--tags",
+          "--progress"
+        ],
+        "accessesRemote": true,
+        "changesRepoState": true,
+        "kind": "remote"
+      }
+    },
+    {
+      "label": "tag option none",
+      "args": [
+        {
+          "remote": "up stream",
+          "tagOption": "none"
+        }
+      ],
+      "command": {
+        "argv": [
+          "fetch",
+          "--no-tags",
+          "--progress",
+          "up stream"
+        ],
+        "accessesRemote": true,
+        "changesRepoState": true,
+        "kind": "remote"
+      }
+    }
+  ]
+}

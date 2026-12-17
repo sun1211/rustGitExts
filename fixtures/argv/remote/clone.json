@@ -1,0 +1,124 @@
+{
+  "builder": "clone",
+  "group": "remote",
+  "rows": [
+    {
+      "label": "default",
+      "args": [
+        "https://h/r.git",
+        "/tmp/r"
+      ],
+      "command": {
+        "argv": [
+          "clone",
+          "-v",
+          "--progress",
+          "https://h/r.git",
+          "/tmp/r"
+        ],
+        "accessesRemote": true,
+        "changesRepoState": true,
+        "kind": "remote"
+      }
+    },
+    {
+      "label": "all options",
+      "args": [
+        " https://h/r.git ",
+        " /tmp/r r ",
+        {
+          "bare": true,
+          "initSubmodules": true,
+          "branch": "dev",
+          "noCheckout": true,
+          "depth": 1,
+          "singleBranch": true
+        }
+      ],
+      "command": {
+        "argv": [
+          "clone",
+          "-v",
+          "--bare",
+          "--recurse-submodules",
+          "--depth",
+          "1",
+          "--single-branch",
+          "--progress",
+          "--no-checkout",
+          "--branch",
+          "dev",
+          "https://h/r.git",
+          "/tmp/r r"
+        ],
+        "accessesRemote": true,
+        "changesRepoState": true,
+        "kind": "remote"
+      }
+    },
+    {
+      "label": "no single branch",
+      "args": [
+        "https://h/r.git",
+        "/tmp/r",
+        {
+          "singleBranch": false
+        }
+      ],
+      "command": {
+        "argv": [
+          "clone",
+          "-v",
+          "--no-single-branch",
+          "--progress",
+          "https://h/r.git",
+          "/tmp/r"
+        ],
+        "accessesRemote": true,
+        "changesRepoState": true,
+        "kind": "remote"
+      }
+    },
+    {
+      "label": "empty branch",
+      "args": [
+        "https://h/r.git",
+        "/tmp/r",
+        {
+          "branch": ""
+        }
+      ],
+      "command": {
+        "argv": [
+          "clone",
+          "-v",
+          "--progress",
+          "https://h/r.git",
+          "/tmp/r"
+        ],
+        "accessesRemote": true,
+        "changesRepoState": true,
+        "kind": "remote"
+      }
+    },
+    {
+      "label": "unicode target",
+      "args": [
+        "https://h/r.git",
+        "功能/ünï.txt"
+      ],
+      "command": {
+        "argv": [
+          "clone",
+          "-v",
+          "--progress",
+          "https://h/r.git",
+          "功能/ünï.txt"
+        ],
+        "accessesRemote": true,
+        "changesRepoState": true,
+        "kind": "remote"
+      }
+    }
+  ]
+}
