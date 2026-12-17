@@ -1175,6 +1175,16 @@ version = "0.0.0"
 [[package]]
 name = "gx-feature-hotkeys"
 version = "0.0.0"
+dependencies = [
+ "gx-contracts",
+ "gx-hotkeys-model",
+ "gx-kernel",
+ "gx-platform",
+ "gx-test-support",
+ "serde",
+ "serde_json",
+ "tempfile",
+]
 
 [[package]]
 name = "gx-feature-integration"

@@ -9,3 +9,13 @@ description = "L3 core feature hotkeys"
 workspace = true
 
 [dependencies]
+gx-contracts = { path = "../../../crates/contracts" }
+gx-hotkeys-model = { path = "../../../libs/hotkeys-model" }
+gx-kernel = { path = "../../../crates/kernel" }
+gx-platform = { path = "../../../crates/platform" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[dev-dependencies]
+gx-test-support = { path = "../../../crates/test-support" }
+tempfile = "3"
