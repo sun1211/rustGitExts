@@ -1,0 +1,19 @@
+{
+  "builder": "skipApplyMailbox",
+  "group": "local-mutations",
+  "rows": [
+    {
+      "label": "default",
+      "args": [],
+      "command": {
+        "argv": [
+          "am",
+          "--skip"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": true,
+        "kind": "mutate"
+      }
+    }
+  ]
+}

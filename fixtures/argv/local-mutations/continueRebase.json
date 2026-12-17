@@ -1,0 +1,19 @@
+{
+  "builder": "continueRebase",
+  "group": "local-mutations",
+  "rows": [
+    {
+      "label": "default",
+      "args": [],
+      "command": {
+        "argv": [
+          "rebase",
+          "--continue"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": true,
+        "kind": "mutate"
+      }
+    }
+  ]
+}

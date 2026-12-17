@@ -1,0 +1,68 @@
+{
+  "builder": "stashSave",
+  "group": "local-mutations",
+  "rows": [
+    {
+      "label": "default",
+      "args": [],
+      "command": {
+        "argv": [
+          "stash",
+          "push"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": true,
+        "kind": "mutate"
+      }
+    },
+    {
+      "label": "all options",
+      "args": [
+        {
+          "untracked": true,
+          "keepIndex": true,
+          "stagedOnly": true,
+          "message": "wip: x",
+          "selectedFiles": [
+            "dir with space/file name.txt",
+            "功能/ünï.txt"
+          ]
+        }
+      ],
+      "command": {
+        "argv": [
+          "stash",
+          "push",
+          "-u",
+          "-k",
+          "-S",
+          "-m",
+          "wip: x",
+          "--",
+          "dir with space/file name.txt",
+          "功能/ünï.txt"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": true,
+        "kind": "mutate"
+      }
+    },
+    {
+      "label": "empty message",
+      "args": [
+        {
+          "message": ""
+        }
+      ],
+      "command": {
+        "argv": [
+          "stash",
+          "push"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": true,
+        "kind": "mutate"
+      }
+    }
+  ]
+}

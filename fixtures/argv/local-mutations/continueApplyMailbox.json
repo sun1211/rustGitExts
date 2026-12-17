@@ -1,0 +1,19 @@
+{
+  "builder": "continueApplyMailbox",
+  "group": "local-mutations",
+  "rows": [
+    {
+      "label": "default",
+      "args": [],
+      "command": {
+        "argv": [
+          "am",
+          "--continue"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": true,
+        "kind": "mutate"
+      }
+    }
+  ]
+}

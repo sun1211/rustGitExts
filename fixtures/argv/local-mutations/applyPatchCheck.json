@@ -1,0 +1,44 @@
+{
+  "builder": "applyPatchCheck",
+  "group": "local-mutations",
+  "rows": [
+    {
+      "label": "default",
+      "args": [
+        "/tmp/p.patch"
+      ],
+      "command": {
+        "argv": [
+          "apply",
+          "--check",
+          "/tmp/p.patch"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": false,
+        "kind": "read"
+      }
+    },
+    {
+      "label": "reverse cached",
+      "args": [
+        "/tmp/p p.patch",
+        {
+          "reverse": true,
+          "cached": true
+        }
+      ],
+      "command": {
+        "argv": [
+          "apply",
+          "--check",
+          "--reverse",
+          "--cached",
+          "/tmp/p p.patch"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": false,
+        "kind": "read"
+      }
+    }
+  ]
+}

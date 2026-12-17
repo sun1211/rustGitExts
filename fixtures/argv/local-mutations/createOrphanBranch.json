@@ -1,0 +1,40 @@
+{
+  "builder": "createOrphanBranch",
+  "group": "local-mutations",
+  "rows": [
+    {
+      "label": "no start",
+      "args": [
+        "orphan"
+      ],
+      "command": {
+        "argv": [
+          "checkout",
+          "--orphan",
+          "orphan"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": true,
+        "kind": "mutate"
+      }
+    },
+    {
+      "label": "start",
+      "args": [
+        "orphan",
+        "main"
+      ],
+      "command": {
+        "argv": [
+          "checkout",
+          "--orphan",
+          "orphan",
+          "main"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": true,
+        "kind": "mutate"
+      }
+    }
+  ]
+}

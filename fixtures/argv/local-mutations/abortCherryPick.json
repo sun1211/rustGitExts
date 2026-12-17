@@ -1,0 +1,19 @@
+{
+  "builder": "abortCherryPick",
+  "group": "local-mutations",
+  "rows": [
+    {
+      "label": "default",
+      "args": [],
+      "command": {
+        "argv": [
+          "cherry-pick",
+          "--abort"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": true,
+        "kind": "mutate"
+      }
+    }
+  ]
+}

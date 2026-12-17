@@ -1,0 +1,43 @@
+{
+  "builder": "revert",
+  "group": "local-mutations",
+  "rows": [
+    {
+      "label": "default",
+      "args": [
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      ],
+      "command": {
+        "argv": [
+          "revert",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": true,
+        "kind": "mutate"
+      }
+    },
+    {
+      "label": "no commit mainline",
+      "args": [
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        {
+          "autoCommit": false,
+          "mainlineParent": 2
+        }
+      ],
+      "command": {
+        "argv": [
+          "revert",
+          "--no-commit",
+          "-m",
+          "2",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": true,
+        "kind": "mutate"
+      }
+    }
+  ]
+}

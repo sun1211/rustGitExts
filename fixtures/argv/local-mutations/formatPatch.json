@@ -1,0 +1,46 @@
+{
+  "builder": "formatPatch",
+  "group": "local-mutations",
+  "rows": [
+    {
+      "label": "range",
+      "args": [
+        "a1..b2",
+        "/tmp/out"
+      ],
+      "command": {
+        "argv": [
+          "format-patch",
+          "-o",
+          "/tmp/out",
+          "a1..b2"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": false,
+        "kind": "read"
+      }
+    },
+    {
+      "label": "single",
+      "args": [
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "/tmp/out dir",
+        {
+          "single": true
+        }
+      ],
+      "command": {
+        "argv": [
+          "format-patch",
+          "-1",
+          "-o",
+          "/tmp/out dir",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": false,
+        "kind": "read"
+      }
+    }
+  ]
+}

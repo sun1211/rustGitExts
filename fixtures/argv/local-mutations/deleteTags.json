@@ -1,0 +1,41 @@
+{
+  "builder": "deleteTags",
+  "group": "local-mutations",
+  "rows": [
+    {
+      "label": "two",
+      "args": [
+        [
+          "v1",
+          "v2"
+        ]
+      ],
+      "command": {
+        "argv": [
+          "tag",
+          "-d",
+          "v1",
+          "v2"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": true,
+        "kind": "mutate"
+      }
+    },
+    {
+      "label": "empty",
+      "args": [
+        []
+      ],
+      "command": {
+        "argv": [
+          "tag",
+          "-d"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": true,
+        "kind": "mutate"
+      }
+    }
+  ]
+}

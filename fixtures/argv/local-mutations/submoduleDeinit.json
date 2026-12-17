@@ -1,0 +1,24 @@
+{
+  "builder": "submoduleDeinit",
+  "group": "local-mutations",
+  "rows": [
+    {
+      "label": "path",
+      "args": [
+        "dir with space/file name.txt"
+      ],
+      "command": {
+        "argv": [
+          "submodule",
+          "deinit",
+          "-f",
+          "--",
+          "dir with space/file name.txt"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": true,
+        "kind": "mutate"
+      }
+    }
+  ]
+}

@@ -1,0 +1,38 @@
+{
+  "builder": "resolveConflict",
+  "group": "local-mutations",
+  "rows": [
+    {
+      "label": "plain",
+      "args": [
+        "a.txt"
+      ],
+      "command": {
+        "argv": [
+          "add",
+          "--",
+          "a.txt"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": true,
+        "kind": "mutate"
+      }
+    },
+    {
+      "label": "unicode",
+      "args": [
+        "功能/ünï.txt"
+      ],
+      "command": {
+        "argv": [
+          "add",
+          "--",
+          "功能/ünï.txt"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": true,
+        "kind": "mutate"
+      }
+    }
+  ]
+}

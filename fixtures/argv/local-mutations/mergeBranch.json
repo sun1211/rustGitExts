@@ -1,0 +1,73 @@
+{
+  "builder": "mergeBranch",
+  "group": "local-mutations",
+  "rows": [
+    {
+      "label": "default",
+      "args": [
+        "feature"
+      ],
+      "command": {
+        "argv": [
+          "merge",
+          "feature"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": true,
+        "kind": "mutate"
+      }
+    },
+    {
+      "label": "all options",
+      "args": [
+        "feature",
+        {
+          "allowFastForward": false,
+          "squash": true,
+          "noCommit": true,
+          "strategy": "ours",
+          "allowUnrelatedHistories": true,
+          "messageFile": "/tmp/m m",
+          "logCount": 20
+        }
+      ],
+      "command": {
+        "argv": [
+          "merge",
+          "--no-ff",
+          "--squash",
+          "--no-commit",
+          "-s",
+          "ours",
+          "--allow-unrelated-histories",
+          "--log=20",
+          "-F",
+          "/tmp/m m",
+          "feature"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": true,
+        "kind": "mutate"
+      }
+    },
+    {
+      "label": "log zero",
+      "args": [
+        "feature",
+        {
+          "logCount": 0
+        }
+      ],
+      "command": {
+        "argv": [
+          "merge",
+          "--log=0",
+          "feature"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": true,
+        "kind": "mutate"
+      }
+    }
+  ]
+}

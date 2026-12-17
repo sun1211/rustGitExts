@@ -1,0 +1,42 @@
+{
+  "builder": "applyMailboxPatch",
+  "group": "local-mutations",
+  "rows": [
+    {
+      "label": "default",
+      "args": [
+        "/tmp/m.mbox"
+      ],
+      "command": {
+        "argv": [
+          "am",
+          "/tmp/m.mbox"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": true,
+        "kind": "mutate"
+      }
+    },
+    {
+      "label": "all",
+      "args": [
+        "/tmp/m.mbox",
+        {
+          "signOff": true,
+          "ignoreWhitespace": true
+        }
+      ],
+      "command": {
+        "argv": [
+          "am",
+          "--signoff",
+          "--ignore-whitespace",
+          "/tmp/m.mbox"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": true,
+        "kind": "mutate"
+      }
+    }
+  ]
+}

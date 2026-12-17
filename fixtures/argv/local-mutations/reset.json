@@ -1,0 +1,92 @@
+{
+  "builder": "reset",
+  "group": "local-mutations",
+  "rows": [
+    {
+      "label": "hard",
+      "args": [
+        "hard"
+      ],
+      "command": {
+        "argv": [
+          "reset",
+          "--hard"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": true,
+        "kind": "mutate"
+      }
+    },
+    {
+      "label": "mixed commit",
+      "args": [
+        "mixed",
+        {
+          "commit": "HEAD~2"
+        }
+      ],
+      "command": {
+        "argv": [
+          "reset",
+          "--mixed",
+          "HEAD~2"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": true,
+        "kind": "mutate"
+      }
+    },
+    {
+      "label": "soft path",
+      "args": [
+        "soft",
+        {
+          "commit": "HEAD",
+          "path": "dir with space/file name.txt"
+        }
+      ],
+      "command": {
+        "argv": [
+          "reset",
+          "--soft",
+          "HEAD",
+          "--",
+          "dir with space/file name.txt"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": true,
+        "kind": "mutate"
+      }
+    },
+    {
+      "label": "keep",
+      "args": [
+        "keep"
+      ],
+      "command": {
+        "argv": [
+          "reset",
+          "--keep"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": true,
+        "kind": "mutate"
+      }
+    },
+    {
+      "label": "merge",
+      "args": [
+        "merge"
+      ],
+      "command": {
+        "argv": [
+          "reset",
+          "--merge"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": true,
+        "kind": "mutate"
+      }
+    }
+  ]
+}

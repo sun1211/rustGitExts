@@ -1,0 +1,46 @@
+{
+  "builder": "assumeUnchangedFiles",
+  "group": "local-mutations",
+  "rows": [
+    {
+      "label": "on",
+      "args": [
+        [
+          "a.txt"
+        ],
+        true
+      ],
+      "command": {
+        "argv": [
+          "update-index",
+          "--assume-unchanged",
+          "--",
+          "a.txt"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": true,
+        "kind": "mutate"
+      }
+    },
+    {
+      "label": "off space",
+      "args": [
+        [
+          "dir with space/file name.txt"
+        ],
+        false
+      ],
+      "command": {
+        "argv": [
+          "update-index",
+          "--no-assume-unchanged",
+          "--",
+          "dir with space/file name.txt"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": true,
+        "kind": "mutate"
+      }
+    }
+  ]
+}

@@ -1,0 +1,40 @@
+{
+  "builder": "worktreeRemove",
+  "group": "local-mutations",
+  "rows": [
+    {
+      "label": "default",
+      "args": [
+        "../wt"
+      ],
+      "command": {
+        "argv": [
+          "worktree",
+          "remove",
+          "../wt"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": true,
+        "kind": "mutate"
+      }
+    },
+    {
+      "label": "force",
+      "args": [
+        "../wt",
+        true
+      ],
+      "command": {
+        "argv": [
+          "worktree",
+          "remove",
+          "--force",
+          "../wt"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": true,
+        "kind": "mutate"
+      }
+    }
+  ]
+}

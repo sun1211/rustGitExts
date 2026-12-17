@@ -1,0 +1,58 @@
+{
+  "builder": "stageFiles",
+  "group": "local-mutations",
+  "rows": [
+    {
+      "label": "two paths",
+      "args": [
+        [
+          "a.txt",
+          "dir with space/file name.txt"
+        ]
+      ],
+      "command": {
+        "argv": [
+          "add",
+          "--",
+          "a.txt",
+          "dir with space/file name.txt"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": true,
+        "kind": "mutate"
+      }
+    },
+    {
+      "label": "unicode",
+      "args": [
+        [
+          "功能/ünï.txt"
+        ]
+      ],
+      "command": {
+        "argv": [
+          "add",
+          "--",
+          "功能/ünï.txt"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": true,
+        "kind": "mutate"
+      }
+    },
+    {
+      "label": "empty",
+      "args": [
+        []
+      ],
+      "command": {
+        "argv": [
+          "add"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": true,
+        "kind": "mutate"
+      }
+    }
+  ]
+}

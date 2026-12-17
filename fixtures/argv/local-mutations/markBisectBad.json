@@ -1,0 +1,35 @@
+{
+  "builder": "markBisectBad",
+  "group": "local-mutations",
+  "rows": [
+    {
+      "label": "none",
+      "args": [],
+      "command": {
+        "argv": [
+          "bisect",
+          "bad"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": true,
+        "kind": "mutate"
+      }
+    },
+    {
+      "label": "id",
+      "args": [
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      ],
+      "command": {
+        "argv": [
+          "bisect",
+          "bad",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": true,
+        "kind": "mutate"
+      }
+    }
+  ]
+}

@@ -1,0 +1,44 @@
+{
+  "builder": "setSetting",
+  "group": "local-mutations",
+  "rows": [
+    {
+      "label": "local",
+      "args": [
+        "user.name",
+        "A B"
+      ],
+      "command": {
+        "argv": [
+          "config",
+          "user.name",
+          "A B"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": true,
+        "kind": "mutate"
+      }
+    },
+    {
+      "label": "global",
+      "args": [
+        "user.name",
+        "功能",
+        {
+          "global": true
+        }
+      ],
+      "command": {
+        "argv": [
+          "config",
+          "--global",
+          "user.name",
+          "功能"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": true,
+        "kind": "mutate"
+      }
+    }
+  ]
+}

@@ -1,0 +1,41 @@
+{
+  "builder": "sparseCheckoutSet",
+  "group": "local-mutations",
+  "rows": [
+    {
+      "label": "patterns",
+      "args": [
+        [
+          "src",
+          "dir with space/file name.txt"
+        ]
+      ],
+      "command": {
+        "argv": [
+          "sparse-checkout",
+          "set",
+          "src",
+          "dir with space/file name.txt"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": true,
+        "kind": "mutate"
+      }
+    },
+    {
+      "label": "empty",
+      "args": [
+        []
+      ],
+      "command": {
+        "argv": [
+          "sparse-checkout",
+          "set"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": true,
+        "kind": "mutate"
+      }
+    }
+  ]
+}

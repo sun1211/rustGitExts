@@ -1,0 +1,35 @@
+{
+  "builder": "submoduleSync",
+  "group": "local-mutations",
+  "rows": [
+    {
+      "label": "none",
+      "args": [],
+      "command": {
+        "argv": [
+          "submodule",
+          "sync"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": true,
+        "kind": "mutate"
+      }
+    },
+    {
+      "label": "named",
+      "args": [
+        "libs/r"
+      ],
+      "command": {
+        "argv": [
+          "submodule",
+          "sync",
+          "libs/r"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": true,
+        "kind": "mutate"
+      }
+    }
+  ]
+}

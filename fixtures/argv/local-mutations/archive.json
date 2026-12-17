@@ -1,0 +1,75 @@
+{
+  "builder": "archive",
+  "group": "local-mutations",
+  "rows": [
+    {
+      "label": "default zip",
+      "args": [
+        "HEAD",
+        "/tmp/a.zip"
+      ],
+      "command": {
+        "argv": [
+          "archive",
+          "--format=zip",
+          "-o",
+          "/tmp/a.zip",
+          "HEAD"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": false,
+        "kind": "read"
+      }
+    },
+    {
+      "label": "tar paths",
+      "args": [
+        "v1",
+        "/tmp/a.tar",
+        "tar",
+        [
+          "dir with space/file name.txt",
+          "功能/ünï.txt"
+        ]
+      ],
+      "command": {
+        "argv": [
+          "archive",
+          "--format=tar",
+          "-o",
+          "/tmp/a.tar",
+          "v1",
+          "--",
+          "dir with space/file name.txt",
+          "功能/ünï.txt"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": false,
+        "kind": "read"
+      }
+    },
+    {
+      "label": "single path string",
+      "args": [
+        "v1",
+        "/tmp/a.zip",
+        "zip",
+        "src"
+      ],
+      "command": {
+        "argv": [
+          "archive",
+          "--format=zip",
+          "-o",
+          "/tmp/a.zip",
+          "v1",
+          "--",
+          "src"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": false,
+        "kind": "read"
+      }
+    }
+  ]
+}

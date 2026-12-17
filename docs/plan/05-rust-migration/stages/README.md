@@ -115,7 +115,7 @@ States: `TODO` · `IN-PROGRESS <agent>` · `DONE <commit>` · `PARTIAL <missing>
 | P1-02 | `redact` + `test-support` (TempRepo, FakeGitRunner) | any | P1-01 | PARTIAL redact 10 + test-support 11 tests pass; red checks 6/7 (config isolation mutation not observable here: no global/system gitconfig); TempRepo recipes of fixtures/repos not built (P0-07 blocked) |
 | P1-03 | `git-commands`: ArgBuilder + path utils | any | P1-01 | PARTIAL 27 tests pass (TS 24 cases ported); red checks 5/5; 3-OS CI not run |
 | P1-04 | `git-commands`: 37 read builders + argv table from `$SRC` | any | P1-03 | PARTIAL: 37/37 read builders + formats + version (7 tests) ported; argv table 37 builders/70 rows byte-equal vs real $SRC output; 18 ported unit tests; break-it 5/5 red; CI (3 OS) not run |
-| P1-05 | `git-commands`: 70 local-mutation builders | any | P1-04 | TODO |
+| P1-05 | `git-commands`: 70 local-mutation builders | any | P1-04 | PARTIAL: 70/70 local-mutation builders ported (local.rs); argv table 70 builders byte-equal vs real $SRC output; 18 ported/edge unit tests; break-it 8/8 red. Deviation: plan says changes_repo_state==true for all 70, but $SRC itself classifies 6 as read (applyPatchCheck, formatPatch, archive, fsck plain, addFiles dry-run, fsck without lostFound) - ported faithfully, asserted in local_edge_read_classified_actions. CI on 3 OSes not run |
 | P1-06 | `git-commands`: 13 remote builders | any | P1-04 | TODO |
 | P1-07 | `git-parsers` A: log, refs, status, branch-tracking, tree, config, worktree, submodule | any | P1-01 | TODO |
 | P1-08 | `git-parsers` B: diff, blame, grep, reflog, fsck, progress, credential, ignored-dirs | any | P1-01 | TODO |

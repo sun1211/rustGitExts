@@ -1,0 +1,35 @@
+{
+  "builder": "stashDrop",
+  "group": "local-mutations",
+  "rows": [
+    {
+      "label": "none",
+      "args": [],
+      "command": {
+        "argv": [
+          "stash",
+          "drop"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": true,
+        "kind": "mutate"
+      }
+    },
+    {
+      "label": "named",
+      "args": [
+        "stash@{2}"
+      ],
+      "command": {
+        "argv": [
+          "stash",
+          "drop",
+          "stash@{2}"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": true,
+        "kind": "mutate"
+      }
+    }
+  ]
+}

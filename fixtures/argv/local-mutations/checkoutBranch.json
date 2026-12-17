@@ -1,0 +1,106 @@
+{
+  "builder": "checkoutBranch",
+  "group": "local-mutations",
+  "rows": [
+    {
+      "label": "default",
+      "args": [
+        "main"
+      ],
+      "command": {
+        "argv": [
+          "checkout",
+          "main"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": true,
+        "kind": "mutate"
+      }
+    },
+    {
+      "label": "merge",
+      "args": [
+        "main",
+        {
+          "localChanges": "merge"
+        }
+      ],
+      "command": {
+        "argv": [
+          "checkout",
+          "--merge",
+          "main"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": true,
+        "kind": "mutate"
+      }
+    },
+    {
+      "label": "reset",
+      "args": [
+        "main",
+        {
+          "localChanges": "reset"
+        }
+      ],
+      "command": {
+        "argv": [
+          "checkout",
+          "--force",
+          "main"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": true,
+        "kind": "mutate"
+      }
+    },
+    {
+      "label": "new tracking",
+      "args": [
+        "origin/feature",
+        {
+          "remote": true,
+          "newBranchName": "feature"
+        }
+      ],
+      "command": {
+        "argv": [
+          "checkout",
+          "-b",
+          "feature",
+          "--track",
+          "origin/feature"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": true,
+        "kind": "mutate"
+      }
+    },
+    {
+      "label": "new reset-if-exists",
+      "args": [
+        "origin/feature",
+        {
+          "remote": true,
+          "newBranchName": "feature",
+          "resetIfExists": true,
+          "localChanges": "merge"
+        }
+      ],
+      "command": {
+        "argv": [
+          "checkout",
+          "--merge",
+          "-B",
+          "feature",
+          "--track",
+          "origin/feature"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": true,
+        "kind": "mutate"
+      }
+    }
+  ]
+}

@@ -11,11 +11,19 @@ pub enum ArgError {
     InvalidCommand(String),
     #[error("Git config key \"{0}\" is not of the form \"section.name\".")]
     InvalidConfigKey(String),
+    /// `rebase` needs `from` and `onto` together or not at all (the TS version threw `Error`).
+    #[error("\"from\" and \"onto\" must either both be set or both be omitted.")]
+    FromOntoMismatch,
 }
 
 /// JS `String.prototype.trim` whitespace: Unicode White_Space plus the byte-order mark.
 fn is_blank(token: &str) -> bool {
     token.chars().all(|c| c.is_whitespace() || c == '\u{feff}')
+}
+
+/// JS `String.prototype.trim`: strips leading/trailing Unicode white space and the byte-order mark.
+pub(crate) fn js_trim(text: &str) -> &str {
+    text.trim_matches(|c: char| c.is_whitespace() || c == '\u{feff}')
 }
 
 /// Collects argv tokens in order.

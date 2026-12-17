@@ -1,0 +1,47 @@
+{
+  "builder": "addSubmodule",
+  "group": "local-mutations",
+  "rows": [
+    {
+      "label": "default",
+      "args": [
+        "https://h/r.git",
+        "libs/r"
+      ],
+      "command": {
+        "argv": [
+          "submodule",
+          "add",
+          "https://h/r.git",
+          "libs/r"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": true,
+        "kind": "mutate"
+      }
+    },
+    {
+      "label": "branch force",
+      "args": [
+        "https://h/r.git",
+        "dir with space/file name.txt",
+        "dev",
+        true
+      ],
+      "command": {
+        "argv": [
+          "submodule",
+          "add",
+          "-f",
+          "-b",
+          "dev",
+          "https://h/r.git",
+          "dir with space/file name.txt"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": true,
+        "kind": "mutate"
+      }
+    }
+  ]
+}

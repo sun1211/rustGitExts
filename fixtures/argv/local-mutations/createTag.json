@@ -1,0 +1,121 @@
+{
+  "builder": "createTag",
+  "group": "local-mutations",
+  "rows": [
+    {
+      "label": "lightweight",
+      "args": [
+        "v1",
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        {
+          "operation": "lightweight"
+        }
+      ],
+      "command": {
+        "argv": [
+          "tag",
+          "v1",
+          "--",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": true,
+        "kind": "mutate"
+      }
+    },
+    {
+      "label": "annotate force message",
+      "args": [
+        "  v1.0.0 ",
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        {
+          "operation": "annotate",
+          "force": true,
+          "messageFile": "/tmp/tag msg"
+        }
+      ],
+      "command": {
+        "argv": [
+          "tag",
+          "-f",
+          "-a",
+          "-F",
+          "/tmp/tag msg",
+          "v1.0.0",
+          "--",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": true,
+        "kind": "mutate"
+      }
+    },
+    {
+      "label": "sign default",
+      "args": [
+        "v1",
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        {
+          "operation": "sign-default-key"
+        }
+      ],
+      "command": {
+        "argv": [
+          "tag",
+          "-s",
+          "v1",
+          "--",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": true,
+        "kind": "mutate"
+      }
+    },
+    {
+      "label": "sign key",
+      "args": [
+        "v1",
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        {
+          "operation": "sign-specific-key",
+          "signKeyId": "ABCD"
+        }
+      ],
+      "command": {
+        "argv": [
+          "tag",
+          "-u ABCD",
+          "v1",
+          "--",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": true,
+        "kind": "mutate"
+      }
+    },
+    {
+      "label": "sign key missing id",
+      "args": [
+        "v1",
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        {
+          "operation": "sign-specific-key"
+        }
+      ],
+      "command": {
+        "argv": [
+          "tag",
+          "-u ",
+          "v1",
+          "--",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": true,
+        "kind": "mutate"
+      }
+    }
+  ]
+}

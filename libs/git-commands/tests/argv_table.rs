@@ -6,7 +6,7 @@
 //! builders and compares argv, both flags and kind byte for byte. The rows were produced by running the TypeScript
 //! builders (`fixtures/argv/export.ts`), so the expected values never come from the Rust code under test.
 
-use gx_git_commands::commands::read;
+use gx_git_commands::commands::{local, read};
 use gx_git_commands::{GitCommand, GitCommandKind};
 use serde::de::DeserializeOwned;
 use serde_json::Value;
@@ -94,6 +94,119 @@ fn build_read(name: &str, a: &[Value]) -> GitCommand {
     }
 }
 
+/// Positional argument `i` parsed into any enum/struct; `None` when absent.
+fn val<T: DeserializeOwned>(args: &[Value], i: usize) -> Option<T> {
+    args.get(i)
+        .map(|v| serde_json::from_value(v.clone()).expect("argument shape"))
+}
+
+fn flag(args: &[Value], i: usize, default: bool) -> bool {
+    args.get(i).and_then(Value::as_bool).unwrap_or(default)
+}
+
+/// Calls the Rust local-mutation builder named `name` with the row's positional arguments.
+fn build_local(name: &str, a: &[Value]) -> GitCommand {
+    match name {
+        "stageFiles" => local::stage_files(&strings(a, 0)),
+        "unstageFiles" => local::unstage_files(&strings(a, 0)),
+        "assumeUnchangedFiles" => local::assume_unchanged_files(&strings(a, 0), flag(a, 1, false)),
+        "skipWorktreeFiles" => local::skip_worktree_files(&strings(a, 0), flag(a, 1, false)),
+        "stopTrackingFile" => local::stop_tracking_file(&s(a, 0)),
+        "checkoutFiles" => local::checkout_files(&strings(a, 0), opt_s(a, 1).as_deref()),
+        "commit" => local::commit(&opt(a, 0)),
+        "commitFixup" => local::commit_fixup(&s(a, 0), val(a, 1).expect("kind")),
+        "checkoutBranch" => local::checkout_branch(&s(a, 0), &opt(a, 1)),
+        "checkoutRevision" => local::checkout_revision(&s(a, 0), val(a, 1).unwrap_or_default()),
+        "createBranch" => local::create_branch(&s(a, 0), &s(a, 1), flag(a, 2, false), flag(a, 3, false)),
+        "createOrphanBranch" => local::create_orphan_branch(&s(a, 0), opt_s(a, 1).as_deref()),
+        "renameBranch" => local::rename_branch(&s(a, 0), &s(a, 1)),
+        "deleteBranches" => local::delete_branches(&strings(a, 0), &opt(a, 1)),
+        "createTag" => local::create_tag(&s(a, 0), &s(a, 1), &opt(a, 2)),
+        "deleteTags" => local::delete_tags(&strings(a, 0)),
+        "reset" => local::reset(val(a, 0).expect("mode"), &opt(a, 1)),
+        "clean" => local::clean(val(a, 0).expect("mode"), &opt(a, 1)),
+        "stashSave" => local::stash_save(&opt(a, 0)),
+        "stashApply" => local::stash_apply(opt_s(a, 0).as_deref()),
+        "stashPop" => local::stash_pop(opt_s(a, 0).as_deref()),
+        "stashDrop" => local::stash_drop(opt_s(a, 0).as_deref()),
+        "cherryPick" => local::cherry_pick(&s(a, 0), &opt(a, 1)),
+        "revert" => local::revert(&s(a, 0), &opt(a, 1)),
+        "mergeBranch" => local::merge_branch(&s(a, 0), &opt(a, 1)),
+        "rebase" => local::rebase(&opt(a, 0)).expect("valid rebase options"),
+        "abortMerge" => local::abort_merge(),
+        "continueMerge" => local::continue_merge(),
+        "abortRebase" => local::abort_rebase(),
+        "continueRebase" => local::continue_rebase(),
+        "skipRebase" => local::skip_rebase(),
+        "editTodoRebase" => local::edit_todo_rebase(),
+        "abortCherryPick" => local::abort_cherry_pick(),
+        "abortRevert" => local::abort_revert(),
+        "abortApplyMailbox" => local::abort_apply_mailbox(),
+        "continueApplyMailbox" => local::continue_apply_mailbox(),
+        "skipApplyMailbox" => local::skip_apply_mailbox(),
+        "mergetool" => local::mergetool(opt_s(a, 0).as_deref(), &strings(a, 1)),
+        "resolveConflict" => local::resolve_conflict(&s(a, 0)),
+        "removeConflict" => local::remove_conflict(&s(a, 0)),
+        "startBisect" => local::start_bisect(),
+        "markBisectGood" => local::mark_bisect_good(opt_s(a, 0).as_deref()),
+        "markBisectBad" => local::mark_bisect_bad(opt_s(a, 0).as_deref()),
+        "skipBisect" => local::skip_bisect(),
+        "stopBisect" => local::stop_bisect(),
+        "setSetting" => local::set_setting(&s(a, 0), &s(a, 1), global(a, 2)),
+        "unsetSetting" => local::unset_setting(&s(a, 0), global(a, 1)),
+        "removeConfigSection" => local::remove_config_section(&s(a, 0)),
+        "editNotes" => local::edit_notes(&s(a, 0), &s(a, 1)),
+        "addSubmodule" => local::add_submodule(&s(a, 0), &s(a, 1), opt_s(a, 2).as_deref(), flag(a, 3, false)),
+        "submoduleUpdate" => local::submodule_update(
+            &strings(a, 0),
+            a.get(1).and_then(|o| o["remote"].as_bool()).unwrap_or(false),
+        ),
+        "submoduleDeinit" => local::submodule_deinit(&s(a, 0)),
+        "removeFromIndex" => local::remove_from_index(&s(a, 0)),
+        "submoduleSync" => local::submodule_sync(opt_s(a, 0).as_deref()),
+        "worktreeAdd" => {
+            local::worktree_add(&s(a, 0), &s(a, 1), a.get(2).and_then(|o| o["newBranch"].as_str()))
+        }
+        "worktreeRemove" => local::worktree_remove(&s(a, 0), flag(a, 1, false)),
+        "worktreePrune" => local::worktree_prune(),
+        "sparseCheckoutInit" => local::sparse_checkout_init(flag(a, 0, true)),
+        "sparseCheckoutSet" => local::sparse_checkout_set(&strings(a, 0)),
+        "sparseCheckoutDisable" => local::sparse_checkout_disable(),
+        "applyPatchCheck" => local::apply_patch_check(&s(a, 0), &opt(a, 1)),
+        "applyPatch" => local::apply_patch(&s(a, 0), &opt(a, 1)),
+        "applyMailboxPatch" => local::apply_mailbox_patch(&s(a, 0), &opt(a, 1)),
+        "formatPatch" => local::format_patch(
+            &s(a, 0),
+            &s(a, 1),
+            a.get(2).and_then(|o| o["single"].as_bool()).unwrap_or(false),
+        ),
+        "archive" => local::archive(
+            &s(a, 0),
+            &s(a, 1),
+            val(a, 2).unwrap_or_default(),
+            // The TS parameter is `string | string[]`: a lone string means one path.
+            &match a.get(3) {
+                Some(Value::String(one)) => vec![one.clone()],
+                _ => strings(a, 3),
+            },
+        ),
+        "addFiles" => local::add_files(&s(a, 0), &opt(a, 1)),
+        "initRepository" => local::init_repository(
+            &s(a, 0),
+            a.get(1).and_then(|o| o["bare"].as_bool()).unwrap_or(false),
+        ),
+        "gc" => local::gc(flag(a, 0, false)),
+        "fsck" => local::fsck(val::<local::FsckOptions>(a, 0).as_ref()),
+        "prune" => local::prune(),
+        other => panic!("no Rust builder wired for local-mutations.{other}"),
+    }
+}
+
+/// `{ global: true }` option bag at position `i`.
+fn global(a: &[Value], i: usize) -> bool {
+    a.get(i).and_then(|o| o["global"].as_bool()).unwrap_or(false)
+}
+
 fn kind_name(kind: GitCommandKind) -> &'static str {
     match kind {
         GitCommandKind::Read => "read",
@@ -150,4 +263,12 @@ fn argv_table_read_builders_match_src() {
     assert_eq!(builders, 37, "one table per read builder");
     // Builders without inputs have one row; builders with options have 2-5 (default, all on, space, unicode).
     assert!(rows >= builders, "every builder has at least one row, got {rows}");
+}
+
+#[test]
+fn argv_table_local_builders_match_src() {
+    let (builders, rows) = replay("local-mutations", build_local);
+    // P1-05 done-when: a table row exists for all 70 local-mutation builders.
+    assert_eq!(builders, 70, "one table per local-mutation builder");
+    assert!(rows >= builders, "every builder has at least one row");
 }

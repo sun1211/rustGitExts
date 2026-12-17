@@ -1,0 +1,23 @@
+{
+  "builder": "removeFromIndex",
+  "group": "local-mutations",
+  "rows": [
+    {
+      "label": "path",
+      "args": [
+        "dir with space/file name.txt"
+      ],
+      "command": {
+        "argv": [
+          "rm",
+          "-f",
+          "--",
+          "dir with space/file name.txt"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": true,
+        "kind": "mutate"
+      }
+    }
+  ]
+}

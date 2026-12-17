@@ -1,0 +1,24 @@
+{
+  "builder": "renameBranch",
+  "group": "local-mutations",
+  "rows": [
+    {
+      "label": "rename",
+      "args": [
+        "old",
+        "new"
+      ],
+      "command": {
+        "argv": [
+          "branch",
+          "-m",
+          "old",
+          "new"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": true,
+        "kind": "mutate"
+      }
+    }
+  ]
+}

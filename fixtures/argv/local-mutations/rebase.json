@@ -1,0 +1,102 @@
+{
+  "builder": "rebase",
+  "group": "local-mutations",
+  "rows": [
+    {
+      "label": "default",
+      "args": [
+        {
+          "branchName": "feature"
+        }
+      ],
+      "command": {
+        "argv": [
+          "rebase",
+          "feature"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": true,
+        "kind": "mutate"
+      }
+    },
+    {
+      "label": "all options",
+      "args": [
+        {
+          "branchName": "feature",
+          "onto": "main",
+          "from": "base",
+          "interactive": true,
+          "autoSquash": false,
+          "preserveMerges": true,
+          "autoStash": true,
+          "ignoreDate": true,
+          "updateRefs": true,
+          "todoFile": "C:\\tmp\\to do"
+        }
+      ],
+      "command": {
+        "argv": [
+          "-c",
+          "sequence.editor=cp 'C:/tmp/to do'",
+          "rebase",
+          "--ignore-date",
+          "-i",
+          "--no-autosquash",
+          "--rebase-merges",
+          "--update-refs",
+          "--autostash",
+          "--onto",
+          "main",
+          "base",
+          "feature"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": true,
+        "kind": "mutate"
+      }
+    },
+    {
+      "label": "quote in todo path",
+      "args": [
+        {
+          "branchName": "feature",
+          "interactive": true,
+          "todoFile": "/tmp/it's/todo"
+        }
+      ],
+      "command": {
+        "argv": [
+          "-c",
+          "sequence.editor=cp '/tmp/it'\\''s/todo'",
+          "rebase",
+          "-i",
+          "--autosquash",
+          "feature"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": true,
+        "kind": "mutate"
+      }
+    },
+    {
+      "label": "no update refs",
+      "args": [
+        {
+          "branchName": "f",
+          "updateRefs": false
+        }
+      ],
+      "command": {
+        "argv": [
+          "rebase",
+          "--no-update-refs",
+          "f"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": true,
+        "kind": "mutate"
+      }
+    }
+  ]
+}

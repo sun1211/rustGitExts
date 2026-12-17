@@ -1,0 +1,33 @@
+{
+  "builder": "gc",
+  "group": "local-mutations",
+  "rows": [
+    {
+      "label": "default",
+      "args": [],
+      "command": {
+        "argv": [
+          "gc"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": true,
+        "kind": "mutate"
+      }
+    },
+    {
+      "label": "aggressive",
+      "args": [
+        true
+      ],
+      "command": {
+        "argv": [
+          "gc",
+          "--aggressive"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": true,
+        "kind": "mutate"
+      }
+    }
+  ]
+}

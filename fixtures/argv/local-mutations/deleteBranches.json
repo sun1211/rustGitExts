@@ -1,0 +1,50 @@
+{
+  "builder": "deleteBranches",
+  "group": "local-mutations",
+  "rows": [
+    {
+      "label": "default",
+      "args": [
+        [
+          "a",
+          "b"
+        ]
+      ],
+      "command": {
+        "argv": [
+          "branch",
+          "--delete",
+          "a",
+          "b"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": true,
+        "kind": "mutate"
+      }
+    },
+    {
+      "label": "force remote",
+      "args": [
+        [
+          "origin/x"
+        ],
+        {
+          "force": true,
+          "isRemote": true
+        }
+      ],
+      "command": {
+        "argv": [
+          "branch",
+          "--delete",
+          "--force",
+          "--remotes",
+          "origin/x"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": true,
+        "kind": "mutate"
+      }
+    }
+  ]
+}

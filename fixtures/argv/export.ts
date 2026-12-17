@@ -7,18 +7,23 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import * as localMutations from "../../packages/core/src/git/commands/local-mutations.js";
 import * as read from "../../packages/core/src/git/commands/read.js";
 import { CASES } from "./cases.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const modules: Record<string, Record<string, unknown>> = { read: read as never };
+// Static imports (vite cannot resolve a computed dynamic import); add one line per new group (remote: P1-06).
+const modules: Record<string, Record<string, unknown>> = { read: read as never, "local-mutations": localMutations as never };
 const only = process.argv.slice(2).find((a) => a.startsWith("--group="))?.slice("--group=".length);
 
 for (const [group, builders] of Object.entries(CASES)) {
   if (only !== undefined && only !== group) {
     continue;
   }
-  const mod = modules[group] ?? ((await import(`../../packages/core/src/git/commands/${group}.js`)) as Record<string, unknown>);
+  const mod = modules[group];
+  if (mod === undefined) {
+    throw new Error(`no module registered for group ${group}`);
+  }
   for (const [name, rows] of Object.entries(builders)) {
     const fn = mod[name] as (...args: unknown[]) => unknown;
     if (typeof fn !== "function") {

@@ -1,0 +1,22 @@
+{
+  "builder": "removeConfigSection",
+  "group": "local-mutations",
+  "rows": [
+    {
+      "label": "section",
+      "args": [
+        "branch.old"
+      ],
+      "command": {
+        "argv": [
+          "config",
+          "--remove-section",
+          "branch.old"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": true,
+        "kind": "mutate"
+      }
+    }
+  ]
+}

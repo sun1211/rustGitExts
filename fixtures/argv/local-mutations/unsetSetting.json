@@ -1,0 +1,42 @@
+{
+  "builder": "unsetSetting",
+  "group": "local-mutations",
+  "rows": [
+    {
+      "label": "local",
+      "args": [
+        "user.name"
+      ],
+      "command": {
+        "argv": [
+          "config",
+          "--unset",
+          "user.name"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": true,
+        "kind": "mutate"
+      }
+    },
+    {
+      "label": "global",
+      "args": [
+        "user.name",
+        {
+          "global": true
+        }
+      ],
+      "command": {
+        "argv": [
+          "config",
+          "--global",
+          "--unset",
+          "user.name"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": true,
+        "kind": "mutate"
+      }
+    }
+  ]
+}

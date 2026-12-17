@@ -1,0 +1,123 @@
+{
+  "builder": "commit",
+  "group": "local-mutations",
+  "rows": [
+    {
+      "label": "message file",
+      "args": [
+        {
+          "messageFile": "/tmp/msg"
+        }
+      ],
+      "command": {
+        "argv": [
+          "commit",
+          "-F",
+          "/tmp/msg"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": true,
+        "kind": "mutate"
+      }
+    },
+    {
+      "label": "all options",
+      "args": [
+        {
+          "amend": true,
+          "signOff": true,
+          "author": "A <a@b.c>",
+          "messageFile": "/tmp/m s",
+          "noVerify": true,
+          "gpgSign": true,
+          "gpgKeyId": "KEY1",
+          "allowEmpty": true,
+          "resetAuthor": true
+        }
+      ],
+      "command": {
+        "argv": [
+          "commit",
+          "--amend",
+          "--no-verify",
+          "--signoff",
+          "--author=A <a@b.c>",
+          "--gpg-sign=KEY1",
+          "-F",
+          "/tmp/m s",
+          "--allow-empty",
+          "--reset-author"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": true,
+        "kind": "mutate"
+      }
+    },
+    {
+      "label": "gpg default key",
+      "args": [
+        {
+          "gpgSign": true
+        }
+      ],
+      "command": {
+        "argv": [
+          "commit",
+          "--gpg-sign"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": true,
+        "kind": "mutate"
+      }
+    },
+    {
+      "label": "gpg off",
+      "args": [
+        {
+          "gpgSign": false
+        }
+      ],
+      "command": {
+        "argv": [
+          "commit",
+          "--no-gpg-sign"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": true,
+        "kind": "mutate"
+      }
+    },
+    {
+      "label": "reset author without amend",
+      "args": [
+        {
+          "resetAuthor": true
+        }
+      ],
+      "command": {
+        "argv": [
+          "commit"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": true,
+        "kind": "mutate"
+      }
+    },
+    {
+      "label": "empty author",
+      "args": [
+        {
+          "author": ""
+        }
+      ],
+      "command": {
+        "argv": [
+          "commit"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": true,
+        "kind": "mutate"
+      }
+    }
+  ]
+}

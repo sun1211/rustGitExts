@@ -1,0 +1,73 @@
+{
+  "builder": "fsck",
+  "group": "local-mutations",
+  "rows": [
+    {
+      "label": "default",
+      "args": [],
+      "command": {
+        "argv": [
+          "fsck",
+          "--full"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": false,
+        "kind": "read"
+      }
+    },
+    {
+      "label": "all options",
+      "args": [
+        {
+          "full": true,
+          "unreachable": true,
+          "noReflogs": true,
+          "lostFound": true
+        }
+      ],
+      "command": {
+        "argv": [
+          "fsck",
+          "--full",
+          "--unreachable",
+          "--no-reflogs",
+          "--lost-found"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": true,
+        "kind": "mutate"
+      }
+    },
+    {
+      "label": "unreachable only",
+      "args": [
+        {
+          "unreachable": true
+        }
+      ],
+      "command": {
+        "argv": [
+          "fsck",
+          "--unreachable"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": false,
+        "kind": "read"
+      }
+    },
+    {
+      "label": "empty options",
+      "args": [
+        {}
+      ],
+      "command": {
+        "argv": [
+          "fsck"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": false,
+        "kind": "read"
+      }
+    }
+  ]
+}

@@ -1,0 +1,40 @@
+{
+  "builder": "stopTrackingFile",
+  "group": "local-mutations",
+  "rows": [
+    {
+      "label": "plain",
+      "args": [
+        "a.txt"
+      ],
+      "command": {
+        "argv": [
+          "rm",
+          "--cached",
+          "--",
+          "a.txt"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": true,
+        "kind": "mutate"
+      }
+    },
+    {
+      "label": "space",
+      "args": [
+        "dir with space/file name.txt"
+      ],
+      "command": {
+        "argv": [
+          "rm",
+          "--cached",
+          "--",
+          "dir with space/file name.txt"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": true,
+        "kind": "mutate"
+      }
+    }
+  ]
+}

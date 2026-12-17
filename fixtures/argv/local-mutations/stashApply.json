@@ -1,0 +1,35 @@
+{
+  "builder": "stashApply",
+  "group": "local-mutations",
+  "rows": [
+    {
+      "label": "none",
+      "args": [],
+      "command": {
+        "argv": [
+          "stash",
+          "apply"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": true,
+        "kind": "mutate"
+      }
+    },
+    {
+      "label": "named",
+      "args": [
+        "stash@{2}"
+      ],
+      "command": {
+        "argv": [
+          "stash",
+          "apply",
+          "stash@{2}"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": true,
+        "kind": "mutate"
+      }
+    }
+  ]
+}

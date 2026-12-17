@@ -1,0 +1,44 @@
+{
+  "builder": "mergetool",
+  "group": "local-mutations",
+  "rows": [
+    {
+      "label": "default",
+      "args": [],
+      "command": {
+        "argv": [
+          "mergetool",
+          "--no-prompt"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": true,
+        "kind": "mutate"
+      }
+    },
+    {
+      "label": "path and overrides",
+      "args": [
+        "dir with space/file name.txt",
+        [
+          "merge.tool=meld",
+          "mergetool.meld.path=/usr/bin/meld"
+        ]
+      ],
+      "command": {
+        "argv": [
+          "-c",
+          "merge.tool=meld",
+          "-c",
+          "mergetool.meld.path=/usr/bin/meld",
+          "mergetool",
+          "--no-prompt",
+          "--",
+          "dir with space/file name.txt"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": true,
+        "kind": "mutate"
+      }
+    }
+  ]
+}

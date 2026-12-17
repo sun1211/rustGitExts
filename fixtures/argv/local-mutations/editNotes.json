@@ -1,0 +1,26 @@
+{
+  "builder": "editNotes",
+  "group": "local-mutations",
+  "rows": [
+    {
+      "label": "note",
+      "args": [
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "/tmp/note msg"
+      ],
+      "command": {
+        "argv": [
+          "notes",
+          "add",
+          "-f",
+          "-F",
+          "/tmp/note msg",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": true,
+        "kind": "mutate"
+      }
+    }
+  ]
+}

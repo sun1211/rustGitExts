@@ -1,0 +1,35 @@
+{
+  "builder": "sparseCheckoutInit",
+  "group": "local-mutations",
+  "rows": [
+    {
+      "label": "cone",
+      "args": [],
+      "command": {
+        "argv": [
+          "sparse-checkout",
+          "init",
+          "--cone"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": true,
+        "kind": "mutate"
+      }
+    },
+    {
+      "label": "no cone",
+      "args": [
+        false
+      ],
+      "command": {
+        "argv": [
+          "sparse-checkout",
+          "init"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": true,
+        "kind": "mutate"
+      }
+    }
+  ]
+}

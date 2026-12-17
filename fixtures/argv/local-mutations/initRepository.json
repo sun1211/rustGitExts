@@ -1,0 +1,41 @@
+{
+  "builder": "initRepository",
+  "group": "local-mutations",
+  "rows": [
+    {
+      "label": "plain",
+      "args": [
+        "/tmp/r"
+      ],
+      "command": {
+        "argv": [
+          "init",
+          "/tmp/r"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": true,
+        "kind": "mutate"
+      }
+    },
+    {
+      "label": "bare",
+      "args": [
+        "/tmp/r r",
+        {
+          "bare": true
+        }
+      ],
+      "command": {
+        "argv": [
+          "init",
+          "--bare",
+          "--shared=all",
+          "/tmp/r r"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": true,
+        "kind": "mutate"
+      }
+    }
+  ]
+}

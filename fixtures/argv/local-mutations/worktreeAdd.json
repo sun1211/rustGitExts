@@ -1,0 +1,46 @@
+{
+  "builder": "worktreeAdd",
+  "group": "local-mutations",
+  "rows": [
+    {
+      "label": "existing branch",
+      "args": [
+        "../wt",
+        "main"
+      ],
+      "command": {
+        "argv": [
+          "worktree",
+          "add",
+          "../wt",
+          "main"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": true,
+        "kind": "mutate"
+      }
+    },
+    {
+      "label": "new branch",
+      "args": [
+        "../wt dir",
+        "main",
+        {
+          "newBranch": "feat"
+        }
+      ],
+      "command": {
+        "argv": [
+          "worktree",
+          "add",
+          "-b",
+          "feat",
+          "../wt dir"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": true,
+        "kind": "mutate"
+      }
+    }
+  ]
+}

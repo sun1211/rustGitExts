@@ -1,0 +1,82 @@
+{
+  "builder": "createBranch",
+  "group": "local-mutations",
+  "rows": [
+    {
+      "label": "branch",
+      "args": [
+        "feat",
+        "main"
+      ],
+      "command": {
+        "argv": [
+          "branch",
+          "feat",
+          "main"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": true,
+        "kind": "mutate"
+      }
+    },
+    {
+      "label": "checkout",
+      "args": [
+        "feat",
+        "main",
+        true
+      ],
+      "command": {
+        "argv": [
+          "checkout",
+          "-b",
+          "feat",
+          "main"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": true,
+        "kind": "mutate"
+      }
+    },
+    {
+      "label": "force",
+      "args": [
+        "feat",
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        false,
+        true
+      ],
+      "command": {
+        "argv": [
+          "branch",
+          "-f",
+          "feat",
+          "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": true,
+        "kind": "mutate"
+      }
+    },
+    {
+      "label": "force ignored with checkout",
+      "args": [
+        "feat",
+        "main",
+        true,
+        true
+      ],
+      "command": {
+        "argv": [
+          "checkout",
+          "-b",
+          "feat",
+          "main"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": true,
+        "kind": "mutate"
+      }
+    }
+  ]
+}

@@ -1,0 +1,48 @@
+{
+  "builder": "submoduleUpdate",
+  "group": "local-mutations",
+  "rows": [
+    {
+      "label": "default",
+      "args": [],
+      "command": {
+        "argv": [
+          "submodule",
+          "update",
+          "--init",
+          "--recursive"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": true,
+        "kind": "mutate"
+      }
+    },
+    {
+      "label": "paths remote",
+      "args": [
+        [
+          "dir with space/file name.txt",
+          "功能/ünï.txt"
+        ],
+        {
+          "remote": true
+        }
+      ],
+      "command": {
+        "argv": [
+          "submodule",
+          "update",
+          "--init",
+          "--recursive",
+          "--remote",
+          "--",
+          "dir with space/file name.txt",
+          "功能/ünï.txt"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": true,
+        "kind": "mutate"
+      }
+    }
+  ]
+}

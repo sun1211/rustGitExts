@@ -1,0 +1,46 @@
+{
+  "builder": "skipWorktreeFiles",
+  "group": "local-mutations",
+  "rows": [
+    {
+      "label": "on",
+      "args": [
+        [
+          "a.txt"
+        ],
+        true
+      ],
+      "command": {
+        "argv": [
+          "update-index",
+          "--skip-worktree",
+          "--",
+          "a.txt"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": true,
+        "kind": "mutate"
+      }
+    },
+    {
+      "label": "off unicode",
+      "args": [
+        [
+          "功能/ünï.txt"
+        ],
+        false
+      ],
+      "command": {
+        "argv": [
+          "update-index",
+          "--no-skip-worktree",
+          "--",
+          "功能/ünï.txt"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": true,
+        "kind": "mutate"
+      }
+    }
+  ]
+}

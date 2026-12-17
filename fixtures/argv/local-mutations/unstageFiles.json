@@ -1,0 +1,46 @@
+{
+  "builder": "unstageFiles",
+  "group": "local-mutations",
+  "rows": [
+    {
+      "label": "paths",
+      "args": [
+        [
+          "a.txt",
+          "dir with space/file name.txt"
+        ]
+      ],
+      "command": {
+        "argv": [
+          "restore",
+          "--staged",
+          "--",
+          "a.txt",
+          "dir with space/file name.txt"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": true,
+        "kind": "mutate"
+      }
+    },
+    {
+      "label": "unicode",
+      "args": [
+        [
+          "功能/ünï.txt"
+        ]
+      ],
+      "command": {
+        "argv": [
+          "restore",
+          "--staged",
+          "--",
+          "功能/ünï.txt"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": true,
+        "kind": "mutate"
+      }
+    }
+  ]
+}

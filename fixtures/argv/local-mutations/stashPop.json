@@ -1,0 +1,35 @@
+{
+  "builder": "stashPop",
+  "group": "local-mutations",
+  "rows": [
+    {
+      "label": "none",
+      "args": [],
+      "command": {
+        "argv": [
+          "stash",
+          "pop"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": true,
+        "kind": "mutate"
+      }
+    },
+    {
+      "label": "named",
+      "args": [
+        "stash@{2}"
+      ],
+      "command": {
+        "argv": [
+          "stash",
+          "pop",
+          "stash@{2}"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": true,
+        "kind": "mutate"
+      }
+    }
+  ]
+}

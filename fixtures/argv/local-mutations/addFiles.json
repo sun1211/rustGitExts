@@ -1,0 +1,64 @@
+{
+  "builder": "addFiles",
+  "group": "local-mutations",
+  "rows": [
+    {
+      "label": "default",
+      "args": [
+        "*.txt"
+      ],
+      "command": {
+        "argv": [
+          "add",
+          "--",
+          "*.txt"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": true,
+        "kind": "mutate"
+      }
+    },
+    {
+      "label": "force",
+      "args": [
+        "*.txt",
+        {
+          "force": true
+        }
+      ],
+      "command": {
+        "argv": [
+          "add",
+          "-f",
+          "--",
+          "*.txt"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": true,
+        "kind": "mutate"
+      }
+    },
+    {
+      "label": "dry run",
+      "args": [
+        "dir with space/file name.txt",
+        {
+          "dryRun": true,
+          "force": true
+        }
+      ],
+      "command": {
+        "argv": [
+          "add",
+          "-n",
+          "-f",
+          "--",
+          "dir with space/file name.txt"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": false,
+        "kind": "read"
+      }
+    }
+  ]
+}

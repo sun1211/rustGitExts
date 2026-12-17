@@ -1,0 +1,22 @@
+{
+  "builder": "removeConflict",
+  "group": "local-mutations",
+  "rows": [
+    {
+      "label": "plain",
+      "args": [
+        "a.txt"
+      ],
+      "command": {
+        "argv": [
+          "rm",
+          "--",
+          "a.txt"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": true,
+        "kind": "mutate"
+      }
+    }
+  ]
+}

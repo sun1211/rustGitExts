@@ -1,0 +1,46 @@
+{
+  "builder": "checkoutFiles",
+  "group": "local-mutations",
+  "rows": [
+    {
+      "label": "paths only",
+      "args": [
+        [
+          "a.txt"
+        ]
+      ],
+      "command": {
+        "argv": [
+          "checkout",
+          "--",
+          "a.txt"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": true,
+        "kind": "mutate"
+      }
+    },
+    {
+      "label": "with revision",
+      "args": [
+        [
+          "dir with space/file name.txt",
+          "功能/ünï.txt"
+        ],
+        "HEAD~1"
+      ],
+      "command": {
+        "argv": [
+          "checkout",
+          "HEAD~1",
+          "--",
+          "dir with space/file name.txt",
+          "功能/ünï.txt"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": true,
+        "kind": "mutate"
+      }
+    }
+  ]
+}

@@ -1,0 +1,76 @@
+{
+  "builder": "clean",
+  "group": "local-mutations",
+  "rows": [
+    {
+      "label": "default dry-run",
+      "args": [
+        "only-non-ignored"
+      ],
+      "command": {
+        "argv": [
+          "clean",
+          "--dry-run"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": true,
+        "kind": "mutate"
+      }
+    },
+    {
+      "label": "all force dirs",
+      "args": [
+        "all",
+        {
+          "dryRun": false,
+          "directories": true
+        }
+      ],
+      "command": {
+        "argv": [
+          "clean",
+          "-x",
+          "-d",
+          "-f"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": true,
+        "kind": "mutate"
+      }
+    },
+    {
+      "label": "ignored excludes paths",
+      "args": [
+        "only-ignored",
+        {
+          "dryRun": false,
+          "exclude": [
+            "*.log",
+            "keep me"
+          ],
+          "paths": [
+            "dir with space/file name.txt",
+            "功能/ünï.txt"
+          ]
+        }
+      ],
+      "command": {
+        "argv": [
+          "clean",
+          "-X",
+          "-f",
+          "-e",
+          "*.log",
+          "-e",
+          "keep me",
+          "--",
+          "dir with space/file name.txt",
+          "功能/ünï.txt"
+        ],
+        "accessesRemote": false,
+        "changesRepoState": true,
+        "kind": "mutate"
+      }
+    }
+  ]
+}
