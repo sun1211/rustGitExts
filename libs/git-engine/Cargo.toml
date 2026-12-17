@@ -9,8 +9,11 @@ description = "L1 library git-engine"
 workspace = true
 
 [dependencies]
-
-[dev-dependencies]
+gx-contracts = { path = "../../crates/contracts" }
+gx-git-model = { path = "../git-model" }
 gx-git-commands = { path = "../git-commands" }
 gx-git-parsers = { path = "../git-parsers" }
+gx-redact = { path = "../redact" }
+
+[dev-dependencies]
 gx-test-support = { path = "../../crates/test-support" }

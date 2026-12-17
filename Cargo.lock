@@ -1094,8 +1094,11 @@ dependencies = [
 name = "gx-git-engine"
 version = "0.0.0"
 dependencies = [
+ "gx-contracts",
  "gx-git-commands",
+ "gx-git-model",
  "gx-git-parsers",
+ "gx-redact",
  "gx-test-support",
 ]
 
