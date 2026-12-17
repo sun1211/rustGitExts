@@ -9,3 +9,10 @@ description = "L1 library search"
 workspace = true
 
 [dependencies]
+gx-git-model = { path = "../git-model" }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["float_roundtrip"] }
+# Why: `\p{L}`, `\p{Lu}`, `\p{Script=Han}` ... must classify characters exactly like the `$SRC` tokenizer regexes.
+regex = { version = "1", default-features = false, features = ["std", "unicode-perl", "unicode-gencat", "unicode-script"] }
+# Why: `since:` / `until:` are local midnights (`new Date(y, m, d)` in `$SRC`).
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }

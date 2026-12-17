@@ -70,6 +70,7 @@ pub struct SearchSignalDetail {
 pub struct SearchHit {
     pub object_id: ObjectId,
     pub subject: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub author: Option<String>,
     /// Author time, Unix seconds.
     pub unix_time: i64,
@@ -79,6 +80,7 @@ pub struct SearchHit {
     pub matched_by: Vec<SearchSignal>,
     pub signals: BTreeMap<SearchSignal, SearchSignalDetail>,
     pub subject_ranges: Vec<TextRange>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub snippet: Option<SearchSnippet>,
 }
 
@@ -113,6 +115,7 @@ pub struct SearchIndexStatus {
     /// The history is longer than the window: its oldest commits are not searchable.
     pub is_window_truncated: bool,
     /// Id of the embedding model whose vectors exist, or `None`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub semantic_model_id: Option<String>,
     /// Share of the indexed commits that have a vector, 0..1.
     pub semantic_coverage: f64,
