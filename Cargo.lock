@@ -1146,6 +1146,15 @@ version = "0.0.0"
 [[package]]
 name = "gx-feature-command-log"
 version = "0.0.0"
+dependencies = [
+ "gx-contracts",
+ "gx-kernel",
+ "gx-platform",
+ "gx-redact",
+ "gx-test-support",
+ "serde",
+ "serde_json",
+]
 
 [[package]]
 name = "gx-feature-commit"

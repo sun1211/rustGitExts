@@ -9,3 +9,12 @@ description = "L3 core feature command-log"
 workspace = true
 
 [dependencies]
+gx-contracts = { path = "../../../crates/contracts" }
+gx-kernel = { path = "../../../crates/kernel" }
+gx-platform = { path = "../../../crates/platform" }
+gx-redact = { path = "../../../libs/redact" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[dev-dependencies]
+gx-test-support = { path = "../../../crates/test-support" }
