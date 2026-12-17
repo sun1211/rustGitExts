@@ -10,7 +10,9 @@ pub mod git_runner;
 pub mod js_path;
 pub mod key_value_store;
 pub mod paths;
+pub mod repository_scanner;
 pub mod text_codec;
+pub mod watch;
 
 pub use clock_log::{Clock, FileLogSink, LogEntry, LogLevel, LogSink, SystemClock};
 pub use file_system::{write_atomic, write_atomic_with, FileStat, FileSystem, StdFileSystem};
@@ -21,4 +23,17 @@ pub use git_discovery::{
 pub use git_runner::StdGitRunner;
 pub use key_value_store::{JsonFileStore, KeyValueStore};
 pub use paths::Paths;
+pub use repository_scanner::{
+    scan_repositories, FoundRepository, ScanCancelled, ScanLimit, ScanOptions, ScanResult,
+    DEFAULT_IGNORED_FOLDERS, SCAN_DEFAULT_MAX_DEPTH,
+};
 pub use text_codec::{EncodingRsCodec, TextCodec, TextCodecError};
+pub use watch::backend::{native_watch_fn, WatchFn, WatchHandle, WatchOpenError, WatchSignal, WatchSink};
+pub use watch::git_dir::{watch_git_dirs, GitDirWatcher, GitDirWatcherOptions, OnChange};
+pub use watch::git_paths::{
+    classify_git_path, is_under_ignored_path, resolve_git_dirs, strongest_reason, top_level_folder_names,
+    GitDirs,
+};
+pub use watch::ignored_folders::{IgnoredFolders, IgnoredFoldersOptions, IGNORED_FOLDERS_RELOAD};
+pub use watch::native::NativeFileWatcher;
+pub use watch::polling::{watch_by_polling, FsEvent, FsEventKind, FsListener, WatchGuard, WatchOptions};

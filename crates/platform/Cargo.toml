@@ -10,11 +10,14 @@ workspace = true
 
 [dependencies]
 gx-contracts = { path = "../contracts" }
+gx-repo-model = { path = "../../libs/repo-model" }
 encoding_rs = "0.8"
 # Why: the key-value store file and the log lines are JSON; `dirs` resolves the OS config folder like Electron `userData`.
 serde = "1"
 serde_json = "1"
 dirs = "6"
+# Why: OS change notifications (inotify / FSEvents / ReadDirectoryChangesW) for the repository watchers.
+notify = { version = "8", default-features = false, features = ["macos_fsevent"] }
 thiserror = "2"
 
 # Why: killing a whole process group on cancel needs a signal call; `nix` wraps it safely (the workspace denies `unsafe`).
