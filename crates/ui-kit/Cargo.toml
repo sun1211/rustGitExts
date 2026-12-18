@@ -10,3 +10,7 @@ workspace = true
 
 [dependencies]
 serde_json = "1"
+egui = { version = "0.31", default-features = true, features = ["accesskit"] }
+
+[dev-dependencies]
+egui_kittest = { version = "0.31", features = ["snapshot"] }
