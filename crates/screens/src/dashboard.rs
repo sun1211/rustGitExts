@@ -10,7 +10,9 @@ use gx_ui_kit::widgets::a11y::{name, tag};
 use gx_ui_kit::widgets::native::{
     card_frame, native_button, search_input, section_label, ContentAlign, NativeButton, EMPTY_STATE_ICON,
 };
+use gx_ui_kit::widgets::sidebar::ellipsize;
 
+use crate::grid_model::relative_date;
 use crate::Intent;
 
 /// How many recent repositories the list shows.
@@ -44,6 +46,26 @@ const BUTTON_WIDTH: f32 = 200.0;
 const EMPTY_LIST_TEXT: &str = "No repositories yet. Open or clone one to get started.";
 /// Height of one recent-repository row.
 const ROW_HEIGHT: f32 = 44.0;
+/// A row's padding: 10 px left, 30 px right (`mac.css` `.dashboard-repo`; the right padding holds the chevron).
+const ROW_PAD_LEFT: f32 = 10.0;
+const ROW_PAD_RIGHT: f32 = 30.0;
+/// The gap between a row's icon, text and star.
+const ROW_GAP: f32 = 8.0;
+/// The folder icon's size on the mac skin.
+const ROW_ICON: f32 = 23.0;
+/// The name's line box (14 px text) and the caption's (12 px text), stacked and centred in the row.
+const NAME_LINE: f32 = 20.0;
+const CAPTION_LINE: f32 = 16.0;
+/// The star control: a 16 px icon with 3 px padding (`styles.css` `.dashboard-favorite`).
+const STAR_ICON: f32 = 16.0;
+const STAR_BOX: f32 = 22.0;
+/// The chevron: a 7 px square whose right and bottom borders are turned -45°, 12 px from the row's right edge. The CSS border is
+/// 1.6 px but Chrome snaps it to 1 device pixel (the reference's ink per row is that of a 1 px line).
+const CHEVRON_RIGHT: f32 = 12.0;
+const CHEVRON_STROKE: f32 = 1.0;
+/// The chevron's centre line (0.5 px inside the square's right and bottom edges), rotated: the end, the corner and the other
+/// end relative to the square's centre.
+const CHEVRON_POINTS: [(f32, f32); 3] = [(-0.35, -4.60), (4.24, 0.00), (-0.35, 4.60)];
 
 /// The three start links: test id, label, icon, command (labels as in the reference picture).
 const START_LINKS: [(&str, &str, &str, &str); 3] = [
@@ -61,6 +83,101 @@ const START_LINKS: [(&str, &str, &str, &str); 3] = [
         "workspace.init",
     ),
 ];
+
+/// One row's data: the history entry reduced to what the row shows.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct RowData {
+    path: String,
+    favorite: bool,
+    /// Milliseconds since the epoch of the last time the repository was opened.
+    opened_ms: i64,
+}
+
+/// "just now", "yesterday" or the grid's relative text: when a repository was last opened (`formatOpened`).
+pub fn opened_text(opened_ms: i64, now_ms: i64) -> String {
+    const MINUTE_MS: i64 = 60_000;
+    const DAY_MS: i64 = 86_400_000;
+    let elapsed = now_ms - opened_ms;
+    // 1. Under a minute, or a clock that moved back: "just now".
+    if elapsed < MINUTE_MS {
+        return "just now".to_owned();
+    }
+    // 2. A day up to two days: "yesterday".
+    if (DAY_MS..2 * DAY_MS).contains(&elapsed) {
+        return "yesterday".to_owned();
+    }
+    // 3. Anything else: the grid's text, from the age in whole seconds.
+    relative_date(0, elapsed / 1_000)
+}
+
+/// The caption under a row's name: `<path> · opened <when>` (`renderRepoText`, without the branch and the `~` shortening).
+pub fn repo_caption(path: &str, opened_ms: i64, now_ms: i64) -> String {
+    format!("{path} · opened {}", opened_text(opened_ms, now_ms))
+}
+
+/// The icon of a row: the star for a favourite, the git folder otherwise (`renderRepoRow`).
+pub fn row_icon(is_favorite: bool) -> &'static str {
+    if is_favorite {
+        return "star";
+    }
+    "dashboard-folder-git"
+}
+
+/// The icon's colour: the accent for the first listed repository, `--label-2` for every other (`mac.css`).
+pub fn icon_tint(d: &Design, first_listed: bool) -> Color32 {
+    if first_listed {
+        return d.accent;
+    }
+    d.label_2
+}
+
+/// The star control's name for assistive technology and the e2e inspector.
+pub fn favorite_label(is_favorite: bool) -> &'static str {
+    if is_favorite {
+        return "Remove from favorites";
+    }
+    "Add to favorites"
+}
+
+/// How visible the star is: always for a favourite and under the pointer, faint while the row is hovered, otherwise hidden
+/// (`styles.css` `.dashboard-favorite`).
+pub fn star_opacity(is_favorite: bool, row_hovered: bool, star_hovered: bool) -> f32 {
+    if is_favorite || star_hovered {
+        return 1.0;
+    }
+    if row_hovered {
+        return 0.45;
+    }
+    0.0
+}
+
+/// Milliseconds since the epoch (the original's `Date.now()`).
+fn now_ms() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(0))
+}
+
+/// The history as rows, in list order.
+fn history_rows(view: &ReadView<'_>) -> Vec<RowData> {
+    view.slice::<RecentState>()
+        .map(|r| {
+            r.recent(LIST_LIMIT)
+                .into_iter()
+                .map(|e| RowData {
+                    path: e.path,
+                    favorite: e.is_favorite,
+                    // A stored time is a JSON number; a float one is rounded, an unreadable one reads as the epoch.
+                    opened_ms: e
+                        .last_opened_at
+                        .as_i64()
+                        .or_else(|| e.last_opened_at.as_f64().map(|f| f.round() as i64))
+                        .unwrap_or(0),
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
 
 /// Last path component, the name a row shows.
 pub fn repo_name(path: &str) -> String {
@@ -181,17 +298,16 @@ fn paint_title(ui: &Ui, card: Rect, d: &Design) {
 
 /// The recent list: the empty-state sentence, or one row per matching repository.
 fn render_list(ui: &mut Ui, view: &ReadView<'_>, state: &DashboardState, d: &Design, out: &mut Vec<Intent>) {
-    let paths: Vec<String> = view
-        .slice::<RecentState>()
-        .map(|r| r.recent(LIST_LIMIT).into_iter().map(|e| e.path).collect())
-        .unwrap_or_default();
-    let shown = filter_entries(&paths, &state.filter);
+    let rows = history_rows(view);
+    let paths: Vec<String> = rows.iter().map(|r| r.path.clone()).collect();
+    let shown_paths = filter_entries(&paths, &state.filter);
+    let shown: Vec<&RowData> = rows.iter().filter(|r| shown_paths.contains(&r.path)).collect();
     let area = ui.available_rect_before_wrap();
     // 1. The list rectangle is one node, with or without rows.
     let list = ui.interact(area, ui.id().with("dashboard-list"), Sense::hover());
     tag(ui.ctx(), &list, Some("dashboard-list"));
     // 2. Nothing yet: the sentence of the reference picture, as a label so assistive technology and the e2e inspector see it.
-    if paths.is_empty() {
+    if rows.is_empty() {
         let rect = Rect::from_min_size(
             egui::pos2(area.min.x + 10.0, area.min.y + 28.0),
             Vec2::new(area.width() - 20.0, 16.0),
@@ -211,54 +327,149 @@ fn render_list(ui: &mut Ui, view: &ReadView<'_>, state: &DashboardState, d: &Des
         });
         return;
     }
-    // 3. Rows.
+    // 3. Rows: the first listed one has the accent folder.
+    let now = now_ms();
     egui::ScrollArea::vertical()
         .auto_shrink([false, false])
         .show(ui, |ui| {
-            for path in &shown {
-                render_row(ui, path, d, out);
+            for (index, row) in shown.iter().enumerate() {
+                render_row(ui, row, index == 0, now, d, out);
             }
         });
 }
 
-/// One recent repository: its name, and its path under it; a click opens it.
-fn render_row(ui: &mut Ui, path: &str, d: &Design, out: &mut Vec<Intent>) {
+/// One recent repository: the folder icon, the name over a caption, the chevron and the star; a click opens it, a click on the
+/// star toggles the favourite instead.
+fn render_row(
+    ui: &mut Ui,
+    row: &RowData,
+    first_listed: bool,
+    now_ms: i64,
+    d: &Design,
+    out: &mut Vec<Intent>,
+) {
     let (rect, response) =
         ui.allocate_exact_size(Vec2::new(ui.available_width(), ROW_HEIGHT), Sense::click());
     tag(ui.ctx(), &response, Some("dashboard-repo"));
-    name(ui.ctx(), &response, path);
-    let fill = if response.hovered() {
+    name(ui.ctx(), &response, &row.path);
+    // 1. The star control sits on top of the row, so a press on it does not reach the row.
+    let star_rect = Rect::from_min_size(
+        egui::pos2(
+            rect.max.x - ROW_PAD_RIGHT - STAR_BOX,
+            rect.center().y - STAR_BOX / 2.0,
+        ),
+        Vec2::splat(STAR_BOX),
+    );
+    let star = ui.interact(star_rect, response.id.with("favorite"), Sense::click());
+    tag(ui.ctx(), &star, Some("dashboard-favorite"));
+    name(ui.ctx(), &star, favorite_label(row.favorite));
+    let row_hot = response.hovered() || star.hovered();
+    // 2. The hover tint.
+    let fill = if row_hot {
         d.control_hover
     } else {
         Color32::TRANSPARENT
     };
     ui.painter().rect_filled(rect, CornerRadius::same(6), fill);
-    // The icon is skipped, not fatal, when the kit has no such name.
-    if let Some(image) = icons::image("folder", 16.0, d.label_3) {
+    // 3. The icon, centred vertically; it is skipped, not fatal, when the kit has no such name.
+    if let Some(image) = icons::image(row_icon(row.favorite), ROW_ICON, icon_tint(d, first_listed)) {
         image.paint_at(
             ui,
             Rect::from_min_size(
-                egui::pos2(rect.min.x + 10.0, rect.center().y - 8.0),
-                Vec2::splat(16.0),
+                egui::pos2(rect.min.x + ROW_PAD_LEFT, rect.center().y - ROW_ICON / 2.0),
+                Vec2::splat(ROW_ICON),
             ),
         );
     }
+    // 4. The two text lines, stacked and centred: they end before the star, cut with an ellipsis.
+    let text_left = rect.min.x + ROW_PAD_LEFT + ROW_ICON + ROW_GAP;
+    let text_width = star_rect.min.x - ROW_GAP - text_left;
+    let block_top = rect.center().y - (NAME_LINE + CAPTION_LINE) / 2.0;
+    let name_font = FontId::new(14.0, weight_family(600));
+    let caption_font = FontId::new(12.0, weight_family(400));
+    let name_text = fitted_text(ui, &repo_name(&row.path), &name_font, text_width);
     ui.painter().text(
-        egui::pos2(rect.min.x + 38.0, rect.min.y + 9.0),
-        Align2::LEFT_TOP,
-        repo_name(path),
-        FontId::new(13.0, weight_family(600)),
+        egui::pos2(text_left, block_top + NAME_LINE / 2.0),
+        Align2::LEFT_CENTER,
+        name_text,
+        name_font,
         d.label,
     );
-    ui.painter().text(
-        egui::pos2(rect.min.x + 38.0, rect.min.y + 26.0),
-        Align2::LEFT_TOP,
-        path,
-        FontId::new(11.0, weight_family(400)),
-        d.label_3,
+    let caption = fitted_text(
+        ui,
+        &repo_caption(&row.path, row.opened_ms, now_ms),
+        &caption_font,
+        text_width,
     );
+    ui.painter().text(
+        egui::pos2(text_left, block_top + NAME_LINE + CAPTION_LINE / 2.0),
+        Align2::LEFT_CENTER,
+        caption,
+        caption_font,
+        d.label_2,
+    );
+    // 5. The chevron at the row's end, and the star over it when it is visible.
+    paint_chevron(ui, rect, d);
+    paint_star(
+        ui,
+        star_rect,
+        star_opacity(row.favorite, row_hot, star.hovered()),
+        d,
+    );
+    // 6. A press on the star toggles the favourite; one on the row opens the repository.
+    if star.clicked() {
+        out.push(Intent::run(
+            "recent.setFavorite",
+            serde_json::json!({ "path": row.path, "favorite": !row.favorite }),
+        ));
+        return;
+    }
     if response.clicked() {
-        out.push(Intent::run("workspace.open", serde_json::json!({ "path": path })));
+        out.push(Intent::run(
+            "workspace.open",
+            serde_json::json!({ "path": row.path }),
+        ));
+    }
+}
+
+/// `text` cut with a trailing `…` to fit `max_width` at `font` (`text-overflow: ellipsis`).
+fn fitted_text(ui: &Ui, text: &str, font: &FontId, max_width: f32) -> String {
+    let width_of = |s: &str| {
+        ui.painter()
+            .layout_no_wrap(s.to_owned(), font.clone(), Color32::WHITE)
+            .size()
+            .x
+    };
+    ellipsize(text, max_width, width_of)
+}
+
+/// The chevron: the right and bottom borders of a 7 px square turned -45°, centred 12 px from the row's right edge (`mac.css`
+/// `.dashboard-repo::after`).
+fn paint_chevron(ui: &Ui, row: Rect, d: &Design) {
+    let square = 7.0;
+    // The square's top is `top: 50%; margin-top: -4px`, so its centre is half a pixel above the row's.
+    let centre = egui::pos2(row.max.x - CHEVRON_RIGHT - square / 2.0, row.center().y - 0.5);
+    let points: Vec<egui::Pos2> = CHEVRON_POINTS
+        .iter()
+        .map(|(x, y)| centre + Vec2::new(*x, *y))
+        .collect();
+    ui.painter()
+        .add(egui::Shape::line(points, Stroke::new(CHEVRON_STROKE, d.label_3)));
+}
+
+/// The star icon inside its control box, at `opacity` (0 draws nothing).
+fn paint_star(ui: &Ui, star_rect: Rect, opacity: f32, d: &Design) {
+    // 1. Hidden: nothing to draw.
+    if opacity <= 0.0 {
+        return;
+    }
+    // 2. The icon takes the text colour; a faint star is the same colour at lower opacity.
+    let tint = d.label.gamma_multiply(opacity);
+    if let Some(image) = icons::image("star", STAR_ICON, tint) {
+        image.paint_at(
+            ui,
+            Rect::from_center_size(star_rect.center(), Vec2::splat(STAR_ICON)),
+        );
     }
 }
 
@@ -292,20 +503,12 @@ fn render_start(ui: &mut Ui, out: &mut Vec<Intent>) {
 fn render_pinned(ui: &mut Ui, view: &ReadView<'_>, d: &Design, out: &mut Vec<Intent>) {
     section_label(ui, "Pinned");
     ui.add_space(14.0);
-    let pinned: Vec<String> = view
-        .slice::<RecentState>()
-        .map(|r| {
-            r.recent(LIST_LIMIT)
-                .into_iter()
-                .filter(|e| e.is_favorite)
-                .map(|e| e.path)
-                .collect()
-        })
-        .unwrap_or_default();
-    // 1. Favourites are rows like the recent ones.
+    let pinned: Vec<RowData> = history_rows(view).into_iter().filter(|r| r.favorite).collect();
+    // 1. Favourites are rows like the recent ones (none of them has the accent folder).
     if !pinned.is_empty() {
-        for path in &pinned {
-            render_row(ui, path, d, out);
+        let now = now_ms();
+        for row in &pinned {
+            render_row(ui, row, false, now, d, out);
         }
         return;
     }
@@ -347,6 +550,53 @@ mod tests {
             [outer.min.x, outer.min.y, outer.max.x, outer.max.y],
             [30.0, 26.0, 1250.0, 743.0]
         );
+    }
+
+    /// `formatOpened` of the original: under a minute "just now", a day to two days "yesterday", otherwise the grid's relative text.
+    #[test]
+    fn the_caption_says_when_the_repository_was_opened() {
+        let now = 1_700_000_000_000_i64;
+        let at = |ago_ms: i64| repo_caption("/p/app", now - ago_ms, now);
+        assert_eq!(at(0), "/p/app · opened just now");
+        assert_eq!(at(59_999), "/p/app · opened just now");
+        assert_eq!(at(60_000), "/p/app · opened 1 minute ago");
+        assert_eq!(at(3 * 3_600_000), "/p/app · opened 3 hours ago");
+        assert_eq!(at(86_400_000), "/p/app · opened yesterday");
+        assert_eq!(at(2 * 86_400_000 - 1), "/p/app · opened yesterday");
+        assert_eq!(at(2 * 86_400_000), "/p/app · opened 2 days ago");
+        // A time in the future (a clock that moved back) still reads as just now.
+        assert_eq!(at(-5_000), "/p/app · opened just now");
+    }
+
+    /// A favourite shows the star, any other repository the git folder (`renderRepoRow`).
+    #[test]
+    fn the_row_icon_follows_the_favourite_flag() {
+        assert_eq!(row_icon(true), "star");
+        assert_eq!(row_icon(false), "dashboard-folder-git");
+    }
+
+    /// Only the most recent repository's folder is the accent one; every other icon is `--label-2` (`mac.css`).
+    #[test]
+    fn only_the_first_listed_folder_is_accent() {
+        let d = Design::of(false);
+        assert_eq!(icon_tint(&d, true), d.accent);
+        assert_eq!(icon_tint(&d, false), d.label_2);
+    }
+
+    /// `.dashboard-favorite`: hidden until the row is hovered, faint (0.45) then, full under the pointer and for a favourite.
+    #[test]
+    fn the_star_shows_when_the_row_is_hovered_or_on() {
+        assert_eq!(star_opacity(false, false, false), 0.0);
+        assert_eq!(star_opacity(false, true, false), 0.45);
+        assert_eq!(star_opacity(false, true, true), 1.0);
+        assert_eq!(star_opacity(true, false, false), 1.0);
+    }
+
+    /// The star's name says what a press does.
+    #[test]
+    fn the_star_is_named_after_its_action() {
+        assert_eq!(favorite_label(false), "Add to favorites");
+        assert_eq!(favorite_label(true), "Remove from favorites");
     }
 
     /// A row shows the last path component, for both separators and with a trailing one.

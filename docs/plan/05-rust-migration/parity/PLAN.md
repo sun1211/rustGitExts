@@ -164,6 +164,25 @@ Numbers are `x,y w×h` from `electron-native/003-…layout.json` (window content
   original's is 26 px); Push/Pull/Clone dialogs with their own forms (019 and 028 are the Push dialog: next cards), the sheet's open animation (scale 0.97 → 1 in
   200 ms), the log's scroll (max 220 px), dark theme pictures.
 
+### UI-S10 · Dashboard with a recent repository (state 040)
+- **Evidence:** the parity suite now photographs 040 (the pill's "Open Dashboard…" with the demo repository in the history): 94 % / 90 %. The picture shows a
+  blue folder, the name over a one-line caption `<path> · opened just now`, and a chevron; Rust draws a grey folder, the path alone, no chevron.
+  Spec: `dashboard.tsx` (`renderRepoRow`, `renderRepoText`, `renderFavoriteToggle`, `formatOpened`), `mac.css` `.dashboard-repo*`, `styles.css`
+  `.dashboard-favorite`.
+- **Expected (dump `040`, window coordinates):** `dashboard-repo` 61,181 897×44 (padding 0 30 0 10, gap 8, radius 6, hover `--control-hover`);
+  folder icon `DashboardFolderGit` 23 px, accent on the first row of the Recent group, `--label-2` on the others and in Pinned (a favourite shows `star`);
+  name 14 px/20 semibold `--label` at x 102; caption 12 px/16 `--label-2`: `<path> · opened <just now | N units ago | yesterday>`;
+  chevron (7 px square, 1.6 px `--label-3` border rotated −45°, 12 px from the right edge): ink 942..946 × 198..207; `dashboard-favorite` 906,192 22×22
+  (invisible until the row is hovered, gold when on), a click toggles `recent.setFavorite` and does not open the repository.
+  Picture ink boxes: icon 73..91 × 195..211 (accent (9,105,218)), name 102..176 × 190..202, caption top 208 bottom 219 (width follows the path),
+  chevron colour (129,131,134), caption colour (89,92,96).
+- **Tests (first):** screens model (`repo_caption` per elapsed time: under a minute "just now", a day to two "yesterday", otherwise the grid's relative text;
+  `row_icon` per favourite flag; `icon_tint` first Recent row accent), e2e `layout` rectangles of `dashboard-repo` and `dashboard-favorite` against dump `040`,
+  pixels (icon, name, caption, chevron ink boxes within 1 px, colours within 2 levels), behaviour (the star toggles the favourite and does not open the
+  repository; a click on the row opens it), break-its on icon colour and chevron.
+- **Not in this card:** `~` for the home folder (no home lookup exists outside the platform layer), the current branch in the caption (the original reads it
+  lazily and the reference shows none), the missing-folder row with "Locate…", groups/categories, context menu.
+
 ### Later (NOT STARTED in this round): states 008 context menu items (the menu itself is native and not in the picture), 017-020/022-024/027-029/031 other toolbar states, 034 find bar, 035-042 native menu dialogs,
 the dark theme, native macOS menu bar and sheets (P8-04), every dialog of P6/P7.
 

@@ -214,5 +214,17 @@ fn photograph_the_reference_states() {
             }
         }
     }
+
+    // 040: Window > Show Dashboard (here the repository pill's "Open Dashboard…", the native layout's way back) with the demo
+    // repository listed under Recent repositories. The reference menu items 034-039 and 041-042 are native menus or dialogs that
+    // are not built; 040 is a screen that exists.
+    if app.has_id("toolbar-repo").unwrap() {
+        app.click_id("toolbar-repo").unwrap();
+        app.click_id("repo-popover-dashboard").unwrap();
+        app.wait_for_id("dashboard").unwrap();
+        capture(&mut app, "040-menu-window-show-dashboard");
+    } else {
+        forget("040-menu-window-show-dashboard");
+    }
     assert!(app.quit().unwrap());
 }

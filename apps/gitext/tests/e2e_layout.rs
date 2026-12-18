@@ -1530,3 +1530,153 @@ fn ui_s9_03_process_sheet_behaviour() {
         .unwrap();
     assert!(app.quit().unwrap());
 }
+
+/// Opens the demo repository and then the dashboard through the pill's "Open Dashboard…": the history lists the demo repository
+/// (the reference's state 040 was taken the same way). The pointer is parked on the list's blank area, away from the row.
+fn open_dashboard_with_history(app: &mut App, repo: &TempRepo) {
+    open_demo(app, repo);
+    app.click_id("toolbar-repo").unwrap();
+    app.wait_for_id("repo-popover-dashboard").unwrap();
+    app.click_id("repo-popover-dashboard").unwrap();
+    app.wait_for_id("dashboard-repo").unwrap();
+    app.click_id("dashboard-list").unwrap();
+    app.wait_idle().unwrap();
+}
+
+/// UI-S10: the dashboard's recent row (state 040): the row and its invisible favourite control sit where the dump puts them.
+#[test]
+fn ui_s10_01_recent_row_rectangles() {
+    let data = temp_dir("layout-recent-row").unwrap();
+    let (repo, _remote) = TempRepo::demo().unwrap();
+    let mut app = launch(&data);
+    open_dashboard_with_history(&mut app, &repo);
+    assert_layout(
+        &mut app,
+        "040-menu-window-show-dashboard",
+        &[
+            ("dashboard-open", 0),
+            ("dashboard-search", 0),
+            ("dashboard-list", 0),
+            ("dashboard-repo", 0),
+            ("dashboard-favorite", 0),
+        ],
+    );
+    assert!(app.quit().unwrap());
+}
+
+/// UI-S10: pixels of the recent row against picture `040`: the folder icon, the name, the caption's top, bottom and left edge (its
+/// width follows the path, which differs between the two machines) and the chevron: ink boxes within 1 px, about the same ink,
+/// and the colours of the darkest pixel of the icon, the chevron and the caption.
+#[test]
+fn ui_s10_02_recent_row_pixels() {
+    let data = temp_dir("layout-recent-row-pixels").unwrap();
+    let (repo, _remote) = TempRepo::demo().unwrap();
+    let mut app = launch(&data);
+    open_dashboard_with_history(&mut app, &repo);
+    let shot = window_pixels(&mut app, "layout-recent-row");
+    let picture = reference_picture("040-menu-window-show-dashboard");
+    let reference = |x: u32, y: u32| {
+        let p = picture.get_pixel(x, y);
+        [p[0], p[1], p[2]]
+    };
+    // 1. Boxes of ink: first/last column and row within 1 px, and about the same amount of ink. A text's right edge follows its
+    //    width, which differs between the reference's system font and Inter by the suite's `TEXT_WIDTH_TOLERANCE` (2.5 px: 2 whole
+    //    pixels); the caption's right edge and ink are not compared at all: its text is the path of a temporary folder.
+    for (what, xs, ys, x1_tolerance, amount) in [
+        (
+            "folder icon",
+            (61_u32, 95_u32),
+            (181_u32, 225_u32),
+            Some(1_u32),
+            true,
+        ),
+        ("name", (98, 400), (185, 204), Some(2), true),
+        ("caption (left, top, bottom)", (98, 600), (205, 224), None, false),
+        ("chevron", (930, 958), (181, 225), Some(1), true),
+    ] {
+        let want = ink_box(&reference, xs, ys, 215);
+        let got = ink_box(&shot, xs, ys, 215);
+        let (Some(want), Some(got)) = (want, got) else {
+            panic!("{what}: no ink (Rust {got:?}, Electron {want:?})");
+        };
+        let edges_ok = got.0.abs_diff(want.0) <= 1
+            && got.2.abs_diff(want.2) <= 1
+            && got.3.abs_diff(want.3) <= 1
+            && x1_tolerance.is_none_or(|t| got.1.abs_diff(want.1) <= t);
+        assert!(
+            edges_ok,
+            "{what} ink box (x0, x1, y0, y1, ink): Rust {got:?}, Electron {want:?}"
+        );
+        if amount {
+            let ratio = f64::from(got.4) / f64::from(want.4);
+            assert!(
+                (0.8..=1.2).contains(&ratio),
+                "{what} ink amount: Rust {} Electron {} (ratio {ratio:.2})",
+                got.4,
+                want.4
+            );
+        }
+    }
+    // 2. Colours: the darkest pixel of the icon (the accent) and of the caption (`--label-2`). The chevron's colour is read through its
+    //    ink amount above: it is a 45° line, whose single strongest pixel depends on where the anti-aliasing puts it (the
+    //    reference's own strongest pixels along the line read 131 to 148).
+    let darkest = |pixels: &dyn Fn(u32, u32) -> [u8; 3], xs: (u32, u32), ys: (u32, u32)| {
+        (ys.0..ys.1)
+            .flat_map(|y| (xs.0..xs.1).map(move |x| (x, y)))
+            .map(|(x, y)| pixels(x, y))
+            .min_by_key(|p| u32::from(p[0]) + u32::from(p[1]) + u32::from(p[2]))
+            .unwrap()
+    };
+    for (what, xs, ys) in [
+        ("icon", (70_u32, 95_u32), (190_u32, 215_u32)),
+        ("caption", (102, 300), (205, 222)),
+    ] {
+        let (got, want) = (darkest(&shot, xs, ys), darkest(&reference, xs, ys));
+        assert!(
+            got.iter()
+                .zip(want.iter())
+                .all(|(a, b)| (i32::from(*a) - i32::from(*b)).abs() <= 6),
+            "{what} darkest pixel: Rust {got:?}, Electron {want:?}"
+        );
+    }
+    assert!(app.quit().unwrap());
+}
+
+/// UI-S10: behaviour. The star on a row toggles the favourite and does not open the repository; a click on the row opens it.
+#[test]
+fn ui_s10_03_recent_row_favourite_and_open() {
+    let data = temp_dir("layout-recent-row-behaviour").unwrap();
+    let (repo, _remote) = TempRepo::demo().unwrap();
+    let mut app = launch(&data);
+    open_dashboard_with_history(&mut app, &repo);
+    // 1. Not a favourite yet: the control offers to add it.
+    assert_eq!(
+        app.labels_of_all("dashboard-favorite").unwrap(),
+        ["Add to favorites"]
+    );
+    // 2. A press on the star flips it and the dashboard stays: the row was not opened.
+    app.click_id("dashboard-favorite").unwrap();
+    app.wait_for("the star is on", |n| {
+        n.iter()
+            .filter(|x| x.id == "dashboard-favorite")
+            .all(|x| x.label.as_deref() == Some("Remove from favorites"))
+            && n.iter().any(|x| x.id == "dashboard-favorite")
+    })
+    .unwrap();
+    assert!(
+        app.has_id("dashboard").unwrap() && !app.has_id("toolbar-commit").unwrap(),
+        "the star opened the repository"
+    );
+    // 3. Pressing it again turns it off.
+    app.click_id("dashboard-favorite").unwrap();
+    app.wait_for("the star is off", |n| {
+        n.iter()
+            .filter(|x| x.id == "dashboard-favorite")
+            .all(|x| x.label.as_deref() == Some("Add to favorites"))
+    })
+    .unwrap();
+    // 4. A press on the row opens the repository.
+    app.click_id("dashboard-repo").unwrap();
+    app.wait_for_id("toolbar-commit").unwrap();
+    assert!(app.quit().unwrap());
+}

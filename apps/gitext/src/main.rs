@@ -23,6 +23,10 @@ impl eframe::App for GitExtApp {
     fn raw_input_hook(&mut self, _ctx: &eframe::egui::Context, raw_input: &mut eframe::egui::RawInput) {
         if let Some((_, pump)) = self.control.as_mut() {
             raw_input.events.extend(pump.take_events());
+            // Why: `Response::has_focus` is false while the OS does not call the window focused, and a window started from a
+            // test process often is not (then no field shows its focus ring and the pixel tests fail by chance). Keyboard focus
+            // is what the tests look at, not which application is in front, so the controlled window always counts as focused.
+            raw_input.focused = true;
         }
     }
 
