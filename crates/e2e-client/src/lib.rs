@@ -11,6 +11,13 @@ use serde_json::{json, Value};
 /// How long `wait_for` polls before giving up.
 const DEFAULT_WAIT: Duration = Duration::from_secs(30);
 
+/// Idle proof: how long the app is left alone between two looks at its frame counter.
+const IDLE_GAP: Duration = Duration::from_millis(150);
+
+/// Frames the two looks themselves cause (a wake-up draws about one and a half frames per call); a fresh window on
+/// macOS repaints at the display rate (about nine frames in [`IDLE_GAP`]), which is far above this.
+const IDLE_FRAMES: u64 = 3;
+
 /// Options of one launch.
 #[derive(Clone, Debug)]
 pub struct LaunchOptions {
@@ -120,6 +127,8 @@ pub fn launch_app(options: &LaunchOptions) -> Result<App, String> {
         owns_data_dir,
     };
     app.call("auth", json!({ "token": token }))?;
+    // 4. A fresh window repaints on its own at first (macOS); hand the app over only once it is idle.
+    app.wait_idle()?;
     Ok(app)
 }
 
@@ -197,6 +206,25 @@ impl App {
             }
             // A short pause between polls is allowed; correctness never depends on its length.
             std::thread::sleep(Duration::from_millis(20));
+        }
+    }
+
+    /// Waits until the app stops repainting by itself: two looks [`IDLE_GAP`] apart see at most [`IDLE_FRAMES`] new
+    /// frames. A freshly shown macOS window repaints for a while after the first frame, so launch calls this.
+    pub fn wait_idle(&mut self) -> Result<(), String> {
+        let started = Instant::now();
+        loop {
+            // 1. First look, then leave the app alone for the gap.
+            let (_, _, before) = self.inspect()?;
+            std::thread::sleep(IDLE_GAP);
+            // 2. Second look: idle when it is settled and the counter barely moved.
+            let (_, settled, after) = self.inspect()?;
+            if settled && after.saturating_sub(before) <= IDLE_FRAMES {
+                return Ok(());
+            }
+            if started.elapsed() > DEFAULT_WAIT {
+                return Err("timed out waiting for the app to stop repainting".to_owned());
+            }
         }
     }
 

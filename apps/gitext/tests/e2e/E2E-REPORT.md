@@ -9,9 +9,9 @@ Run a suite with `cargo xtask e2e --suite <name> [--repeat N]` (builds the `e2e`
 
 | Suite | Test file | Cases | Latest result |
 |---|---|---|---|
-| harness | `tests/e2e_harness.rs` | 10 | **PASS 20/20 runs**, 2026-12-18, Linux container, Xvfb 1280x800, git 2.43.0 (not run on mac-primary: BLOCKED, no macOS machine) |
-| menu_toolbar | `tests/e2e_menu_toolbar.rs` | 1 (4 steps: Dashboard strip shows Start/Tools/Help only; repo opens → repo menus + toolbar buttons; refresh keeps history; Dashboard button hides repo menus) | **PASS 3/3 runs**, 2026-12-18, Linux Xvfb (mac-primary: BLOCKED) |
-| walking_skeleton | `tests/e2e_walking_skeleton.rs` | 1 (5 steps) | **PASS 20/20 runs**, 2026-12-18, Linux container, Xvfb, git 2.x (mac-primary: BLOCKED, no macOS machine) |
+| harness | `tests/e2e_harness.rs` | 10 | **PASS 3/3 runs (10/10 each)**, 2026-12-18, mac-primary (macOS arm64, real window, git 2.47.1); before the settle fix 2 cases failed on macOS (see below). Earlier: PASS 20/20, Linux Xvfb |
+| menu_toolbar | `tests/e2e_menu_toolbar.rs` | 1 (4 steps: Dashboard strip shows Start/Tools/Help only; repo opens → repo menus + toolbar buttons; refresh keeps history; Dashboard button hides repo menus) | **PASS 3/3 runs**, 2026-12-18, mac-primary (macOS arm64). Earlier: Linux Xvfb 3/3 |
+| walking_skeleton | `tests/e2e_walking_skeleton.rs` | 1 (5 steps) | **PASS 3/3 runs**, 2026-12-18, mac-primary (macOS arm64, git 2.47.1). Earlier: PASS 20/20 Linux Xvfb |
 
 ### walking_skeleton steps
 1. Fresh data folder: dashboard shows no `dashboard-repo` rows.
@@ -20,6 +20,14 @@ Run a suite with `cargo xtask e2e --suite <name> [--repeat N]` (builds the `e2e`
 4. Quit, restart with the same data folder: Recent lists exactly that repository; clicking it shows the same grid.
 5. `toolbar-dashboard` returns to the dashboard.
 Source cases: `dashboard.test.ts` case 1 (empty state, start links, search placeholder) is covered only in part (empty state, links, search field exist); `browse.test.ts` case 1 (menu bar, toolbars) is not covered yet.
+
+### macOS finding (2026-12-18)
+First run on mac-primary: `inspect_finds_a_widget…` failed (`settled` false) and `an_idle_app_draws_no_frames_once_settled` failed
+(6 -> 92 frames in 1 s) on 2 of 3 full runs. Cause 1: every poll (`ui.inspect`) reset the quiet-frame counter, and a vsync-paced
+display (60 Hz) never gave two quiet frames between 20 ms polls (Linux/Xvfb draws frames far faster). Cause 2: a freshly shown
+macOS window repaints at the display rate for about 600 ms after the first frame. Fix: read-only calls (`ui.inspect`,
+`app.metrics`, `state.inspect`, `engine.commands`) no longer count as activity; `launch_app` waits until two looks 150 ms apart
+see at most 3 new frames (`App::wait_idle`).
 
 ### harness cases
 1. launch_and_quit: app starts, settles, exits with status 0 on `app.quit`.

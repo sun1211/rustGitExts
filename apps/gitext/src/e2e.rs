@@ -17,6 +17,9 @@ use serde_json::{json, Value};
 /// How long a control call may wait for the UI thread.
 const CALL_TIMEOUT: Duration = Duration::from_secs(60);
 
+/// Calls that only read state: they neither change the UI nor restart the settling countdown.
+const READ_ONLY_METHODS: [&str; 4] = ["ui.inspect", "app.metrics", "state.inspect", "engine.commands"];
+
 type Reply = Sender<Result<Value, String>>;
 
 struct Request {
@@ -143,10 +146,11 @@ impl Pump {
                 let _ = reply.send(save_png(&image, &path));
             }
         }
-        // 3. Answer every call that arrived.
+        // 3. Answer every call that arrived; read-only calls (polling) do not count as activity, otherwise a
+        //    client polling faster than two frames could never see the app settle on a vsync-paced display.
         let mut busy = !self.queued.is_empty() || !self.screenshots.is_empty();
         while let Ok(request) = self.rx.try_recv() {
-            busy = true;
+            busy |= !READ_ONLY_METHODS.contains(&request.method.as_str());
             self.handle(ctx, shell, request);
         }
         // 4. Settled = quiet for two frames with no queued input, jobs or due work.
