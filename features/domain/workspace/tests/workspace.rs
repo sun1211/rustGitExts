@@ -420,6 +420,33 @@ fn init_creates_the_folder_and_a_repository() {
     assert!(k.kernel.view().sessions().is_empty());
 }
 
+/// A dialog that waits for the answer of the init it started must not mistake the answer of an earlier one for it: starting an init
+/// clears the last result, and only the job's own answer sets it again (the Create-repository dialog relies on this).
+#[test]
+fn starting_an_init_clears_the_previous_result_until_its_own_answer_arrives() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut k = kernel();
+    k.run(
+        "workspace.init",
+        json!({ "path": text(&dir.path().join("first")) }),
+    )
+    .unwrap();
+    assert!(state(&k).init().is_some(), "the first answer is there");
+    // Dispatch the second without waiting: the job has not answered yet.
+    let second = dir.path().join("second");
+    k.kernel
+        .dispatch(
+            CommandRequest::new("workspace.init", Origin::Ui).with_params(json!({ "path": text(&second) })),
+        )
+        .unwrap();
+    assert!(
+        state(&k).init().is_none(),
+        "the old result must be gone while the new init runs"
+    );
+    assert!(k.settle());
+    assert_eq!(state(&k).init().map(|i| i.path.clone()), Some(text(&second)));
+}
+
 #[test]
 fn init_bare_makes_a_bare_repository() {
     let dir = tempfile::tempdir().unwrap();

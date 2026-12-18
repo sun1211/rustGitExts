@@ -12,6 +12,7 @@ pub mod file_tree_model;
 pub mod file_tree_tab;
 pub mod graph_paint;
 pub mod grid_model;
+pub mod init_dialog;
 pub mod left_panel;
 pub mod lower_model;
 pub mod lower_pane;

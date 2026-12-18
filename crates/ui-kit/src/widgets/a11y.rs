@@ -43,6 +43,12 @@ pub fn tag(ctx: &Context, response: &Response, test_id: Option<&str>) {
 /// [`tag`] for a widget whose response covers less than what the test id names (a text edit's response excludes its margin; the
 /// field's box is the margin included): `rect` is what `ui.inspect` reports.
 pub fn tag_in(ctx: &Context, response: &Response, rect: egui::Rect, test_id: Option<&str>) {
+    tag_with(ctx, response, rect, test_id, response.enabled());
+}
+
+/// [`tag_in`] for a widget that is disabled by its own state rather than by the `Ui` it sits in (a button drawn disabled keeps its own
+/// colours, so it is not placed in a disabled `Ui`): `enabled` is what the node reports.
+pub fn tag_with(ctx: &Context, response: &Response, rect: egui::Rect, test_id: Option<&str>, enabled: bool) {
     // 1. Widgets without a test id keep the default node.
     let Some(test_id) = test_id else {
         return;
@@ -59,7 +65,7 @@ pub fn tag_in(ctx: &Context, response: &Response, rect: egui::Rect, test_id: Opt
         id: test_id.to_owned(),
         label: None,
         rect: [rect.min.x, rect.min.y, rect.max.x, rect.max.y],
-        enabled: response.enabled(),
+        enabled,
         focused: response.has_focus(),
     };
     let id = response.id;

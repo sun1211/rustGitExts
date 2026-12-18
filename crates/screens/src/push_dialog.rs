@@ -352,11 +352,13 @@ pub fn show(
             label: "Cancel",
             test_id: "dialog-cancel",
             primary: false,
+            enabled: true,
         },
         FooterButton {
             label: "Push",
             test_id: "dialog-ok",
             primary: true,
+            enabled: true,
         },
     ];
     let spec = PanelSpec {

@@ -244,11 +244,13 @@ pub fn show(
         label: "Stop",
         test_id: "process-stop",
         primary: false,
+        enabled: true,
     }];
     let close = [FooterButton {
         label: "Close",
         test_id: "dialog-ok",
         primary: true,
+        enabled: true,
     }];
     let toggle_label = if state.details {
         "Hide details"
@@ -267,6 +269,7 @@ pub fn show(
             open: state.details,
         }),
         buttons: if running_now { &stop } else { &close },
+        footer_label_dy: 0.0,
     };
     let dark = ctx.style().visuals.dark_mode;
     let details = state.details;

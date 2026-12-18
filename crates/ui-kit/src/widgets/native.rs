@@ -4,7 +4,7 @@
 
 use egui::{Color32, CornerRadius, FontId, Rect, Response, Sense, Stroke, Ui, Vec2};
 
-use super::a11y::{name, tag};
+use super::a11y::{name, tag, tag_with};
 use crate::fonts::weight_family;
 use crate::icons;
 use crate::theme::design::{css_color, token_rgba, Design, RADIUS_CARD, RADIUS_CONTROL};
@@ -38,6 +38,28 @@ pub fn over(base: Color32, layer: Rgba) -> Color32 {
         mix(base.g(), layer.g),
         mix(base.b(), layer.b),
     )
+}
+
+/// `mac.css` `.ui-button-primary:disabled`: the accent mixed 45 % into the control fill, no border, white text at 70 % (over that
+/// fill, as the browser composes it). Whole-number percentages keep the rounding exact: 45 % of 105 and 55 % of 255 is 187.5.
+fn disabled_primary(d: &Design) -> ButtonColors {
+    let mix = |top: u8, below: u8, percent: u16| {
+        ((u16::from(top) * percent + u16::from(below) * (100 - percent) + 50) / 100) as u8
+    };
+    let fill = Color32::from_rgb(
+        mix(d.accent.r(), d.control.r(), 45),
+        mix(d.accent.g(), d.control.g(), 45),
+        mix(d.accent.b(), d.control.b(), 45),
+    );
+    ButtonColors {
+        fill,
+        stroke: Color32::TRANSPARENT,
+        text: Color32::from_rgb(
+            mix(255, fill.r(), 70),
+            mix(255, fill.g(), 70),
+            mix(255, fill.b(), 70),
+        ),
+    }
 }
 
 /// The colours of a button in its current state.
@@ -78,6 +100,9 @@ pub fn button_colors(
         }
     }
     // 3. A disabled button keeps its shape and loses its ink.
+    if !enabled && tone == Tone::Primary {
+        return disabled_primary(d);
+    }
     let text = if enabled { text } else { d.label_3 };
     ButtonColors { fill, stroke, text }
 }
@@ -308,7 +333,13 @@ pub fn native_button_at(ui: &mut Ui, rect: Rect, spec: &NativeButton<'_>) -> Res
 /// Paints the shadow, background and content of a button into `rect` and records its test id and name.
 fn paint_button(ui: &mut Ui, rect: Rect, response: &Response, spec: &NativeButton<'_>) {
     let d = Design::of(ui.visuals().dark_mode);
-    tag(ui.ctx(), response, spec.test_id);
+    tag_with(
+        ui.ctx(),
+        response,
+        response.rect,
+        spec.test_id,
+        spec.enabled && response.enabled(),
+    );
     if let Some(label) = spec.label {
         name(ui.ctx(), response, label);
     }
@@ -870,6 +901,64 @@ mod tests {
     fn disabled_text_is_muted() {
         let c = button_colors(&light(), false, Tone::Default, false, false, false);
         assert_eq!(c.text, light().label_3);
+    }
+
+    /// `mac.css` `.ui-button-primary:disabled`: white text at 70 %, the accent mixed 45 % into the control fill, no border. Picture
+    /// `037` has the "Create" button at (144,188,238) with that text.
+    #[test]
+    fn a_disabled_primary_is_the_accent_faded_into_the_control_fill() {
+        let d = light();
+        let c = button_colors(&d, false, Tone::Primary, false, false, false);
+        assert_eq!(c.fill, Color32::from_rgb(144, 188, 238), "fill");
+        assert_eq!(c.stroke, Color32::TRANSPARENT, "border");
+        // The text is white at 70 % over the fill: 0.7 * 255 + 0.3 * the fill's channel.
+        assert_eq!(c.text, Color32::from_rgb(222, 235, 250), "text");
+        // An enabled primary and a disabled default keep their looks.
+        assert_eq!(
+            button_colors(&d, false, Tone::Primary, false, false, true).fill,
+            d.accent
+        );
+        assert_eq!(
+            button_colors(&d, false, Tone::Default, false, false, false).text,
+            d.label_3
+        );
+    }
+
+    /// A button that is not enabled reports itself disabled in the inspector's node (`ui.inspect`, which the e2e suites and a screen
+    /// reader read), and an enabled one does not.
+    #[test]
+    fn a_disabled_button_reports_itself_disabled() {
+        let ctx = egui::Context::default();
+        crate::fonts::install(&ctx);
+        crate::widgets::a11y::enable_inspect(&ctx);
+        let mut nodes = Vec::new();
+        let _ = ctx.run(Default::default(), |ctx| {
+            egui::CentralPanel::default().show(ctx, |ui| {
+                for (enabled, id) in [(false, "off"), (true, "on")] {
+                    native_button(
+                        ui,
+                        &NativeButton {
+                            label: Some("Create"),
+                            enabled,
+                            test_id: Some(id),
+                            ..Default::default()
+                        },
+                    );
+                }
+            });
+            nodes = crate::widgets::a11y::take_frame_nodes(ctx);
+        });
+        let enabled_of = |id: &str| nodes.iter().find(|n| n.id == id).map(|n| n.enabled);
+        assert_eq!(
+            enabled_of("off"),
+            Some(false),
+            "the disabled button's node says enabled"
+        );
+        assert_eq!(
+            enabled_of("on"),
+            Some(true),
+            "the enabled button's node says disabled"
+        );
     }
 
     /// A button with a fixed width and height occupies exactly that rectangle; an icon-only button is square.

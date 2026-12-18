@@ -276,6 +276,7 @@ fn paint_footer(ui: &mut Ui, d: &Design, at: &PanelRects, spec: &PanelSpec<'_>, 
             font_size: BUTTON_FONT,
             padding_x: BUTTON_PAD,
             label_dy: DIALOG_LABEL_DY,
+            enabled: button.enabled,
             test_id: Some(button.test_id),
             ..NativeButton::default()
         };

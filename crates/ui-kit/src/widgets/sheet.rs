@@ -97,14 +97,21 @@ pub fn sheet_rects(window: Rect, width: f32, body_height: f32) -> SheetRects {
         Pos2::new(left, body.max.y + BODY_PAD + FOOTER_TOP),
         Vec2::new(inner_width, BUTTON_HEIGHT),
     );
+    // 5. The browser lays the box out in fractions (a 295.5 px body makes the box 427.5 px, centred at y 172.75) and paints each edge
+    //    on the nearest whole pixel; egui would blur a half-covered row, so every rectangle is snapped the same way.
     SheetRects {
-        sheet,
-        icon,
-        title,
-        close,
-        body,
-        footer,
+        sheet: snap(sheet),
+        icon: snap(icon),
+        title: snap(title),
+        close: snap(close),
+        body: snap(body),
+        footer: snap(footer),
     }
+}
+
+/// `rect` with each edge on the nearest whole pixel (a half rounds up), as the browser paints a box.
+fn snap(rect: Rect) -> Rect {
+    Rect::from_min_max(rect.min.round(), rect.max.round())
 }
 
 /// What tints the title icon: the dialog is about something running, done, or failed.
@@ -121,6 +128,8 @@ pub struct FooterButton<'a> {
     pub label: &'a str,
     pub test_id: &'a str,
     pub primary: bool,
+    /// A disabled button keeps its shape, takes no press (`Create` while there is nothing to create).
+    pub enabled: bool,
 }
 
 /// The text button at the footer's left edge (`Hide details ▴`): its test id, label and whether it points up.
@@ -142,6 +151,9 @@ pub struct SheetSpec<'a> {
     pub width: f32,
     pub leading: Option<Leading<'a>>,
     pub buttons: &'a [FooterButton<'a>],
+    /// Added to the footer labels' standard shift ([`DIALOG_LABEL_DY`]). The browser rounds a label from the footer's fractional
+    /// position: a box whose layout is not on a whole pixel (picture `037`: buttons at y 549.25) has its labels one pixel lower.
+    pub footer_label_dy: f32,
 }
 
 /// What the user did this frame.
@@ -258,6 +270,12 @@ pub(crate) fn paint_box(ui: &Ui, d: &Design, rect: Rect) {
     );
 }
 
+/// `.ui-dialog-sheet:not(:has([data-testid="dialog-cancel"])) .ui-dialog-close`: a sheet whose footer has a Cancel button hides its
+/// close control (Cancel, Escape dismiss it); one without (the process sheet's lone Close) shows it.
+pub fn has_close_control(buttons: &[FooterButton<'_>]) -> bool {
+    !buttons.iter().any(|b| b.test_id == "dialog-cancel")
+}
+
 /// The title bar: tinted icon, the title (16 px semibold), the round close control.
 fn paint_title_bar(
     ui: &mut Ui,
@@ -298,7 +316,10 @@ fn paint_title_bar(
         galley,
         d.label,
     );
-    // 2. The close control: a 20 px circle, grey × (11 px), a hover fill.
+    // 2. The close control: a 20 px circle, grey × (11 px), a hover fill; a footer with a Cancel button has no such control.
+    if !has_close_control(spec.buttons) {
+        return;
+    }
     let close = ui.interact(at.close, ui.id().with("close"), Sense::click());
     tag(ui.ctx(), &close, Some("dialog-close"));
     name(ui.ctx(), &close, "Close");
@@ -334,7 +355,8 @@ fn paint_footer(ui: &mut Ui, d: &Design, at: &SheetRects, spec: &SheetSpec<'_>, 
             // `.ui-button`: 14 px label, `padding: 0 14px` plus the 1 px border.
             font_size: BUTTON_FONT,
             padding_x: BUTTON_PAD,
-            label_dy: DIALOG_LABEL_DY,
+            label_dy: DIALOG_LABEL_DY + spec.footer_label_dy,
+            enabled: button.enabled,
             test_id: Some(button.test_id),
             ..NativeButton::default()
         };
@@ -448,6 +470,45 @@ mod tests {
         assert_eq!(at.close.size(), vec2(20.0, 20.0));
         assert_eq!(at.close.max.x, 850.0 - 1.0 - 7.0);
         assert_eq!(at.close.center().y, 301.0 + 1.0 + 21.0);
+    }
+
+    /// Dump `037` (the Create-repository sheet): a 295.5 px body makes the box 427.5 px high, centred at y 172.75. Chrome snaps each edge
+    /// to a whole pixel, so the picture has the box on rows 173..600 (border rows 173 and 599), its body from 228 and its buttons from
+    /// 549 to 581; unsnapped, every edge would be a half-covered row.
+    #[test]
+    fn a_fractional_box_is_snapped_to_whole_pixels_like_the_browsers() {
+        let at = sheet_rects(window(), 580.0, 295.5);
+        assert_eq!(
+            at.sheet,
+            Rect::from_min_max(pos2(350.0, 173.0), pos2(930.0, 600.0))
+        );
+        assert_eq!(at.body.min, pos2(371.0, 228.0));
+        assert_eq!(at.footer.min.y, 549.0);
+        assert_eq!(at.footer.max.y, 581.0);
+        // The whole-pixel sheets of `017` are untouched.
+        let whole = sheet_rects(window(), 420.0, 39.0);
+        assert_eq!(whole.sheet.min, pos2(430.0, 301.0));
+    }
+
+    /// `mac.css`: `.ui-dialog-sheet:not(:has([data-testid="dialog-cancel"])) .ui-dialog-close` shows the close control only when the
+    /// footer has no Cancel (pictures `017`: Close alone, with the control; `037`: Cancel and Create, without).
+    #[test]
+    fn the_close_control_shows_only_when_the_footer_has_no_cancel() {
+        let close = FooterButton {
+            label: "Close",
+            test_id: "dialog-ok",
+            primary: true,
+            enabled: true,
+        };
+        let cancel = FooterButton {
+            label: "Cancel",
+            test_id: "dialog-cancel",
+            primary: false,
+            enabled: true,
+        };
+        assert!(has_close_control(&[close]));
+        assert!(!has_close_control(&[cancel, close]));
+        assert!(has_close_control(&[]));
     }
 
     /// `--c-overlay` over the picture's pixels: white content reads (183,184,185), the window colour (the toolbar strip) reads

@@ -2239,3 +2239,353 @@ fn ui_s9_04_sheet_texts_sit_at_the_reference_height() {
     );
     assert!(app.quit().unwrap());
 }
+
+/// Opens the dashboard's "Create Repository…" dialog (state 037) and waits until it has been drawn.
+fn open_init_dialog(app: &mut App) {
+    app.wait_for_id("dashboard").unwrap();
+    app.click_id("dashboard-create").unwrap();
+    app.wait_for_id("init-dialog").unwrap();
+    app.wait_idle().unwrap();
+}
+
+/// UI-S12: "Create Repository…" opens the Create-new-repository sheet (state 037): the box, the two fields, the preview line and the
+/// footer buttons sit where the dump puts them. Text rectangles (the buttons) get the suite's text-width allowance.
+#[test]
+fn ui_s12_01_init_dialog_rectangles() {
+    let data = temp_dir("layout-init-dialog").unwrap();
+    let mut app = launch(&data);
+    open_init_dialog(&mut app);
+    assert_layout(
+        &mut app,
+        "037-menu-file-new-repository",
+        &[
+            ("init-dialog", 0),
+            ("init-directory", 0),
+            ("init-name", 0),
+            ("init-target", 0),
+        ],
+    );
+    assert_layout_following_text(
+        &mut app,
+        "037-menu-file-new-repository",
+        &[("dialog-cancel", 0), ("dialog-ok", 0)],
+        TEXT_WIDTH_TOLERANCE,
+    );
+    assert!(app.quit().unwrap());
+}
+
+/// UI-S12: pixels of the sheet against picture `037`, inside the box only (the picture has the repository window behind the dialog,
+/// the Rust app the dashboard: the File menu that opened it there is not built, so the scrim and the shadow are not compared here;
+/// they are the sheet's, compared in `ui_s9_02`). Fill, border, rules, the focused location box, the placeholder, the radios, the
+/// disabled Create button, and the ink box and height of every text. All failures are collected and reported together.
+#[test]
+fn ui_s12_02_init_dialog_pixels() {
+    let data = temp_dir("layout-init-dialog-pixels").unwrap();
+    let mut app = launch(&data);
+    open_init_dialog(&mut app);
+    let shot = window_pixels(&mut app, "layout-init-dialog");
+    let picture = reference_picture("037-menu-file-new-repository");
+    let reference = |x: u32, y: u32| {
+        let p = picture.get_pixel(x, y);
+        [p[0], p[1], p[2]]
+    };
+    let mut failures: Vec<String> = Vec::new();
+    // 1. Single pixels.
+    for (what, x, y) in [
+        ("fill", 800_u32, 470_u32),
+        ("fill by the title", 700, 200),
+        ("left border", 350, 400),
+        ("right border", 929, 400),
+        ("top border", 640, 173),
+        ("bottom border", 640, 599),
+        ("group rule", 600, 448),
+        ("above the group rule", 600, 447),
+        ("location box focus border", 600, 250),
+        ("location box focus ring", 600, 248),
+        ("location box focus ring 3 px", 600, 247),
+        ("location box fill", 600, 262),
+        ("name box top border", 600, 309),
+        ("name box bottom border", 600, 332),
+        ("name box fill", 700, 320),
+        ("Browse top border", 860, 246),
+        ("Browse fill", 840, 252),
+        ("Cancel fill", 760, 553),
+        ("Cancel top border", 790, 549),
+        ("Cancel bottom border", 790, 580),
+        ("Create fill (disabled)", 838, 553),
+        ("Create border (none)", 870, 549),
+        ("radio on: dot", 378, 489),
+    ] {
+        if !close(shot(x, y), reference(x, y)) {
+            failures.push(format!(
+                "{what} at ({x},{y}): Rust {:?}, Electron {:?}",
+                shot(x, y),
+                reference(x, y)
+            ));
+        }
+    }
+    // 2. Ink boxes, with the bands of `ui_s11_02` (ring 0.9 to 1.1, shape 0.8 to 1.25, text 0.8 to 1.4 and its vertical ink centre
+    //    within half a pixel).
+    #[derive(Clone, Copy, PartialEq)]
+    enum Ink {
+        Ring,
+        Shape,
+        TextLeft,
+        TextCentre,
+    }
+    use Ink::{Ring, Shape, TextCentre, TextLeft};
+    for (what, kind, xs, ys, threshold) in [
+        (
+            "title icon",
+            Shape,
+            (371_u32, 391_u32),
+            (190_u32, 216_u32),
+            200_u8,
+        ),
+        ("title text", TextLeft, (396, 600), (190, 216), 200),
+        ("Location caption", TextLeft, (371, 430), (227, 243), 200),
+        ("Name caption", TextLeft, (371, 420), (290, 306), 200),
+        ("name placeholder", TextLeft, (378, 520), (311, 331), 220),
+        ("hint line 1", TextLeft, (371, 905), (349, 367), 200),
+        ("hint line 2", TextLeft, (371, 640), (368, 384), 200),
+        ("preview line", TextLeft, (371, 640), (404, 423), 200),
+        ("legend", TextLeft, (371, 490), (456, 476), 200),
+        ("radio personal ring", Ring, (371, 388), (480, 498), 215),
+        ("radio personal label", TextLeft, (391, 560), (480, 499), 200),
+        ("radio central ring", Ring, (371, 388), (501, 519), 215),
+        ("radio central label", TextLeft, (391, 790), (501, 520), 200),
+        ("Browse text", TextCentre, (836, 902), (250, 274), 200),
+        ("Cancel text", TextCentre, (756, 820), (553, 577), 200),
+    ] {
+        let want = ink_box(&reference, xs, ys, threshold);
+        let got = ink_box(&shot, xs, ys, threshold);
+        let (Some(want), Some(got)) = (want, got) else {
+            failures.push(format!("{what}: no ink (Rust {got:?}, Electron {want:?})"));
+            continue;
+        };
+        // A long text's free edge moves with egui's glyph advances (13 px text is drawn at 13.2 px, and advances are rounded): measured
+        // here the ink is 2.4 to 3.8 % wider for 13 px text (hint 516 against 502, preview 246 against 237, radio label 383 against
+        // 374) and 1.8 % narrower for the 16 px title (165 against 167). So the free edge may differ by 4 % of the reference's width,
+        // never less than the 2 px of the shorter texts; the anchored edge keeps 1 px, and a font size error (13 against 14 px is
+        // 7.7 %) still fails, as does the ink band.
+        let allowance = (f64::from(want.1 - want.0) * 0.04).ceil().max(2.0) as u32;
+        let (left_tolerance, right_tolerance) = match kind {
+            Ring | Shape => (1, 1),
+            TextLeft => (1, allowance),
+            TextCentre => (2, 2),
+        };
+        let same_box = got.0.abs_diff(want.0) <= left_tolerance
+            && got.1.abs_diff(want.1) <= right_tolerance
+            && got.2.abs_diff(want.2) <= 1
+            && got.3.abs_diff(want.3) <= 1;
+        let ratio = f64::from(got.4) / f64::from(want.4);
+        let band = match kind {
+            Ring => 0.9..=1.1,
+            Shape => 0.8..=1.25,
+            TextLeft | TextCentre => 0.8..=1.4,
+        };
+        if matches!(kind, TextLeft | TextCentre) {
+            let (got_y, want_y) = (ink_centre_y(&shot, xs, ys), ink_centre_y(&reference, xs, ys));
+            if let (Some(got_y), Some(want_y)) = (got_y, want_y) {
+                if (got_y - want_y).abs() > 0.5 {
+                    failures.push(format!(
+                        "{what} vertical ink centre: Rust {got_y:.2}, Electron {want_y:.2} (diff {:+.2})",
+                        got_y - want_y
+                    ));
+                }
+            }
+        }
+        if !same_box || !band.contains(&ratio) {
+            failures.push(format!(
+                "{what} ink box (x0, x1, y0, y1, ink): Rust {got:?}, Electron {want:?} (ratio {ratio:.2})"
+            ));
+        }
+    }
+    assert!(
+        failures.is_empty(),
+        "{} differences:\n{}",
+        failures.len(),
+        failures.join("\n")
+    );
+    assert!(app.quit().unwrap());
+}
+
+/// Whether the node with this test id is enabled (panics when it is missing).
+fn is_enabled(app: &mut App, id: &str) -> bool {
+    let nodes = app.inspect().unwrap().0;
+    nodes
+        .iter()
+        .find(|n| n.id == id)
+        .unwrap_or_else(|| panic!("{id} is not on screen"))
+        .enabled
+}
+
+/// UI-S12: the dialog opens empty with the keyboard in the location box and Create disabled; it is a modal (the scrim takes the presses
+/// meant for the page, a sheet with a Cancel button has no close control); the preview line, the name box and Create follow what is
+/// typed (the detected name, a typed name making the location its parent, a bad name, Enter doing nothing while Create is disabled);
+/// Cancel and Escape close it.
+#[test]
+fn ui_s12_03_init_dialog_form_and_modal() {
+    let data = temp_dir("layout-init-form").unwrap();
+    let (repo, _remote) = TempRepo::demo().unwrap();
+    let mut app = launch(&data);
+    open_init_dialog(&mut app);
+    // 1. What the form shows when it opens.
+    assert_eq!(only_label(&mut app, "init-directory"), "");
+    assert_eq!(only_label(&mut app, "init-name"), "");
+    assert_eq!(
+        only_label(&mut app, "init-target"),
+        "Choose where to create the repository."
+    );
+    let nodes = app.inspect().unwrap().0;
+    assert!(
+        nodes.iter().find(|n| n.id == "init-directory").unwrap().focused,
+        "the location box has the keyboard when the dialog opens"
+    );
+    assert!(
+        !is_enabled(&mut app, "dialog-ok"),
+        "Create is enabled with nothing to create"
+    );
+    assert!(
+        absent(&nodes, "dialog-close"),
+        "a sheet with a Cancel button shows a close control"
+    );
+    // 2. The scrim takes the press: Open Repository under it must not run (its folder picker would open the demo repository).
+    app.fake_pick_folder(repo.path()).unwrap();
+    app.click_id("dashboard-open").unwrap();
+    app.wait_idle().unwrap();
+    assert!(
+        absent(&app.inspect().unwrap().0, "toolbar-push"),
+        "a press on the page below reached it: a repository opened"
+    );
+    assert!(
+        app.has_id("init-dialog").unwrap(),
+        "a press on the page below closed the dialog"
+    );
+    // 3. Enter with nothing to create does nothing.
+    app.key("Enter", false, false, false).unwrap();
+    app.wait_idle().unwrap();
+    assert!(
+        app.has_id("init-dialog").unwrap(),
+        "Enter closed the dialog with nothing to create"
+    );
+    // 4. A location alone is the repository's folder: the name is detected from it and Create is available.
+    app.type_into("init-directory", "/work/app").unwrap();
+    assert_eq!(only_label(&mut app, "init-target"), "/work/app");
+    assert_eq!(only_label(&mut app, "init-name"), "app");
+    assert!(
+        is_enabled(&mut app, "dialog-ok"),
+        "Create is disabled with a location"
+    );
+    // 5. Typing in the name box makes the location its parent folder.
+    // The harness's click focuses the box with its whole text selected (as the Push test finds for its target box), so End first: the
+    // text typed then follows the detected name.
+    app.click_id("init-name").unwrap();
+    app.key("End", false, false, false).unwrap();
+    app.call("ui.text", serde_json::json!({ "text": "2" })).unwrap();
+    app.wait_settled().unwrap();
+    assert_eq!(only_label(&mut app, "init-name"), "app2");
+    assert_eq!(only_label(&mut app, "init-target"), "/work/app/app2");
+    // 6. A name with a character a folder cannot have: the preview says so and Create is disabled.
+    app.type_into("init-name", ":").unwrap();
+    assert_eq!(
+        only_label(&mut app, "init-target"),
+        "A name can not contain / \\ : * ? \" < > | or end with a dot."
+    );
+    assert!(
+        !is_enabled(&mut app, "dialog-ok"),
+        "Create is enabled for a bad name"
+    );
+    // 7. Cancel and Escape close it (the dashboard's button opens it again, empty).
+    app.click_id("dialog-cancel").unwrap();
+    app.wait_for("Cancel closes it", |n| absent(n, "init-dialog"))
+        .unwrap();
+    app.click_id("dashboard-create").unwrap();
+    app.wait_for_id("init-dialog").unwrap();
+    assert_eq!(
+        only_label(&mut app, "init-directory"),
+        "",
+        "the dialog reopened with the last text"
+    );
+    app.key("Escape", false, false, false).unwrap();
+    app.wait_for("Escape closes it", |n| absent(n, "init-dialog"))
+        .unwrap();
+    assert!(app.quit().unwrap());
+}
+
+/// UI-S12: Create runs `git init` for real. A personal repository is created at the location and opened; a central one is bare
+/// (`HEAD` and `objects` in the folder, no `.git`) and is not opened, and the name typed before the location is the folder inside it;
+/// a location where git cannot create a repository leaves the dialog up with the reason.
+#[test]
+fn ui_s12_04_init_dialog_creates_repositories() {
+    let data = temp_dir("layout-init-run").unwrap();
+    let work = temp_dir("layout-init-work").unwrap();
+    let mut app = launch(&data);
+    // 1. A personal repository: the folder is created and opened; Enter creates as the button does.
+    let personal = work.join("fresh/personal");
+    open_init_dialog(&mut app);
+    app.type_into("init-directory", personal.to_str().unwrap())
+        .unwrap();
+    app.key("Enter", false, false, false).unwrap();
+    app.wait_for("the new repository is open", |n| {
+        n.iter().any(|x| x.id == "toolbar-push")
+    })
+    .unwrap();
+    assert!(
+        personal.join(".git").is_dir(),
+        "git init did not run in {personal:?}"
+    );
+    assert!(
+        absent(&app.inspect().unwrap().0, "init-dialog"),
+        "the dialog stays after Create"
+    );
+    // 2. A central repository: the name is typed first, then the location (its parent); the Create button runs it.
+    app.click_id("toolbar-repo").unwrap();
+    app.wait_for_id("repo-popover-dashboard").unwrap();
+    app.click_id("repo-popover-dashboard").unwrap();
+    open_init_dialog(&mut app);
+    app.type_into("init-name", "server.git").unwrap();
+    app.type_into("init-directory", work.to_str().unwrap()).unwrap();
+    assert_eq!(
+        only_label(&mut app, "init-target"),
+        work.join("server.git").to_str().unwrap(),
+        "the typed name did not make the location its parent"
+    );
+    app.click_id("init-central").unwrap();
+    app.click_id("dialog-ok").unwrap();
+    app.wait_for("the dialog is closed", |n| absent(n, "init-dialog"))
+        .unwrap();
+    let central = work.join("server.git");
+    assert!(
+        central.join("HEAD").is_file() && central.join("objects").is_dir(),
+        "no bare repository in {central:?}"
+    );
+    assert!(
+        !central.join(".git").exists(),
+        "the central repository has a working directory"
+    );
+    assert!(
+        app.has_id("dashboard").unwrap(),
+        "a central repository was opened"
+    );
+    // 3. A file in the way: git cannot create the folder; the dialog stays and says why, and can try again.
+    let file = work.join("a-file");
+    std::fs::write(&file, "x").unwrap();
+    open_init_dialog(&mut app);
+    app.type_into("init-directory", file.to_str().unwrap()).unwrap();
+    app.click_id("dialog-ok").unwrap();
+    app.wait_for_id("init-error").unwrap();
+    assert!(
+        !only_label(&mut app, "init-error").is_empty(),
+        "the error line is empty"
+    );
+    assert!(
+        app.has_id("init-dialog").unwrap(),
+        "the dialog closed after a failure"
+    );
+    assert!(
+        is_enabled(&mut app, "dialog-ok"),
+        "Create stays disabled after a failure"
+    );
+    assert!(app.quit().unwrap());
+}

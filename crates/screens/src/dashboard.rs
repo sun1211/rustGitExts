@@ -22,6 +22,8 @@ const LIST_LIMIT: usize = 100;
 #[derive(Clone, Debug, Default)]
 pub struct DashboardState {
     pub filter: String,
+    /// The "Create new repository" dialog that "Create Repository…" opens.
+    pub init: crate::init_dialog::InitState,
 }
 
 /// Entries matching the filter (case-insensitive, over the path), in list order.
@@ -67,20 +69,34 @@ const CHEVRON_STROKE: f32 = 1.0;
 /// end relative to the square's centre.
 const CHEVRON_POINTS: [(f32, f32); 3] = [(-0.35, -4.60), (4.24, 0.00), (-0.35, 4.60)];
 
-/// The three start links: test id, label, icon, command (labels as in the reference picture).
-const START_LINKS: [(&str, &str, &str, &str); 3] = [
-    ("dashboard-open", "Open Repository…", "folder", "workspace.open"),
+/// What a start link does when pressed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Start {
+    /// Ask for a folder, then run this command with it.
+    Pick(&'static str),
+    /// Open the "Create new repository" dialog.
+    CreateDialog,
+}
+
+/// The three start links: test id, label, icon, action (labels as in the reference picture).
+const START_LINKS: [(&str, &str, &str, Start); 3] = [
+    (
+        "dashboard-open",
+        "Open Repository…",
+        "folder",
+        Start::Pick("workspace.open"),
+    ),
     (
         "dashboard-clone",
         "Clone Repository…",
         "folder-down",
-        "remote.clone",
+        Start::Pick("remote.clone"),
     ),
     (
         "dashboard-create",
         "Create Repository…",
         "folder-plus",
-        "workspace.init",
+        Start::CreateDialog,
     ),
 ];
 
@@ -240,11 +256,13 @@ pub fn dashboard(ui: &mut Ui, view: &ReadView<'_>, state: &mut DashboardState, o
         )),
         |ui| {
             ui.spacing_mut().item_spacing = Vec2::ZERO;
-            render_start(ui, out);
+            render_start(ui, state, out);
             ui.add_space(10.0);
             render_pinned(ui, view, &d, out);
         },
     );
+    // 6. The dialogs the dashboard opens, over everything.
+    crate::init_dialog::show(ui.ctx(), view, &mut state.init, out);
 }
 
 /// The card's inner box (inside its 1 px border) in a window area `full`.
@@ -474,10 +492,10 @@ fn paint_star(ui: &Ui, star_rect: Rect, opacity: f32, d: &Design) {
 }
 
 /// GET STARTED: the three buttons, 40 px apart.
-fn render_start(ui: &mut Ui, out: &mut Vec<Intent>) {
+fn render_start(ui: &mut Ui, state: &mut DashboardState, out: &mut Vec<Intent>) {
     section_label(ui, "Get started");
     ui.add_space(10.0);
-    for (id, label, icon, command) in START_LINKS {
+    for (id, label, icon, action) in START_LINKS {
         let response = native_button(
             ui,
             &NativeButton {
@@ -492,10 +510,18 @@ fn render_start(ui: &mut Ui, out: &mut Vec<Intent>) {
         );
         ui.add_space(8.0);
         if response.clicked() {
-            out.push(Intent::PickFolder {
-                command: command.to_owned(),
-            });
+            press_start(action, state, out);
         }
+    }
+}
+
+/// What pressing a start link does: a folder picker, or the Create dialog.
+fn press_start(action: Start, state: &mut DashboardState, out: &mut Vec<Intent>) {
+    match action {
+        Start::Pick(command) => out.push(Intent::PickFolder {
+            command: command.to_owned(),
+        }),
+        Start::CreateDialog => crate::init_dialog::open(&mut state.init),
     }
 }
 

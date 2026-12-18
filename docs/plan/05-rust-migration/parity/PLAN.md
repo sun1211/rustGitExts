@@ -210,6 +210,26 @@ Numbers are `x,y w×h` from `electron-native/003-…layout.json` (window content
 - **Not in this card:** the "Push tags" and "Push multiple branches" tab bodies, the force-push and push confirmations, "Manage remotes" (the button says "Manage remotes is not available yet."),
   the resize grip's behaviour (it is drawn), the options' own picture (there is none: no reference state shows them open), the hover/focus rings of the other controls, dark theme pictures.
 
+### UI-S12 · Create-new-repository sheet (state 037)
+- **Evidence:** the dashboard's "Create Repository…" asks for a folder and runs `git init` there at once (STATUS UI-S5); the reference opens a form first
+  (picture/dump `037`, reached through File ▸ New Repository…, which the native layout does not have: the dialog is reachable from the dashboard button only).
+  Spec: `dialogs/repo-tools-dialogs.tsx` (`InitRepositoryDialog`, `createRepository`, `TARGET_PROBLEM_TEXT`), `dialogs/dialog-kit.tsx` (`OperationDialog`,
+  `useDialogOperation`), `skins/mac.css` (`.ui-dialog-sheet*`, `.ui-button-primary:disabled`, `.ui-dialog-close` rule for sheets with a Cancel), `libs/repo-model`
+  `resolve_repository_target` (already ported).
+- **Expected (dump/picture `037`, window coordinates):** `init-dialog` 350,173 580×428 (box rows 173..599, i.e. 427.5 px laid out at y 172.75 and snapped); body from
+  x 371, y 228 (538 wide, 295.5 high): caption "Location" 11 px `--label-2`, `init-directory` 371,250 452×24 (focused: accent border + 3 px ring), Browse 829,246 80×32;
+  caption "Name", `init-name` 371,309 538×24 with the placeholder "Detected from the location"; the hint paragraph (13 px, two lines 18 px apart from y 349),
+  `init-target` 371,404 538×18; the rule at y 448 and "Repository type" (13 px/600) with two radios at y 482 and 503 (15 px, accent ring and 7 px dot on the first);
+  footer `dialog-cancel` 750,549 76×32, `dialog-ok` 834,549 75×32 (disabled primary: fill (144,188,238) = accent 45 % into white, text white 70 %, no border). No close
+  control (the footer has a Cancel).
+- **Behaviour (spec):** the location box takes the keyboard when it opens; the name box shows the name detected from the location until one is typed, a typed name makes
+  the location its parent folder; the preview line shows the folder or what is missing ("Choose where to create the repository.", "Enter a name for the repository.", the
+  bad-character text); Create is disabled while something is missing and Enter then does nothing; Create runs `workspace.init {path, bare}` (central = `--bare --shared=all`),
+  a personal repository is opened afterwards, a central one is not; a failure keeps the dialog and shows the reason; Cancel and Escape close it, a started `git init` is not undone.
+- **Needs from outside the screen:** `workspace.init` must clear the previous result when it starts (core test first); the kit's sheet snaps its edges, hides the close control
+  when the footer has a Cancel, and draws a disabled primary button as the CSS does and reports it disabled.
+- **Tests first / done when:** the cases of STATUS UI-S12; `cargo xtask parity` has no 037 row (no opener in the capture suite); the evidence picture is looked at.
+
 ### Later (NOT STARTED in this round): states 008 context menu items (the menu itself is native and not in the picture), 017-020/022-024/027-029/031 other toolbar states, 034 find bar, 035-042 native menu dialogs,
 the dark theme, native macOS menu bar and sheets (P8-04), every dialog of P6/P7.
 

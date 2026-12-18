@@ -437,12 +437,15 @@ impl Command for Init {
         if p.path.trim().is_empty() {
             return Err(CommandError::InvalidParams("path is required".into()));
         }
+        // 2. The last result goes: a dialog waiting for this init's answer must not read the answer of an earlier one (the answer
+        //    of the job below sets it again).
+        ctx.slice_mut::<WorkspaceState>()?.init = None;
         ctx.spawn(JobSpec {
             pool: Pool::Io,
             key: None,
             name: "workspace-init",
             run: Box::new(move |env| {
-                // 2. git runs in the parent folder (there is no repository yet), like `$SRC`'s throwaway engine; the
+                // 3. git runs in the parent folder (there is no repository yet), like `$SRC`'s throwaway engine; the
                 //    folder itself is created first so git can initialise it.
                 let target = PathBuf::from(&p.path);
                 let parent = target

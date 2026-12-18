@@ -119,6 +119,18 @@ pub fn text_box(
     enabled: bool,
     test_id: Option<&str>,
 ) -> Response {
+    text_box_hinted(ui, rect, text, enabled, test_id, "")
+}
+
+/// [`text_box`] that shows `hint` (the placeholder, in `--label-3`) while it is empty.
+pub fn text_box_hinted(
+    ui: &mut Ui,
+    rect: Rect,
+    text: &mut String,
+    enabled: bool,
+    test_id: Option<&str>,
+    hint: &str,
+) -> Response {
     let d = Design::of(ui.visuals().dark_mode);
     paint_field(ui, rect, &d, enabled);
     // 1. The borderless edit covers the whole box, so a press anywhere in it focuses it and the test id's rectangle is the field's;
@@ -128,6 +140,7 @@ pub fn text_box(
         .interactive(enabled)
         .font(FontId::new(FIELD_FONT, weight_family(400)))
         .text_color(ink(&d, d.label, enabled))
+        .hint_text(egui::RichText::new(hint).color(d.label_3))
         .margin(egui::Margin::symmetric((1.0 + FIELD_PAD) as i8, 3))
         .vertical_align(egui::Align::Center);
     let mut child = ui.new_child(egui::UiBuilder::new().max_rect(rect));
@@ -191,6 +204,21 @@ pub fn choice(
     radio: bool,
     test_id: &str,
 ) -> Response {
+    choice_shifted(ui, top_left, label, checked, radio, test_id, 0.0)
+}
+
+/// [`choice`] whose label sits `label_dy` points lower than the standard placement. The browser rounds each text to a whole pixel
+/// from its own fractional position, so two labels 21 px apart can differ by a pixel from the same design (picture `037`: the first
+/// radio's label is one pixel higher than the standard placement puts it, the second's is not).
+pub fn choice_shifted(
+    ui: &mut Ui,
+    top_left: Pos2,
+    label: &str,
+    checked: bool,
+    radio: bool,
+    test_id: &str,
+    label_dy: f32,
+) -> Response {
     let d = Design::of(ui.visuals().dark_mode);
     let font = FontId::new(FIELD_FONT, weight_family(400));
     let galley = ui.painter().layout_no_wrap(label.to_owned(), font, d.label);
@@ -242,7 +270,7 @@ pub fn choice(
     ui.painter().galley(
         Pos2::new(
             top_left.x + CHOICE_SIZE + CHOICE_GAP,
-            centre.y - galley.size().y / 2.0 + TEXT_NUDGE_Y,
+            centre.y - galley.size().y / 2.0 + TEXT_NUDGE_Y + label_dy,
         ),
         galley,
         ink_color,
