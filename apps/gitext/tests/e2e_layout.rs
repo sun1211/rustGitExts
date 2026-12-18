@@ -10,6 +10,7 @@
 use std::path::PathBuf;
 
 use gx_e2e_client::{launch_app, temp_dir, App, LaunchOptions, Node};
+use gx_test_support::TempRepo;
 use serde_json::{json, Value};
 
 /// The reference window content size.
@@ -114,5 +115,73 @@ fn ui_s5_02_dashboard_button_labels() {
             .to_owned();
         assert_eq!(app.label_of(id).unwrap().as_deref(), Some(want.as_str()), "{id}");
     }
+    assert!(app.quit().unwrap());
+}
+
+/// Opens the demo repository (the reference recipe: two uncommitted changes, branch `main`) and waits for the toolbar.
+fn open_demo(app: &mut App, repo: &TempRepo) {
+    app.wait_for_id("dashboard").unwrap();
+    app.fake_pick_folder(repo.path()).unwrap();
+    app.click_id("dashboard-open").unwrap();
+    app.wait_for_id("toolbar-commit").unwrap();
+    app.wait_idle().unwrap();
+}
+
+/// UI-S1: every toolbar element of the native layout sits where the Electron reference puts it (state 003).
+#[test]
+fn ui_s1_01_toolbar_rectangles() {
+    let data = temp_dir("layout-toolbar").unwrap();
+    let (repo, _remote) = TempRepo::demo().unwrap();
+    let mut app = launch(&data);
+    open_demo(&mut app, &repo);
+    assert_layout(
+        &mut app,
+        "003-browse-commit-selected",
+        &[
+            ("browse-window", 0),
+            ("toolbars", 0),
+            ("toolbar-toggle-left", 0),
+            ("toolbar-repo", 0),
+            ("toolbar-branch", 0),
+            ("toolbar-search", 0),
+            ("toolbar-match-case", 0),
+            ("toolbar-whole-word", 0),
+            ("toolbar-regex", 0),
+            ("toolbar-smart", 0),
+            ("toolbar-pull", 0),
+            ("toolbar-pull-menu", 0),
+            ("toolbar-push", 0),
+            ("toolbar-commit", 0),
+            ("toolbar-refresh", 0),
+            ("toolbar-file-explorer", 0),
+            ("toolbar-filter-options", 0),
+            ("toolbar-settings", 0),
+            ("toolbar-more", 0),
+        ],
+    );
+    assert!(app.quit().unwrap());
+}
+
+/// UI-S1: the pills show the folder and the branch of the open repository; Commit counts the changed files (spec
+/// native-toolbar: "Commit shows the number of changed files").
+#[test]
+fn ui_s1_02_pills_and_commit_badge() {
+    let data = temp_dir("layout-pills").unwrap();
+    let (repo, _remote) = TempRepo::demo().unwrap();
+    let mut app = launch(&data);
+    open_demo(&mut app, &repo);
+    let folder = repo.path().file_name().unwrap().to_string_lossy().into_owned();
+    assert_eq!(
+        app.label_of("toolbar-repo").unwrap().as_deref(),
+        Some(folder.as_str())
+    );
+    assert_eq!(app.label_of("toolbar-branch").unwrap().as_deref(), Some("main"));
+    // the demo repository has `src/app.ts` modified and `notes.txt` untracked
+    app.wait_for("the Commit badge reads 2", |nodes| {
+        nodes
+            .iter()
+            .any(|n| n.id == "toolbar-commit-badge" && n.label.as_deref() == Some("2"))
+    })
+    .unwrap();
     assert!(app.quit().unwrap());
 }

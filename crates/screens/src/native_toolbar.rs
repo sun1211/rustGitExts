@@ -1,0 +1,556 @@
+//! The native browse toolbar (Electron `toolbars`, test ids `toolbar-*`): a 52 px strip on the window colour with the sidebar
+//! toggle, repository and branch pills, a framed filter field with four toggles, the Fetch split button, Push, Commit and the
+//! icon buttons. Rectangles come from the reference dump `003-browse-commit-selected.layout.json`; what the dump does not list
+//! (dividers, frame edges) was measured on the reference picture and is named in the comments.
+
+use egui::{Color32, CornerRadius, FontId, Pos2, Rect, Sense, Stroke, Ui, Vec2};
+use gx_contracts::RepoSessionInfo;
+use gx_feature_status::StatusState;
+use gx_kernel::{ReadView, SessionId};
+use gx_ui_kit::fonts::weight_family;
+use gx_ui_kit::theme::design::Design;
+use gx_ui_kit::widgets::a11y::tag;
+use gx_ui_kit::widgets::native::{
+    button_auto_width, native_button_at, split_button, toggle_chip, ChipContent, NativeButton, SplitButton,
+    Tone,
+};
+
+use crate::dashboard::repo_name;
+use crate::Intent;
+
+/// Height of the strip.
+pub const BAR_HEIGHT: f32 = 52.0;
+/// Space reserved at the left for the macOS window buttons (the reference window had them inset into the strip).
+const LEADING_INSET: f32 = 78.0;
+/// Distance of the last icon button from the right edge.
+const TRAILING_INSET: f32 = 14.0;
+/// The padding that makes the pills as wide as in the reference for their texts ("demo-repo" 135, "main" 93).
+const REPO_PAD: f32 = 11.0;
+const BRANCH_PAD: f32 = 8.75;
+
+/// Every element's rectangle in toolbar coordinates (origin = top left of the strip).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Slots {
+    pub bar: Rect,
+    pub toggle_left: Rect,
+    /// x of the 1 px divider after the toggle (rows 8 to 43).
+    pub divider_1: f32,
+    pub repo: Rect,
+    pub branch: Rect,
+    /// The bordered box around the filter field and its four toggles (395 to 693 on the reference).
+    pub search_frame: Rect,
+    pub search: Rect,
+    pub match_case: Rect,
+    pub whole_word: Rect,
+    pub regex: Rect,
+    pub smart: Rect,
+    /// The bordered box around Fetch and its menu arrow (701 to 816 on the reference).
+    pub fetch_frame: Rect,
+    pub fetch: Rect,
+    pub fetch_menu: Rect,
+    pub push: Rect,
+    pub commit: Rect,
+    /// x of the 1 px divider before the icon buttons.
+    pub divider_2: f32,
+    pub refresh: Rect,
+    pub file_explorer: Rect,
+    pub filter: Rect,
+    pub settings: Rect,
+    pub more: Rect,
+}
+
+/// Where everything sits in a strip `width` wide, with pills `repo_width` and `branch_width` wide.
+pub fn slots(width: f32, repo_width: f32, branch_width: f32) -> Slots {
+    let r = |x: f32, y: f32, w: f32, h: f32| Rect::from_min_size(Pos2::new(x, y), Vec2::new(w, h));
+    // 1. Left group, left to right with the reference's gaps.
+    let toggle_left = r(LEADING_INSET, 10.0, 32.0, 32.0);
+    let repo = r(135.0, 11.0, repo_width, 30.0);
+    let branch = r(repo.max.x + 8.0, 11.0, branch_width, 30.0);
+    let search_frame = r(branch.max.x + 24.0, 10.0, 298.0, 32.0);
+    let search = r(search_frame.min.x + 26.0, 11.0, 170.0, 30.0);
+    let match_case = r(search.max.x + 6.0, 15.0, 21.0, 22.0);
+    let whole_word = r(match_case.max.x + 2.0, 15.0, 20.0, 22.0);
+    let regex = r(whole_word.max.x + 2.0, 15.0, 20.0, 22.0);
+    let smart = r(regex.max.x + 2.0, 15.0, 20.0, 22.0);
+    let fetch_frame = r(search_frame.max.x + 8.0, 10.0, 115.0, 32.0);
+    let fetch = r(fetch_frame.min.x + 1.0, 11.0, 87.0, 30.0);
+    let fetch_menu = r(fetch.max.x, 11.0, 26.0, 30.0);
+    let push = r(fetch_frame.max.x + 8.0, 10.0, 85.0, 32.0);
+    let commit = r(push.max.x + 9.0, 10.0, 126.0, 32.0);
+    // 2. Right group, hugging the right edge.
+    let right = width - TRAILING_INSET;
+    let more = r(right - 32.0, 10.0, 32.0, 32.0);
+    let settings = r(more.min.x - 8.0 - 32.0, 10.0, 32.0, 32.0);
+    let filter = r(settings.min.x - 8.0 - 37.0, 10.0, 37.0, 32.0);
+    let file_explorer = r(filter.min.x - 8.0 - 32.0, 10.0, 32.0, 32.0);
+    let refresh = r(file_explorer.min.x - 8.0 - 32.0, 10.0, 32.0, 32.0);
+    Slots {
+        bar: r(0.0, 0.0, width, BAR_HEIGHT),
+        toggle_left,
+        divider_1: 122.0,
+        repo,
+        branch,
+        search_frame,
+        search,
+        match_case,
+        whole_word,
+        regex,
+        smart,
+        fetch_frame,
+        fetch,
+        fetch_menu,
+        push,
+        commit,
+        divider_2: refresh.min.x - 13.0,
+        refresh,
+        file_explorer,
+        filter,
+        settings,
+        more,
+    }
+}
+
+/// The count shown on Commit: the changed files; none changed shows no badge.
+pub fn commit_badge(changed_files: usize) -> Option<u32> {
+    // Why: the badge is a small pill; counts beyond u32 cannot occur in a working tree, saturate rather than wrap.
+    (changed_files > 0).then(|| u32::try_from(changed_files).unwrap_or(u32::MAX))
+}
+
+/// The intents of a toolbar button. The Fetch button fetches (native-toolbar spec: "the Fetch button fetches a commit pushed by
+/// someone else"); Refresh and Push are the classic toolbar's; the rest open popovers or dialogs of later cards.
+pub fn native_intents(test_id: &str, session: SessionId, branch: Option<&str>) -> Vec<Intent> {
+    match test_id {
+        "toolbar-pull" => vec![Intent::Run {
+            id: "remote.fetch".to_owned(),
+            params: serde_json::json!({}),
+            repo: Some(session.0),
+        }],
+        other => crate::toolbar::button_intents(other, session, branch),
+    }
+}
+
+/// UI-only state of the toolbar.
+#[derive(Clone, Debug, Default)]
+pub struct ToolbarState {
+    /// Text in the filter field.
+    pub query: String,
+    pub match_case: bool,
+    pub whole_word: bool,
+    pub regex: bool,
+    pub smart: bool,
+}
+
+/// Draws the toolbar of `session` at the top of `ui`, which must start at the window's top left; also registers the
+/// `browse-window` node over the whole area, as the reference does.
+pub fn native_toolbar(
+    ui: &mut Ui,
+    view: &ReadView<'_>,
+    session: SessionId,
+    state: &mut ToolbarState,
+    out: &mut Vec<Intent>,
+) {
+    let d = Design::of(ui.visuals().dark_mode);
+    // 1. The window root node, then the strip's own rectangle.
+    let window = ui.max_rect();
+    let root = ui.interact(window, ui.id().with("browse-window"), Sense::hover());
+    tag(ui.ctx(), &root, Some("browse-window"));
+    let (bar, bar_response) =
+        ui.allocate_exact_size(Vec2::new(ui.available_width(), BAR_HEIGHT), Sense::hover());
+    tag(ui.ctx(), &bar_response, Some("toolbars"));
+    // 2. What the strip shows.
+    let info = ToolbarInfo::read(view, session);
+    let repo_spec = pill(
+        "folder",
+        &info.repo,
+        13.5,
+        REPO_PAD,
+        Some(d.label_3),
+        "toolbar-repo",
+    );
+    let branch_spec = pill(
+        "git-branch",
+        &info.branch,
+        14.0,
+        BRANCH_PAD,
+        Some(d.branch_local),
+        "toolbar-branch",
+    );
+    let at = slots(
+        bar.width(),
+        button_auto_width(ui, &repo_spec),
+        button_auto_width(ui, &branch_spec),
+    )
+    .translated(bar.min.to_vec2());
+    // 3. Background and the bottom hairline.
+    ui.painter().rect_filled(at.bar, 0.0, d.window);
+    ui.painter().line_segment(
+        [
+            at.bar.left_bottom() + Vec2::new(0.0, -0.5),
+            at.bar.right_bottom() + Vec2::new(0.0, -0.5),
+        ],
+        Stroke::new(1.0_f32, d.separator),
+    );
+    // 4. The elements, left to right.
+    let mut clicked: Vec<&str> = Vec::new();
+    let mut press = |response: egui::Response, id: &'static str| {
+        if response.clicked() {
+            clicked.push(id);
+        }
+    };
+    press(
+        native_button_at(
+            ui,
+            at.toggle_left,
+            &icon_button("panel-left", "toolbar-toggle-left"),
+        ),
+        "toolbar-toggle-left",
+    );
+    divider(ui, &d, at.divider_1, at.bar.min.y + 8.0, at.bar.min.y + 43.0);
+    press(native_button_at(ui, at.repo, &repo_spec), "toolbar-repo");
+    press(native_button_at(ui, at.branch, &branch_spec), "toolbar-branch");
+    draw_search(ui, &d, &at, state);
+    let (fetch, fetch_menu) = split_button(
+        ui,
+        at.fetch_frame,
+        at.fetch,
+        at.fetch_menu,
+        &SplitButton {
+            label: "Fetch",
+            icon: "arrow-down",
+            main_id: "toolbar-pull",
+            menu_id: "toolbar-pull-menu",
+        },
+    );
+    press(fetch, "toolbar-pull");
+    press(fetch_menu, "toolbar-pull-menu");
+    press(
+        native_button_at(
+            ui,
+            at.push,
+            &NativeButton {
+                label: Some("Push"),
+                icon: Some("arrow-up"),
+                font_size: 14.0,
+                height: 32.0,
+                test_id: Some("toolbar-push"),
+                ..Default::default()
+            },
+        ),
+        "toolbar-push",
+    );
+    press(
+        native_button_at(
+            ui,
+            at.commit,
+            &NativeButton {
+                label: Some("Commit"),
+                icon: Some("check"),
+                tone: Tone::Primary,
+                font_size: 14.0,
+                badge: commit_badge(info.changed),
+                test_id: Some("toolbar-commit"),
+                ..Default::default()
+            },
+        ),
+        "toolbar-commit",
+    );
+    divider(ui, &d, at.divider_2, at.bar.min.y + 8.0, at.bar.min.y + 43.0);
+    for (rect, icon, id) in [
+        (at.refresh, "rotate-cw", "toolbar-refresh"),
+        (at.file_explorer, "folder-search", "toolbar-file-explorer"),
+        (at.settings, "settings", "toolbar-settings"),
+        (at.more, "ellipsis", "toolbar-more"),
+    ] {
+        press(native_button_at(ui, rect, &icon_button(icon, id)), id);
+    }
+    press(
+        native_button_at(
+            ui,
+            at.filter,
+            &NativeButton {
+                icon: Some("filter"),
+                width: Some(37.0),
+                test_id: Some("toolbar-filter-options"),
+                ..Default::default()
+            },
+        ),
+        "toolbar-filter-options",
+    );
+    // 5. Each click becomes the intents of its button.
+    for id in clicked {
+        out.extend(native_intents(id, session, info.branch_name.as_deref()));
+    }
+}
+
+/// What the strip needs from the kernel.
+struct ToolbarInfo {
+    /// Folder name of the repository.
+    repo: String,
+    /// Checked-out branch for display.
+    branch: String,
+    /// Checked-out branch, when there is one.
+    branch_name: Option<String>,
+    changed: usize,
+}
+
+impl ToolbarInfo {
+    fn read(view: &ReadView<'_>, session: SessionId) -> Self {
+        let status = view.session::<StatusState>(session);
+        let branch_name = status.and_then(|s| s.branch().map(str::to_owned));
+        Self {
+            repo: view
+                .session::<RepoSessionInfo>(session)
+                .map(|info| repo_name(&info.working_dir))
+                .unwrap_or_default(),
+            branch: branch_name.clone().unwrap_or_else(|| "(no branch)".to_owned()),
+            branch_name,
+            changed: status
+                .and_then(|s| s.snapshot())
+                .map_or(0, |snap| snap.files.len()),
+        }
+    }
+}
+
+/// A repository or branch pill.
+fn pill<'a>(
+    icon: &'a str,
+    text: &'a str,
+    size: f32,
+    pad: f32,
+    icon_color: Option<Color32>,
+    id: &'a str,
+) -> NativeButton<'a> {
+    NativeButton {
+        label: Some(text),
+        icon: Some(icon),
+        trailing_icon: Some("chevron-down"),
+        tone: Tone::Ghost,
+        weight: 600,
+        font_size: size,
+        height: 30.0,
+        padding_x: pad,
+        icon_color,
+        test_id: Some(id),
+        ..Default::default()
+    }
+}
+
+/// A 32 px square icon button.
+fn icon_button<'a>(icon: &'a str, id: &'a str) -> NativeButton<'a> {
+    NativeButton {
+        icon: Some(icon),
+        // The reference draws the settings gear at 18 px, every other icon at 14.
+        icon_size: if id == "toolbar-settings" { 18.0 } else { 14.0 },
+        test_id: Some(id),
+        ..Default::default()
+    }
+}
+
+/// A 1 px vertical divider at `x` from `top` to `bottom`.
+fn divider(ui: &Ui, d: &Design, x: f32, top: f32, bottom: f32) {
+    ui.painter().line_segment(
+        [Pos2::new(x + 0.5, top), Pos2::new(x + 0.5, bottom)],
+        Stroke::new(1.0_f32, d.separator),
+    );
+}
+
+/// The framed filter field: funnel icon, the text input, and the four toggles.
+fn draw_search(ui: &mut Ui, d: &Design, at: &Slots, state: &mut ToolbarState) {
+    let radius = CornerRadius::same(gx_ui_kit::theme::design::RADIUS_CONTROL);
+    ui.painter().rect_filled(at.search_frame, radius, d.control);
+    ui.painter().rect_stroke(
+        at.search_frame,
+        radius,
+        Stroke::new(1.0_f32, d.separator_strong),
+        egui::StrokeKind::Inside,
+    );
+    if let Some(image) = gx_ui_kit::icons::image("filter", 14.0, d.label_3) {
+        image.paint_at(
+            ui,
+            Rect::from_min_size(
+                Pos2::new(at.search_frame.min.x + 10.0, at.search.center().y - 7.0),
+                Vec2::splat(14.0),
+            ),
+        );
+    }
+    let edit = egui::TextEdit::singleline(&mut state.query)
+        .frame(false)
+        .hint_text(egui::RichText::new("Filter commits, files…").color(d.label_3))
+        .font(FontId::new(13.0, weight_family(400)))
+        .margin(egui::Margin::ZERO)
+        .vertical_align(egui::Align::Center);
+    // Why: a child UI keeps the parent's cursor where it is; the toolbar places everything by rectangle.
+    let mut child = ui.new_child(egui::UiBuilder::new().max_rect(at.search));
+    let response = child.add_sized(at.search.size(), edit);
+    tag(ui.ctx(), &response, Some("toolbar-search"));
+    for (rect, content, on, id, flag) in [
+        (
+            at.match_case,
+            ChipContent::Text("Aa"),
+            state.match_case,
+            "toolbar-match-case",
+            0,
+        ),
+        (
+            at.whole_word,
+            ChipContent::Text("ab"),
+            state.whole_word,
+            "toolbar-whole-word",
+            1,
+        ),
+        (at.regex, ChipContent::Text(".*"), state.regex, "toolbar-regex", 2),
+        (
+            at.smart,
+            ChipContent::Icon("sparkle-solid"),
+            state.smart,
+            "toolbar-smart",
+            3,
+        ),
+    ] {
+        if toggle_chip(ui, rect, content, on, id).clicked() {
+            match flag {
+                0 => state.match_case = !state.match_case,
+                1 => state.whole_word = !state.whole_word,
+                2 => state.regex = !state.regex,
+                _ => state.smart = !state.smart,
+            }
+        }
+    }
+}
+
+impl Slots {
+    /// Every rectangle and divider moved by `by`.
+    fn translated(mut self, by: Vec2) -> Self {
+        for rect in [
+            &mut self.bar,
+            &mut self.toggle_left,
+            &mut self.repo,
+            &mut self.branch,
+            &mut self.search_frame,
+            &mut self.search,
+            &mut self.match_case,
+            &mut self.whole_word,
+            &mut self.regex,
+            &mut self.smart,
+            &mut self.fetch_frame,
+            &mut self.fetch,
+            &mut self.fetch_menu,
+            &mut self.push,
+            &mut self.commit,
+            &mut self.refresh,
+            &mut self.file_explorer,
+            &mut self.filter,
+            &mut self.settings,
+            &mut self.more,
+        ] {
+            *rect = rect.translate(by);
+        }
+        self.divider_1 += by.x;
+        self.divider_2 += by.x;
+        self
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use egui::Rect;
+    use serde_json::Value;
+
+    /// Rect `[x, y, w, h]` of a test id in the reference dump (the spec).
+    fn reference(id: &str) -> [f32; 4] {
+        let path = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../docs/plan/05-rust-migration/parity/electron-native/003-browse-commit-selected.layout.json"
+        );
+        let dump: Vec<Value> =
+            serde_json::from_str(&std::fs::read_to_string(path).expect("dump")).expect("json");
+        let row = dump
+            .iter()
+            .find(|e| e["testid"] == id)
+            .unwrap_or_else(|| panic!("{id} is not in the reference"));
+        ["x", "y", "w", "h"].map(|k| row[k].as_f64().expect("number") as f32)
+    }
+
+    fn xywh(r: Rect) -> [f32; 4] {
+        [r.min.x, r.min.y, r.width(), r.height()]
+    }
+
+    /// Spec: at 1280 px, with pills as wide as in the picture (repo 135, branch 93), every element sits where Electron puts it.
+    #[test]
+    fn every_slot_equals_its_rect_in_the_reference() {
+        let s = slots(1280.0, 135.0, 93.0);
+        let cases = [
+            ("toolbars", s.bar),
+            ("toolbar-toggle-left", s.toggle_left),
+            ("toolbar-repo", s.repo),
+            ("toolbar-branch", s.branch),
+            ("toolbar-search", s.search),
+            ("toolbar-match-case", s.match_case),
+            ("toolbar-whole-word", s.whole_word),
+            ("toolbar-regex", s.regex),
+            ("toolbar-smart", s.smart),
+            ("toolbar-pull", s.fetch),
+            ("toolbar-pull-menu", s.fetch_menu),
+            ("toolbar-push", s.push),
+            ("toolbar-commit", s.commit),
+            ("toolbar-refresh", s.refresh),
+            ("toolbar-file-explorer", s.file_explorer),
+            ("toolbar-filter-options", s.filter),
+            ("toolbar-settings", s.settings),
+            ("toolbar-more", s.more),
+        ];
+        for (id, got) in cases {
+            assert_eq!(xywh(got), reference(id), "{id}");
+        }
+    }
+
+    /// The icon buttons keep their distance from the right edge when the window grows; the left group does not move.
+    #[test]
+    fn the_right_group_hugs_the_right_edge() {
+        let narrow = slots(1280.0, 135.0, 93.0);
+        let wide = slots(1600.0, 135.0, 93.0);
+        assert_eq!(wide.more.max.x, 1600.0 - 14.0);
+        assert_eq!(wide.refresh.min.x - narrow.refresh.min.x, 320.0);
+        assert_eq!(wide.commit, narrow.commit);
+        assert_eq!(wide.bar.width(), 1600.0);
+    }
+
+    /// Spec (native-toolbar e2e): Commit shows the number of changed files; none changed shows no badge.
+    #[test]
+    fn the_commit_badge_counts_changed_files() {
+        assert_eq!(commit_badge(0), None);
+        assert_eq!(commit_badge(2), Some(2));
+    }
+
+    /// Spec (native-toolbar e2e): the Fetch button fetches; Refresh reloads history and status; Push sends the branch.
+    #[test]
+    fn buttons_map_to_the_commands_of_the_spec() {
+        let session = gx_kernel::SessionId(7);
+        let on_repo = |id: &str, params: serde_json::Value| crate::Intent::Run {
+            id: id.into(),
+            params,
+            repo: Some(7),
+        };
+        assert_eq!(
+            native_intents("toolbar-pull", session, Some("main")),
+            vec![on_repo("remote.fetch", serde_json::json!({}))]
+        );
+        assert_eq!(
+            native_intents("toolbar-refresh", session, None),
+            vec![
+                on_repo("revisions.load", serde_json::json!({ "filter": {} })),
+                on_repo("status.refresh", serde_json::json!({})),
+            ]
+        );
+        assert_eq!(
+            native_intents("toolbar-push", session, Some("main")),
+            vec![on_repo(
+                "remote.push",
+                serde_json::json!({ "remote": "origin", "fromBranch": "main" })
+            )]
+        );
+        // Settings, the pills and the rest open popovers or dialogs of later cards: no command yet.
+        assert!(native_intents("toolbar-settings", session, None).is_empty());
+    }
+}

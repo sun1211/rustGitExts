@@ -199,7 +199,8 @@ fn browse_requests_history_once_then_lists_the_subjects_newest_first() {
             let mut guard = kernel.lock().unwrap();
             let mut out = Vec::new();
             browse(ui, &guard.kernel.view(), session, state, &mut out);
-            // the app would dispatch these; do the same so the page loads
+            // the app would dispatch these; do the same so the page loads. This kernel has no status feature, so only
+            // the history request is dispatched (the status request is checked in its own test).
             for intent in out {
                 if let Intent::Run {
                     id,
@@ -207,6 +208,9 @@ fn browse_requests_history_once_then_lists_the_subjects_newest_first() {
                     repo: Some(r),
                 } = intent
                 {
+                    if id != "revisions.load" {
+                        continue;
+                    }
                     *requested.lock().unwrap() += 1;
                     guard
                         .kernel
@@ -244,4 +248,32 @@ fn browse_requests_history_once_then_lists_the_subjects_newest_first() {
     nodes.sort_by(|a, b| a.0.total_cmp(&b.0));
     let subjects: Vec<_> = nodes.into_iter().map(|(_, l)| l).collect();
     assert_eq!(subjects, ["third", "second", "first"]);
+}
+
+/// The browse window asks once for the history and once for the status (the toolbar's branch and Commit count need it);
+/// drawing again asks for neither.
+#[test]
+fn browse_requests_history_and_status_once_per_session() {
+    let k = TestKernel::builder().build().unwrap();
+    let kernel = Arc::new(Mutex::new(k));
+    let asked: Arc<Mutex<Vec<String>>> = Arc::default();
+    let mut harness = Harness::new_ui_state(
+        with_kit(|ui, state: &mut BrowseState| {
+            let guard = kernel.lock().unwrap();
+            let mut out = Vec::new();
+            browse(ui, &guard.kernel.view(), gx_kernel::SessionId(1), state, &mut out);
+            for intent in out {
+                if let Intent::Run { id, .. } = intent {
+                    asked.lock().unwrap().push(id);
+                }
+            }
+        }),
+        BrowseState::default(),
+    );
+    harness.run();
+    harness.run();
+    assert_eq!(
+        asked.lock().unwrap().as_slice(),
+        ["revisions.load", "status.refresh"]
+    );
 }

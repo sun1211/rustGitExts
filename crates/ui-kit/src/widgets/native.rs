@@ -7,7 +7,7 @@ use egui::{Color32, CornerRadius, FontId, Rect, Response, Sense, Stroke, Ui, Vec
 use super::a11y::{name, tag};
 use crate::fonts::weight_family;
 use crate::icons;
-use crate::theme::design::{token_rgba, Design, RADIUS_CARD, RADIUS_CONTROL};
+use crate::theme::design::{css_color, token_rgba, Design, RADIUS_CARD, RADIUS_CONTROL};
 use crate::theme::Rgba;
 
 /// Button looks of the design system.
@@ -17,6 +17,8 @@ pub enum Tone {
     Default,
     /// Accent fill (`.btn.primary`).
     Primary,
+    /// No fill and no border until hovered (the toolbar's repository and branch pills).
+    Ghost,
 }
 
 /// The three colours a button is drawn with.
@@ -51,6 +53,7 @@ pub fn button_colors(
     let (mut fill, stroke, text) = match tone {
         Tone::Default => (d.control, d.separator_strong, d.label),
         Tone::Primary => (d.accent, d.accent, d.on_accent),
+        Tone::Ghost => (Color32::TRANSPARENT, Color32::TRANSPARENT, d.label),
     };
     // 2. Hover and pressed: the primary darkens; the others get the translucent control layers over their fill.
     if tone == Tone::Primary {
@@ -58,9 +61,10 @@ pub fn button_colors(
             fill = d.accent_strong;
         }
     } else if pressed || hovered {
-        // The translucent layer lies over the button's own fill, or over the page where the button has none.
+        // The translucent layer lies over the button's own fill, or over the window colour where the button has none
+        // (a ghost button sits on the toolbar, which is the window colour).
         let base = if fill == Color32::TRANSPARENT {
-            d.content
+            d.window
         } else {
             fill
         };
@@ -76,6 +80,27 @@ pub fn button_colors(
     // 3. A disabled button keeps its shape and loses its ink.
     let text = if enabled { text } else { d.label_3 };
     ButtonColors { fill, stroke, text }
+}
+
+/// The shadow under a button: `--shadow-1` (`0 1px 2px rgba(20,20,22,.08)`) for the white buttons, an accent glow for the
+/// primary one, none for a ghost. Measured on the reference toolbar: white buttons shade 1 px above and 3 px below, the
+/// primary one 2 px above and 4 px below.
+pub fn button_shadow(d: &Design, tone: Tone) -> Option<egui::Shadow> {
+    match tone {
+        Tone::Default => Some(egui::Shadow {
+            offset: [0, 1],
+            blur: 2,
+            spread: 0,
+            color: css_color(20, 20, 22, 0.08),
+        }),
+        Tone::Primary => Some(egui::Shadow {
+            offset: [0, 1],
+            blur: 6,
+            spread: 0,
+            color: css_color(d.accent.r(), d.accent.g(), d.accent.b(), 0.3),
+        }),
+        Tone::Ghost => None,
+    }
 }
 
 /// Where a button puts its icon and label.
@@ -111,6 +136,14 @@ pub struct NativeButton<'a> {
     /// Font size of the label in points (13 in toolbars, 14 on the dashboard).
     pub font_size: f32,
     pub align: ContentAlign,
+    /// Horizontal padding of a centred button that sizes to its content.
+    pub padding_x: f32,
+    /// Size of the leading icon (the reference draws the settings gear at 18).
+    pub icon_size: f32,
+    /// A small icon after the label (the pills' chevron).
+    pub trailing_icon: Option<&'a str>,
+    /// Colour of the leading icon when it is not the text colour (the branch pill's green).
+    pub icon_color: Option<Color32>,
     /// A count drawn as a pill after the label (the Commit button's changed-files count).
     pub badge: Option<u32>,
     pub enabled: bool,
@@ -128,6 +161,10 @@ impl Default for NativeButton<'_> {
             weight: 500,
             font_size: 13.0,
             align: ContentAlign::Center,
+            padding_x: PADDING_X,
+            icon_size: ICON_SIZE,
+            trailing_icon: None,
+            icon_color: None,
             badge: None,
             enabled: true,
             test_id: None,
@@ -141,102 +178,351 @@ pub const TEXT_NUDGE_Y: f32 = -1.0;
 
 /// Width of an icon in a button.
 pub const ICON_SIZE: f32 = 14.0;
+/// Size of an icon drawn inside a toggle chip (the reference's ✦ is 7 px of ink).
+const CHIP_ICON_SIZE: f32 = 9.0;
+/// Size of the trailing chevron.
+const TRAILING_ICON_SIZE: f32 = 12.0;
 /// Space between an icon and the label.
 const ICON_GAP: f32 = 8.0;
 /// Horizontal padding of a button with a label.
 const PADDING_X: f32 = 12.0;
+/// White over the button's own fill for the count pill: measured on the reference (accent (9,105,218) becomes (77,146,228)).
+const BADGE_ALPHA: f32 = 0.275;
+/// Horizontal padding of the count pill inside a button.
+const BADGE_PADDING: f32 = 10.0;
 /// Distance from the left edge to the content of a start-aligned button (reference: icon at x + 16).
 const START_PADDING: f32 = 16.0;
 
-/// Draws a button; the response is clicked when the user pressed it.
-pub fn native_button(ui: &mut Ui, spec: &NativeButton<'_>) -> Response {
-    let d = Design::of(ui.visuals().dark_mode);
+/// The laid-out pieces of a button's content.
+struct Content {
+    label: Option<std::sync::Arc<egui::Galley>>,
+    badge: Option<std::sync::Arc<egui::Galley>>,
+    /// Width of icon + label + trailing icon + badge with their gaps.
+    width: f32,
+}
+
+/// Lays out the text of `spec` and sums the content width.
+fn measure(ui: &Ui, spec: &NativeButton<'_>) -> Content {
     let font = FontId::new(spec.font_size, weight_family(spec.weight));
-    // 1. Lay the label out first: the auto width needs it.
-    let galley = spec.label.map(|text| {
+    // Why: the placeholder colour makes the painter use the tone's ink given at paint time; a colour baked in here would
+    // show dark text on the primary button.
+    let label = spec.label.map(|text| {
         ui.painter()
-            .layout_no_wrap(text.to_owned(), font.clone(), d.label)
+            .layout_no_wrap(text.to_owned(), font, Color32::PLACEHOLDER)
     });
-    let badge_galley = spec.badge.map(|n| {
-        ui.painter()
-            .layout_no_wrap(n.to_string(), FontId::new(11.0, weight_family(600)), d.on_accent)
+    let badge = spec.badge.map(|n| {
+        ui.painter().layout_no_wrap(
+            n.to_string(),
+            FontId::new(11.0, weight_family(600)),
+            Color32::PLACEHOLDER,
+        )
     });
-    let content_width = spec.icon.map_or(0.0, |_| ICON_SIZE)
-        + galley.as_ref().map_or(0.0, |g| {
-            g.size().x + if spec.icon.is_some() { ICON_GAP } else { 0.0 }
-        })
-        + badge_galley
-            .as_ref()
-            .map_or(0.0, |g| g.size().x + 14.0 + ICON_GAP);
-    // 2. An icon-only button is square; a labelled one pads its content.
-    let auto = if spec.label.is_some() {
-        content_width + 2.0 * PADDING_X
-    } else {
-        spec.height
-    };
-    let size = Vec2::new(spec.width.unwrap_or(auto), spec.height);
+    // 1. Parts in order: icon, label, trailing icon, badge; a gap between neighbours.
+    let mut parts = Vec::new();
+    if spec.icon.is_some() {
+        parts.push(spec.icon_size);
+    }
+    if let Some(label) = &label {
+        parts.push(label.size().x);
+    }
+    if spec.trailing_icon.is_some() {
+        parts.push(TRAILING_ICON_SIZE);
+    }
+    if let Some(badge) = &badge {
+        parts.push(badge.size().x + BADGE_PADDING);
+    }
+    let gaps = parts.len().saturating_sub(1) as f32 * ICON_GAP;
+    Content {
+        width: parts.iter().sum::<f32>() + gaps,
+        label,
+        badge,
+    }
+}
+
+/// The width a button of `spec` takes when it is not given one: content + padding (an icon-only button is square).
+pub fn button_auto_width(ui: &Ui, spec: &NativeButton<'_>) -> f32 {
+    if spec.label.is_none() && spec.trailing_icon.is_none() {
+        return spec.height;
+    }
+    measure(ui, spec).width + 2.0 * spec.padding_x
+}
+
+/// Draws a button in the layout flow; the response is clicked when the user pressed it.
+pub fn native_button(ui: &mut Ui, spec: &NativeButton<'_>) -> Response {
+    let width = spec.width.unwrap_or_else(|| button_auto_width(ui, spec));
     let sense = if spec.enabled {
         Sense::click()
     } else {
         Sense::hover()
     };
-    let (rect, response) = ui.allocate_exact_size(size, sense);
-    tag(ui.ctx(), &response, spec.test_id);
+    let (rect, response) = ui.allocate_exact_size(Vec2::new(width, spec.height), sense);
+    paint_button(ui, rect, &response, spec);
+    response
+}
+
+/// Draws a button at an exact rectangle (the toolbar places every element by the reference's coordinates).
+pub fn native_button_at(ui: &mut Ui, rect: Rect, spec: &NativeButton<'_>) -> Response {
+    let sense = if spec.enabled {
+        Sense::click()
+    } else {
+        Sense::hover()
+    };
+    // Why: a button without a test id still needs a stable id; the label or icon names it, the rect position separates twins.
+    let salt = (spec.test_id, spec.label, spec.icon, rect.min.x as i32);
+    let response = ui.interact(rect, ui.id().with(("native-button", salt)), sense);
+    paint_button(ui, rect, &response, spec);
+    response
+}
+
+/// Paints the shadow, background and content of a button into `rect` and records its test id and name.
+fn paint_button(ui: &mut Ui, rect: Rect, response: &Response, spec: &NativeButton<'_>) {
+    let d = Design::of(ui.visuals().dark_mode);
+    tag(ui.ctx(), response, spec.test_id);
     if let Some(label) = spec.label {
-        name(ui.ctx(), &response, label);
+        name(ui.ctx(), response, label);
     }
-    // 3. Paint: background, then icon + label centred as one group.
-    if ui.is_rect_visible(rect) {
-        let colors = button_colors(
-            &d,
-            ui.visuals().dark_mode,
-            spec.tone,
-            response.hovered(),
-            response.is_pointer_button_down_on(),
-            spec.enabled,
+    if !ui.is_rect_visible(rect) {
+        return;
+    }
+    let content = measure(ui, spec);
+    let colors = button_colors(
+        &d,
+        ui.visuals().dark_mode,
+        spec.tone,
+        response.hovered(),
+        response.is_pointer_button_down_on(),
+        spec.enabled,
+    );
+    let radius = CornerRadius::same(RADIUS_CONTROL);
+    // 1. Shadow, fill, border.
+    if let Some(shadow) = button_shadow(&d, spec.tone) {
+        ui.painter().add(shadow.as_shape(rect, radius));
+    }
+    ui.painter().rect_filled(rect, radius, colors.fill);
+    if colors.stroke != Color32::TRANSPARENT {
+        ui.painter().rect_stroke(
+            rect,
+            radius,
+            Stroke::new(1.0_f32, colors.stroke),
+            egui::StrokeKind::Inside,
         );
-        let radius = CornerRadius::same(RADIUS_CONTROL);
-        ui.painter().rect_filled(rect, radius, colors.fill);
-        if colors.stroke != Color32::TRANSPARENT {
-            ui.painter().rect_stroke(
-                rect,
-                radius,
-                Stroke::new(1.0_f32, colors.stroke),
-                egui::StrokeKind::Inside,
-            );
-        }
-        let mut x = content_origin(rect, content_width, spec.align);
-        if let Some(icon) = spec.icon {
-            let icon_rect = Rect::from_min_size(
-                egui::pos2(x, rect.center().y - ICON_SIZE / 2.0),
-                Vec2::splat(ICON_SIZE),
-            );
-            if let Some(image) = icons::image(icon, ICON_SIZE, colors.text) {
-                image.paint_at(ui, icon_rect);
+    }
+    // 2. Content: icon, label, trailing icon, badge, left to right.
+    let mut x = content_origin(rect, content.width, spec.align);
+    let cy = rect.center().y;
+    if let Some(icon) = spec.icon {
+        paint_icon(
+            ui,
+            icon,
+            egui::pos2(x, cy),
+            spec.icon_size,
+            spec.icon_color.unwrap_or(colors.text),
+        );
+        x += spec.icon_size + ICON_GAP;
+    }
+    if let Some(galley) = content.label {
+        let width = galley.size().x;
+        let pos = egui::pos2(x, cy - galley.size().y / 2.0 + TEXT_NUDGE_Y);
+        ui.painter().galley(pos, galley, colors.text);
+        x += width + ICON_GAP;
+    }
+    if let Some(icon) = spec.trailing_icon {
+        paint_icon(ui, icon, egui::pos2(x, cy), TRAILING_ICON_SIZE, d.label_3);
+        x += TRAILING_ICON_SIZE + ICON_GAP;
+    }
+    if let Some(badge) = content.badge {
+        let pill = Rect::from_min_size(
+            egui::pos2(x, cy - 8.0),
+            Vec2::new(badge.size().x + BADGE_PADDING, 16.0),
+        );
+        // The count is its own node so tests (and screen readers) can read it: `<test id>-badge`.
+        if let Some(test_id) = spec.test_id {
+            let count = ui.interact(pill, response.id.with("badge"), Sense::hover());
+            tag(ui.ctx(), &count, Some(&format!("{test_id}-badge")));
+            if let Some(n) = spec.badge {
+                name(ui.ctx(), &count, &n.to_string());
             }
-            x += ICON_SIZE + if galley.is_some() { ICON_GAP } else { 0.0 };
         }
-        if let Some(galley) = galley {
-            let pos = egui::pos2(x, rect.center().y - galley.size().y / 2.0 + TEXT_NUDGE_Y);
-            let width = galley.size().x;
-            ui.painter().galley(pos, galley, colors.text);
-            x += width + ICON_GAP;
-        }
-        if let Some(badge) = badge_galley {
-            let pill = Rect::from_min_size(
-                egui::pos2(x, rect.center().y - 8.0),
-                Vec2::new(badge.size().x + 10.0, 16.0),
+        ui.painter()
+            .rect_filled(pill, CornerRadius::same(8), css_color(255, 255, 255, BADGE_ALPHA));
+        ui.painter().galley(
+            egui::pos2(
+                pill.min.x + BADGE_PADDING / 2.0,
+                cy - badge.size().y / 2.0 + TEXT_NUDGE_Y,
+            ),
+            badge,
+            colors.text,
+        );
+    }
+}
+
+/// Draws icon `name` with its left edge at `left_centre.x`, centred on `left_centre.y`; an unknown name draws nothing.
+fn paint_icon(ui: &Ui, name: &str, left_centre: egui::Pos2, size: f32, tint: Color32) {
+    if let Some(image) = icons::image(name, size, tint) {
+        let rect = Rect::from_min_size(
+            egui::pos2(left_centre.x, left_centre.y - size / 2.0),
+            Vec2::splat(size),
+        );
+        image.paint_at(ui, rect);
+    }
+}
+
+/// What a toggle chip shows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ChipContent<'a> {
+    Text(&'a str),
+    Icon(&'a str),
+}
+
+/// Fill and ink of a toggle chip (`Aa`, `ab`, `.*` in the filter field): quiet until hovered, accent tint when on.
+pub fn chip_colors(d: &Design, dark: bool, on: bool, hovered: bool) -> (Color32, Color32) {
+    // 1. On: the accent tint over the field's white, ink in the accent.
+    if on {
+        let tint = token_rgba(dark, "accent-tint").map_or(d.accent_tint, |t| over(d.control, t));
+        return (tint, d.accent);
+    }
+    // 2. Off and hovered: the hover layer over white; otherwise nothing.
+    if hovered {
+        let layer = token_rgba(dark, "control-hover").map_or(Color32::TRANSPARENT, |t| over(d.control, t));
+        return (layer, d.label_2);
+    }
+    (Color32::TRANSPARENT, d.label_2)
+}
+
+/// A small toggle button at an exact rectangle; the response is clicked when pressed, `on` is the caller's state.
+pub fn toggle_chip(ui: &mut Ui, rect: Rect, content: ChipContent<'_>, on: bool, test_id: &str) -> Response {
+    let d = Design::of(ui.visuals().dark_mode);
+    let response = ui.interact(rect, ui.id().with(("chip", test_id)), Sense::click());
+    tag(ui.ctx(), &response, Some(test_id));
+    if !ui.is_rect_visible(rect) {
+        return response;
+    }
+    let (fill, ink) = chip_colors(&d, ui.visuals().dark_mode, on, response.hovered());
+    ui.painter().rect_filled(rect, CornerRadius::same(4), fill);
+    match content {
+        ChipContent::Text(text) => {
+            let galley =
+                ui.painter()
+                    .layout_no_wrap(text.to_owned(), FontId::new(12.0, weight_family(500)), ink);
+            let pos = egui::pos2(
+                rect.center().x - galley.size().x / 2.0,
+                rect.center().y - galley.size().y / 2.0 + TEXT_NUDGE_Y,
             );
-            ui.painter()
-                .rect_filled(pill, CornerRadius::same(8), Color32::from_white_alpha(56));
-            ui.painter().galley(
-                egui::pos2(pill.min.x + 5.0, pill.center().y - badge.size().y / 2.0),
-                badge,
-                colors.text,
+            ui.painter().galley(pos, galley, ink);
+        }
+        ChipContent::Icon(icon) => {
+            paint_icon(
+                ui,
+                icon,
+                egui::pos2(rect.center().x - CHIP_ICON_SIZE / 2.0, rect.center().y),
+                CHIP_ICON_SIZE,
+                ink,
             );
         }
     }
     response
+}
+
+/// Everything a split button (main action + menu arrow in one frame) draws from.
+#[derive(Clone, Debug)]
+pub struct SplitButton<'a> {
+    pub label: &'a str,
+    pub icon: &'a str,
+    pub main_id: &'a str,
+    pub menu_id: &'a str,
+}
+
+/// A white framed pair of buttons: `main` (icon + label) and `menu` (a chevron), with a short divider between them.
+/// `frame` is the outer box; returns the responses of the main and the menu half.
+pub fn split_button(
+    ui: &mut Ui,
+    frame: Rect,
+    main: Rect,
+    menu: Rect,
+    spec: &SplitButton<'_>,
+) -> (Response, Response) {
+    let d = Design::of(ui.visuals().dark_mode);
+    let dark = ui.visuals().dark_mode;
+    let main_response = ui.interact(main, ui.id().with(("split", spec.main_id)), Sense::click());
+    let menu_response = ui.interact(menu, ui.id().with(("split", spec.menu_id)), Sense::click());
+    tag(ui.ctx(), &main_response, Some(spec.main_id));
+    name(ui.ctx(), &main_response, spec.label);
+    tag(ui.ctx(), &menu_response, Some(spec.menu_id));
+    if !ui.is_rect_visible(frame) {
+        return (main_response, menu_response);
+    }
+    let radius = CornerRadius::same(RADIUS_CONTROL);
+    // 1. Shadow, white fill, border: one frame around both halves.
+    if let Some(shadow) = button_shadow(&d, Tone::Default) {
+        ui.painter().add(shadow.as_shape(frame, radius));
+    }
+    ui.painter().rect_filled(frame, radius, d.control);
+    // 2. The hovered half gets the hover layer, rounded on the frame's outer corners only.
+    let halves = [
+        (
+            &main_response,
+            main,
+            CornerRadius {
+                nw: RADIUS_CONTROL,
+                sw: RADIUS_CONTROL,
+                ne: 0,
+                se: 0,
+            },
+        ),
+        (
+            &menu_response,
+            menu,
+            CornerRadius {
+                nw: 0,
+                sw: 0,
+                ne: RADIUS_CONTROL,
+                se: RADIUS_CONTROL,
+            },
+        ),
+    ];
+    for (response, rect, corners) in halves {
+        if response.hovered() {
+            if let Some(layer) = token_rgba(dark, "control-hover") {
+                ui.painter().rect_filled(rect, corners, over(d.control, layer));
+            }
+        }
+    }
+    ui.painter().rect_stroke(
+        frame,
+        radius,
+        Stroke::new(1.0_f32, d.separator_strong),
+        egui::StrokeKind::Inside,
+    );
+    // 3. The short divider (5 px in from the top, 6 px from the bottom on the reference).
+    ui.painter().line_segment(
+        [
+            egui::pos2(menu.min.x + 0.5, frame.min.y + 5.0),
+            egui::pos2(menu.min.x + 0.5, frame.max.y - 6.0),
+        ],
+        Stroke::new(1.0_f32, d.separator_strong),
+    );
+    // 4. Main content: icon + label centred in the main half; the chevron centred in the menu half.
+    let font = FontId::new(14.0, weight_family(500));
+    let galley = ui.painter().layout_no_wrap(spec.label.to_owned(), font, d.label);
+    let width = ICON_SIZE + ICON_GAP + galley.size().x;
+    let x = main.center().x - width / 2.0;
+    paint_icon(ui, spec.icon, egui::pos2(x, main.center().y), ICON_SIZE, d.label);
+    ui.painter().galley(
+        egui::pos2(
+            x + ICON_SIZE + ICON_GAP,
+            main.center().y - galley.size().y / 2.0 + TEXT_NUDGE_Y,
+        ),
+        galley,
+        d.label,
+    );
+    paint_icon(
+        ui,
+        "chevron-down",
+        egui::pos2(menu.center().x - TRAILING_ICON_SIZE / 2.0, menu.center().y),
+        TRAILING_ICON_SIZE,
+        d.label_3,
+    );
+    (main_response, menu_response)
 }
 
 /// Typographic spec of a label.
@@ -296,7 +582,7 @@ pub fn card_frame(d: &Design) -> egui::Frame {
             offset: [0, 1],
             blur: 2,
             spread: 0,
-            color: Color32::from_black_alpha(20),
+            color: css_color(20, 20, 22, 0.08),
         })
 }
 
@@ -517,5 +803,132 @@ mod tests {
         assert_eq!(content_origin(rect, 140.0, ContentAlign::Center), 1049.0);
         // content wider than the button never starts left of it
         assert_eq!(content_origin(rect, 400.0, ContentAlign::Center), 1019.0);
+    }
+
+    /// A ghost button (the toolbar pills) has no fill and no border at rest; hovered it shows the hover layer over the window
+    /// colour #f6f8fa: channel = c * .95 + ink * .05 = (235, 237, 240).
+    #[test]
+    fn ghost_has_no_fill_until_hovered() {
+        let rest = button_colors(&light(), false, Tone::Ghost, false, false, true);
+        assert_eq!(rest.fill, Color32::TRANSPARENT);
+        assert_eq!(rest.stroke, Color32::TRANSPARENT);
+        let hover = button_colors(&light(), false, Tone::Ghost, true, false, true);
+        assert_eq!(hover.fill, Color32::from_rgb(235, 237, 240));
+    }
+
+    /// Reference toolbar: white buttons throw a 2 px shadow, the primary one a larger accent glow, a ghost none.
+    #[test]
+    fn shadows_by_tone() {
+        let d = light();
+        assert_eq!(
+            button_shadow(&d, Tone::Default).map(|s| (s.offset, s.blur)),
+            Some(([0, 1], 2))
+        );
+        assert_eq!(
+            button_shadow(&d, Tone::Primary).map(|s| (s.offset, s.blur)),
+            Some(([0, 1], 6))
+        );
+        assert_eq!(button_shadow(&d, Tone::Ghost), None);
+    }
+
+    /// The reference's chips (`Aa`, `ab`, `.*`) are drawn in `rgba(31,35,40,.74)` = `--label-2`; on turns them accent.
+    #[test]
+    fn chip_colours() {
+        let d = light();
+        let (fill, ink) = chip_colors(&d, false, false, false);
+        assert_eq!((fill, ink), (Color32::TRANSPARENT, d.label_2));
+        // the token itself is rgba(31,35,40,.74) (the reference's chip colour); its alpha byte is 189
+        let token = token_rgba(false, "label-2").expect("label-2");
+        assert_eq!((token.r, token.g, token.b, d.label_2.a()), (31, 35, 40, 189));
+        assert!((token.a - 0.74).abs() < 1e-6);
+        let (on_fill, on_ink) = chip_colors(&d, false, true, false);
+        assert_eq!(on_ink, d.accent);
+        assert_ne!(on_fill, Color32::TRANSPARENT);
+    }
+
+    /// A split button answers for two rectangles: the main action and the menu arrow.
+    #[test]
+    fn split_button_has_two_hit_areas() {
+        let ctx = egui::Context::default();
+        crate::fonts::install(&ctx);
+        crate::icons::install(&ctx);
+        let (mut main_rect, mut menu_rect) = (Rect::NOTHING, Rect::NOTHING);
+        let frame = Rect::from_min_size(egui::pos2(701.0, 10.0), Vec2::new(116.0, 32.0));
+        let main = Rect::from_min_size(egui::pos2(702.0, 11.0), Vec2::new(87.0, 30.0));
+        let menu = Rect::from_min_size(egui::pos2(789.0, 11.0), Vec2::new(26.0, 30.0));
+        let _ = ctx.run(Default::default(), |ctx| {
+            egui::CentralPanel::default().show(ctx, |ui| {
+                let (a, b) = split_button(
+                    ui,
+                    frame,
+                    main,
+                    menu,
+                    &SplitButton {
+                        label: "Fetch",
+                        icon: "arrow-down",
+                        main_id: "m",
+                        menu_id: "n",
+                    },
+                );
+                (main_rect, menu_rect) = (a.rect, b.rect);
+            });
+        });
+        assert_eq!((main_rect, menu_rect), (main, menu));
+    }
+
+    /// Reference picture: the primary button's label is white. The label must be laid out with the placeholder colour so the
+    /// painter applies the tone's ink at paint time; a colour fixed at layout time showed dark text on the blue button.
+    #[test]
+    fn the_primary_button_draws_its_label_in_the_ink_of_its_tone() {
+        let ctx = egui::Context::default();
+        crate::fonts::install(&ctx);
+        crate::icons::install(&ctx);
+        let run = |ctx: &egui::Context| {
+            ctx.run(Default::default(), |ctx| {
+                egui::CentralPanel::default().show(ctx, |ui| {
+                    native_button(
+                        ui,
+                        &NativeButton {
+                            label: Some("Commit"),
+                            tone: Tone::Primary,
+                            ..Default::default()
+                        },
+                    );
+                });
+            })
+        };
+        // Fonts apply one frame after they are installed.
+        let _ = run(&ctx);
+        let output = run(&ctx);
+        let text = output
+            .shapes
+            .iter()
+            .find_map(|clipped| match &clipped.shape {
+                egui::Shape::Text(t) if t.galley.text() == "Commit" => Some(t.clone()),
+                _ => None,
+            })
+            .expect("the label is drawn");
+        assert_eq!(text.fallback_color, Color32::WHITE, "ink of the primary tone");
+        assert_eq!(
+            text.galley.job.sections[0].format.color,
+            Color32::PLACEHOLDER,
+            "the label takes the painter's colour"
+        );
+    }
+
+    /// Reference picture 003: the Commit badge pill over the accent fill (9,105,218) is (77,146,228); egui's blend of the
+    /// pill colour over the fill must give that, not the bright (136,211,255) a linear-space premultiply gave.
+    #[test]
+    fn the_badge_pill_blends_to_the_reference_colour() {
+        let pill = css_color(255, 255, 255, BADGE_ALPHA);
+        let a = f32::from(pill.a()) / 255.0;
+        let over = |src: u8, dst: u8| (f32::from(src) + f32::from(dst) * (1.0 - a)).round() as u8;
+        let fill = light().accent;
+        let got = [
+            over(pill.r(), fill.r()),
+            over(pill.g(), fill.g()),
+            over(pill.b(), fill.b()),
+        ];
+        assert_eq!(got, [77, 146, 228]);
     }
 }

@@ -108,9 +108,14 @@ pub struct TempRepo {
 impl TempRepo {
     /// `git init -b main` with a test identity and an isolated HOME and global config.
     pub fn new() -> std::io::Result<Self> {
+        Self::in_folder("repo")
+    }
+
+    /// Like [`TempRepo::new`], with the working tree in a folder called `folder` (screens show the folder name).
+    pub fn in_folder(folder: &str) -> std::io::Result<Self> {
         let dir = tempfile::Builder::new().prefix("gitext-test-").tempdir()?;
         let home = dir.path().join("home");
-        let root = dir.path().join("repo");
+        let root = dir.path().join(folder);
         std::fs::create_dir_all(&home)?;
         std::fs::create_dir_all(&root)?;
         let repo = Self {
@@ -213,7 +218,8 @@ impl TempRepo {
     /// one stash, and a modified tracked file plus an untracked file. Every commit is dated 2025-03-01 10:00:00 by
     /// `Demo Dev <dev@example.com>`. Returns the repository and the bare remote's folder (kept alive by the caller).
     pub fn demo() -> Result<(Self, tempfile::TempDir), String> {
-        let repo = Self::new().map_err(|e| e.to_string())?;
+        // The reference pictures were taken in a folder called `demo-repo`; the toolbar's repository pill shows it.
+        let repo = Self::in_folder("demo-repo").map_err(|e| e.to_string())?;
         // 1. The identity and dates of the reference repository.
         let dated: [(&str, &str); 5] = [
             ("GIT_AUTHOR_DATE", "2025-03-01T10:00:00"),
@@ -311,6 +317,16 @@ mod tests {
     /// branches feature/login and main, remote origin, one stash, two changed paths; all commits by Demo Dev on 2025-03-01.
     #[test]
     fn demo_repo_matches_the_reference_recipe() {
+        // The folder is named like the reference's, because screens show it.
+        assert_eq!(
+            TempRepo::demo()
+                .unwrap()
+                .0
+                .path()
+                .file_name()
+                .and_then(|n| n.to_str()),
+            Some("demo-repo")
+        );
         let (repo, _remote) = TempRepo::demo().unwrap();
         assert_eq!(repo.git(&["rev-list", "--count", "HEAD"]).unwrap(), "6");
         assert_eq!(repo.git(&["tag", "--list"]).unwrap(), "v1.0\nv1.1");

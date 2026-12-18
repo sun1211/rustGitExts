@@ -7,12 +7,36 @@ evidence picture looked at, break-it run and restored, one commit. Last update: 
 |---|---|---|
 | UI-K1 tokens, fonts, icons | **DONE** | Commit `541007d`. 18 kit tests (tokens re-read from the snapshot, fonts, icons); the translucent-token bug found later in UI-S5 (see below) is fixed in the same module |
 | UI-S5 dashboard (state 001) | **DONE for 001** | `cargo xtask parity`: `001-dashboard-empty size ok, layout ok recall 97 % precision 96 % rows 12/12`. Pixel probes against the Electron picture: card border `(230,234,238)` on all four sides, divider `(230,234,238)` at x=988, button borders at y=147, label/title/hint text rows equal (see below). 1.04 % of pixels differ by more than 24/255 (glyph shapes) |
-| UI-S1 browse frame + native toolbar | NOT STARTED | next; `walking_skeleton` must move from classic back to native in this card |
+| UI-S1 browse frame + native toolbar | **DONE for the strip (0,0 1280×52)**; PARTIAL for states 002/003 | Layout suite: all 18 toolbar test ids of `003-…layout.json` within 1 px in the live app (`ui_s1_01`), pills show `demo-repo` / `main` and Commit counts 2 (`ui_s1_02`); 8 unit tests of the pure `slots()` geometry compare every rect with the dump. Pixel probes equal the reference: window bg `(246,248,250)`, hairline y=51, both dividers `(226,231,236)`, Commit fill `(9,105,218)`, Push/search/Fetch-divider borders `(209,217,224)`. 5.00 % of the strip's pixels differ by >24/255 (glyph shapes). `cargo xtask parity` 003: recall 19 %, precision 62 % (the body below the strip is still the classic grid) |
 | UI-S2 left panel | NOT STARTED | |
 | UI-S3 revision grid + graph | NOT STARTED | |
 | UI-S4 lower pane | NOT STARTED | |
 | States 002, 003 (browse) | NOT DONE: size ok, layout differs | still the classic browse screen |
 | States 004-042 | NOT STARTED: not captured | no screen exists for them |
+
+## UI-S1 detail
+
+Found by looking at real pictures, each fixed with a test (kit unit tests 27, screens 6 + 4 + 2, layout suite 4):
+
+1. The Commit label was dark on the blue button: the text colour was baked in when the galley was laid out. Test
+   `the_primary_button_draws_its_label_in_the_ink_of_its_tone`; break-it (bake the colour again) gave `left: #D4_DA_E0_EB right: #40_FE_00_80`, restored with `diff -q`.
+2. The Commit badge pill was bright light blue: `Color32::from_white_alpha` premultiplies in linear space (same trap as the divider in UI-S5).
+   New `css_color()` for every translucent colour; measured pill `(77,146,228)` = white at alpha 0.275 over the accent; test `the_badge_pill_blends_to_the_reference_colour`.
+3. The branch pill and the Commit count were empty: nothing read the status when a repository opened (the classic Refresh button hid it).
+   `browse()` now requests `status.refresh` once per session next to `revisions.load` (`browse_requests_history_and_status_once_per_session`).
+4. The area below the strip was dark grey (no panel fill with the native frame); it is the window colour now.
+5. The e2e demo repository lived in a folder called `repo`, the reference in `demo-repo` (the pill shows it): `TempRepo::in_folder`, `demo()` uses `demo-repo`.
+6. Fetch runs `remote.fetch` (native-toolbar spec: "the Fetch button fetches a commit pushed by someone else"); the classic Pull stays `remote.pull`.
+
+Open inside this card's scope (not done, said plainly):
+
+- The repository pill, branch pill, Fetch menu arrow, filter options, settings and "more" open nothing yet: their popovers and dialogs are states 009-033 and P6/P7.
+- The sidebar toggle hides nothing yet (the left panel arrives with UI-S2).
+- No ahead/behind arrows next to Fetch/Push: the status slice carries no ahead/behind counts.
+- The filter field accepts text and the four toggles switch; filtering the grid is not wired.
+- The way back to the dashboard was the classic toolbar's button. In the native layout it belongs to the repository pill's popover (a later card), so `walking_skeleton` still runs in classic mode.
+- Pill widths follow their text; the padding constants (11 and 8.75) were calibrated so that `demo-repo` and `main` give 135 and 93 px with this font.
+- The ✦ is a small solid star icon (no installed font has the glyph); the gear is drawn at 18 px like the reference; text weights look a little heavier than the reference.
 
 ## UI-S5 detail
 

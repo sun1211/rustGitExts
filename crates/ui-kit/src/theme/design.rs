@@ -62,25 +62,28 @@ pub fn token_rgba(dark: bool, name: &str) -> Option<super::Rgba> {
     parse_css_color(text)
 }
 
+/// A colour as CSS writes it (straight alpha) as an egui colour. egui's shader blends `src + dst * (1 - a)` on sRGB values,
+/// which is CSS compositing only when the colour is premultiplied in sRGB space too; `Color32::from_rgba_unmultiplied` and
+/// `from_white_alpha` premultiply in linear space and overflow to opaque white for light translucent colours.
+pub fn css_color(r: u8, g: u8, b: u8, a: f32) -> Color32 {
+    let premultiply = |channel: u8| (f32::from(channel) * a).round() as u8;
+    Color32::from_rgba_premultiplied(
+        premultiply(r),
+        premultiply(g),
+        premultiply(b),
+        (a * 255.0).round() as u8,
+    )
+}
+
 /// A token's colour; a missing or non-colour token is transparent so a typo shows up in the tests, not as a crash.
 fn colour(table: &[(&str, &str)], name: &str) -> Color32 {
     // 1. Find the token by name.
     let Some((_, text)) = table.iter().find(|(k, _)| *k == name) else {
         return Color32::TRANSPARENT;
     };
-    // 2. Premultiply in gamma space: egui's shader blends `src + dst * (1 - a)` on sRGB values, exactly CSS's rule when the
-    //    colour was premultiplied the same way. `Color32::from_rgba_unmultiplied` premultiplies in linear space, which
-    //    overflows to opaque white for light translucent colours on a white backdrop.
+    // 2. Straight CSS alpha to an egui colour (see `css_color`).
     match parse_css_color(text) {
-        Some(c) => {
-            let premultiply = |channel: u8| (f32::from(channel) * c.a).round() as u8;
-            Color32::from_rgba_premultiplied(
-                premultiply(c.r),
-                premultiply(c.g),
-                premultiply(c.b),
-                (c.a * 255.0).round() as u8,
-            )
-        }
+        Some(c) => css_color(c.r, c.g, c.b, c.a),
         None => Color32::TRANSPARENT,
     }
 }

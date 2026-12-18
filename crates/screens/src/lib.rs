@@ -6,6 +6,7 @@ use serde_json::Value;
 pub mod browse;
 pub mod dashboard;
 pub mod menu;
+pub mod native_toolbar;
 pub mod toolbar;
 
 /// What a screen asks the app to do.

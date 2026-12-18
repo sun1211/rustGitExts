@@ -33,7 +33,9 @@ impl eframe::App for GitExtApp {
         let mut intents = Vec::new();
         // The native layout draws edge to edge; the classic one keeps egui's panel margin.
         let frame = if self.native {
-            eframe::egui::Frame::NONE
+            // Why: nothing else paints the area behind the screens; without a fill the clear colour shows through.
+            let window = gx_ui_kit::theme::design::Design::of(ctx.style().visuals.dark_mode).window;
+            eframe::egui::Frame::NONE.fill(window)
         } else {
             eframe::egui::Frame::central_panel(&ctx.style())
         };
@@ -52,7 +54,16 @@ impl eframe::App for GitExtApp {
                 }
                 match view.active_session() {
                     Some(session) => {
-                        if !self.native {
+                        // 1. Native: the in-window strip of the reference; classic: the flat text toolbar.
+                        if self.native {
+                            gx_screens::native_toolbar::native_toolbar(
+                                ui,
+                                &view,
+                                session,
+                                &mut self.browse.toolbar,
+                                &mut intents,
+                            );
+                        } else {
                             gx_screens::toolbar::toolbar(ui, &view, session, &mut intents);
                         }
                         gx_screens::browse::browse(ui, &view, session, &mut self.browse, &mut intents);

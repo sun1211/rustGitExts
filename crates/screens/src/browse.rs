@@ -17,6 +17,8 @@ pub struct BrowseState {
     requested: BTreeSet<u64>,
     selection: BTreeSet<usize>,
     columns: Vec<GridColumn>,
+    /// The native toolbar's filter field and toggles.
+    pub toolbar: crate::native_toolbar::ToolbarState,
 }
 
 impl BrowseState {
@@ -79,6 +81,12 @@ pub fn browse(
         out.push(Intent::Run {
             id: "revisions.load".into(),
             params: serde_json::json!({ "filter": {} }),
+            repo: Some(session.0),
+        });
+        // The toolbar's branch pill and Commit count come from the status; read it on the first visit too.
+        out.push(Intent::Run {
+            id: "status.refresh".into(),
+            params: serde_json::json!({}),
             repo: Some(session.0),
         });
     }
