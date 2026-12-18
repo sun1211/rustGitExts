@@ -180,7 +180,11 @@ fn run_on(_k: &mut TestKernel, id: SessionId, command: &str, params: Value) -> R
 }
 
 fn tag(label: &str, name: &str) -> Value {
-    json!({ "label": label, "argv": ["tag", name], "changesRepoState": true })
+    json!({ "label": label, "steps": [{ "argv": ["tag", name], "changesRepoState": true }] })
+}
+
+fn read(argv: Value) -> Value {
+    json!({ "label": "Read", "steps": [{ "argv": argv }] })
 }
 
 fn state(k: &TestKernel, id: SessionId) -> OperationsState {
@@ -221,7 +225,7 @@ fn slow_commit_hook(repo: &TempRepo, body: &str) -> String {
 }
 
 fn commit_params() -> Value {
-    json!({ "label": "Commit", "argv": ["commit", "-m", "second"], "changesRepoState": true })
+    json!({ "label": "Commit", "steps": [{ "argv": ["commit", "-m", "second"], "changesRepoState": true }] })
 }
 
 fn wait_until(what: &str, mut ok: impl FnMut() -> bool) {
@@ -263,12 +267,7 @@ fn a_read_command_announces_nothing() {
     let repo = repo();
     let mut k = kernel();
     let id = open(&mut k, &repo);
-    start(
-        &mut k,
-        id,
-        json!({ "label": "Rev", "argv": ["rev-parse", "HEAD"] }),
-    )
-    .unwrap();
+    start(&mut k, id, read(json!(["rev-parse", "HEAD"]))).unwrap();
     assert_eq!(last_finished(&k, id).outcome, Outcome::Succeeded);
     assert_eq!(last_finished(&k, id).stdout.trim().len(), 40);
     assert_eq!(seen_named(&k, "RepoChanged"), 0);
@@ -300,10 +299,9 @@ fn a_failed_command_announces_when_the_caller_asks_for_conflicts() {
     assert_eq!(last_finished(&k, id).outcome, Outcome::Failed);
     assert_eq!(seen_named(&k, "RepoChanged"), 1);
     // A failed READ stays silent even then: it changed nothing.
-    let mut read =
-        json!({ "label": "Bad", "argv": ["rev-parse", "nope-not-a-ref"], "notifyOnFailure": true });
-    read["changesRepoState"] = json!(false);
-    start(&mut k, id, read).unwrap();
+    let mut bad = read(json!(["rev-parse", "nope-not-a-ref"]));
+    bad["notifyOnFailure"] = json!(true);
+    start(&mut k, id, bad).unwrap();
     assert_eq!(seen_named(&k, "RepoChanged"), 1);
 }
 
@@ -522,7 +520,7 @@ fn refuses_an_empty_command_a_program_name_and_origins_that_never_start_operatio
     let mut k = kernel();
     let id = open(&mut k, &repo);
     for argv in [json!([]), json!([""]), json!(["git", "status"])] {
-        let err = begin(&mut k, id, json!({ "label": "x", "argv": argv })).unwrap_err();
+        let err = begin(&mut k, id, json!({ "label": "x", "steps": [{ "argv": argv }] })).unwrap_err();
         assert!(
             matches!(err, CommandError::Failed { ref key, .. } if key == "operations.invalid"),
             "{err:?}"
@@ -567,12 +565,7 @@ fn numbers_operations_and_keeps_only_the_newest_finished_ones() {
     let mut k = kernel();
     let id = open(&mut k, &repo);
     for _ in 0..(FINISHED_KEPT + 2) {
-        start(
-            &mut k,
-            id,
-            json!({ "label": "Rev", "argv": ["rev-parse", "HEAD"] }),
-        )
-        .unwrap();
+        start(&mut k, id, read(json!(["rev-parse", "HEAD"]))).unwrap();
     }
     let finished = state(&k, id).finished().clone();
     assert_eq!(finished.len(), FINISHED_KEPT);
@@ -590,12 +583,7 @@ fn two_operations_can_run_at_once_and_both_finish() {
     wait_until("the hook", || hook_started(&repo));
     // A second, quick operation is not queued behind the slow one.
     // (`begin`, not `start`: waiting for everything would wait for the slow one too.)
-    let quick = begin(
-        &mut k,
-        id,
-        json!({ "label": "Rev", "argv": ["rev-parse", "HEAD"] }),
-    )
-    .unwrap();
+    let quick = begin(&mut k, id, read(json!(["rev-parse", "HEAD"]))).unwrap();
     wait_until("quick done", || {
         // The kernel applies a job's answer when it reads its inbox.
         k.kernel.process_inbox();
@@ -720,4 +708,138 @@ fn a_stop_during_a_before_hook_ends_the_operation_before_git_runs() {
     assert_eq!(last_finished(&k, id).outcome, Outcome::Cancelled);
     assert_eq!(repo.git(&["tag", "--list", "never"]).unwrap().trim(), "");
     assert_eq!(seen_named(&k, "RepoChanged"), 0);
+}
+
+fn steps(label: &str, steps: Value) -> Value {
+    json!({ "label": label, "steps": steps })
+}
+
+#[test]
+fn steps_run_in_order_and_the_first_failure_ends_the_operation_with_its_result() {
+    let repo = repo();
+    repo.git(&["tag", "taken"]).unwrap();
+    let mut k = kernel();
+    let id = open(&mut k, &repo);
+    // 1. All succeed: the last result is the operation's, and one announcement covers the lot.
+    start(
+        &mut k,
+        id,
+        steps(
+            "Two",
+            json!([
+                { "argv": ["tag", "a"], "changesRepoState": true },
+                { "argv": ["tag", "b"], "changesRepoState": true },
+            ]),
+        ),
+    )
+    .unwrap();
+    assert_eq!(repo.git(&["tag", "--list", "a", "b"]).unwrap().lines().count(), 2);
+    assert_eq!(seen_named(&k, "RepoChanged"), 1);
+    // 2. The second fails: its words are the result, the third never runs, and the first's change is announced.
+    start(
+        &mut k,
+        id,
+        steps(
+            "Three",
+            json!([
+                { "argv": ["tag", "c"], "changesRepoState": true },
+                { "argv": ["tag", "taken"], "changesRepoState": true },
+                { "argv": ["tag", "d"], "changesRepoState": true },
+            ]),
+        ),
+    )
+    .unwrap();
+    let finished = last_finished(&k, id);
+    assert_eq!(finished.outcome, Outcome::Failed);
+    assert!(finished.stderr.contains("already exists"));
+    assert_eq!(repo.git(&["tag", "--list", "c", "d"]).unwrap().trim(), "c");
+    assert_eq!(seen_named(&k, "RepoChanged"), 2);
+    // 3. A first step that fails changes nothing and announces nothing (check before apply).
+    start(
+        &mut k,
+        id,
+        steps(
+            "Check",
+            json!([
+                { "argv": ["rev-parse", "no-such-ref"] },
+                { "argv": ["tag", "e"], "changesRepoState": true },
+            ]),
+        ),
+    )
+    .unwrap();
+    assert_eq!(repo.git(&["tag", "--list", "e"]).unwrap().trim(), "");
+    assert_eq!(seen_named(&k, "RepoChanged"), 2);
+}
+
+#[test]
+fn a_when_dirty_step_runs_only_with_local_changes_to_tracked_files() {
+    let repo = repo();
+    let mut k = kernel();
+    let id = open(&mut k, &repo);
+    let flow = || {
+        steps(
+            "Switch",
+            json!([
+                { "argv": ["stash", "push"], "changesRepoState": true, "whenDirty": true },
+                { "argv": ["tag", "switched"], "changesRepoState": true },
+                { "argv": ["stash", "pop"], "changesRepoState": true, "whenDirty": true },
+            ]),
+        )
+    };
+    // 1. Clean tree (an untracked file does not count): no stash, no pop.
+    repo.write("untracked.txt", "x").unwrap();
+    start(&mut k, id, flow()).unwrap();
+    assert_eq!(last_finished(&k, id).outcome, Outcome::Succeeded);
+    assert_eq!(repo.git(&["stash", "list"]).unwrap().trim(), "");
+    // 2. A stash already on the shelf must stay when the tree is clean (a blind pop would take it).
+    repo.git(&["tag", "-d", "switched"]).unwrap();
+    repo.write("a.txt", "changed\n").unwrap();
+    repo.git(&["stash", "push"]).unwrap();
+    start(&mut k, id, flow()).unwrap();
+    assert_eq!(repo.git(&["stash", "list"]).unwrap().lines().count(), 1);
+    // 3. A dirty tracked file is stashed, the middle step runs, and the change comes back.
+    repo.git(&["stash", "drop"]).unwrap();
+    repo.git(&["tag", "-d", "switched"]).unwrap();
+    repo.write("a.txt", "dirty\n").unwrap();
+    start(&mut k, id, flow()).unwrap();
+    assert_eq!(last_finished(&k, id).outcome, Outcome::Succeeded);
+    assert_eq!(
+        std::fs::read_to_string(repo.path().join("a.txt")).unwrap(),
+        "dirty\n"
+    );
+    assert_eq!(repo.git(&["stash", "list"]).unwrap().trim(), "");
+}
+
+#[test]
+fn a_state_guard_refuses_a_commit_during_a_conflict_before_any_step() {
+    let repo = repo();
+    // A merge conflict: two branches change the same line.
+    repo.git(&["checkout", "-q", "-b", "side"]).unwrap();
+    repo.commit_file("a.txt", "side\n", "side").unwrap();
+    repo.git(&["checkout", "-q", "-"]).unwrap();
+    repo.commit_file("a.txt", "main\n", "main").unwrap();
+    assert!(repo.git(&["merge", "side"]).is_err());
+    let mut k = kernel();
+    let id = open(&mut k, &repo);
+    let mut params = tag("Tag", "nope");
+    params["guard"] = json!("canCommit");
+    start(&mut k, id, params).unwrap();
+    let finished = last_finished(&k, id);
+    assert_eq!(finished.outcome, Outcome::Blocked);
+    assert!(
+        finished.stderr.contains("unresolved merge conflicts"),
+        "{}",
+        finished.stderr
+    );
+    assert_eq!(repo.git(&["tag", "--list", "nope"]).unwrap().trim(), "");
+    // A new operation is refused in the same state too; a clean repository allows both.
+    let mut start_new = tag("Tag", "nope2");
+    start_new["guard"] = json!("canStartOperation");
+    start(&mut k, id, start_new).unwrap();
+    assert_eq!(last_finished(&k, id).outcome, Outcome::Blocked);
+    repo.git(&["merge", "--abort"]).unwrap();
+    let mut ok = tag("Tag", "fine");
+    ok["guard"] = json!("canCommit");
+    start(&mut k, id, ok).unwrap();
+    assert_eq!(last_finished(&k, id).outcome, Outcome::Succeeded);
 }

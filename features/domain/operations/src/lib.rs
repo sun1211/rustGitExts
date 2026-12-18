@@ -23,8 +23,10 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use gx_contracts::{CancelToken, Origin, RepoSessionInfo};
-use gx_git_commands::{GitCommand, GitCommandKind};
+use gx_git_commands::operation::Guard as StateGuard;
 use gx_git_engine::{CliGitRepository, GitRepository, OperationResultKind, OperationSink};
+use gx_git_engine::{ExecuteOptions, GitModule};
+use gx_git_model::rules::repo_state_gating::{can_commit, can_start_new_operation};
 use gx_git_parsers::{find_latest_progress, GitProgress};
 use gx_kernel::{
     Command, CommandError, CommandMeta, CommandRequest, Ctx, Feature, FeatureKind, InstallError, Installer,
@@ -43,22 +45,7 @@ pub const FINISHED_KEPT: usize = 50;
 /// The command the status feature answers to (a command id is the only thing one feature knows of another).
 const REPO_CHANGED_COMMAND: &str = "status.repoChanged";
 
-/// A script to run around git, ready to start (no tokens left to substitute).
-#[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
-pub struct Hook {
-    /// Program.
-    pub command: String,
-    /// Arguments (argv, never a shell line).
-    #[serde(default)]
-    pub args: Vec<String>,
-    /// Working folder; the repository when absent.
-    #[serde(default)]
-    pub cwd: Option<String>,
-    /// A `Before*` script that may stop the operation: a non-zero exit (or a start failure) does.
-    #[serde(default)]
-    pub cancels: bool,
-}
+pub use gx_git_commands::operation::{Guard, Hook, Hooks, OperationSpec, Step};
 
 /// How an operation ended.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -216,32 +203,12 @@ fn request_repo_changed(ctx: &mut Ctx<'_>, id: SessionId) {
 // start
 // ---------------------------------------------------------------------------------------------------------------
 
-/// What `operations.start` takes.
-#[derive(Debug, Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct StartParams {
-    label: String,
-    /// Built by the owning feature from `libs/git-commands`; no `git` at index 0.
-    argv: Vec<String>,
-    #[serde(default)]
-    accesses_remote: bool,
-    #[serde(default)]
-    changes_repo_state: bool,
-    /// Announce `RepoChanged` also when git failed (merge, rebase, cherry-pick, revert, am: a conflict is a change).
-    #[serde(default)]
-    notify_on_failure: bool,
-    #[serde(default)]
-    before: Vec<Hook>,
-    #[serde(default)]
-    after: Vec<Hook>,
-}
-
 /// `operations.start`: queues one operation and answers its id.
 struct Start;
 
 impl Command for Start {
     const ID: &'static str = "operations.start";
-    type Params = StartParams;
+    type Params = OperationSpec;
     type Output = String;
     fn metadata() -> CommandMeta {
         CommandMeta {
@@ -257,12 +224,15 @@ impl Command for Start {
             ..scoped("operations.start")
         }
     }
-    fn run(ctx: &mut Ctx<'_>, p: StartParams) -> Result<String, CommandError> {
+    fn run(ctx: &mut Ctx<'_>, p: OperationSpec) -> Result<String, CommandError> {
         let id = session(ctx)?;
-        // 1. An empty argv would run bare `git`; a first word that is not a subcommand is a program name or an option.
-        if p.argv
-            .first()
-            .is_none_or(|first| first.is_empty() || first == "git")
+        // 1. An empty step would run bare `git`; a first word of `git` is a program name, not a subcommand.
+        if p.steps.is_empty()
+            || p.steps.iter().any(|step| {
+                step.argv
+                    .first()
+                    .is_none_or(|first| first.is_empty() || first == "git")
+            })
         {
             return Err(CommandError::Failed {
                 key: "operations.invalid".into(),
@@ -285,27 +255,14 @@ impl Command for Start {
             cancel: cancel.clone(),
             live: Arc::clone(&live),
         });
-        // 3. The kind follows the two flags the way `libs/git-commands` builds it: remote wins over mutate.
-        let kind = if p.accesses_remote {
-            GitCommandKind::Remote
-        } else if p.changes_repo_state {
-            GitCommandKind::Mutate
-        } else {
-            GitCommandKind::Read
-        };
-        let command = GitCommand {
-            argv: p.argv,
-            accesses_remote: p.accesses_remote,
-            changes_repo_state: p.changes_repo_state,
-            kind,
-        };
         let job = Pipeline {
             id: op_id.clone(),
             label: p.label.clone(),
-            command,
+            steps: p.steps,
+            guard: p.guard,
             notify_on_failure: p.notify_on_failure,
-            before: p.before,
-            after: p.after,
+            before: p.hooks.before,
+            after: p.hooks.after,
             cancel,
             live,
             cwd,
@@ -327,7 +284,8 @@ impl Command for Start {
 struct Pipeline {
     id: String,
     label: String,
-    command: GitCommand,
+    steps: Vec<Step>,
+    guard: Option<StateGuard>,
     notify_on_failure: bool,
     before: Vec<Hook>,
     after: Vec<Hook>,
@@ -392,54 +350,110 @@ impl Pipeline {
                 false,
             );
         }
-        // 2. Git, with stderr parsed for transfer progress as it arrives.
-        self.set_phase("git");
+        // 2. A state rule (no commit during a conflict, no new operation during a rebase) is read from git now,
+        //    not from what the screen showed a moment ago.
         let repository = CliGitRepository::new(Arc::clone(git), self.cwd.clone());
-        let live = Arc::clone(&self.live);
-        let on_progress: gx_git_engine::execution::StderrSink = Arc::new(move |text: &str| {
-            // 2a. A chunk may hold several redraws; only the latest line matters, and a chunk without one changes nothing.
-            if let Some(progress) = find_latest_progress(text.as_bytes()) {
-                lock(&live).progress = Some(progress);
+        if let Some(refusal) = self.refused(git) {
+            return self.done(finished(Outcome::Blocked, -1, String::new(), refusal), false);
+        }
+        // 3. Steps in order; the first that does not succeed ends the operation with its own result.
+        self.set_phase("git");
+        let any_dirty = self.steps.iter().any(|s| s.when_dirty);
+        let dirty = any_dirty && self.has_local_changes(git);
+        let mut last = (Outcome::Succeeded, 0, String::new(), String::new());
+        // `true` once a step that changes the repository succeeded: that change must be announced even if a later step fails.
+        let mut changed = false;
+        for step in &self.steps {
+            if step.when_dirty && !dirty {
+                continue;
             }
-        });
-        let result = repository.execute(
-            &self.command,
-            OperationSink {
-                on_output: None,
-                on_progress: Some(on_progress),
-            },
-            &self.cancel,
-        );
-        let result = match result {
-            Ok(result) => result,
-            // 2b. Git could not run at all (not installed, folder gone): a failure the person can read.
-            Err(error) => {
-                return self.done(
-                    finished(Outcome::Failed, -1, String::new(), error.to_string()),
-                    false,
-                )
+            if self.cancel.is_cancelled() {
+                last = (Outcome::Cancelled, -1, String::new(), String::new());
+                break;
             }
-        };
-        let outcome = match result.kind {
-            OperationResultKind::Succeeded => Outcome::Succeeded,
-            OperationResultKind::Failed => Outcome::Failed,
-            OperationResultKind::Cancelled => Outcome::Cancelled,
-        };
-        // 3. After-hooks run only for a git that succeeded; their answer cannot undo it.
+            let command = step.command();
+            let live = Arc::clone(&self.live);
+            let on_progress: gx_git_engine::execution::StderrSink = Arc::new(move |text: &str| {
+                // 3a. A chunk may hold several redraws; only the latest line matters, and a chunk without one changes nothing.
+                if let Some(progress) = find_latest_progress(text.as_bytes()) {
+                    lock(&live).progress = Some(progress);
+                }
+            });
+            let result = repository.execute(
+                &command,
+                OperationSink {
+                    on_output: None,
+                    on_progress: Some(on_progress),
+                },
+                &self.cancel,
+            );
+            last = match result {
+                Ok(r) => (
+                    match r.kind {
+                        OperationResultKind::Succeeded => Outcome::Succeeded,
+                        OperationResultKind::Failed => Outcome::Failed,
+                        OperationResultKind::Cancelled => Outcome::Cancelled,
+                    },
+                    r.exit_code,
+                    r.stdout,
+                    r.stderr,
+                ),
+                // 3b. Git could not run at all (not installed, folder gone): a failure the person can read.
+                Err(error) => (Outcome::Failed, -1, String::new(), error.to_string()),
+            };
+            if last.0 != Outcome::Succeeded {
+                break;
+            }
+            changed |= step.changes_repo_state;
+        }
+        let (outcome, exit_code, stdout, stderr) = last;
+        // 4. After-hooks run only when every step succeeded; their answer cannot undo it.
         if outcome == Outcome::Succeeded {
             self.set_phase("after");
             for hook in &self.after {
                 self.hook_allows(hook, launcher.as_ref());
             }
         }
-        // 4. `RepoChanged` goes out for a state-changing command that succeeded, or failed when the caller asked
-        //    (never for a stop: nothing is known to have changed).
-        let notify = self.command.changes_repo_state
-            && (outcome == Outcome::Succeeded || (outcome == Outcome::Failed && self.notify_on_failure));
-        self.done(
-            finished(outcome, result.exit_code, result.stdout, result.stderr),
-            notify,
-        )
+        // 5. `RepoChanged` goes out when something changed (a step that changes the repository succeeded), or when
+        //    the last step failed and the caller asked (a conflict). A stop announces only what already changed.
+        let notify = changed
+            || (outcome == Outcome::Failed
+                && self.notify_on_failure
+                && self.steps.iter().any(|s| s.changes_repo_state));
+        self.done(finished(outcome, exit_code, stdout, stderr), notify)
+    }
+
+    /// The reason the state rule says no, if it does.
+    fn refused(&self, git: &Arc<dyn gx_contracts::GitRunner>) -> Option<String> {
+        let guard = self.guard?;
+        let module = GitModule::new(Arc::clone(git), self.cwd.clone());
+        let state = match module.get_state() {
+            Ok(state) => state,
+            Err(error) => return Some(error.to_string()),
+        };
+        match guard {
+            StateGuard::CanCommit if !can_commit(state) => {
+                Some("cannot commit: unresolved merge conflicts".into())
+            }
+            StateGuard::CanStartOperation if !can_start_new_operation(state) => {
+                Some(format!("another operation is in progress ({state:?})"))
+            }
+            _ => None,
+        }
+    }
+
+    /// Whether tracked files have local changes (untracked files are not stashed by default, so they do not count).
+    fn has_local_changes(&self, git: &Arc<dyn gx_contracts::GitRunner>) -> bool {
+        let module = GitModule::new(Arc::clone(git), self.cwd.clone());
+        let command = gx_git_commands::read_command(
+            ["status", "--porcelain", "--untracked-files=no"]
+                .map(String::from)
+                .to_vec(),
+        );
+        // A status that cannot be read counts as dirty: stashing nothing is harmless, skipping a needed stash is not.
+        module
+            .execute(&command, &ExecuteOptions::default())
+            .map_or(true, |r| !r.stdout.is_empty())
     }
 
     fn done(&self, finished: Finished, notify: bool) -> CommandRequest {
