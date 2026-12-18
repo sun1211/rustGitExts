@@ -57,6 +57,8 @@ pub struct ExecuteOptions {
     pub on_stderr: Option<StderrSink>,
     /// How a read waits for a slot; only reads wait at all. `None`: this module's default.
     pub priority: Option<ReadPriority>,
+    /// Extra environment for this run (the askpass bridge); added after the module's own.
+    pub env: Vec<(std::ffi::OsString, std::ffi::OsString)>,
 }
 
 impl ExecuteOptions {
@@ -147,7 +149,12 @@ impl GitModule {
                 accept_exit_codes: options.accept_exit_codes.clone(),
                 // A read must never take git's "optional" locks (`diff` refreshing the index writes
                 // `index.lock`): a user's own stash/checkout/commit at the same moment would fail.
-                env: if is_limited { read_env() } else { Vec::new() },
+                env: {
+                    // A read takes the quiet-git variables; a caller's own variables (askpass) follow them.
+                    let mut env = if is_limited { read_env() } else { Vec::new() };
+                    env.extend(options.env.iter().cloned());
+                    env
+                },
                 stdin: options.stdin.clone(),
                 on_stderr: options.on_stderr.clone(),
             },

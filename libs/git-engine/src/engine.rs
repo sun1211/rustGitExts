@@ -226,6 +226,8 @@ pub struct OperationSink<'a> {
     pub on_progress: Option<StderrSink>,
     /// Bytes written to the command's stdin (a commit message for `-F -`, a patch for `apply -`).
     pub stdin: Option<std::sync::Arc<[u8]>>,
+    /// Extra environment for this run only (the askpass bridge's variables for a command that talks to a remote).
+    pub env: Vec<(std::ffi::OsString, std::ffi::OsString)>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -515,6 +517,7 @@ impl GitRepository for CliGitRepository {
             cancel: cancel.clone(),
             on_stderr: sink.on_progress,
             stdin: sink.stdin,
+            env: sink.env,
             ..ExecuteOptions::default()
         };
         match self.module.execute(command, &options) {
@@ -658,6 +661,7 @@ mod tests {
             on_output: Some(&mut on_output),
             on_progress: None,
             stdin: None,
+            env: Vec::new(),
         };
         repo(&runner)
             .execute(&read_command(vec!["status".into()]), sink, &CancelToken::new())
@@ -681,6 +685,7 @@ mod tests {
                 }
             })),
             stdin: None,
+            env: Vec::new(),
         };
         let result = repo(&runner)
             .execute(

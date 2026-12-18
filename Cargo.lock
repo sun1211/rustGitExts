@@ -1310,6 +1310,22 @@ dependencies = [
 [[package]]
 name = "gx-feature-remote"
 version = "0.0.0"
+dependencies = [
+ "gx-contracts",
+ "gx-feature-operations",
+ "gx-feature-status",
+ "gx-feature-workspace",
+ "gx-git-commands",
+ "gx-git-engine",
+ "gx-git-model",
+ "gx-git-parsers",
+ "gx-kernel",
+ "gx-platform",
+ "gx-test-support",
+ "serde",
+ "serde_json",
+ "tempfile",
+]
 
 [[package]]
 name = "gx-feature-repo-tools"

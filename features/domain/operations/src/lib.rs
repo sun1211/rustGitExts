@@ -34,7 +34,7 @@ use gx_kernel::{
     Command, CommandError, CommandMeta, CommandRequest, Ctx, Feature, FeatureKind, InstallError, Installer,
     JobSpec, Pool, SessionId, Slice,
 };
-use gx_platform::{LaunchKind, LaunchRequest, Launcher};
+use gx_platform::{AskpassSetup, LaunchKind, LaunchRequest, Launcher};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
@@ -276,7 +276,13 @@ impl Command for Start {
             pool: Pool::Io,
             key: None,
             name: "operation",
-            run: Box::new(move |env| job.run(env.services.get::<Arc<dyn Launcher>>(), env.git)),
+            run: Box::new(move |env| {
+                job.run(
+                    env.services.get::<Arc<dyn Launcher>>(),
+                    env.services.get::<AskpassSetup>(),
+                    env.git,
+                )
+            }),
         });
         Ok(op_id)
     }
@@ -321,6 +327,7 @@ impl Pipeline {
     fn run(
         self,
         launcher: Option<Arc<dyn Launcher>>,
+        askpass: Option<AskpassSetup>,
         git: &Arc<dyn gx_contracts::GitRunner>,
     ) -> CommandRequest {
         let finished = |outcome: Outcome, exit_code: i32, stdout: String, stderr: String| Finished {
@@ -385,15 +392,30 @@ impl Pipeline {
                     lock(&live).progress = Some(progress);
                 }
             });
+            // 3a2. A step that talks to a remote gets an askpass helper, so a password prompt reaches the person instead
+            //      of failing; the session lives only as long as this step. Without a setup git simply cannot prompt.
+            let bridge = askpass
+                .as_ref()
+                .filter(|_| step.accesses_remote)
+                .and_then(|setup| self.start_bridge(setup));
             let result = repository.execute(
                 &command,
                 OperationSink {
                     on_output: None,
                     on_progress: Some(on_progress),
                     stdin: step.stdin.as_ref().map(|text| Arc::from(text.as_bytes())),
+                    env: bridge
+                        .as_ref()
+                        .map(|session| session.env().iter().map(|(k, v)| (k.into(), v.into())).collect())
+                        .unwrap_or_default(),
                 },
                 &self.cancel,
             );
+            // 3a3. The step is over: stop the bridge and drop a prompt nobody answered.
+            drop(bridge);
+            if let Some(setup) = &askpass {
+                setup.broker.cancel(self.session.0, &self.id);
+            }
             last = match result {
                 Ok(r) => (
                     match r.kind {
@@ -445,6 +467,18 @@ impl Pipeline {
                 && self.notify_on_failure
                 && self.steps.iter().any(|s| s.changes_repo_state));
         self.done(finished(outcome, exit_code, stdout, stderr), notify)
+    }
+
+    /// Starts the askpass bridge for one step; prompts go to the broker under this operation's id.
+    fn start_bridge(&self, setup: &AskpassSetup) -> Option<gx_platform::AskpassSession> {
+        let broker = Arc::clone(&setup.broker);
+        let (scope, operation, cancel) = (self.session.0, self.id.clone(), self.cancel.clone());
+        gx_platform::start_askpass_session(
+            &setup.executable,
+            Arc::new(move |prompt: &str| broker.prompt(scope, &operation, prompt, &|| cancel.is_cancelled())),
+        )
+        // A bridge that cannot start (no loopback socket) only means no prompting: git fails as it would headless.
+        .ok()
     }
 
     /// The reason the state rule says no, if it does.
