@@ -1,0 +1,427 @@
+[
+ {
+  "file": "001-dashboard-empty.png",
+  "name": "dashboard-empty",
+  "note": "no repositories yet"
+ },
+ {
+  "file": "002-dashboard-menu-start.png",
+  "name": "dashboard-menu-start",
+  "note": ""
+ },
+ {
+  "file": "003-dashboard-menu-tools.png",
+  "name": "dashboard-menu-tools",
+  "note": ""
+ },
+ {
+  "file": "004-dashboard-menu-help.png",
+  "name": "dashboard-menu-help",
+  "note": ""
+ },
+ {
+  "file": "005-browse-no-selection.png",
+  "name": "browse-no-selection",
+  "note": "repository open, nothing selected"
+ },
+ {
+  "file": "006-browse-commit-selected.png",
+  "name": "browse-commit-selected",
+  "note": "second row selected: lower pane shows commit info/diff"
+ },
+ {
+  "file": "007-lower-tab-commit.png",
+  "name": "lower-tab-Commit",
+  "note": ""
+ },
+ {
+  "file": "008-lower-tab-diff.png",
+  "name": "lower-tab-Diff",
+  "note": ""
+ },
+ {
+  "file": "009-lower-tab-file-tree.png",
+  "name": "lower-tab-File tree",
+  "note": ""
+ },
+ {
+  "file": "010-browse-worktree-row.png",
+  "name": "browse-worktree-row",
+  "note": "working tree / index row selected"
+ },
+ {
+  "file": "011-context-menu-commit-row.png",
+  "name": "context-menu-commit-row",
+  "note": ""
+ },
+ {
+  "file": "012-toolbar-branch.png",
+  "name": "toolbar-branch",
+  "note": ""
+ },
+ {
+  "file": "013-toolbar-branch-filter.png",
+  "name": "toolbar-branch-filter",
+  "note": ""
+ },
+ {
+  "file": "014-toolbar-pull.png",
+  "name": "toolbar-pull",
+  "note": ""
+ },
+ {
+  "file": "015-toolbar-push.png",
+  "name": "toolbar-push",
+  "note": ""
+ },
+ {
+  "file": "016-toolbar-commit.png",
+  "name": "toolbar-commit",
+  "note": ""
+ },
+ {
+  "file": "017-toolbar-settings.png",
+  "name": "toolbar-settings",
+  "note": ""
+ },
+ {
+  "file": "018-toolbar-refresh.png",
+  "name": "toolbar-refresh",
+  "note": ""
+ },
+ {
+  "file": "019-find-bar.png",
+  "name": "find-bar",
+  "note": ""
+ },
+ {
+  "file": "020-menu-start-open.png",
+  "name": "menu-start-open",
+  "note": ""
+ },
+ {
+  "file": "021-menu-start-create-new-repository.png",
+  "name": "menu-start-Create new repository…",
+  "note": "menu start > Create new repository…"
+ },
+ {
+  "file": "022-menu-start-open-ctrl-o.png",
+  "name": "menu-start-Open…Ctrl+O",
+  "note": "menu start > Open…Ctrl+O"
+ },
+ {
+  "file": "023-menu-start-favorite-repositories.png",
+  "name": "menu-start-Favorite repositories▸",
+  "note": "menu start > Favorite repositories▸"
+ },
+ {
+  "file": "024-menu-start-recent-repositories.png",
+  "name": "menu-start-Recent repositories▸",
+  "note": "menu start > Recent repositories▸"
+ },
+ {
+  "file": "025-menu-start-clone-repository.png",
+  "name": "menu-start-Clone repository…",
+  "note": "menu start > Clone repository…"
+ },
+ {
+  "file": "026-menu-dashboard-open.png",
+  "name": "menu-dashboard-open",
+  "note": ""
+ },
+ {
+  "file": "027-menu-dashboard-refresh.png",
+  "name": "menu-dashboard-Refresh",
+  "note": "menu dashboard > Refresh"
+ },
+ {
+  "file": "028-menu-repository-open.png",
+  "name": "menu-repository-open",
+  "note": ""
+ },
+ {
+  "file": "029-menu-repository-refreshf5.png",
+  "name": "menu-repository-RefreshF5",
+  "note": "menu repository > RefreshF5"
+ },
+ {
+  "file": "030-menu-repository-file-explorerctrl-shift-o.png",
+  "name": "menu-repository-File ExplorerCtrl+Shift+O",
+  "note": "menu repository > File ExplorerCtrl+Shift+O"
+ },
+ {
+  "file": "031-menu-repository-remote-repositories.png",
+  "name": "menu-repository-Remote repositories…",
+  "note": "menu repository > Remote repositories…"
+ },
+ {
+  "file": "032-menu-repository-manage-submodules.png",
+  "name": "menu-repository-Manage submodules…",
+  "note": "menu repository > Manage submodules…"
+ },
+ {
+  "file": "033-menu-repository-synchronize-all-submodules.png",
+  "name": "menu-repository-Synchronize all submodules",
+  "note": "menu repository > Synchronize all submodules"
+ },
+ {
+  "file": "034-menu-repository-manage-worktrees.png",
+  "name": "menu-repository-Manage worktrees…",
+  "note": "menu repository > Manage worktrees…"
+ },
+ {
+  "file": "035-menu-repository-edit-gitignore.png",
+  "name": "menu-repository-Edit .gitignore",
+  "note": "menu repository > Edit .gitignore"
+ },
+ {
+  "file": "036-menu-repository-edit-git-info-exclude.png",
+  "name": "menu-repository-Edit .git/info/exclude",
+  "note": "menu repository > Edit .git/info/exclude"
+ },
+ {
+  "file": "037-menu-repository-edit-gitattributes.png",
+  "name": "menu-repository-Edit .gitattributes",
+  "note": "menu repository > Edit .gitattributes"
+ },
+ {
+  "file": "038-menu-repository-edit-mailmap.png",
+  "name": "menu-repository-Edit .mailmap",
+  "note": "menu repository > Edit .mailmap"
+ },
+ {
+  "file": "039-menu-repository-sparse-working-copy.png",
+  "name": "menu-repository-Sparse Working Copy",
+  "note": "menu repository > Sparse Working Copy"
+ },
+ {
+  "file": "040-menu-repository-git-maintenance.png",
+  "name": "menu-repository-Git maintenance▸",
+  "note": "menu repository > Git maintenance▸"
+ },
+ {
+  "file": "041-menu-repository-repository-settings.png",
+  "name": "menu-repository-Repository settings…",
+  "note": "menu repository > Repository settings…"
+ },
+ {
+  "file": "042-menu-commands-open.png",
+  "name": "menu-commands-open",
+  "note": ""
+ },
+ {
+  "file": "043-menu-commands-commit-ctrl-enter.png",
+  "name": "menu-commands-Commit…Ctrl+Enter",
+  "note": "menu commands > Commit…Ctrl+Enter"
+ },
+ {
+  "file": "044-menu-commands-pull-fetch-ctrl-down.png",
+  "name": "menu-commands-Pull/Fetch…Ctrl+Down",
+  "note": "menu commands > Pull/Fetch…Ctrl+Down"
+ },
+ {
+  "file": "045-menu-commands-push-ctrl-up.png",
+  "name": "menu-commands-Push…Ctrl+Up",
+  "note": "menu commands > Push…Ctrl+Up"
+ },
+ {
+  "file": "046-menu-commands-manage-stashes.png",
+  "name": "menu-commands-Manage stashes…",
+  "note": "menu commands > Manage stashes…"
+ },
+ {
+  "file": "047-menu-commands-add-files.png",
+  "name": "menu-commands-Add files…",
+  "note": "menu commands > Add files…"
+ },
+ {
+  "file": "048-menu-commands-create-branch.png",
+  "name": "menu-commands-Create branch…",
+  "note": "menu commands > Create branch…"
+ },
+ {
+  "file": "049-menu-commands-merge-branches.png",
+  "name": "menu-commands-Merge branches…",
+  "note": "menu commands > Merge branches…"
+ },
+ {
+  "file": "050-menu-commands-rebase.png",
+  "name": "menu-commands-Rebase…",
+  "note": "menu commands > Rebase…"
+ },
+ {
+  "file": "051-menu-commands-solve-merge-conflicts.png",
+  "name": "menu-commands-Solve merge conflicts…",
+  "note": "menu commands > Solve merge conflicts…"
+ },
+ {
+  "file": "052-menu-commands-create-tag.png",
+  "name": "menu-commands-Create tag…",
+  "note": "menu commands > Create tag…"
+ },
+ {
+  "file": "053-menu-commands-cherry-pick.png",
+  "name": "menu-commands-Cherry pick…",
+  "note": "menu commands > Cherry pick…"
+ },
+ {
+  "file": "054-menu-commands-archive-revision.png",
+  "name": "menu-commands-Archive revision…",
+  "note": "menu commands > Archive revision…"
+ },
+ {
+  "file": "055-menu-commands-bisect.png",
+  "name": "menu-commands-Bisect…",
+  "note": "menu commands > Bisect…"
+ },
+ {
+  "file": "056-menu-commands-show-reflog.png",
+  "name": "menu-commands-Show reflog…",
+  "note": "menu commands > Show reflog…"
+ },
+ {
+  "file": "057-menu-commands-format-patch.png",
+  "name": "menu-commands-Format patch…",
+  "note": "menu commands > Format patch…"
+ },
+ {
+  "file": "058-menu-commands-apply-patch.png",
+  "name": "menu-commands-Apply patch…",
+  "note": "menu commands > Apply patch…"
+ },
+ {
+  "file": "059-menu-commands-view-patch-file.png",
+  "name": "menu-commands-View patch file…",
+  "note": "menu commands > View patch file…"
+ },
+ {
+  "file": "060-menu-navigate-open.png",
+  "name": "menu-navigate-open",
+  "note": ""
+ },
+ {
+  "file": "061-menu-navigate-go-to-current-revisionctrl-shift-h.png",
+  "name": "menu-navigate-Go to current revisionCtrl+Shift+H",
+  "note": "menu navigate > Go to current revisionCtrl+Shift+H"
+ },
+ {
+  "file": "062-menu-navigate-go-to-commit-ctrl-g.png",
+  "name": "menu-navigate-Go to commit…Ctrl+G",
+  "note": "menu navigate > Go to commit…Ctrl+G"
+ },
+ {
+  "file": "063-menu-navigate-go-to-parent-commit.png",
+  "name": "menu-navigate-Go to parent commit",
+  "note": "menu navigate > Go to parent commit"
+ },
+ {
+  "file": "064-menu-navigate-go-to-child-commit.png",
+  "name": "menu-navigate-Go to child commit",
+  "note": "menu navigate > Go to child commit"
+ },
+ {
+  "file": "065-menu-navigate-find-in-list-ctrl-f.png",
+  "name": "menu-navigate-Find in list…Ctrl+F",
+  "note": "menu navigate > Find in list…Ctrl+F"
+ },
+ {
+  "file": "066-menu-view-open.png",
+  "name": "menu-view-open",
+  "note": ""
+ },
+ {
+  "file": "067-menu-view-show-all-branches.png",
+  "name": "menu-view-✓Show all branches",
+  "note": "menu view > ✓Show all branches"
+ },
+ {
+  "file": "068-menu-view-show-current-branch-only.png",
+  "name": "menu-view-Show current branch only",
+  "note": "menu view > Show current branch only"
+ },
+ {
+  "file": "069-menu-view-show-filtered-branches.png",
+  "name": "menu-view-Show filtered branches",
+  "note": "menu view > Show filtered branches"
+ },
+ {
+  "file": "070-menu-view-show-reflog.png",
+  "name": "menu-view-Show reflog",
+  "note": "menu view > Show reflog"
+ },
+ {
+  "file": "071-menu-view-show-only-first-parent.png",
+  "name": "menu-view-Show only first parent",
+  "note": "menu view > Show only first parent"
+ },
+ {
+  "file": "072-menu-view-show-revision-graph.png",
+  "name": "menu-view-✓Show revision graph",
+  "note": "menu view > ✓Show revision graph"
+ },
+ {
+  "file": "073-menu-view-show-author-name-column.png",
+  "name": "menu-view-✓Show author name column",
+  "note": "menu view > ✓Show author name column"
+ },
+ {
+  "file": "074-menu-view-show-date-column.png",
+  "name": "menu-view-✓Show date column",
+  "note": "menu view > ✓Show date column"
+ },
+ {
+  "file": "075-menu-view-show-commit-id-column.png",
+  "name": "menu-view-✓Show commit ID column",
+  "note": "menu view > ✓Show commit ID column"
+ },
+ {
+  "file": "076-menu-view-show-left-panel.png",
+  "name": "menu-view-✓Show left panel",
+  "note": "menu view > ✓Show left panel"
+ },
+ {
+  "file": "077-menu-view-show-lower-pane.png",
+  "name": "menu-view-✓Show lower pane",
+  "note": "menu view > ✓Show lower pane"
+ },
+ {
+  "file": "078-menu-view-commit-info-position.png",
+  "name": "menu-view-Commit info position▸",
+  "note": "menu view > Commit info position▸"
+ },
+ {
+  "file": "079-menu-view-git-command-logf12.png",
+  "name": "menu-view-Git command logF12",
+  "note": "menu view > Git command logF12"
+ },
+ {
+  "file": "080-menu-tools-open.png",
+  "name": "menu-tools-open",
+  "note": ""
+ },
+ {
+  "file": "081-menu-tools-git-command-logf12.png",
+  "name": "menu-tools-Git command logF12",
+  "note": "menu tools > Git command logF12"
+ },
+ {
+  "file": "082-menu-tools-settings.png",
+  "name": "menu-tools-Settings…",
+  "note": "menu tools > Settings…"
+ },
+ {
+  "file": "083-menu-help-open.png",
+  "name": "menu-help-open",
+  "note": ""
+ },
+ {
+  "file": "084-menu-help-changelog.png",
+  "name": "menu-help-Changelog",
+  "note": "menu help > Changelog"
+ },
+ {
+  "file": "085-menu-help-about.png",
+  "name": "menu-help-About",
+  "note": "menu help > About"
+ }
+]
