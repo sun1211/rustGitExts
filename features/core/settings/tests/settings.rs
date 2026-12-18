@@ -431,6 +431,28 @@ fn a_bad_key_or_a_missing_repository_path_is_refused_before_git_runs() {
     );
 }
 
+/// Spec (`SCOPE_HELP.effective`: "Read-only: there's no single file to write a change back to"): a change to the merged view is refused
+/// before git runs, for a set and for an unset.
+#[test]
+fn a_change_to_the_effective_scope_is_refused_before_git_runs() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut k = kernel_with(file_store(&dir));
+    for command in ["settings.setConfig", "settings.unsetConfig"] {
+        let r = k.run(
+            command,
+            json!({ "key": "a.b", "value": "v", "scope": "effective" }),
+        );
+        assert!(
+            matches!(r, Err(CommandError::Failed { ref key, .. }) if key == "settings.configReadOnly"),
+            "{command}: {r:?}"
+        );
+    }
+    assert!(
+        k.runner.calls().is_empty(),
+        "git must not run for a refused request"
+    );
+}
+
 #[test]
 fn a_git_failure_is_shown_with_the_entries_still_loaded() {
     let repo = TempRepo::new().unwrap();

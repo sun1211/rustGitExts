@@ -70,6 +70,10 @@ impl Feature for SettingsFeature {
             ),
             ("settings.invalidConfigKey", "The git config key is not valid"),
             (
+                "settings.configReadOnly",
+                "The effective config is read-only: choose Local or Global to change a value",
+            ),
+            (
                 "settings.noRepositoryPath",
                 "A repository folder is needed for the local scope",
             ),

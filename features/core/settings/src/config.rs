@@ -34,12 +34,15 @@ pub struct ConfigView {
     pub entries: Vec<ConfigEntryView>,
     /// Redacted reason when the last change or load failed.
     pub error: Option<String>,
+    /// The version of the git that answered (`2.43.0`), read with the effective scope only; `None` when git did not say.
+    pub git_version: Option<String>,
 }
 
-/// The two scopes the dialog edits.
+/// The scopes the dialog reads; the two files it edits are `Local` and `Global`, `Effective` is the merged view git uses (read-only).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "lowercase")]
 enum Scope {
+    Effective,
     Local,
     Global,
 }
@@ -47,14 +50,17 @@ enum Scope {
 impl Scope {
     fn name(self) -> &'static str {
         match self {
+            Scope::Effective => "effective",
             Scope::Local => "local",
             Scope::Global => "global",
         }
     }
-    fn git(self) -> ConfigScope {
+    /// The scope flag git is asked with; none for the merged view.
+    fn git(self) -> Option<ConfigScope> {
         match self {
-            Scope::Local => ConfigScope::Local,
-            Scope::Global => ConfigScope::Global,
+            Scope::Effective => None,
+            Scope::Local => Some(ConfigScope::Local),
+            Scope::Global => Some(ConfigScope::Global),
         }
     }
 }
@@ -88,6 +94,7 @@ struct ConfigResult {
     scope: Scope,
     entries: Vec<ConfigEntryView>,
     error: Option<String>,
+    git_version: Option<String>,
 }
 
 impl Serialize for Scope {
@@ -114,9 +121,22 @@ fn check_key(key: &str) -> Result<(), CommandError> {
     Ok(())
 }
 
-/// The folder git runs in: the repository for local, a neutral folder for global.
+/// A change goes to a file: the merged view has none to write back to.
+fn check_writable(scope: Scope) -> Result<(), CommandError> {
+    match scope {
+        Scope::Effective => Err(CommandError::Failed {
+            key: "settings.configReadOnly".into(),
+            detail: String::new(),
+        }),
+        Scope::Local | Scope::Global => Ok(()),
+    }
+}
+
+/// The folder git runs in: the repository for local, the open repository (when there is one) for the merged view, a neutral folder for global.
 fn working_dir(scope: Scope, repo_path: Option<&str>) -> Result<PathBuf, CommandError> {
     match (scope, repo_path) {
+        (Scope::Effective, Some(path)) if !path.is_empty() => Ok(PathBuf::from(path)),
+        (Scope::Effective, _) => Ok(std::env::temp_dir()),
         (Scope::Local, Some(path)) if !path.is_empty() => Ok(PathBuf::from(path)),
         (Scope::Local, _) => Err(CommandError::Failed {
             key: "settings.noRepositoryPath".into(),
@@ -144,7 +164,7 @@ fn start_job(ctx: &mut Ctx<'_>, scope: Scope, cwd: PathBuf, change: Option<gx_gi
                 .and_then(|command| module.execute(&command, &options).err())
                 .map(|e| e.to_string());
             // 2. The entries of the scope.
-            let entries = match module.get_config_entries(Some(scope.git())) {
+            let entries = match module.get_config_entries(scope.git()) {
                 Ok(list) => list
                     .into_iter()
                     .map(|e| ConfigEntryView {
@@ -158,10 +178,17 @@ fn start_job(ctx: &mut Ctx<'_>, scope: Scope, cwd: PathBuf, change: Option<gx_gi
                     Vec::new()
                 }
             };
+            // 3. The merged view is the checklist's: it also needs the version of the git that answered.
+            let git_version = (scope == Scope::Effective)
+                .then(|| module.get_version().ok())
+                .flatten()
+                .map(|v| v.raw)
+                .filter(|raw| !raw.is_empty());
             let result = ConfigResult {
                 scope,
                 entries,
                 error,
+                git_version,
             };
             CommandRequest::new(ConfigResultCommand::ID, Origin::Job)
                 .with_params(serde_json::to_value(result).unwrap_or_default())
@@ -182,6 +209,7 @@ impl Command for SetConfig {
     fn run(ctx: &mut Ctx<'_>, p: ConfigChange) -> Result<(), CommandError> {
         // 1. Validate before any process starts.
         check_key(&p.key)?;
+        check_writable(p.scope)?;
         let value = p
             .value
             .ok_or_else(|| CommandError::InvalidParams("value is required".into()))?;
@@ -212,6 +240,7 @@ impl Command for UnsetConfig {
     }
     fn run(ctx: &mut Ctx<'_>, p: ConfigChange) -> Result<(), CommandError> {
         check_key(&p.key)?;
+        check_writable(p.scope)?;
         let cwd = working_dir(p.scope, p.repo_path.as_deref())?;
         start_job(
             ctx,
@@ -258,6 +287,7 @@ impl Command for ConfigResultCommand {
             scope: Some(result.scope.name().to_owned()),
             entries: result.entries,
             error: result.error,
+            git_version: result.git_version,
         });
         Ok(())
     }
