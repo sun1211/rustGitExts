@@ -1306,3 +1306,227 @@ fn ui_s8_01_right_click_selects_the_row() {
     assert_row_tints(&pixels, "008-context-menu-commit-row");
     assert!(app.quit().unwrap());
 }
+
+/// Opens the demo repository, presses Fetch and waits until the process sheet shows the result ("Close" exists).
+fn open_fetch_sheet(app: &mut App, repo: &TempRepo) {
+    open_demo_with_refs(app, repo);
+    app.wait_for_id("row-worktree").unwrap();
+    app.click_id("toolbar-pull").unwrap();
+    app.wait_for_id("dialog-ok").unwrap();
+    park_pointer_on_sheet(app);
+}
+
+/// The pointer stays where the last press left it; a press on the sheet's own blank body keeps every hover tint out of the picture.
+fn park_pointer_on_sheet(app: &mut App) {
+    app.click_id("process-output").unwrap();
+    app.wait_idle().unwrap();
+}
+
+/// The first and last column and row inside `x0..x1` x `y0..y1` holding a pixel darker than `threshold` (green channel), and the
+/// sum of how far every pixel of the box is below white.
+fn ink_box(
+    pixels: &dyn Fn(u32, u32) -> [u8; 3],
+    (x0, x1): (u32, u32),
+    (y0, y1): (u32, u32),
+    threshold: u8,
+) -> Option<(u32, u32, u32, u32, u32)> {
+    let mut found: Option<(u32, u32, u32, u32)> = None;
+    let mut sum = 0_u32;
+    for y in y0..y1 {
+        for x in x0..x1 {
+            let g = pixels(x, y)[1];
+            sum += 255 - u32::from(g);
+            if g < threshold {
+                found = Some(match found {
+                    None => (x, x, y, y),
+                    Some((a, b, c, d)) => (a.min(x), b.max(x), c.min(y), d.max(y)),
+                });
+            }
+        }
+    }
+    found.map(|(a, b, c, d)| (a, b, c, d, sum))
+}
+
+/// UI-S9: Fetch opens the process sheet (state 017): the box, status line, log, details toggle and Close button sit where the
+/// dump puts them.
+#[test]
+fn ui_s9_01_process_sheet_rectangles() {
+    let data = temp_dir("layout-process-sheet").unwrap();
+    let (repo, _remote) = TempRepo::demo().unwrap();
+    let mut app = launch(&data);
+    open_fetch_sheet(&mut app, &repo);
+    assert_layout(
+        &mut app,
+        "017-toolbar-toolbar-pull",
+        &[
+            ("process-dialog", 0),
+            ("process-status", 0),
+            ("process-output", 0),
+            ("process-details-toggle", 0),
+            ("dialog-ok", 0),
+        ],
+    );
+    assert!(app.quit().unwrap());
+}
+
+/// UI-S9: pixels of the sheet against picture 017: the scrim over three kinds of content, the box fill, border and shadow, the
+/// "Done" ink, the title's and the icon's ink boxes, the toggle's text and the Close button's fill.
+#[test]
+fn ui_s9_02_process_sheet_pixels() {
+    let data = temp_dir("layout-process-pixels").unwrap();
+    let (repo, _remote) = TempRepo::demo().unwrap();
+    let mut app = launch(&data);
+    open_fetch_sheet(&mut app, &repo);
+    let shot = window_pixels(&mut app, "layout-process-sheet");
+    // Decoded once: the ink boxes below read thousands of pixels, and `reference_pixel` opens the PNG on every call.
+    let picture = reference_picture("017-toolbar-toolbar-pull");
+    let reference = |x: u32, y: u32| {
+        let p = picture.get_pixel(x, y);
+        [p[0], p[1], p[2]]
+    };
+    // 1. The scrim: empty grid content, the toolbar strip, and the Commit button under it. Points the page below agrees on.
+    for (what, x, y) in [
+        ("scrim over the grid", 1000, 420),
+        ("scrim over the toolbar strip", 300, 10),
+        ("scrim over the Commit button", 1000, 30),
+    ] {
+        assert!(
+            close(shot(x, y), reference(x, y)),
+            "{what} at ({x},{y}): Rust {:?}, Electron {:?}",
+            shot(x, y),
+            reference(x, y)
+        );
+    }
+    // 2. The box: its fill, the 1 px border on four sides, the shadow below, above, left and right.
+    for (what, x, y) in [
+        ("fill", 700, 330),
+        ("fill near the bottom", 700, 465),
+        ("left border", 430, 386),
+        ("top border", 640, 301),
+        ("bottom border", 640, 471),
+        ("shadow under the box", 640, 472),
+        ("shadow 12 px under", 640, 484),
+        ("shadow 33 px under", 640, 505),
+        ("shadow left", 428, 386),
+        ("shadow right", 850, 386),
+        ("shadow right, 18 px out", 868, 386),
+    ] {
+        assert!(
+            close(shot(x, y), reference(x, y)),
+            "{what} at ({x},{y}): Rust {:?}, Electron {:?}",
+            shot(x, y),
+            reference(x, y)
+        );
+    }
+    // 3. Ink: the "Done" status, the title text, the icon, the details toggle and Close. First/last column and row of the ink in
+    //    a box around each, within 1 px, and about the same amount of ink.
+    for (what, xs, ys) in [
+        ("status \"Done\"", (451_u32, 520_u32), (354_u32, 373_u32)),
+        ("title icon", (451, 472), (320, 342)),
+        ("title text", (477, 600), (318, 344)),
+        ("details toggle", (451, 540), (428, 447)),
+    ] {
+        let want = ink_box(&reference, xs, ys, 200);
+        let got = ink_box(&shot, xs, ys, 200);
+        let (Some(want), Some(got)) = (want, got) else {
+            panic!("{what}: no ink (Rust {got:?}, Electron {want:?})");
+        };
+        let same_box = got.0.abs_diff(want.0) <= 1
+            && got.1.abs_diff(want.1) <= 1
+            && got.2.abs_diff(want.2) <= 1
+            && got.3.abs_diff(want.3) <= 1;
+        assert!(
+            same_box,
+            "{what} ink box (x0, x1, y0, y1, ink): Rust {got:?}, Electron {want:?}"
+        );
+        let ratio = f64::from(got.4) / f64::from(want.4);
+        assert!(
+            (0.8..=1.2).contains(&ratio),
+            "{what} ink amount: Rust {} Electron {} (ratio {ratio:.2})",
+            got.4,
+            want.4
+        );
+    }
+    // 4. The Close button's fill (the picture's accent) and the close control's × (a grey ink box).
+    assert!(
+        close(shot(770, 425), reference(770, 425)),
+        "Close fill: Rust {:?}, Electron {:?}",
+        shot(770, 425),
+        reference(770, 425)
+    );
+    let (want, got) = (
+        ink_box(&reference, (822, 843), (313, 334), 215),
+        ink_box(&shot, (822, 843), (313, 334), 215),
+    );
+    assert_eq!(
+        got.map(|b| (b.0, b.1, b.2, b.3)),
+        want.map(|b| (b.0, b.1, b.2, b.3)),
+        "the × box (x0, x1, y0, y1)"
+    );
+    assert!(app.quit().unwrap());
+}
+
+/// UI-S9: behaviour. Fetch opens the sheet with "Done" for a succeeded fetch; the toggle hides and shows the log; the scrim takes
+/// the presses meant for the page below (the sidebar toggle must not run); Close, the × and Escape close it.
+#[test]
+fn ui_s9_03_process_sheet_behaviour() {
+    let data = temp_dir("layout-process-behaviour").unwrap();
+    let (repo, _remote) = TempRepo::demo().unwrap();
+    let mut app = launch(&data);
+    open_demo_with_refs(&mut app, &repo);
+    app.wait_for_id("row-worktree").unwrap();
+    app.click_id("toolbar-pull").unwrap();
+    app.wait_for_id("dialog-ok").unwrap();
+    park_pointer_on_sheet(&mut app);
+    assert_eq!(
+        app.labels_of_all("process-status").unwrap(),
+        ["Done"],
+        "a succeeded fetch reads Done"
+    );
+    // 1. The toggle hides the log and says so; pressing it again brings it back.
+    assert_eq!(
+        app.labels_of_all("process-details-toggle").unwrap(),
+        ["Hide details"]
+    );
+    app.click_id("process-details-toggle").unwrap();
+    app.wait_for("the log is hidden", |n| absent(n, "process-output"))
+        .unwrap();
+    assert_eq!(
+        app.labels_of_all("process-details-toggle").unwrap(),
+        ["Show details"]
+    );
+    app.click_id("process-details-toggle").unwrap();
+    app.wait_for_id("process-output").unwrap();
+    // 2. The scrim takes the press: the sidebar toggle under it must not run (it would remove the `left-panel` node at once).
+    app.click_id("toolbar-toggle-left").unwrap();
+    app.wait_idle().unwrap();
+    assert!(
+        app.has_id("left-panel").unwrap(),
+        "a press on the page below reached it"
+    );
+    assert!(
+        app.has_id("process-dialog").unwrap(),
+        "a press on the page below leaves the sheet open"
+    );
+    // 3. Close closes it; the same press now runs, which proves step 2 could see the difference.
+    app.click_id("dialog-ok").unwrap();
+    app.wait_for("the sheet is gone", |n| absent(n, "process-dialog"))
+        .unwrap();
+    app.click_id("toolbar-toggle-left").unwrap();
+    app.wait_for("the toggle works once the sheet is closed", |n| {
+        absent(n, "left-panel")
+    })
+    .unwrap();
+    // 4. Fetch opens it again; Escape closes it; once more with the × control.
+    app.click_id("toolbar-pull").unwrap();
+    app.wait_for_id("dialog-ok").unwrap();
+    app.key("Escape", false, false, false).unwrap();
+    app.wait_for("Escape closes it", |n| absent(n, "process-dialog"))
+        .unwrap();
+    app.click_id("toolbar-pull").unwrap();
+    app.wait_for_id("dialog-ok").unwrap();
+    app.click_id("dialog-close").unwrap();
+    app.wait_for("the × closes it", |n| absent(n, "process-dialog"))
+        .unwrap();
+    assert!(app.quit().unwrap());
+}

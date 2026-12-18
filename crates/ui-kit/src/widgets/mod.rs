@@ -12,6 +12,7 @@ pub mod popover;
 pub mod popover_menu;
 pub mod segmented;
 pub mod segmented_tabs;
+pub mod sheet;
 pub mod sidebar;
 pub mod split;
 pub mod tabs;

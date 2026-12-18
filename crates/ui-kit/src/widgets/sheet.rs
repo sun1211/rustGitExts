@@ -1,0 +1,466 @@
+//! The native sheet: a modal box centred over a dimmed window (`.ui-dialog-sheet` in `skins/mac.css`), with a title bar (icon,
+//! title, close control), a body and a footer. Numbers come from the Electron reference (dump and picture `017`).
+
+use egui::{Align2, Color32, Context, CornerRadius, FontId, Id, Order, Pos2, Rect, Sense, Stroke, Ui, Vec2};
+
+use super::a11y::{name, tag};
+use super::native::{button_auto_width, native_button_at, paint_icon_at, NativeButton, Tone, TEXT_NUDGE_Y};
+use crate::fonts::weight_family;
+use crate::theme::design::{css_color, token_shadow_rgba, Design};
+
+/// The box's border and corner radius.
+pub const BORDER: f32 = 1.0;
+pub const RADIUS: f32 = 12.0;
+/// The title bar's padding (18 above, 2 below) around its 22 px line; the sides keep 20 px.
+pub const TITLE_TOP: f32 = 18.0;
+pub const TITLE_LINE: f32 = 22.0;
+pub const TITLE_BOTTOM: f32 = 2.0;
+pub const SIDE: f32 = 20.0;
+/// The gap between the title bar's icon and its text, and the icon's size.
+pub const TITLE_GAP: f32 = 8.0;
+pub const ICON_SIZE: f32 = 18.0;
+/// The round close control: 20 px, 7 px from the box's right edge.
+pub const CLOSE_SIZE: f32 = 20.0;
+pub const CLOSE_RIGHT: f32 = 7.0;
+/// The body's padding above and below.
+pub const BODY_PAD: f32 = 12.0;
+/// The footer: 14 px above, 18 below its 32 px buttons.
+pub const FOOTER_TOP: f32 = 14.0;
+pub const FOOTER_BOTTOM: f32 = 18.0;
+pub const BUTTON_HEIGHT: f32 = 32.0;
+const BUTTON_FONT: f32 = 14.0;
+const BUTTON_PAD: f32 = 15.0;
+
+/// The title bar's height: its padding around the 22 px line.
+pub fn title_bar_height() -> f32 {
+    TITLE_TOP + TITLE_LINE + TITLE_BOTTOM
+}
+
+/// The box's height around a body of `body` points: borders, title bar, body padding, footer.
+pub fn sheet_height(body: f32) -> f32 {
+    2.0 * BORDER
+        + title_bar_height()
+        + BODY_PAD
+        + body
+        + BODY_PAD
+        + FOOTER_TOP
+        + BUTTON_HEIGHT
+        + FOOTER_BOTTOM
+}
+
+/// Where everything of a sheet sits.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SheetRects {
+    pub sheet: Rect,
+    pub icon: Rect,
+    pub title: Rect,
+    pub close: Rect,
+    pub body: Rect,
+    pub footer: Rect,
+}
+
+/// The rectangles of a sheet `width` wide around a body of `body_height`, centred in `window`.
+pub fn sheet_rects(window: Rect, width: f32, body_height: f32) -> SheetRects {
+    let size = Vec2::new(width, sheet_height(body_height));
+    let sheet = Rect::from_center_size(window.center(), size);
+    // 1. Content starts inside the border and the side padding.
+    let left = sheet.min.x + BORDER + SIDE;
+    let inner_width = width - 2.0 * (BORDER + SIDE);
+    let top = sheet.min.y + BORDER;
+    // 2. The 22 px title line holds the icon (18, centred in the line), the gap and the title.
+    let line_top = top + TITLE_TOP;
+    let icon = Rect::from_min_size(
+        Pos2::new(left, line_top + (TITLE_LINE - ICON_SIZE) / 2.0),
+        Vec2::splat(ICON_SIZE),
+    );
+    let title_left = left + ICON_SIZE + TITLE_GAP;
+    let title = Rect::from_min_max(
+        Pos2::new(title_left, line_top),
+        Pos2::new(left + inner_width, line_top + TITLE_LINE),
+    );
+    // 3. The close control is centred on the title bar (`top: 50%`), 7 px from the right edge.
+    let close = Rect::from_center_size(
+        Pos2::new(
+            sheet.max.x - BORDER - CLOSE_RIGHT - CLOSE_SIZE / 2.0,
+            top + title_bar_height() / 2.0,
+        ),
+        Vec2::splat(CLOSE_SIZE),
+    );
+    // 4. The body under the title bar, the footer's button row under the body.
+    let body = Rect::from_min_size(
+        Pos2::new(left, top + title_bar_height() + BODY_PAD),
+        Vec2::new(inner_width, body_height),
+    );
+    let footer = Rect::from_min_size(
+        Pos2::new(left, body.max.y + BODY_PAD + FOOTER_TOP),
+        Vec2::new(inner_width, BUTTON_HEIGHT),
+    );
+    SheetRects {
+        sheet,
+        icon,
+        title,
+        close,
+        body,
+        footer,
+    }
+}
+
+/// What tints the title icon: the dialog is about something running, done, or failed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Tint {
+    Accent,
+    Success,
+    Danger,
+}
+
+/// A button of the footer, drawn right to left in the order given (the last one is the rightmost, the default).
+#[derive(Clone, Copy, Debug)]
+pub struct FooterButton<'a> {
+    pub label: &'a str,
+    pub test_id: &'a str,
+    pub primary: bool,
+}
+
+/// The text button at the footer's left edge (`Hide details ▴`): its test id, label and whether it points up.
+#[derive(Clone, Copy, Debug)]
+pub struct Leading<'a> {
+    pub test_id: &'a str,
+    pub label: &'a str,
+    pub open: bool,
+}
+
+/// What a sheet is.
+#[derive(Clone, Copy, Debug)]
+pub struct SheetSpec<'a> {
+    /// The id of the box's node (`process-dialog`).
+    pub test_id: &'a str,
+    pub title: &'a str,
+    pub icon: &'a str,
+    pub tint: Tint,
+    pub width: f32,
+    pub leading: Option<Leading<'a>>,
+    pub buttons: &'a [FooterButton<'a>],
+}
+
+/// What the user did this frame.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct SheetOutcome {
+    /// The close control was pressed.
+    pub close: bool,
+    /// Escape was pressed.
+    pub escape: bool,
+    /// Enter was pressed.
+    pub enter: bool,
+    /// The test id of the footer button that was pressed.
+    pub pressed: Option<String>,
+    /// The leading text button was pressed.
+    pub leading: bool,
+}
+
+/// The shadow's blur in egui points. CSS blurs `0 16px 44px` with a gaussian (sigma 22, a long tail); egui ramps linearly across
+/// `blur`, so 44 gave 5 levels too dark under the box and 5 too light 30 px away. Fitted on picture `017` (40 probes around the
+/// box): 60 mean error 1.0, 66 mean 0.78, 80 mean 1.32.
+const SHADOW_BLUR: u8 = 66;
+
+/// The shadow colour of the box (`--shadow-3`).
+fn shadow_color(dark: bool) -> Color32 {
+    token_shadow_rgba(dark, "shadow-3").map_or(Color32::TRANSPARENT, |c| css_color(c.r, c.g, c.b, c.a))
+}
+
+/// The id under which a sheet remembers its body's height for the next frame.
+fn body_height_id(id: &str) -> Id {
+    Id::new(("sheet-body-height", id))
+}
+
+/// Draws the sheet over a scrim and reports what was done. `body` draws into the body rectangle (a child `Ui` whose width is
+/// the body's); the height it uses is remembered and sizes the box from the next frame on (the first frame draws nothing).
+pub fn show_sheet(ctx: &Context, spec: &SheetSpec<'_>, body: impl FnOnce(&mut Ui)) -> SheetOutcome {
+    let mut outcome = SheetOutcome::default();
+    let window = ctx.screen_rect();
+    let dark = ctx.style().visuals.dark_mode;
+    let d = Design::of(dark);
+    // 1. Keys: Escape and Enter belong to the sheet while it is open.
+    outcome.escape = ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape));
+    outcome.enter = ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Enter));
+    // 2. The body's height is only known after it was drawn once.
+    let Some(body_height) = ctx.data(|data| data.get_temp::<f32>(body_height_id(spec.test_id))) else {
+        ctx.data_mut(|data| data.insert_temp(body_height_id(spec.test_id), 0.0_f32));
+        ctx.request_repaint();
+        return outcome;
+    };
+    let at = sheet_rects(window, spec.width, body_height);
+    // 3. The scrim covers the window. Its layer is the top one under the pointer, so presses stop there and nothing below reacts
+    //    (checked: without this area a press on the toolbar reaches it; `interactable(false)` does not change that).
+    egui::Area::new(Id::new(("sheet-scrim", spec.test_id)))
+        .order(Order::Foreground)
+        .fixed_pos(window.min)
+        .show(ctx, |ui| {
+            ui.set_min_size(window.size());
+            ui.painter().rect_filled(window, 0.0, d.overlay);
+        });
+    // 4. The box above the scrim.
+    egui::Area::new(Id::new(("sheet-box", spec.test_id)))
+        .order(Order::Tooltip)
+        .fixed_pos(at.sheet.min)
+        .show(ctx, |ui| {
+            paint_box(ui, &d, at.sheet);
+            let node = ui.interact(at.sheet, ui.id().with("box"), Sense::hover());
+            tag(ui.ctx(), &node, Some(spec.test_id));
+            paint_title_bar(ui, &d, &at, spec, &mut outcome);
+            // 5. The body: a child at its rectangle; how tall it came out sizes the next frame.
+            let mut child = ui.new_child(
+                egui::UiBuilder::new()
+                    .id_salt(("sheet-body", spec.test_id))
+                    .max_rect(Rect::from_min_size(
+                        at.body.min,
+                        Vec2::new(at.body.width(), 4000.0),
+                    )),
+            );
+            child.spacing_mut().item_spacing = Vec2::ZERO;
+            body(&mut child);
+            let used = child.min_rect().height();
+            ctx.data_mut(|data| data.insert_temp(body_height_id(spec.test_id), used));
+            if (used - body_height).abs() > 0.5 {
+                ctx.request_repaint();
+            }
+            paint_footer(ui, &d, &at, spec, &mut outcome);
+        });
+    outcome
+}
+
+/// The shadow, the fill and the 1 px border of the box.
+fn paint_box(ui: &Ui, d: &Design, rect: Rect) {
+    let radius = CornerRadius::same(RADIUS as u8);
+    // 1. `box-shadow: var(--shadow-3)` = `0 16px 44px`.
+    ui.painter().add(
+        egui::Shadow {
+            offset: [0, 16],
+            blur: SHADOW_BLUR,
+            spread: 0,
+            color: shadow_color(ui.visuals().dark_mode),
+        }
+        .as_shape(rect, radius),
+    );
+    // 2. The window colour inside, the separator border over its edge.
+    ui.painter().rect_filled(rect, radius, d.window);
+    ui.painter().rect_stroke(
+        rect,
+        radius,
+        Stroke::new(BORDER, d.separator),
+        egui::StrokeKind::Inside,
+    );
+}
+
+/// The title bar: tinted icon, the title (16 px semibold), the round close control.
+fn paint_title_bar(
+    ui: &mut Ui,
+    d: &Design,
+    at: &SheetRects,
+    spec: &SheetSpec<'_>,
+    outcome: &mut SheetOutcome,
+) {
+    let tint = match spec.tint {
+        Tint::Accent => d.accent,
+        Tint::Success => d.success,
+        Tint::Danger => d.danger,
+    };
+    paint_icon_at(
+        ui,
+        spec.icon,
+        Pos2::new(at.icon.min.x, at.icon.center().y),
+        ICON_SIZE,
+        tint,
+    );
+    // 1. 16 px / 22 px line, weight 600, letter spacing -0.1.
+    let mut job = egui::text::LayoutJob::default();
+    job.append(
+        spec.title,
+        0.0,
+        egui::TextFormat {
+            font_id: FontId::new(16.0, weight_family(600)),
+            color: d.label,
+            extra_letter_spacing: -0.1,
+            ..egui::TextFormat::default()
+        },
+    );
+    let galley = ui.painter().layout_job(job);
+    ui.painter().galley(
+        Pos2::new(
+            at.title.min.x,
+            at.title.center().y - galley.size().y / 2.0 + TEXT_NUDGE_Y,
+        ),
+        galley,
+        d.label,
+    );
+    // 2. The close control: a 20 px circle, grey × (11 px), a hover fill.
+    let close = ui.interact(at.close, ui.id().with("close"), Sense::click());
+    tag(ui.ctx(), &close, Some("dialog-close"));
+    name(ui.ctx(), &close, "Close");
+    if close.hovered() {
+        ui.painter()
+            .circle_filled(at.close.center(), CLOSE_SIZE / 2.0, d.control_hover);
+    }
+    paint_icon_at(
+        ui,
+        "dialog-close",
+        Pos2::new(at.close.center().x - 5.5, at.close.center().y),
+        11.0,
+        d.label_3,
+    );
+    if close.clicked() {
+        outcome.close = true;
+    }
+}
+
+/// The footer: the leading text button on the left, the buttons from the right edge inwards.
+fn paint_footer(ui: &mut Ui, d: &Design, at: &SheetRects, spec: &SheetSpec<'_>, outcome: &mut SheetOutcome) {
+    // 1. Buttons, rightmost first, 8 px apart.
+    let mut right = at.footer.max.x;
+    for button in spec.buttons.iter().rev() {
+        let draw = NativeButton {
+            label: Some(button.label),
+            tone: if button.primary {
+                Tone::Primary
+            } else {
+                Tone::Default
+            },
+            height: BUTTON_HEIGHT,
+            // `.ui-button`: 14 px label, `padding: 0 14px` plus the 1 px border.
+            font_size: BUTTON_FONT,
+            padding_x: BUTTON_PAD,
+            test_id: Some(button.test_id),
+            ..NativeButton::default()
+        };
+        let width = button_auto_width(ui, &draw);
+        let rect = Rect::from_min_size(
+            Pos2::new(right - width, at.footer.min.y),
+            Vec2::new(width, BUTTON_HEIGHT),
+        );
+        if native_button_at(ui, rect, &draw).clicked() {
+            outcome.pressed = Some(button.test_id.to_owned());
+        }
+        right = rect.min.x - 8.0;
+    }
+    // 2. The leading text button, 11 px in `--label-2`, vertically centred in the row.
+    if let Some(leading) = spec.leading {
+        let font = FontId::new(11.0, weight_family(400));
+        let galley = ui
+            .painter()
+            .layout_no_wrap(leading.label.to_owned(), font, d.label_2);
+        // The text, 2 px of gap and the 6 px triangle; the row is 15 px high and rounds to a whole pixel (dump `017`: y 430).
+        let size = Vec2::new(galley.size().x + TRIANGLE_GAP + TRIANGLE_SIZE.x + 0.3, 15.0);
+        let rect = Rect::from_min_size(
+            Pos2::new(at.footer.min.x, (at.footer.center().y - size.y / 2.0).round()),
+            size,
+        );
+        let response = ui.interact(rect, ui.id().with("leading"), Sense::click());
+        tag(ui.ctx(), &response, Some(leading.test_id));
+        name(ui.ctx(), &response, leading.label);
+        let ink = if response.hovered() { d.label } else { d.label_2 };
+        let text_pos = Pos2::new(rect.min.x, rect.center().y - galley.size().y / 2.0 + TEXT_NUDGE_Y);
+        ui.painter().galley(text_pos, galley.clone(), ink);
+        paint_triangle(
+            ui,
+            Pos2::new(rect.min.x + galley.size().x + TRIANGLE_GAP, rect.center().y + 0.5),
+            leading.open,
+            ink,
+        );
+        if response.clicked() {
+            outcome.leading = true;
+        }
+    }
+    let _ = Align2::LEFT_CENTER;
+}
+
+/// The small solid triangle after the leading text (`▴` open, `▾` closed): 6 px wide and 5 px high in picture `017` (ink columns
+/// 515-520, rows 436-440), 2 px after the text.
+const TRIANGLE_SIZE: Vec2 = Vec2::new(6.0, 5.0);
+const TRIANGLE_GAP: f32 = 2.0;
+
+fn paint_triangle(ui: &Ui, left_centre: Pos2, up: bool, color: Color32) {
+    let half = TRIANGLE_SIZE.y / 2.0;
+    let (apex, base) = if up { (-half, half) } else { (half, -half) };
+    let points = vec![
+        Pos2::new(left_centre.x, left_centre.y + base),
+        Pos2::new(left_centre.x + TRIANGLE_SIZE.x, left_centre.y + base),
+        Pos2::new(left_centre.x + TRIANGLE_SIZE.x / 2.0, left_centre.y + apex),
+    ];
+    ui.painter()
+        .add(egui::Shape::convex_polygon(points, color, Stroke::NONE));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use egui::{pos2, vec2, Rect};
+
+    fn window() -> Rect {
+        Rect::from_min_size(pos2(0.0, 0.0), vec2(1280.0, 773.0))
+    }
+
+    /// Dump `017`: a 39 px body (status 15 + gap 12 + empty log 12) gives the sheet 171 px: 2 border + 42 title bar + 12 + 39 + 12 +
+    /// 14 + 32 + 18.
+    #[test]
+    fn the_height_is_the_parts_around_the_body() {
+        assert_eq!(sheet_height(39.0), 171.0);
+        assert_eq!(sheet_height(0.0), 132.0);
+    }
+
+    /// Dump `017`: `process-dialog` 430,301 420×171, centred in the 1280×773 window.
+    #[test]
+    fn the_sheet_is_centred_in_the_window() {
+        let at = sheet_rects(window(), 420.0, 39.0);
+        assert_eq!(
+            at.sheet,
+            Rect::from_min_size(pos2(430.0, 301.0), vec2(420.0, 171.0))
+        );
+    }
+
+    /// Dump `017`: status 451,356 378 wide; the footer's `dialog-ok` right edge at 829 and its top at 421; the toggle's top 430.
+    #[test]
+    fn the_body_and_the_footer_sit_where_the_dump_puts_them() {
+        let at = sheet_rects(window(), 420.0, 39.0);
+        assert_eq!(at.body.min, pos2(451.0, 356.0));
+        assert_eq!(at.body.width(), 378.0);
+        assert_eq!(at.body.height(), 39.0);
+        assert_eq!(at.footer.min.y, 421.0);
+        assert_eq!(at.footer.height(), 32.0);
+        assert_eq!(at.footer.max.x, 829.0);
+        assert_eq!(at.footer.min.x, 451.0);
+    }
+
+    /// `.ui-dialog-titlebar` padding 18/20/2: the icon (18) and the title share the 22 px line; the close control (20 px) is 7 px
+    /// from the right edge and centred on the title bar.
+    #[test]
+    fn the_title_bar_holds_the_icon_the_title_and_the_close_control() {
+        let at = sheet_rects(window(), 420.0, 39.0);
+        assert_eq!(at.icon.min, pos2(451.0, 322.0));
+        assert_eq!(at.icon.size(), vec2(18.0, 18.0));
+        assert_eq!(at.title.min.x, 451.0 + 18.0 + 8.0);
+        assert_eq!(at.title.height(), 22.0);
+        assert_eq!(at.close.size(), vec2(20.0, 20.0));
+        assert_eq!(at.close.max.x, 850.0 - 1.0 - 7.0);
+        assert_eq!(at.close.center().y, 301.0 + 1.0 + 21.0);
+    }
+
+    /// `--c-overlay` over the picture's pixels: white content reads (183,184,185), the window colour (the toolbar strip) reads
+    /// (177,179,181), the Commit button (9,105,218) reads (16,82,160). Straight sRGB blending is within the colour tolerance of 2
+    /// levels (the browser's screenshot differs by 1-2 levels in blue).
+    #[test]
+    fn the_scrim_darkens_what_is_below_it_like_the_picture() {
+        let layer = crate::theme::design::token_rgba(false, "overlay").unwrap();
+        for (below, want) in [
+            (egui::Color32::WHITE, [183_i32, 184, 185]),
+            (egui::Color32::from_rgb(246, 248, 250), [177, 179, 181]),
+            (egui::Color32::from_rgb(9, 105, 218), [16, 82, 160]),
+        ] {
+            let got = crate::widgets::native::over(below, layer);
+            for (channel, (g, w)) in [got.r(), got.g(), got.b()].into_iter().zip(want).enumerate() {
+                assert!(
+                    (i32::from(g) - w).abs() <= 2,
+                    "channel {channel} over {below:?}: {g} against the picture's {w}"
+                );
+            }
+        }
+    }
+}

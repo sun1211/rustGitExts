@@ -10,6 +10,17 @@ const ICONS: &[(&str, &str)] = &[
     ("archive", include_str!("../../../assets/icons/archive.svg")),
     ("arrow-down", include_str!("../../../assets/icons/arrow-down.svg")),
     ("arrow-up", include_str!("../../../assets/icons/arrow-up.svg")),
+    ("clone", include_str!("../../../assets/icons/clone.svg")),
+    (
+        "dialog-close",
+        include_str!("../../../assets/icons/dialog-close.svg"),
+    ),
+    ("pull-fetch", include_str!("../../../assets/icons/pull-fetch.svg")),
+    ("push", include_str!("../../../assets/icons/push.svg")),
+    (
+        "status-waiting",
+        include_str!("../../../assets/icons/status-waiting.svg"),
+    ),
     (
         "case-sensitive",
         include_str!("../../../assets/icons/case-sensitive.svg"),
@@ -253,6 +264,11 @@ mod tests {
             "folder-open",
             "sparkles",
             "case-sensitive",
+            "pull-fetch",
+            "push",
+            "clone",
+            "status-waiting",
+            "dialog-close",
         ] {
             assert!(names().contains(&name), "{name} is missing");
             assert!(image(name, 14.0, Color32::BLACK).is_some(), "{name}");

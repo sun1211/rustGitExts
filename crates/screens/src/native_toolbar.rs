@@ -187,6 +187,8 @@ pub struct ToolbarState {
     pub smart: bool,
     /// The sidebar toggle hid the left panel.
     pub left_hidden: bool,
+    /// The process sheet a Fetch press opens (UI-S9).
+    pub sheet: crate::process_sheet::SheetState,
     /// Set when Refresh was pressed; the window takes it and tells the grid to jump back to HEAD once the reload arrives.
     pub refresh_pressed: bool,
     /// The search field has the focus, or one of the toggles inside it has (`:focus-within`): its border and ring show.
@@ -340,6 +342,10 @@ pub fn native_toolbar(
         if id == "toolbar-toggle-left" {
             state.left_hidden = !state.left_hidden;
         }
+        // Fetch shows what git does in a sheet; it must be opened before the command starts, so the operation is its own.
+        if id == "toolbar-pull" {
+            crate::process_sheet::begin(&mut state.sheet, view, session, "Fetch");
+        }
         // Refresh also jumps back to HEAD when its reload arrives; the window passes that on to the grid.
         if id == "toolbar-refresh" {
             state.refresh_pressed = true;
@@ -371,6 +377,8 @@ pub fn native_toolbar(
         &mut state.filter,
         out,
     );
+    // 7. The process sheet, over everything (its scrim dims the window and takes the presses).
+    crate::process_sheet::show(ui.ctx(), view, session, &mut state.sheet, out);
 }
 
 /// The popover a toolbar button opens.

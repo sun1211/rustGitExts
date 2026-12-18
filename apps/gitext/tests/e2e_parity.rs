@@ -71,6 +71,8 @@ enum Step {
     Click(&'static str),
     /// Click the opener, photograph the popover with this test id, then close it with Escape.
     Popover(&'static str, &'static str),
+    /// Click the opener, wait for the widget that says the sheet has its result, photograph it, close it with Escape.
+    Sheet(&'static str, &'static str),
 }
 
 #[test]
@@ -128,7 +130,7 @@ fn photograph_the_reference_states() {
         app.right_click_id_with_label("row-commit", &labels[0]).unwrap();
         app.click_id("tab-tree").unwrap();
         capture(&mut app, "008-context-menu-commit-row");
-        let steps: [(&str, Step); 14] = [
+        let steps: [(&str, Step); 16] = [
             (
                 "009-toolbar-toolbar-toggle-left",
                 Step::Click("toolbar-toggle-left"),
@@ -152,6 +154,10 @@ fn photograph_the_reference_states() {
             ),
             ("015-toolbar-toolbar-regex", Step::Click("toolbar-regex")),
             ("016-toolbar-toolbar-smart", Step::Click("toolbar-smart")),
+            (
+                "017-toolbar-toolbar-pull",
+                Step::Sheet("toolbar-pull", "dialog-ok"),
+            ),
             ("021-toolbar-toolbar-refresh", Step::Click("toolbar-refresh")),
             (
                 "025-toolbar-toolbar-more",
@@ -160,6 +166,10 @@ fn photograph_the_reference_states() {
             (
                 "026-toolbar-toolbar-branch",
                 Step::Popover("toolbar-branch", "branch-popover"),
+            ),
+            (
+                "027-toolbar-toolbar-pull",
+                Step::Sheet("toolbar-pull", "dialog-ok"),
             ),
             ("030-toolbar-toolbar-search", Step::Click("toolbar-search")),
             (
@@ -174,6 +184,18 @@ fn photograph_the_reference_states() {
                     if app.has_id(opener).unwrap() {
                         app.click_id(opener).unwrap();
                         capture(&mut app, id);
+                    } else {
+                        forget(id);
+                    }
+                }
+                Step::Sheet(opener, ready) => {
+                    if app.has_id(opener).unwrap() {
+                        app.click_id(opener).unwrap();
+                        app.wait_for_id(ready).unwrap();
+                        app.wait_idle().unwrap();
+                        capture(&mut app, id);
+                        app.key("Escape", false, false, false).unwrap();
+                        app.wait_settled().unwrap();
                     } else {
                         forget(id);
                     }

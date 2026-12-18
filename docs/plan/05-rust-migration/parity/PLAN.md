@@ -143,6 +143,27 @@ Numbers are `x,y w×h` from `electron-native/003-…layout.json` (window content
   `ui_s8_01` (007 tints, right click → 008 tints, right click again → unchanged); client `right_click_id_with_label`; break-it: no selection change.
 - **Not in this card:** the context menu's items and its drawing (native menu, P4/P8), multi-row right clicks in the e2e.
 
+### UI-S9 · Sheet and process dialog (state 017; 027 is the same dialog on a second Fetch)
+- **Evidence:** the Fetch button runs `remote.fetch` and shows nothing (STATUS UI-S1). The reference shows a modal sheet over a dimmed window.
+  Spec: `dialogs/basic-dialogs.tsx` (`ProgressSheet`, `renderProgressStatus`, `getOperationIcon`, `getProcessTone`), `dialogs/progress-title.ts`
+  (`Fetch` → "Fetching…"), `skins/mac.css` `.ui-dialog*` (sheet), `mac.css` `.process-*`, `--c-overlay`.
+- **Expected (dump `017`, window coordinates, 1280×773):** `process-dialog` 430,301 420×171 (centred); title bar 42 px (padding 18/20/2, icon 18, gap 8, title
+  16 px/22 semibold, close control 20 px round, 7 px from the right); `process-status` 451,356 378×15 (11 px, "Done" in `--success`); gap 12;
+  `process-output` 451,383 378×12 (empty: padding 6/8, 11 px, background `--diff-gutter-bg`, radius 6); `process-details-toggle` 451,430 70×15
+  ("Hide details ▴", 11 px, `--label-2`); `dialog-ok` 761,421 68×32 labelled "Close" (primary); box = `--window` fill, 1 px `--separator` border,
+  radius 12, shadow-3; scrim = `--overlay` over the whole window (white content reads (183,184,185), the toolbar (181,182,185)).
+  Height = 2 + 42 + (12 + body + 12) + (14 + 32 + 18) = 171 for a 39 px body.
+- **Behaviour (spec):** the press opens the sheet at once; while the operation runs: accent icon, spinner + "Working…" (or git's own "Writing objects: 62% (186/300)"),
+  Stop; when it ends: success icon/"Done" (green), "Failed (exit code N)" (red) or "Stopped", the output log (stdout and stderr), no Stop; Close, ×, Escape and Enter
+  close it; the toggle hides/shows the log; the page below does not react while it is open.
+- **Tests (first):** kit geometry (height 171 for a 39 px body, centred rect 430,301, body/footers rectangles, scrim colour over white = (183,184,185)),
+  screens model (title per label, status text per state, tone per state, which operation the sheet follows), e2e `layout` rectangles of every id above against dump
+  `017` plus pixels (scrim, fill, border, shadow, title ink, "Done" ink) against picture `017`, behaviour (Fetch opens it, Close/Escape close it, the toggle hides the
+  log), break-its on body gap / footer padding / scrim.
+- **Not in this card:** the running state is compared to no picture (the reference has none) and has no progress bar, no live log and a 32 px Stop button (the
+  original's is 26 px); Push/Pull/Clone dialogs with their own forms (019 and 028 are the Push dialog: next cards), the sheet's open animation (scale 0.97 → 1 in
+  200 ms), the log's scroll (max 220 px), dark theme pictures.
+
 ### Later (NOT STARTED in this round): states 008 context menu items (the menu itself is native and not in the picture), 017-020/022-024/027-029/031 other toolbar states, 034 find bar, 035-042 native menu dialogs,
 the dark theme, native macOS menu bar and sheets (P8-04), every dialog of P6/P7.
 

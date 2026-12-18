@@ -14,6 +14,7 @@ evidence picture looked at, break-it run and restored, one commit. Last update: 
 | UI-S6 toolbar popovers (states 010/032, 011/026, 025) | **DONE for the three popovers' boxes, rows, shortcuts, search field and behaviour on the demo repository**; PARTIAL for the states as whole pictures (see "UI-S6 detail") | 8 kit tests (`popover_menu`: sizes 240×77 / 230×297 / 180×90 from the rows, placement incl. the 8 px slide at the right edge, row rectangles of dump `011`, shortcut → key icons, 11 px advance, opaque fill), 1 kit test per shared change (held pill, focus ring colours, shadow token), 5 `browse_filter` tests (`to-revision-filter.ts`), 9 `popovers` model tests, and e2e `layout` `ui_s6_01..06`: dump rectangles of 3 popovers (`popover`, search input, 9 + 3 + 3 rows), behaviour on the demo repository (list, search, Escape, scope row reloads the grid and drops the stash commit row, checkout, dashboard, switching to another recent repository) and pixels vs picture `011` (fill, focus ring, shadow, 5 label rows) — layout 22/22, 3/3 runs. `cargo xtask parity`: 010 recall 75 % / precision 56 %, 011 76 % / 65 %, 025 69 % / 50 % (026 and 032 are the same openers); popover interiors measured against the pictures: label ink rows equal on 4 of 5 labels (1 px on `feature/login`), x within 1 px. 001–007 unchanged |
 | UI-S7 toolbar states 009, 012-016, 021, 030, 033 | **DONE for the sidebar-hidden layout, the filter field's focus ring and toggles, Smart mode and the Refresh jump to HEAD in the demo repository**; PARTIAL for the states as whole pictures (see "UI-S7 detail") | 5 kit/toolbar unit tests (hint per mode, Regex off+disabled in Smart, focus-within rule, 40 % faded ink = 190, on-chip accent border), 3 grid tests (`HeadJump`: waits for the newer page, leaves a moved selection, no HEAD row), and e2e `layout` `ui_s7_01..03`: dump `009` rectangles (hidden panel), 11 field-edge probes for the ring (012, 016, 021), 11 chip probes, chip label columns/ink vs picture, dimmed `.*` ink, HEAD row colour after Refresh. `cargo xtask parity`: 009 recall 96 % / precision 91 %, 012-016 96/91, 021 88/83 → **96/91**, 025 88/85 → 95/91, 026 90/86 → 96/92, 030 88/83 → 96/91, 032 88/85 → 95/91, 033 88/83 → 96/91; 001–007 unchanged (97/96, 93/89, 86/82, 94/90, 95/91, 95/90, 87/88) |
 | UI-S8 grid row context click (state 008) | **DONE for the selection rule; the menu itself (native, not in the picture) is NOT STARTED** | 2 unit tests (`context_selection` outside/inside the selection), e2e `layout` `ui_s8_01` (007 tints → right click on row 0 → 008 tints → right click again unchanged), break-it red `row 0 tint at (806,98): Rust [241, 246, 253], Electron [223, 235, 250]`; `cargo xtask parity` 008: recall 95 % / precision 90 % (the reference's left panel is black in that picture: the capture was taken with the OS menu open) |
+| UI-S9 sheet + process dialog (states 017, 027) | **DONE for the finished (Done) sheet after Fetch in the demo repository**; the running and failed looks are PARTIAL (see "UI-S9 detail") | 5 kit tests (`sheet`: height 171 from a 39 px body, centred rect 430,301, body/footer/title-bar rectangles, scrim colours over white / strip / Commit button), 7 `process_sheet` model tests (title words, icon per verb, status line and tone, progress words, log text, which operation the sheet follows), e2e `layout` `ui_s9_01..03`: 5 dump rectangles (`process-dialog` 430,301 420×171, status, log, toggle, `dialog-ok` 761,421 68×32), 23 pixel probes vs picture `017` (scrim on 3 kinds of content, fill, 4 borders, 7 shadow points, ink boxes of "Done", icon, title, toggle and ×, Close fill), behaviour (Done, toggle label flips, the scrim takes a press on the sidebar toggle, Close / Escape / × close it). `cargo xtask parity`: 017 recall 96 % / precision 91 %, 027 97 % / 92 %; shadow ramp over 40 probes: mean error 0.78 levels, worst 3. 001–016, 021, 025–026, 030, 032–033 unchanged or higher |
 | States 002, 003 (browse) | NOT DONE: size ok, layout differs | still the classic browse screen |
 | States 004-042 | NOT STARTED: not captured | no screen exists for them |
 
@@ -168,6 +169,33 @@ Open inside this card's scope (said plainly):
 - The context menu itself (its items, `grid-context-menu.ts`, and the native drawing) does not exist: a right click selects and nothing opens. The picture does not show it either (OS-drawn).
 - Right click inside a multi-row selection is covered by the unit test only; the e2e has no modifier-click to build a multi-row selection.
 
+## UI-S9 detail
+
+Spec used: `dialogs/basic-dialogs.tsx` (`ProgressSheet`, `renderProgressStatus`, `getOperationIcon`, `getProcessTone`), `dialogs/progress-title.ts`, `packages/ui-dom/src/dialog.tsx`, `skins/mac.css` `.ui-dialog*`, `.ui-button`, `mac.css` `.process-*`; dump and picture `017` (`027` has the same rectangles).
+
+New in the kit: `widgets/sheet.rs` (scrim, box, title bar with icon, title and close control, body area, footer with a leading text button and right-aligned buttons; geometry is pure and tested). New icons (listed in `ATTRIBUTION.md`): `pull-fetch`, `push`, `clone`, `status-waiting` (copied from `icons-mac`), `dialog-close` (the glyph `dialog.tsx` draws inline). New in screens: `process_sheet.rs` (rules + drawing) and a dependency of `gx-screens` on `gx-feature-operations`; `cargo xtask layers`: 53 crates, 0 violations. The toolbar's Fetch press opens the sheet; the sheet follows the operation whose id was not known when it opened.
+
+Found by looking at the real pictures, each fixed in the code and not in an expectation:
+
+1. **Shadow**: egui ramps a shadow linearly across `blur`, CSS blurs with a gaussian. With the token's 44 the strip right under the box was 5 levels too dark and 30 px away 5 too light; fitted on 40 probes: 60 → mean 1.0, 66 → mean 0.78, 80 → mean 1.32. `SHADOW_BLUR` is 66.
+2. **Scrim** reaches the toolbar too (my first guess was "below the toolbar"); I also wrote an expectation from a probe I had not looked at ((181,182,185) is the Commit button, not the strip); the unit test uses the measured values over white, the strip and the Commit button within 2 levels.
+3. **Details toggle**: 72.7 px wide against 70 and 0.5 px high: the original draws `▴` as a glyph; Inter has no good one, so it is a 6 × 5 triangle placed from the picture's ink columns (515-520, rows 436-440); the row rounds to 430.
+4. **Close button** was 59.8 px wide against 68: `.ui-button` has a 14 px label and 14 px padding plus the border.
+5. **× glyph**: thin and light with lucide `x`; the original draws its own path at stroke 2.2 (`dialog-close`). My first SVG declared `width="11"` and egui drew it twice as big; it declares 24 like every other icon.
+6. **Slow test**: my pixel test decoded the reference PNG for every pixel (the suite went from 2 to 8 minutes); it decodes once now.
+7. A **break-it that did not break**: making the scrim `interactable(false)` kept the test green, because the Area still blocks presses; removing the Area is the real break (`a press on the page below reached it`). The comment in `show_sheet` says what was checked.
+8. A test of mine used Refresh to detect a leaked press; its effect depends on an async reload and could not be seen; the sidebar toggle (its effect is immediate) is the probe now.
+
+Break-its, each red then restored with `diff -q`: body padding 12 → 11 (`process-dialog h: Rust 169.0, Electron 171.0`), scrim not painted (`scrim over the grid at (1000,420): Rust [255, 255, 255], Electron [183, 184, 185]`), scrim Area removed (`a press on the page below reached it`).
+
+Open inside this card's scope (said plainly):
+
+- Running state has no picture in the reference: no progress bar, no live log (the operation's live output is not read), Stop is a 32 px button (the original's is 26 px), the spinner is not drawn.
+- If the press never becomes an operation (a rejected command), the sheet reads "Working…" until it is closed; the original shows a failure.
+- The log does not scroll (the original caps it at 220 px and scrolls); the sheet's open animation and `process.details` persistence are not built; the first frame of a sheet draws nothing (its body height is measured once).
+- Only the toolbar's Fetch opens a sheet; the Push button still runs `remote.push` directly (the original opens a Push dialog first: states 019 / 028, next cards). A fetch started from elsewhere (menu, auto-refresh) opens none.
+- Title, toggle and Close label sit 1 px away from the picture in places (ink boxes are tested within 1 px).
+
 ## UI-S5 detail
 
 Defects found by comparing real pixels, each with a test written first:
@@ -210,5 +238,5 @@ On the baseline commit `6d6c73a` (before this session) and on `rust_migrate` ali
 
 These are P0/P4 mac-primary baseline items (stages board §5); none belongs to a UI card.
 
-One more watcher test failed once in a full `cargo test --workspace --no-fail-fast` run after UI-S7 and passed 3 out of 3 when run alone:
-`opening_a_repository_starts_its_watchers_and_closing_it_stops_them` (same file-event timing family; no code of it was touched by UI-S7).
+One more watcher test failed in two of the full `cargo test --workspace --no-fail-fast` runs (after UI-S7 and after UI-S9) and passed when run alone:
+`opening_a_repository_starts_its_watchers_and_closing_it_stops_them` (same file-event timing family; no code of it was touched by these cards). Likewise the e2e `harness` case `an_idle_app_draws_no_frames_once_settled` failed once directly after that workspace run (machine busy) and passed 3 of 3 when rerun alone; the dashboard it measures does not run any UI-S9 code.
