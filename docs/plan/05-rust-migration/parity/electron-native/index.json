@@ -1,0 +1,212 @@
+[
+ {
+  "file": "001-dashboard-empty.png",
+  "name": "dashboard-empty",
+  "note": "no repositories yet"
+ },
+ {
+  "file": "002-browse-no-selection.png",
+  "name": "browse-no-selection",
+  "note": "repository open, nothing selected"
+ },
+ {
+  "file": "003-browse-commit-selected.png",
+  "name": "browse-commit-selected",
+  "note": "second row selected: lower pane shows commit info/diff"
+ },
+ {
+  "file": "004-lower-tab-commit.png",
+  "name": "lower-tab-Commit",
+  "note": ""
+ },
+ {
+  "file": "005-lower-tab-diff.png",
+  "name": "lower-tab-Diff",
+  "note": ""
+ },
+ {
+  "file": "006-lower-tab-file-tree.png",
+  "name": "lower-tab-File tree",
+  "note": ""
+ },
+ {
+  "file": "007-browse-worktree-row.png",
+  "name": "browse-worktree-row",
+  "note": "working tree / index row selected"
+ },
+ {
+  "file": "008-context-menu-commit-row.png",
+  "name": "context-menu-commit-row",
+  "note": ""
+ },
+ {
+  "file": "009-toolbar-toolbar-toggle-left.png",
+  "name": "toolbar-toolbar-toggle-left",
+  "note": ""
+ },
+ {
+  "file": "010-toolbar-toolbar-repo.png",
+  "name": "toolbar-toolbar-repo",
+  "note": ""
+ },
+ {
+  "file": "011-toolbar-toolbar-branch.png",
+  "name": "toolbar-toolbar-branch",
+  "note": ""
+ },
+ {
+  "file": "012-toolbar-toolbar-search.png",
+  "name": "toolbar-toolbar-search",
+  "note": ""
+ },
+ {
+  "file": "013-toolbar-toolbar-match-case.png",
+  "name": "toolbar-toolbar-match-case",
+  "note": ""
+ },
+ {
+  "file": "014-toolbar-toolbar-whole-word.png",
+  "name": "toolbar-toolbar-whole-word",
+  "note": ""
+ },
+ {
+  "file": "015-toolbar-toolbar-regex.png",
+  "name": "toolbar-toolbar-regex",
+  "note": ""
+ },
+ {
+  "file": "016-toolbar-toolbar-smart.png",
+  "name": "toolbar-toolbar-smart",
+  "note": ""
+ },
+ {
+  "file": "017-toolbar-toolbar-pull.png",
+  "name": "toolbar-toolbar-pull",
+  "note": ""
+ },
+ {
+  "file": "018-toolbar-toolbar-pull-menu.png",
+  "name": "toolbar-toolbar-pull-menu",
+  "note": ""
+ },
+ {
+  "file": "019-toolbar-toolbar-push.png",
+  "name": "toolbar-toolbar-push",
+  "note": ""
+ },
+ {
+  "file": "020-toolbar-toolbar-commit.png",
+  "name": "toolbar-toolbar-commit",
+  "note": ""
+ },
+ {
+  "file": "021-toolbar-toolbar-refresh.png",
+  "name": "toolbar-toolbar-refresh",
+  "note": ""
+ },
+ {
+  "file": "022-toolbar-toolbar-file-explorer.png",
+  "name": "toolbar-toolbar-file-explorer",
+  "note": ""
+ },
+ {
+  "file": "023-toolbar-toolbar-filter-options.png",
+  "name": "toolbar-toolbar-filter-options",
+  "note": ""
+ },
+ {
+  "file": "024-toolbar-toolbar-settings.png",
+  "name": "toolbar-toolbar-settings",
+  "note": ""
+ },
+ {
+  "file": "025-toolbar-toolbar-more.png",
+  "name": "toolbar-toolbar-more",
+  "note": ""
+ },
+ {
+  "file": "026-toolbar-toolbar-branch.png",
+  "name": "toolbar-toolbar-branch",
+  "note": ""
+ },
+ {
+  "file": "027-toolbar-toolbar-pull.png",
+  "name": "toolbar-toolbar-pull",
+  "note": ""
+ },
+ {
+  "file": "028-toolbar-toolbar-push.png",
+  "name": "toolbar-toolbar-push",
+  "note": ""
+ },
+ {
+  "file": "029-toolbar-toolbar-commit.png",
+  "name": "toolbar-toolbar-commit",
+  "note": ""
+ },
+ {
+  "file": "030-toolbar-toolbar-search.png",
+  "name": "toolbar-toolbar-search",
+  "note": ""
+ },
+ {
+  "file": "031-toolbar-toolbar-settings.png",
+  "name": "toolbar-toolbar-settings",
+  "note": ""
+ },
+ {
+  "file": "032-toolbar-toolbar-repo.png",
+  "name": "toolbar-toolbar-repo",
+  "note": ""
+ },
+ {
+  "file": "033-toolbar-toolbar-refresh.png",
+  "name": "toolbar-toolbar-refresh",
+  "note": ""
+ },
+ {
+  "file": "034-find-bar.png",
+  "name": "find-bar",
+  "note": ""
+ },
+ {
+  "file": "035-menu-gitext-about-gitext.png",
+  "name": "menu-GitExt-About GitExt",
+  "note": "native menu: GitExt > About GitExt"
+ },
+ {
+  "file": "036-menu-gitext-settings.png",
+  "name": "menu-GitExt-Settings…",
+  "note": "native menu: GitExt > Settings…"
+ },
+ {
+  "file": "037-menu-file-new-repository.png",
+  "name": "menu-File-New Repository…",
+  "note": "native menu: File > New Repository…"
+ },
+ {
+  "file": "038-menu-file-open-repository.png",
+  "name": "menu-File-Open Repository…",
+  "note": "native menu: File > Open Repository…"
+ },
+ {
+  "file": "039-menu-file-clone-repository.png",
+  "name": "menu-File-Clone Repository…",
+  "note": "native menu: File > Clone Repository…"
+ },
+ {
+  "file": "040-menu-window-show-dashboard.png",
+  "name": "menu-Window-Show Dashboard",
+  "note": "native menu: Window > Show Dashboard"
+ },
+ {
+  "file": "041-menu-help-keyboard-shortcuts.png",
+  "name": "menu-Help-Keyboard Shortcuts…",
+  "note": "native menu: Help > Keyboard Shortcuts…"
+ },
+ {
+  "file": "042-menu-help-changelog.png",
+  "name": "menu-Help-Changelog",
+  "note": "native menu: Help > Changelog"
+ }
+]

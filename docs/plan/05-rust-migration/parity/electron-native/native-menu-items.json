@@ -1,0 +1,1234 @@
+[
+ {
+  "id": "app.about",
+  "label": "About GitExt",
+  "trail": [
+   "GitExt"
+  ],
+  "enabled": true,
+  "role": ""
+ },
+ {
+  "id": "app.settings",
+  "label": "Settings…",
+  "trail": [
+   "GitExt"
+  ],
+  "enabled": true,
+  "role": ""
+ },
+ {
+  "id": "",
+  "label": "Services",
+  "trail": [
+   "GitExt"
+  ],
+  "enabled": true,
+  "role": "services"
+ },
+ {
+  "id": "",
+  "label": "Hide GitExt",
+  "trail": [
+   "GitExt"
+  ],
+  "enabled": true,
+  "role": "hide"
+ },
+ {
+  "id": "",
+  "label": "Hide Others",
+  "trail": [
+   "GitExt"
+  ],
+  "enabled": true,
+  "role": "hideothers"
+ },
+ {
+  "id": "",
+  "label": "Show All",
+  "trail": [
+   "GitExt"
+  ],
+  "enabled": true,
+  "role": "unhide"
+ },
+ {
+  "id": "",
+  "label": "Quit",
+  "trail": [
+   "GitExt"
+  ],
+  "enabled": true,
+  "role": "quit"
+ },
+ {
+  "id": "repo.create",
+  "label": "New Repository…",
+  "trail": [
+   "File"
+  ],
+  "enabled": true,
+  "role": ""
+ },
+ {
+  "id": "repo.open",
+  "label": "Open Repository…",
+  "trail": [
+   "File"
+  ],
+  "enabled": true,
+  "role": ""
+ },
+ {
+  "id": "",
+  "label": "(none)",
+  "trail": [
+   "File",
+   "Open Recent"
+  ],
+  "enabled": false,
+  "role": ""
+ },
+ {
+  "id": "",
+  "label": "(none)",
+  "trail": [
+   "File",
+   "Favorite Repositories"
+  ],
+  "enabled": false,
+  "role": ""
+ },
+ {
+  "id": "repo.clone",
+  "label": "Clone Repository…",
+  "trail": [
+   "File"
+  ],
+  "enabled": true,
+  "role": ""
+ },
+ {
+  "id": "repo.close",
+  "label": "Close Repository",
+  "trail": [
+   "File"
+  ],
+  "enabled": true,
+  "role": ""
+ },
+ {
+  "id": "",
+  "label": "Undo",
+  "trail": [
+   "Edit"
+  ],
+  "enabled": true,
+  "role": "undo"
+ },
+ {
+  "id": "",
+  "label": "Redo",
+  "trail": [
+   "Edit"
+  ],
+  "enabled": true,
+  "role": "redo"
+ },
+ {
+  "id": "",
+  "label": "Cut",
+  "trail": [
+   "Edit"
+  ],
+  "enabled": true,
+  "role": "cut"
+ },
+ {
+  "id": "",
+  "label": "Copy",
+  "trail": [
+   "Edit"
+  ],
+  "enabled": true,
+  "role": "copy"
+ },
+ {
+  "id": "",
+  "label": "Paste",
+  "trail": [
+   "Edit"
+  ],
+  "enabled": true,
+  "role": "paste"
+ },
+ {
+  "id": "",
+  "label": "Paste and Match Style",
+  "trail": [
+   "Edit"
+  ],
+  "enabled": true,
+  "role": "pasteandmatchstyle"
+ },
+ {
+  "id": "",
+  "label": "Delete",
+  "trail": [
+   "Edit"
+  ],
+  "enabled": true,
+  "role": "delete"
+ },
+ {
+  "id": "",
+  "label": "Select All",
+  "trail": [
+   "Edit"
+  ],
+  "enabled": true,
+  "role": "selectall"
+ },
+ {
+  "id": "list.find",
+  "label": "Find in List…",
+  "trail": [
+   "Edit"
+  ],
+  "enabled": false,
+  "role": ""
+ },
+ {
+  "id": "list.focusFilter",
+  "label": "Filter Commits…",
+  "trail": [
+   "Edit"
+  ],
+  "enabled": false,
+  "role": ""
+ },
+ {
+  "id": "commit.copy|hash",
+  "label": "Commit Hash",
+  "trail": [
+   "Edit",
+   "Copy"
+  ],
+  "enabled": false,
+  "role": ""
+ },
+ {
+  "id": "commit.copy|short",
+  "label": "Short Hash",
+  "trail": [
+   "Edit",
+   "Copy"
+  ],
+  "enabled": false,
+  "role": ""
+ },
+ {
+  "id": "commit.copy|subject",
+  "label": "Message (First Line)",
+  "trail": [
+   "Edit",
+   "Copy"
+  ],
+  "enabled": false,
+  "role": ""
+ },
+ {
+  "id": "commit.copy|message",
+  "label": "Message (Full)",
+  "trail": [
+   "Edit",
+   "Copy"
+  ],
+  "enabled": false,
+  "role": ""
+ },
+ {
+  "id": "commit.copy|author",
+  "label": "Author",
+  "trail": [
+   "Edit",
+   "Copy"
+  ],
+  "enabled": false,
+  "role": ""
+ },
+ {
+  "id": "commit.copy|date",
+  "label": "Date",
+  "trail": [
+   "Edit",
+   "Copy"
+  ],
+  "enabled": false,
+  "role": ""
+ },
+ {
+  "id": "view.branches|all",
+  "label": "Show All Branches",
+  "trail": [
+   "View"
+  ],
+  "enabled": false,
+  "role": ""
+ },
+ {
+  "id": "view.branches|current",
+  "label": "Show Current Branch Only",
+  "trail": [
+   "View"
+  ],
+  "enabled": false,
+  "role": ""
+ },
+ {
+  "id": "view.branches|filtered",
+  "label": "Show Filtered Branches",
+  "trail": [
+   "View"
+  ],
+  "enabled": false,
+  "role": ""
+ },
+ {
+  "id": "view.toggleReflog",
+  "label": "Show Reflog",
+  "trail": [
+   "View"
+  ],
+  "enabled": false,
+  "role": ""
+ },
+ {
+  "id": "view.toggleFirstParent",
+  "label": "Show Only First Parent",
+  "trail": [
+   "View"
+  ],
+  "enabled": false,
+  "role": ""
+ },
+ {
+  "id": "view.column|graph",
+  "label": "Graph",
+  "trail": [
+   "View",
+   "Columns"
+  ],
+  "enabled": false,
+  "role": ""
+ },
+ {
+  "id": "view.column|author",
+  "label": "Author",
+  "trail": [
+   "View",
+   "Columns"
+  ],
+  "enabled": false,
+  "role": ""
+ },
+ {
+  "id": "view.column|date",
+  "label": "Date",
+  "trail": [
+   "View",
+   "Columns"
+  ],
+  "enabled": false,
+  "role": ""
+ },
+ {
+  "id": "view.column|id",
+  "label": "Commit ID",
+  "trail": [
+   "View",
+   "Columns"
+  ],
+  "enabled": false,
+  "role": ""
+ },
+ {
+  "id": "view.toggleLeftPanel",
+  "label": "Hide Sidebar",
+  "trail": [
+   "View"
+  ],
+  "enabled": false,
+  "role": ""
+ },
+ {
+  "id": "view.toggleLowerPane",
+  "label": "Hide Details",
+  "trail": [
+   "View"
+  ],
+  "enabled": false,
+  "role": ""
+ },
+ {
+  "id": "view.infoPosition|below",
+  "label": "Below the List",
+  "trail": [
+   "View",
+   "Details Position"
+  ],
+  "enabled": false,
+  "role": ""
+ },
+ {
+  "id": "view.infoPosition|left",
+  "label": "Left of the List",
+  "trail": [
+   "View",
+   "Details Position"
+  ],
+  "enabled": false,
+  "role": ""
+ },
+ {
+  "id": "view.infoPosition|right",
+  "label": "Right of the List",
+  "trail": [
+   "View",
+   "Details Position"
+  ],
+  "enabled": false,
+  "role": ""
+ },
+ {
+  "id": "",
+  "label": "Actual Size",
+  "trail": [
+   "View"
+  ],
+  "enabled": true,
+  "role": "resetzoom"
+ },
+ {
+  "id": "",
+  "label": "Zoom In",
+  "trail": [
+   "View"
+  ],
+  "enabled": true,
+  "role": "zoomin"
+ },
+ {
+  "id": "",
+  "label": "Zoom Out",
+  "trail": [
+   "View"
+  ],
+  "enabled": true,
+  "role": "zoomout"
+ },
+ {
+  "id": "",
+  "label": "Toggle Full Screen",
+  "trail": [
+   "View"
+  ],
+  "enabled": true,
+  "role": "togglefullscreen"
+ },
+ {
+  "id": "",
+  "label": "Reload",
+  "trail": [
+   "View"
+  ],
+  "enabled": true,
+  "role": "reload"
+ },
+ {
+  "id": "",
+  "label": "Toggle Developer Tools",
+  "trail": [
+   "View"
+  ],
+  "enabled": true,
+  "role": "toggledevtools"
+ },
+ {
+  "id": "repo.refresh",
+  "label": "Refresh",
+  "trail": [
+   "Repository"
+  ],
+  "enabled": false,
+  "role": ""
+ },
+ {
+  "id": "repo.remotes",
+  "label": "Remote Repositories…",
+  "trail": [
+   "Repository"
+  ],
+  "enabled": false,
+  "role": ""
+ },
+ {
+  "id": "repo.submodules",
+  "label": "Manage…",
+  "trail": [
+   "Repository",
+   "Submodules"
+  ],
+  "enabled": false,
+  "role": ""
+ },
+ {
+  "id": "repo.submodulesUpdateAll",
+  "label": "Update All",
+  "trail": [
+   "Repository",
+   "Submodules"
+  ],
+  "enabled": false,
+  "role": ""
+ },
+ {
+  "id": "repo.submodulesSyncAll",
+  "label": "Synchronize All",
+  "trail": [
+   "Repository",
+   "Submodules"
+  ],
+  "enabled": false,
+  "role": ""
+ },
+ {
+  "id": "repo.worktrees",
+  "label": "Worktrees…",
+  "trail": [
+   "Repository"
+  ],
+  "enabled": false,
+  "role": ""
+ },
+ {
+  "id": "repo.sparse",
+  "label": "Sparse Checkout…",
+  "trail": [
+   "Repository"
+  ],
+  "enabled": false,
+  "role": ""
+ },
+ {
+  "id": "repo.editFile|.gitignore",
+  "label": ".gitignore",
+  "trail": [
+   "Repository",
+   "Edit"
+  ],
+  "enabled": false,
+  "role": ""
+ },
+ {
+  "id": "repo.editFile|info/exclude",
+  "label": ".git/info/exclude",
+  "trail": [
+   "Repository",
+   "Edit"
+  ],
+  "enabled": false,
+  "role": ""
+ },
+ {
+  "id": "repo.editFile|.gitattributes",
+  "label": ".gitattributes",
+  "trail": [
+   "Repository",
+   "Edit"
+  ],
+  "enabled": false,
+  "role": ""
+ },
+ {
+  "id": "repo.editFile|.mailmap",
+  "label": ".mailmap",
+  "trail": [
+   "Repository",
+   "Edit"
+  ],
+  "enabled": false,
+  "role": ""
+ },
+ {
+  "id": "repo.editFile|config",
+  "label": ".git/config",
+  "trail": [
+   "Repository",
+   "Edit"
+  ],
+  "enabled": false,
+  "role": ""
+ },
+ {
+  "id": "repo.gc",
+  "label": "Compress Database",
+  "trail": [
+   "Repository",
+   "Maintenance"
+  ],
+  "enabled": false,
+  "role": ""
+ },
+ {
+  "id": "repo.verify",
+  "label": "Recover Lost Objects…",
+  "trail": [
+   "Repository",
+   "Maintenance"
+  ],
+  "enabled": false,
+  "role": ""
+ },
+ {
+  "id": "repo.deleteIndexLock",
+  "label": "Delete index.lock",
+  "trail": [
+   "Repository",
+   "Maintenance"
+  ],
+  "enabled": false,
+  "role": ""
+ },
+ {
+  "id": "repo.reveal",
+  "label": "Show in Finder",
+  "trail": [
+   "Repository"
+  ],
+  "enabled": false,
+  "role": ""
+ },
+ {
+  "id": "repo.openTerminal",
+  "label": "Open in Terminal",
+  "trail": [
+   "Repository"
+  ],
+  "enabled": false,
+  "role": ""
+ },
+ {
+  "id": "app.commandLog",
+  "label": "Show Command Log",
+  "trail": [
+   "Repository"
+  ],
+  "enabled": false,
+  "role": ""
+ },
+ {
+  "id": "repo.settings",
+  "label": "Repository Settings…",
+  "trail": [
+   "Repository"
+  ],
+  "enabled": false,
+  "role": ""
+ },
+ {
+  "id": "changes.commit",
+  "label": "Commit…",
+  "trail": [
+   "Changes"
+  ],
+  "enabled": false,
+  "role": ""
+ },
+ {
+  "id": "changes.undoLastCommit",
+  "label": "Undo Last Commit…",
+  "trail": [
+   "Changes"
+  ],
+  "enabled": false,
+  "role": ""
+ },
+ {
+  "id": "stash.save",
+  "label": "Stash Changes",
+  "trail": [
+   "Changes",
+   "Stash"
+  ],
+  "enabled": false,
+  "role": ""
+ },
+ {
+  "id": "stash.saveStaged",
+  "label": "Stash Staged Changes",
+  "trail": [
+   "Changes",
+   "Stash"
+  ],
+  "enabled": false,
+  "role": ""
+ },
+ {
+  "id": "stash.pop",
+  "label": "Pop Stash",
+  "trail": [
+   "Changes",
+   "Stash"
+  ],
+  "enabled": false,
+  "role": ""
+ },
+ {
+  "id": "stash.apply",
+  "label": "Apply Stash…",
+  "trail": [
+   "Changes",
+   "Stash"
+  ],
+  "enabled": false,
+  "role": ""
+ },
+ {
+  "id": "stash.manage",
+  "label": "Manage Stashes…",
+  "trail": [
+   "Changes",
+   "Stash"
+  ],
+  "enabled": false,
+  "role": ""
+ },
+ {
+  "id": "changes.reset",
+  "label": "Reset Changes…",
+  "trail": [
+   "Changes"
+  ],
+  "enabled": false,
+  "role": ""
+ },
+ {
+  "id": "changes.clean",
+  "label": "Clean Working Directory…",
+  "trail": [
+   "Changes"
+  ],
+  "enabled": false,
+  "role": ""
+ },
+ {
+  "id": "changes.addFiles",
+  "label": "Add Files…",
+  "trail": [
+   "Changes"
+  ],
+  "enabled": false,
+  "role": ""
+ },
+ {
+  "id": "patch.format",
+  "label": "Format Patch…",
+  "trail": [
+   "Changes",
+   "Patches"
+  ],
+  "enabled": false,
+  "role": ""
+ },
+ {
+  "id": "patch.apply",
+  "label": "Apply Patch…",
+  "trail": [
+   "Changes",
+   "Patches"
+  ],
+  "enabled": false,
+  "role": ""
+ },
+ {
+  "id": "patch.view",
+  "label": "View Patch File…",
+  "trail": [
+   "Changes",
+   "Patches"
+  ],
+  "enabled": false,
+  "role": ""
+ },
+ {
+  "id": "changes.resolveConflicts",
+  "label": "Resolve Conflicts…",
+  "trail": [
+   "Changes"
+  ],
+  "enabled": false,
+  "role": ""
+ },
+ {
+  "id": "branch.create",
+  "label": "New Branch…",
+  "trail": [
+   "Branch"
+  ],
+  "enabled": false,
+  "role": ""
+ },
+ {
+  "id": "branch.checkout",
+  "label": "Checkout Branch…",
+  "trail": [
+   "Branch"
+  ],
+  "enabled": false,
+  "role": ""
+ },
+ {
+  "id": "branch.delete",
+  "label": "Delete Branch…",
+  "trail": [
+   "Branch"
+  ],
+  "enabled": false,
+  "role": ""
+ },
+ {
+  "id": "branch.merge",
+  "label": "Merge into Current Branch…",
+  "trail": [
+   "Branch"
+  ],
+  "enabled": false,
+  "role": ""
+ },
+ {
+  "id": "branch.rebase",
+  "label": "Rebase…",
+  "trail": [
+   "Branch"
+  ],
+  "enabled": false,
+  "role": ""
+ },
+ {
+  "id": "branch.cherryPick",
+  "label": "Cherry Pick…",
+  "trail": [
+   "Branch"
+  ],
+  "enabled": false,
+  "role": ""
+ },
+ {
+  "id": "branch.revert",
+  "label": "Revert Commit…",
+  "trail": [
+   "Branch"
+  ],
+  "enabled": false,
+  "role": ""
+ },
+ {
+  "id": "tag.create",
+  "label": "New Tag…",
+  "trail": [
+   "Branch"
+  ],
+  "enabled": false,
+  "role": ""
+ },
+ {
+  "id": "tag.delete",
+  "label": "Delete Tag…",
+  "trail": [
+   "Branch"
+  ],
+  "enabled": false,
+  "role": ""
+ },
+ {
+  "id": "branch.checkoutRevision",
+  "label": "Checkout Revision…",
+  "trail": [
+   "Branch"
+  ],
+  "enabled": false,
+  "role": ""
+ },
+ {
+  "id": "branch.archive",
+  "label": "Archive Revision…",
+  "trail": [
+   "Branch"
+  ],
+  "enabled": false,
+  "role": ""
+ },
+ {
+  "id": "op.resolve",
+  "label": "Resolve Conflicts…",
+  "trail": [
+   "Branch",
+   "In Progress"
+  ],
+  "enabled": false,
+  "role": ""
+ },
+ {
+  "id": "op.continue",
+  "label": "Continue Operation",
+  "trail": [
+   "Branch",
+   "In Progress"
+  ],
+  "enabled": false,
+  "role": ""
+ },
+ {
+  "id": "op.skip",
+  "label": "Skip Commit",
+  "trail": [
+   "Branch",
+   "In Progress"
+  ],
+  "enabled": false,
+  "role": ""
+ },
+ {
+  "id": "op.abort",
+  "label": "Abort Operation",
+  "trail": [
+   "Branch",
+   "In Progress"
+  ],
+  "enabled": false,
+  "role": ""
+ },
+ {
+  "id": "remote.fetch",
+  "label": "Fetch",
+  "trail": [
+   "Remote"
+  ],
+  "enabled": false,
+  "role": ""
+ },
+ {
+  "id": "remote.fetchAll",
+  "label": "Fetch All",
+  "trail": [
+   "Remote"
+  ],
+  "enabled": false,
+  "role": ""
+ },
+ {
+  "id": "remote.fetchPruneAll",
+  "label": "Fetch and Prune All",
+  "trail": [
+   "Remote"
+  ],
+  "enabled": false,
+  "role": ""
+ },
+ {
+  "id": "remote.pull",
+  "label": "Pull…",
+  "trail": [
+   "Remote"
+  ],
+  "enabled": false,
+  "role": ""
+ },
+ {
+  "id": "remote.pullMerge",
+  "label": "Pull (Merge)",
+  "trail": [
+   "Remote"
+  ],
+  "enabled": false,
+  "role": ""
+ },
+ {
+  "id": "remote.pullRebase",
+  "label": "Pull (Rebase)",
+  "trail": [
+   "Remote"
+  ],
+  "enabled": false,
+  "role": ""
+ },
+ {
+  "id": "remote.push",
+  "label": "Push…",
+  "trail": [
+   "Remote"
+  ],
+  "enabled": false,
+  "role": ""
+ },
+ {
+  "id": "repo.remotes",
+  "label": "Manage Remotes…",
+  "trail": [
+   "Remote"
+  ],
+  "enabled": false,
+  "role": ""
+ },
+ {
+  "id": "history.goHead",
+  "label": "Go to Current Revision",
+  "trail": [
+   "History"
+  ],
+  "enabled": false,
+  "role": ""
+ },
+ {
+  "id": "history.goCommit",
+  "label": "Go to Commit…",
+  "trail": [
+   "History"
+  ],
+  "enabled": false,
+  "role": ""
+ },
+ {
+  "id": "history.goParent",
+  "label": "Go to Parent",
+  "trail": [
+   "History"
+  ],
+  "enabled": false,
+  "role": ""
+ },
+ {
+  "id": "history.goChild",
+  "label": "Go to Child",
+  "trail": [
+   "History"
+  ],
+  "enabled": false,
+  "role": ""
+ },
+ {
+  "id": "history.goMergeBase",
+  "label": "Go to Merge Base",
+  "trail": [
+   "History"
+  ],
+  "enabled": false,
+  "role": ""
+ },
+ {
+  "id": "history.compareSelected",
+  "label": "Compare Selected Commits",
+  "trail": [
+   "History"
+  ],
+  "enabled": false,
+  "role": ""
+ },
+ {
+  "id": "history.compareCurrent",
+  "label": "Compare with Current Branch",
+  "trail": [
+   "History"
+  ],
+  "enabled": false,
+  "role": ""
+ },
+ {
+  "id": "history.compareWorkingDir",
+  "label": "Compare with Working Directory",
+  "trail": [
+   "History"
+  ],
+  "enabled": false,
+  "role": ""
+ },
+ {
+  "id": "history.compareBranch",
+  "label": "Compare to Branch…",
+  "trail": [
+   "History"
+  ],
+  "enabled": false,
+  "role": ""
+ },
+ {
+  "id": "history.fileHistory",
+  "label": "File History…",
+  "trail": [
+   "History"
+  ],
+  "enabled": false,
+  "role": ""
+ },
+ {
+  "id": "history.blame",
+  "label": "Blame…",
+  "trail": [
+   "History"
+  ],
+  "enabled": false,
+  "role": ""
+ },
+ {
+  "id": "history.grep",
+  "label": "Find in Commit Files…",
+  "trail": [
+   "History"
+  ],
+  "enabled": false,
+  "role": ""
+ },
+ {
+  "id": "history.reflog",
+  "label": "Show Reflog…",
+  "trail": [
+   "History"
+  ],
+  "enabled": false,
+  "role": ""
+ },
+ {
+  "id": "bisect.dialog",
+  "label": "Bisect…",
+  "trail": [
+   "History",
+   "Bisect"
+  ],
+  "enabled": false,
+  "role": ""
+ },
+ {
+  "id": "bisect.start",
+  "label": "Start",
+  "trail": [
+   "History",
+   "Bisect"
+  ],
+  "enabled": false,
+  "role": ""
+ },
+ {
+  "id": "bisect.good",
+  "label": "Mark Good",
+  "trail": [
+   "History",
+   "Bisect"
+  ],
+  "enabled": false,
+  "role": ""
+ },
+ {
+  "id": "bisect.bad",
+  "label": "Mark Bad",
+  "trail": [
+   "History",
+   "Bisect"
+  ],
+  "enabled": false,
+  "role": ""
+ },
+ {
+  "id": "bisect.skip",
+  "label": "Skip",
+  "trail": [
+   "History",
+   "Bisect"
+  ],
+  "enabled": false,
+  "role": ""
+ },
+ {
+  "id": "bisect.stop",
+  "label": "Stop",
+  "trail": [
+   "History",
+   "Bisect"
+  ],
+  "enabled": false,
+  "role": ""
+ },
+ {
+  "id": "history.filterDialog",
+  "label": "Advanced Filter…",
+  "trail": [
+   "History"
+  ],
+  "enabled": false,
+  "role": ""
+ },
+ {
+  "id": "history.resetFilters",
+  "label": "Reset Filters",
+  "trail": [
+   "History"
+  ],
+  "enabled": false,
+  "role": ""
+ },
+ {
+  "id": "",
+  "label": "Minimize",
+  "trail": [
+   "Window"
+  ],
+  "enabled": true,
+  "role": "minimize"
+ },
+ {
+  "id": "",
+  "label": "Zoom",
+  "trail": [
+   "Window"
+  ],
+  "enabled": true,
+  "role": "zoom"
+ },
+ {
+  "id": "window.dashboard",
+  "label": "Show Dashboard",
+  "trail": [
+   "Window"
+  ],
+  "enabled": true,
+  "role": ""
+ },
+ {
+  "id": "",
+  "label": "Bring All to Front",
+  "trail": [
+   "Window"
+  ],
+  "enabled": true,
+  "role": "front"
+ },
+ {
+  "id": "app.shortcuts",
+  "label": "Keyboard Shortcuts…",
+  "trail": [
+   "Help"
+  ],
+  "enabled": true,
+  "role": ""
+ },
+ {
+  "id": "app.changelog",
+  "label": "Changelog",
+  "trail": [
+   "Help"
+  ],
+  "enabled": true,
+  "role": ""
+ }
+]

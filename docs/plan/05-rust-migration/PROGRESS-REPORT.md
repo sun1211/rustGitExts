@@ -9,7 +9,7 @@ board wins.
 1. **Nothing is verified on macOS or Windows.** All GUI runs (E2E, visual) were Linux/Xvfb. The plan's primary
    platform is macOS, so every step marked "mac" is only *Linux-checked*, not accepted.
 2. **UI parity with Electron v1.2 is not verified.** No side-by-side comparison has been made yet. Reference
-   screenshots of the Electron app are being exported (see `parity/electron/`, §5) so that P8-01 and every UI step can
+   screenshots of the Electron app are being exported (see `parity/` (`electron-native/` = new layout, `electron-classic/` = old), §5) so that P8-01 and every UI step can
    compare against them.
 3. **P4 is only partly finished** (fonts, icons, spacing scale, tooltip hover wiring, grid column resize, split ratio
    persistence, window-state save, native macOS menu, context-menu drawing, message sheets, e2e drag/wheel/fake
@@ -68,11 +68,11 @@ equivalent.
 
 ## 5. What is next (recommended order)
 
-1. **Reference material:** Electron screenshots + layout dumps into `parity/electron/` (in progress, see its README).
+1. **Reference material:** Electron screenshots + layout dumps into `parity/` (`electron-native/` = new layout, `electron-classic/` = old) (in progress, see its README).
 2. **Close P4 gaps that work on Linux** (context-menu drawing, message sheets, tooltip wiring, column resize, split
    persistence, fonts/icons/spacing, CI key check, e2e drag/wheel), each with mutants.
 3. **P5-02..P5-06** (graph cell painter, ref labels, left panel, lower pane, refresh, full dashboard), comparing each
-   screen with `parity/electron/` and porting the matching E2E suites.
+   screen with `parity/` (`electron-native/` = new layout, `electron-classic/` = old) and porting the matching E2E suites.
 4. **P6** daily dialogs (commit, branch/tag, stash, fetch/pull/push/clone) and `user_flows` 3×.
 5. **P7** remaining dialogs and the 14 settings pages; **P8** parity pass using the screenshots.
 6. **Needs other machines:** macOS (P0-02..07, P8-04), Windows (P9-01/03/05), then P10.
