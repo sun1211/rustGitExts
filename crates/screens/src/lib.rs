@@ -5,6 +5,8 @@ use serde_json::Value;
 
 pub mod browse;
 pub mod dashboard;
+pub mod menu;
+pub mod toolbar;
 
 /// What a screen asks the app to do.
 #[derive(Clone, Debug, PartialEq)]
@@ -17,6 +19,8 @@ pub enum Intent {
     },
     /// Ask the user for a folder, then run `command` with `{ "path": <folder> }`.
     PickFolder { command: String },
+    /// Close the application.
+    Quit,
 }
 
 impl Intent {

@@ -12,6 +12,8 @@ pub enum Applied {
     Ran { id: String, error: Option<String> },
     /// The user cancelled the folder picker (or none is available).
     PickCancelled,
+    /// The user chose Exit.
+    Quit,
 }
 
 /// Runs every intent. `pick_folder` answers a folder picker with a path, or `None` when cancelled.
@@ -25,6 +27,10 @@ pub fn apply_intents(
         // 1. A folder picker first asks the user, then runs the command with the chosen path.
         let (id, params, repo) = match intent {
             Intent::Run { id, params, repo } => (id, params, repo),
+            Intent::Quit => {
+                results.push(Applied::Quit);
+                continue;
+            }
             Intent::PickFolder { command } => match pick_folder() {
                 Some(path) => (command, json!({ "path": path }), None),
                 None => {

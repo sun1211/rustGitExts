@@ -21,6 +21,7 @@ gx-platform = { path = "../../crates/platform" }
 gx-shell = { path = "../../crates/shell" }
 gx-ui-kit = { path = "../../crates/ui-kit" }
 gx-desktop-model = { path = "../../libs/desktop-model" }
+gx-git-model = { path = "../../libs/git-model" }
 gx-feature-catalog = { path = "../../features/catalog" }
 gx-feature-command-log = { path = "../../features/core/command-log" }
 gx-feature-status = { path = "../../features/domain/status" }

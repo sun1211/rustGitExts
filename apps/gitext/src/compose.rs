@@ -66,6 +66,17 @@ pub fn current_platform_name() -> PlatformName {
     }
 }
 
+/// The same OS in the git-model's vocabulary (the menu model uses it).
+pub fn current_git_platform() -> gx_git_model::PlatformName {
+    if cfg!(target_os = "macos") {
+        gx_git_model::PlatformName::Mac
+    } else if cfg!(target_os = "windows") {
+        gx_git_model::PlatformName::Windows
+    } else {
+        gx_git_model::PlatformName::Linux
+    }
+}
+
 /// Builds the kernel and installs every feature.
 pub fn compose(options: &ComposeOptions) -> Result<Composed, ComposeError> {
     // 1. Where data lives.

@@ -16,6 +16,10 @@ gx-git-model = { path = "../../libs/git-model" }
 gx-repo-model = { path = "../../libs/repo-model" }
 gx-menu-model = { path = "../../libs/menu-model" }
 gx-feature-recent = { path = "../../features/core/recent" }
+gx-contracts = { path = "../contracts" }
+gx-shell = { path = "../shell" }
+gx-hotkeys-model = { path = "../../libs/hotkeys-model" }
+gx-feature-status = { path = "../../features/domain/status" }
 gx-feature-revisions = { path = "../../features/domain/revisions" }
 serde_json = "1"
 
@@ -24,4 +28,3 @@ egui_kittest = { version = "0.31" }
 gx-test-support = { path = "../test-support" }
 gx-feature-workspace = { path = "../../features/domain/workspace" }
 gx-platform = { path = "../platform" }
-gx-contracts = { path = "../contracts" }

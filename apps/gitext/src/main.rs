@@ -31,22 +31,11 @@ impl eframe::App for GitExtApp {
         let mut intents = Vec::new();
         eframe::egui::CentralPanel::default().show(ctx, |ui| {
             let view = self.shell.kernel.view();
+            // The classic menu strip sits above both screens.
+            gx_screens::menu::menu_bar(ui, &view, gitext::compose::current_git_platform(), &mut intents);
             match view.active_session() {
                 Some(session) => {
-                    // A bar above the grid takes the user back to the dashboard.
-                    if gx_ui_kit::widgets::controls::button(
-                        ui,
-                        &gx_ui_kit::widgets::controls::ButtonSpec {
-                            label: Some("Dashboard"),
-                            test_id: Some("toolbar-dashboard"),
-                            ..Default::default()
-                        },
-                    ) {
-                        intents.push(gx_screens::Intent::run(
-                            "workspace.clearCurrent",
-                            serde_json::Value::Null,
-                        ));
-                    }
+                    gx_screens::toolbar::toolbar(ui, &view, session, &mut intents);
                     gx_screens::browse::browse(ui, &view, session, &mut self.browse, &mut intents);
                 }
                 None => gx_screens::dashboard::dashboard(ui, &view, &mut self.dashboard, &mut intents),
@@ -67,6 +56,12 @@ impl eframe::App for GitExtApp {
         #[cfg(not(feature = "e2e"))]
         let mut pick = || None;
         let applied = gitext::intents::apply_intents(&mut self.shell.kernel, intents, &mut pick);
+        if applied
+            .iter()
+            .any(|a| matches!(a, gitext::intents::Applied::Quit))
+        {
+            ctx.send_viewport_cmd(eframe::egui::ViewportCommand::Close);
+        }
         if applied
             .iter()
             .any(|a| matches!(a, gitext::intents::Applied::PickCancelled))

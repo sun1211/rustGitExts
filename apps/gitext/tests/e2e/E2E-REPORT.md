@@ -10,6 +10,7 @@ Run a suite with `cargo xtask e2e --suite <name> [--repeat N]` (builds the `e2e`
 | Suite | Test file | Cases | Latest result |
 |---|---|---|---|
 | harness | `tests/e2e_harness.rs` | 10 | **PASS 20/20 runs**, 2026-12-18, Linux container, Xvfb 1280x800, git 2.43.0 (not run on mac-primary: BLOCKED, no macOS machine) |
+| menu_toolbar | `tests/e2e_menu_toolbar.rs` | 1 (4 steps: Dashboard strip shows Start/Tools/Help only; repo opens → repo menus + toolbar buttons; refresh keeps history; Dashboard button hides repo menus) | **PASS 3/3 runs**, 2026-12-18, Linux Xvfb (mac-primary: BLOCKED) |
 | walking_skeleton | `tests/e2e_walking_skeleton.rs` | 1 (5 steps) | **PASS 20/20 runs**, 2026-12-18, Linux container, Xvfb, git 2.x (mac-primary: BLOCKED, no macOS machine) |
 
 ### walking_skeleton steps
@@ -62,7 +63,7 @@ Source cases: `dashboard.test.ts` case 1 (empty state, start links, search place
 | `lower-pane.test.ts` | 29 | not yet ported | P5 |
 | `mac-components.test.ts` | 7 | not yet ported | P8 |
 | `mac-design.test.ts` | 25 | not yet ported | P8 |
-| `menu-strip.test.ts` | 39 | not yet ported | P5 |
+| `menu-strip.test.ts` | 39 | 2 of 39 covered (hidden menus on Dashboard, repo menus appear) in `menu_toolbar`; rest not yet ported | P5 |
 | `misc-components.test.ts` | 9 | not yet ported | P6 |
 | `native-dashboard.test.ts` | 9 | not yet ported | P8 |
 | `native-diff.test.ts` | 6 | not yet ported | P8 |
@@ -90,7 +91,7 @@ Source cases: `dashboard.test.ts` case 1 (empty state, start links, search place
 | `settings-pages.test.ts` | 18 | not yet ported | P7 |
 | `smart-search.test.ts` | 19 | not yet ported | P6 |
 | `submodules.test.ts` | 4 | not yet ported | P6 |
-| `toolbars.test.ts` | 39 | not yet ported | P6 |
+| `toolbars.test.ts` | 39 | 2 of 39 covered (button presence, refresh) in `menu_toolbar`; rest not yet ported | P5/P6 |
 | `tools-dialogs.test.ts` | 28 | not yet ported | P6 |
 | `ui-components.test.ts` | 4 | not yet ported | P6 |
 | `user-flows.test.ts` | 12 | not yet ported | P6 |
