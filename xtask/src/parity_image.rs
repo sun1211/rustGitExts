@@ -57,6 +57,9 @@ impl Default for Params {
     }
 }
 
+/// The window colour `--window` (`#f6f8fa`) of the design system: what shows through a transparent pixel.
+const WINDOW_COLOR: [u8; 3] = [246, 248, 250];
+
 /// A picture in logical pixels, RGB.
 pub struct Pic {
     /// Width in pixels.
@@ -81,9 +84,17 @@ impl Pic {
                 for dy in 0..scale {
                     for dx in 0..scale {
                         let at = ((y * scale + dy) * image.width() as usize + x * scale + dx) * 4;
-                        sum[0] += data[at] as usize;
-                        sum[1] += data[at + 1] as usize;
-                        sum[2] += data[at + 2] as usize;
+                        // Why: a transparent pixel is "not painted, the OS shows its material" (Electron's vibrancy
+                        // sidebar); it is laid over the window colour like the design lays its translucent sidebar,
+                        // instead of reading as black.
+                        let alpha = data[at + 3] as usize;
+                        for channel in 0..3 {
+                            let over = (data[at + channel] as usize * alpha
+                                + WINDOW_COLOR[channel] as usize * (255 - alpha)
+                                + 127)
+                                / 255;
+                            sum[channel] += over;
+                        }
                     }
                 }
                 let n = scale * scale;
@@ -787,6 +798,23 @@ pub fn overlay(pic: &Pic, b: &Boundaries, rows: &[Band]) -> Result<RgbaImage, St
 
 #[cfg(test)]
 mod tests {
+    /// The reference sidebar is transparent in the Electron capture (the OS draws its material behind it). A transparent
+    /// pixel must read as the window colour `#f6f8fa` the design lays under a translucent sidebar, not as black; a
+    /// half-transparent separator `rgba(209,217,224,.55)` reads as that colour over the window colour.
+    #[test]
+    fn transparent_pixels_read_as_the_window_colour() {
+        let image = RgbaImage::from_fn(2, 1, |x, _| {
+            if x == 0 {
+                image::Rgba([0, 0, 0, 0])
+            } else {
+                image::Rgba([209, 217, 224, 140])
+            }
+        });
+        let pic = Pic::from_rgba(&image, 1);
+        assert_eq!(pic.at(0, 0), [246, 248, 250]);
+        assert_eq!(pic.at(1, 0), [226, 231, 236]);
+    }
+
     use super::*;
 
     const BG: [u8; 3] = [20, 22, 28];
