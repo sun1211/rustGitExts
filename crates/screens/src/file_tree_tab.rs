@@ -1,0 +1,401 @@
+//! The File tree tab: the commit's folders and files on the left, the selected file's text on the right (spec:
+//! `file-tree-tab.tsx`; numbers from `006-lower-tab-file-tree.layout.json`).
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use egui::{Color32, FontId, Pos2, Rect, ScrollArea, Sense, Ui, UiBuilder, Vec2};
+use gx_feature_files::{FilesState, Output, Request};
+use gx_git_parsers::tree::TreeEntryKind;
+use gx_kernel::{ReadView, SessionId};
+use gx_ui_kit::fonts::{designed_width, weight_family};
+use gx_ui_kit::theme::design::Design;
+use gx_ui_kit::widgets::a11y::{name, tag};
+use gx_ui_kit::widgets::native::paint_icon_at;
+
+use crate::file_tree_model::{flatten, Node, Row, ROOT};
+use crate::revision_grid::Primary;
+use crate::Intent;
+
+/// The breadcrumb bar's height and the tree column's width (the split's default size).
+const TOOLBAR_HEIGHT: f32 = 32.0;
+const TREE_WIDTH: f32 = 300.0;
+/// A tree row's height, the indent per level and the twisty's column.
+const ROW_HEIGHT: f32 = 24.0;
+const INDENT: f32 = 16.0;
+/// The size of the empty-state hints (the reference draws them at 12 px).
+const HINT_SIZE: f32 = 12.0;
+
+/// UI-only state of the File tree tab.
+#[derive(Clone, Debug, Default)]
+pub struct TreeState {
+    /// The commit whose tree is shown; everything below belongs to it.
+    revision: Option<String>,
+    listings: BTreeMap<String, Vec<Node>>,
+    pub expanded: BTreeSet<String>,
+    pub selected: Option<String>,
+    /// The folders whose listing was asked for, and the file whose content was.
+    requested: BTreeSet<String>,
+    content_for: Option<String>,
+}
+
+/// A `files.read` intent.
+fn read_request(session: SessionId, request: serde_json::Value) -> Intent {
+    Intent::Run {
+        id: "files.read".into(),
+        params: serde_json::json!({ "request": request }),
+        repo: Some(session.0),
+    }
+}
+
+/// The request for the children of `directory` ("" is the root); a trailing slash lists the folder's contents, not the folder.
+fn listing_request(session: SessionId, revision: &str, directory: &str) -> Intent {
+    let path = if directory.is_empty() {
+        serde_json::Value::Null
+    } else {
+        format!("{directory}/").into()
+    };
+    read_request(
+        session,
+        serde_json::json!({ "kind": "tree", "revision": revision, "path": path }),
+    )
+}
+
+/// The File tree tab in `body` (the lower pane under its tab strip).
+pub fn file_tree_tab(
+    ui: &mut Ui,
+    view: &ReadView<'_>,
+    session: SessionId,
+    body: Rect,
+    primary: Option<&Primary>,
+    state: &mut TreeState,
+    out: &mut Vec<Intent>,
+) {
+    let d = Design::of(ui.visuals().dark_mode);
+    // 1. Only a commit has a tree.
+    let revision = match primary {
+        Some(Primary::Commit { revision, .. }) => Some(revision.object_id.as_str().to_owned()),
+        _ => None,
+    };
+    let Some(revision) = revision else {
+        put(
+            ui,
+            body.min.x + 20.0,
+            body.min.y + 20.0,
+            "Select a commit to browse its files.",
+            FontId::new(HINT_SIZE, weight_family(400)),
+            d.label_2,
+        );
+        return;
+    };
+    // 2. A new commit starts over from its root listing.
+    if state.revision.as_deref() != Some(&revision) {
+        *state = TreeState {
+            revision: Some(revision.clone()),
+            ..TreeState::default()
+        };
+        state.requested.insert(ROOT.to_owned());
+        out.push(listing_request(session, &revision, ROOT));
+    }
+    absorb_listing(view, session, &revision, state);
+    // 3. Breadcrumb bar, tree column, divider and detail.
+    let bar = Rect::from_min_size(body.min, Vec2::new(body.width(), TOOLBAR_HEIGHT));
+    let node = ui.interact(bar, ui.id().with("file-tree-toolbar"), Sense::hover());
+    tag(ui.ctx(), &node, Some("file-tree-toolbar"));
+    breadcrumb(ui, &d, bar, &revision, state.selected.as_deref());
+    let tree = Rect::from_min_size(
+        Pos2::new(body.min.x, bar.max.y),
+        Vec2::new(TREE_WIDTH, body.height() - TOOLBAR_HEIGHT),
+    );
+    let divider = Rect::from_min_size(tree.right_top(), Vec2::new(1.0, tree.height()));
+    ui.painter().rect_filled(divider, 0.0, d.separator);
+    let detail = Rect::from_min_max(divider.right_top(), body.max);
+    tree_rows(ui, &d, session, &revision, tree, state, out);
+    file_detail(ui, view, session, &d, &revision, detail, state, out);
+}
+
+/// Files the newest `tree` answer into the listings when it is for this commit.
+fn absorb_listing(view: &ReadView<'_>, session: SessionId, revision: &str, state: &mut TreeState) {
+    let Some(answer) = view.session::<FilesState>(session).and_then(|s| s.answer("tree")) else {
+        return;
+    };
+    let Request::Tree {
+        revision: asked,
+        path,
+    } = &answer.request
+    else {
+        return;
+    };
+    // 1. Only answers for the commit on screen count; the folder is the asked path without its trailing slash.
+    if asked != revision {
+        return;
+    }
+    if let Ok(Output::Tree(entries)) = &answer.result {
+        let directory = path.as_deref().unwrap_or(ROOT).trim_end_matches('/').to_owned();
+        let nodes = entries
+            .iter()
+            .map(|e| Node {
+                path: e.path.as_str().to_owned(),
+                is_dir: e.kind == TreeEntryKind::Tree,
+            })
+            .collect();
+        state.listings.insert(directory, nodes);
+    }
+}
+
+/// Draws `text` with its left edge at `x`, centred on `cy`; returns the width the design gives it.
+fn put(ui: &Ui, x: f32, cy: f32, text: &str, font: FontId, color: Color32) -> f32 {
+    let galley = ui.painter().layout_no_wrap(text.to_owned(), font.clone(), color);
+    let width = designed_width(galley.size().x, font.size, ui.ctx().pixels_per_point());
+    ui.painter()
+        .galley(Pos2::new(x, cy - galley.size().y / 2.0), galley, color);
+    width
+}
+
+/// The bar: the commit's short id in monospace, then the selected file's folders and name; a rule under it.
+fn breadcrumb(ui: &Ui, d: &Design, bar: Rect, revision: &str, selected: Option<&str>) {
+    let rule = Rect::from_min_size(Pos2::new(bar.min.x, bar.max.y - 1.0), Vec2::new(bar.width(), 1.0));
+    ui.painter().rect_filled(rule, 0.0, d.separator);
+    let cy = bar.center().y - 0.5;
+    let short: String = revision.chars().take(7).collect();
+    let galley = ui
+        .painter()
+        .layout_no_wrap(short, FontId::monospace(12.0), d.label_2);
+    let mut x = bar.min.x + 10.0;
+    let width = galley.size().x;
+    ui.painter()
+        .galley(Pos2::new(x, cy - galley.size().y / 2.0), galley, d.label_2);
+    x += width;
+    if let Some(path) = selected {
+        for segment in path.split('/') {
+            x += 8.0;
+            x += put(ui, x, cy, "/", FontId::new(12.0, weight_family(400)), d.label_3) + 8.0;
+            x += put(ui, x, cy, segment, FontId::new(12.0, weight_family(400)), d.label);
+        }
+    }
+}
+
+/// The rows of the tree column, scrolled; a click selects, the twisty or a double click on a folder opens it.
+fn tree_rows(
+    ui: &mut Ui,
+    d: &Design,
+    session: SessionId,
+    revision: &str,
+    tree: Rect,
+    state: &mut TreeState,
+    out: &mut Vec<Intent>,
+) {
+    let node = ui.interact(tree, ui.id().with("file-tree"), Sense::hover());
+    tag(ui.ctx(), &node, Some("file-tree"));
+    let rows = flatten(&state.listings, &state.expanded);
+    if rows.is_empty() {
+        put(
+            ui,
+            tree.min.x + 20.0,
+            tree.min.y + 18.0,
+            "No files.",
+            FontId::new(HINT_SIZE, weight_family(400)),
+            d.label_2,
+        );
+        return;
+    }
+    let mut toggled: Option<String> = None;
+    let mut picked: Option<String> = None;
+    let mut inner = ui.new_child(UiBuilder::new().id_salt("file-tree-inner").max_rect(tree));
+    // Rows are exactly 24 px apart: no item spacing between them.
+    inner.spacing_mut().item_spacing.y = 0.0;
+    ScrollArea::vertical()
+        .id_salt("file-tree-scroll")
+        .auto_shrink([false, false])
+        .show_rows(&mut inner, ROW_HEIGHT, rows.len(), |ui, range| {
+            for index in range {
+                let row = &rows[index];
+                let selected = state.selected.as_deref() == Some(row.path.as_str());
+                tree_row(ui, d, tree.width(), row, selected, &mut toggled, &mut picked);
+            }
+        });
+    // 1. A selection of a file (or folder) is remembered; a toggle opens or closes the folder.
+    if let Some(path) = picked {
+        state.selected = Some(path);
+    }
+    // Keys (spec `tree-view.tsx`): Right opens the selected folder, Left closes it.
+    if toggled.is_none() {
+        toggled = arrow_toggle(ui, &rows, state.selected.as_deref());
+    }
+    if let Some(path) = toggled {
+        if !state.expanded.remove(&path) {
+            state.expanded.insert(path.clone());
+            // 2. Opening a folder whose children were never asked for requests them (one request per frame at most).
+            if state.requested.insert(path.clone()) {
+                out.push(listing_request(session, revision, &path));
+            }
+        }
+    }
+}
+
+/// The folder an arrow key opens or closes: Right on a closed selected folder, Left on an open one.
+fn arrow_toggle(ui: &Ui, rows: &[Row], selected: Option<&str>) -> Option<String> {
+    let row = rows.iter().find(|r| Some(r.path.as_str()) == selected)?;
+    // 1. Files and folders already in the wanted state ignore the key.
+    let (right, left) = ui.input(|i| {
+        (
+            i.key_pressed(egui::Key::ArrowRight),
+            i.key_pressed(egui::Key::ArrowLeft),
+        )
+    });
+    let wanted = (right && row.is_dir && !row.expanded) || (left && row.is_dir && row.expanded);
+    wanted.then(|| row.path.clone())
+}
+
+/// One row: twisty, folder or file glyph, name.
+fn tree_row(
+    ui: &mut Ui,
+    d: &Design,
+    width: f32,
+    row: &Row,
+    selected: bool,
+    toggled: &mut Option<String>,
+    picked: &mut Option<String>,
+) {
+    let (rect, response) = ui.allocate_exact_size(Vec2::new(width, ROW_HEIGHT), Sense::click());
+    if selected {
+        ui.painter().rect_filled(rect, 0.0, d.selection_tint);
+    } else if response.hovered() {
+        ui.painter().rect_filled(rect, 0.0, d.control_hover);
+    }
+    let cy = rect.center().y;
+    let mut x = rect.min.x + 6.0 + row.depth as f32 * INDENT;
+    // 1. The twisty of a folder (a file has an empty column of the same width).
+    let twisty = Rect::from_min_size(Pos2::new(x, rect.min.y), Vec2::new(12.0, ROW_HEIGHT));
+    if row.is_dir {
+        let icon = if row.expanded {
+            "chevron-down"
+        } else {
+            "chevron-right"
+        };
+        paint_icon_at(ui, icon, Pos2::new(x + 1.0, cy), 10.0, d.label_3);
+    }
+    x += 14.0;
+    // 2. The glyph and the name.
+    let glyph = if row.is_dir { "folder" } else { "file" };
+    paint_icon_at(ui, glyph, Pos2::new(x, cy), 14.0, d.label_2);
+    x += 14.0 + 7.0;
+    put(
+        ui,
+        x,
+        cy,
+        &row.name,
+        FontId::new(12.5, weight_family(400)),
+        d.label,
+    );
+    name(ui.ctx(), &response, &row.name);
+    tag(ui.ctx(), &response, Some("file-tree-row"));
+    // 3. Clicks: the twisty toggles, the row selects, a double click on a folder toggles.
+    let on_twisty = response
+        .interact_pointer_pos()
+        .is_some_and(|p| twisty.contains(p));
+    if response.clicked() {
+        if row.is_dir && on_twisty {
+            *toggled = Some(row.path.clone());
+        } else {
+            *picked = Some(row.path.clone());
+        }
+    }
+    if response.double_clicked() && row.is_dir {
+        *toggled = Some(row.path.clone());
+    }
+}
+
+/// The detail column: the selected file's text, or the hint.
+#[allow(clippy::too_many_arguments)]
+fn file_detail(
+    ui: &mut Ui,
+    view: &ReadView<'_>,
+    session: SessionId,
+    d: &Design,
+    revision: &str,
+    detail: Rect,
+    state: &mut TreeState,
+    out: &mut Vec<Intent>,
+) {
+    // The detail hint is 13 px in the reference (the list hints are 12 px).
+    let hint = |ui: &Ui, text: &str| {
+        put(
+            ui,
+            detail.min.x + 12.0,
+            detail.min.y + 20.0,
+            text,
+            FontId::new(13.0, weight_family(400)),
+            d.label_2,
+        )
+    };
+    // 1. A selection that is a folder has no content.
+    let is_file = state.selected.as_ref().is_some_and(|path| {
+        let parent = path.rsplit_once('/').map_or(ROOT, |(dir, _)| dir);
+        state
+            .listings
+            .get(parent)
+            .is_some_and(|l| l.iter().any(|n| &n.path == path && !n.is_dir))
+    });
+    let (true, Some(path)) = (is_file, state.selected.clone()) else {
+        hint(ui, "Select a file to see its content.");
+        return;
+    };
+    // 2. Ask for the content once per file.
+    let key = format!("{revision}|{path}");
+    if state.content_for.as_deref() != Some(&key) {
+        state.content_for = Some(key);
+        out.push(read_request(
+            session,
+            serde_json::json!({ "kind": "fileContent", "revision": revision, "path": path }),
+        ));
+    }
+    // 3. Its answer, when it is the one for this file.
+    let answer = view
+        .session::<FilesState>(session)
+        .and_then(|s| s.answer("fileContent"));
+    let current = answer.filter(|a| matches!(&a.request, Request::FileContent { revision: r, path: p } if r == revision && *p == path));
+    match current.map(|a| &a.result) {
+        Some(Ok(Output::Content(text))) if text.is_binary => {
+            hint(ui, "Binary file.");
+        }
+        Some(Ok(Output::Content(text))) => text_lines(ui, d, detail, &text.text),
+        Some(Ok(Output::TooLarge { .. })) => {
+            hint(ui, "The file is too large to show.");
+        }
+        Some(Err(error)) => {
+            hint(ui, error);
+        }
+        _ => {
+            hint(ui, "Loading…");
+        }
+    }
+}
+
+/// A file's text as monospace lines in a scroll area.
+fn text_lines(ui: &mut Ui, d: &Design, area: Rect, text: &str) {
+    let lines: Vec<&str> = text.lines().collect();
+    let mut inner = ui.new_child(UiBuilder::new().id_salt("file-content").max_rect(area));
+    inner.spacing_mut().item_spacing.y = 0.0;
+    ScrollArea::both()
+        .id_salt("file-content-scroll")
+        .auto_shrink([false, false])
+        .show_rows(&mut inner, 18.0, lines.len(), |ui, range| {
+            for index in range {
+                let (rect, _) =
+                    ui.allocate_exact_size(Vec2::new(ui.available_width().max(1.0), 18.0), Sense::hover());
+                ui.painter().text(
+                    Pos2::new(rect.min.x + 12.0, rect.center().y),
+                    egui::Align2::LEFT_CENTER,
+                    lines[index],
+                    FontId::monospace(12.0),
+                    d.label,
+                );
+                // The first line is a node the tests and the screen reader find.
+                if index == 0 {
+                    let response = ui.interact(rect, ui.id().with("file-content-first"), Sense::hover());
+                    tag(ui.ctx(), &response, Some("file-content-text"));
+                    name(ui.ctx(), &response, lines[index]);
+                }
+            }
+        });
+}

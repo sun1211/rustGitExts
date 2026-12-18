@@ -23,6 +23,8 @@ pub struct BrowseState {
     pub left: crate::left_panel::LeftPanelState,
     /// The native revision grid's selection, widths and highlight cache.
     pub grid: crate::revision_grid::GridState,
+    /// The native lower pane's tab and what it asked for.
+    pub lower: crate::lower_pane::LowerState,
 }
 
 impl BrowseState {

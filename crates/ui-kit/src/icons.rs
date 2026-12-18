@@ -71,6 +71,40 @@ const ICONS: &[(&str, &str)] = &[
     ("table-2", include_str!("../../../assets/icons/table-2.svg")),
     ("tag", include_str!("../../../assets/icons/tag.svg")),
     ("x", include_str!("../../../assets/icons/x.svg")),
+    ("diff", include_str!("../../../assets/icons/diff.svg")),
+    (
+        "file-status-added",
+        include_str!("../../../assets/icons/file-status-added.svg"),
+    ),
+    (
+        "file-status-copied",
+        include_str!("../../../assets/icons/file-status-copied.svg"),
+    ),
+    (
+        "file-status-modified",
+        include_str!("../../../assets/icons/file-status-modified.svg"),
+    ),
+    (
+        "file-status-removed",
+        include_str!("../../../assets/icons/file-status-removed.svg"),
+    ),
+    (
+        "file-status-renamed",
+        include_str!("../../../assets/icons/file-status-renamed.svg"),
+    ),
+    ("minus", include_str!("../../../assets/icons/minus.svg")),
+    ("file-tree", include_str!("../../../assets/icons/file-tree.svg")),
+    (
+        "show-entire-file",
+        include_str!("../../../assets/icons/show-entire-file.svg"),
+    ),
+    (
+        "whitespace-ignore",
+        include_str!("../../../assets/icons/whitespace-ignore.svg"),
+    ),
+    ("wrap", include_str!("../../../assets/icons/wrap.svg")),
+    ("zoom-in", include_str!("../../../assets/icons/zoom-in.svg")),
+    ("zoom-out", include_str!("../../../assets/icons/zoom-out.svg")),
     (
         "branch-local",
         include_str!("../../../assets/icons/branch-local.svg"),

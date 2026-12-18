@@ -9,6 +9,7 @@ use gx_ui_kit::widgets::a11y::tag;
 
 use crate::browse::{request_first_visit, BrowseState};
 use crate::left_panel::{left_panel, PANEL_WIDTH};
+use crate::lower_pane::lower_pane;
 use crate::native_toolbar::{native_toolbar, BAR_HEIGHT};
 use crate::revision_grid::{grid_height, native_grid, splitter_rect, DEFAULT_BOTTOM_HEIGHT};
 use crate::Intent;
@@ -99,6 +100,10 @@ pub fn native_window(
     // 6. The split's 1 px handle under the grid, in the same rule colour as the panel's divider.
     let handle = splitter_rect(split.content, DEFAULT_BOTTOM_HEIGHT);
     ui.painter().rect_filled(handle, 0.0, d.separator);
+    // 7. The lower pane fills what is left under the handle, and follows the grid's first selected row.
+    let pane = Rect::from_min_max(egui::pos2(split.content.min.x, handle.max.y), split.content.max);
+    let primary = state.grid.primary.clone();
+    lower_pane(ui, view, session, pane, primary.as_ref(), &mut state.lower, out);
 }
 
 #[cfg(test)]

@@ -14,6 +14,7 @@ use gx_feature_revisions::{Page, RevisionsState};
 use gx_feature_status::StatusState;
 use gx_git_model::models::misc::BranchTracking;
 use gx_git_model::models::refs::GitRef;
+use gx_git_model::models::revision::GitRevision;
 use gx_git_model::models::status::StagedStatus;
 use gx_graph::{
     GraphCommit, GraphDecorationsInput, GraphRowHighlight, IncrementalGraphDecorations, BRANCH_FAMILIES,
@@ -38,6 +39,7 @@ use crate::grid_model::{
     is_authored, is_dimmed, pills, plan_rows, pseudo_caption, relative_date, short_id, Pill, PillKind,
     RowSlot, INDEX_ROW_ID, WORK_TREE_ROW_ID,
 };
+use crate::lower_model::children_of;
 use crate::Intent;
 
 /// The lower pane's default height (`lower-tabs` is 300 px high in the reference window); it is the split's fixed panel.
@@ -245,9 +247,37 @@ struct Decorations {
     lanes: usize,
 }
 
+/// What the lower pane shows: the first selected row, with the facts its panels need.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Primary {
+    /// A commit, with the ids of the loaded commits that name it as a parent.
+    Commit {
+        revision: Box<GitRevision>,
+        children: Vec<String>,
+    },
+    /// The working-tree row with its changed-file count.
+    Worktree(usize),
+    /// The staged row with its changed-file count.
+    Index(usize),
+}
+
+/// The first row in grid order whose id is selected (`primaryRow`).
+pub fn first_selected_slot(
+    slots: &[RowSlot],
+    selected: &BTreeSet<String>,
+    id_of: impl Fn(RowSlot) -> String,
+) -> Option<RowSlot> {
+    slots
+        .iter()
+        .copied()
+        .find(|slot| selected.contains(&id_of(*slot)))
+}
+
 /// UI-only state of the native grid.
 #[derive(Clone, Debug, Default)]
 pub struct GridState {
+    /// The selection's first row, kept up to date by the grid every frame (the lower pane reads it).
+    pub primary: Option<Primary>,
     /// The selected rows, by row id (a commit's object id, or one of the two artificial ids).
     pub selected: BTreeSet<String>,
     /// The row of the last plain click, where a shift-click range starts.
@@ -309,7 +339,7 @@ fn tint_color(d: &Design, dark: bool, tint: RowTint) -> Color32 {
 
 /// A pill's colours: the HEAD pill solid accent with white text; a family branch its family's text on its background; any other
 /// the kind's colour as text on a 16 % (tags 18 %) tint of it.
-fn pill_colors(d: &Design, dark: bool, pill: &Pill) -> PillColors {
+pub(crate) fn pill_colors(d: &Design, dark: bool, pill: &Pill) -> PillColors {
     if pill.kind == PillKind::HeadPointer {
         return PillColors {
             text: Color32::WHITE,
@@ -414,6 +444,22 @@ fn row_id(data: &GridData<'_>, slot: RowSlot) -> String {
     }
 }
 
+/// The first selected row as the lower pane needs it.
+fn primary_of(data: &GridData<'_>, selected: &BTreeSet<String>) -> Option<Primary> {
+    let slot = first_selected_slot(&data.slots, selected, |slot| row_id(data, slot))?;
+    Some(match slot {
+        RowSlot::Commit(index) => {
+            let revision = &data.page.revisions[index];
+            Primary::Commit {
+                children: children_of(&data.page.revisions, revision.object_id.as_str()),
+                revision: Box::new(revision.clone()),
+            }
+        }
+        RowSlot::Worktree(count) => Primary::Worktree(count),
+        RowSlot::Index(count) => Primary::Index(count),
+    })
+}
+
 /// The highlight pass of the page: which rows are outside the active branch (cached while the page and HEAD stay the same).
 fn refresh_decorations(state: &mut GridState, data: &GridData<'_>) {
     let head = data.page.head_id.clone();
@@ -487,6 +533,7 @@ pub fn native_grid(
     };
     refresh_decorations(state, &data);
     select_head_once(state, session, &data);
+    state.primary = primary_of(&data, &state.selected);
     // 3. The rows with their graphs, and the column widths they need.
     draw_rows(ui, &d, dark, grid, &data, state);
     // 4. The relative dates change once a minute.
@@ -1135,6 +1182,29 @@ mod tests {
         assert_eq!(grid_height(721.0, DEFAULT_BOTTOM_HEIGHT), 420.0);
         assert_eq!(grid_height(1000.0, DEFAULT_BOTTOM_HEIGHT), 699.0);
         assert_eq!(grid_height(300.0, DEFAULT_BOTTOM_HEIGHT), 120.0);
+    }
+
+    // Spec `primaryRow`: the lower pane follows the first selected row in grid order; no selection, no row.
+    #[test]
+    fn the_primary_row_is_the_first_selected_one_in_grid_order() {
+        let slots = [
+            RowSlot::Commit(0),
+            RowSlot::Commit(1),
+            RowSlot::Worktree(2),
+            RowSlot::Commit(2),
+        ];
+        let id = |slot: RowSlot| match slot {
+            RowSlot::Commit(i) => format!("c{i}"),
+            RowSlot::Worktree(_) => WORK_TREE_ROW_ID.to_owned(),
+            RowSlot::Index(_) => INDEX_ROW_ID.to_owned(),
+        };
+        let picked = |ids: &[&str]| {
+            let selected: BTreeSet<String> = ids.iter().map(|s| (*s).to_owned()).collect();
+            first_selected_slot(&slots, &selected, id)
+        };
+        assert_eq!(picked(&[]), None);
+        assert_eq!(picked(&["c2", "c1"]), Some(RowSlot::Commit(1)));
+        assert_eq!(picked(&["c2", WORK_TREE_ROW_ID]), Some(RowSlot::Worktree(2)));
     }
 
     // Reference picture 002: pixel row y 472 is a 1 px rule (230,234,238) across x 261..1280, directly under the grid (which ends

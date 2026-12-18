@@ -367,6 +367,11 @@ pub(super) fn paint_icon(ui: &Ui, name: &str, left_centre: egui::Pos2, size: f32
     }
 }
 
+/// [`paint_icon`] for other widget modules and screens.
+pub fn paint_icon_at(ui: &Ui, name: &str, left_centre: egui::Pos2, size: f32, tint: Color32) {
+    paint_icon(ui, name, left_centre, size, tint);
+}
+
 /// What a toggle chip shows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ChipContent<'a> {

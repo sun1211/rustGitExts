@@ -2316,15 +2316,18 @@ dependencies = [
 name = "gx-screens"
 version = "0.0.0"
 dependencies = [
+ "chrono",
  "egui",
  "egui_kittest",
  "gx-contracts",
+ "gx-feature-files",
  "gx-feature-recent",
  "gx-feature-refs",
  "gx-feature-revisions",
  "gx-feature-status",
  "gx-feature-workspace",
  "gx-git-model",
+ "gx-git-parsers",
  "gx-graph",
  "gx-hotkeys-model",
  "gx-kernel",

@@ -5,9 +5,15 @@ use serde_json::Value;
 
 pub mod browse;
 pub mod dashboard;
+pub mod diff_model;
+pub mod diff_tab;
+pub mod file_tree_model;
+pub mod file_tree_tab;
 pub mod graph_paint;
 pub mod grid_model;
 pub mod left_panel;
+pub mod lower_model;
+pub mod lower_pane;
 pub mod menu;
 pub mod native_toolbar;
 pub mod native_window;
