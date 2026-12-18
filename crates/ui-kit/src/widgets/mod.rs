@@ -4,10 +4,12 @@
 pub mod a11y;
 pub mod controls;
 pub mod dialog;
+pub mod form;
 pub mod grid_cells;
 pub mod list_box;
 pub mod menu;
 pub mod native;
+pub mod panel;
 pub mod popover;
 pub mod popover_menu;
 pub mod segmented;

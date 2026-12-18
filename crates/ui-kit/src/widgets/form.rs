@@ -1,0 +1,346 @@
+//! Form controls of the native skin (`mac.css`): the 24 px text box and select, radio, checkbox and the underline tabs. Numbers come
+//! from the Electron reference (dump and picture `019`).
+
+use egui::{Color32, CornerRadius, FontId, Pos2, Rect, Response, Sense, Stroke, Ui, Vec2};
+
+use super::a11y::{name, tag, tag_in};
+use super::native::{over, paint_icon_at, FOCUS_RING_WIDTH, TEXT_NUDGE_Y};
+use crate::fonts::{designed_width, weight_family};
+use crate::theme::design::{Design, RADIUS_CONTROL};
+use crate::theme::Rgba;
+
+/// A text box's and a select's height (`.ui-textbox`, `.ui-select`).
+pub const FIELD_HEIGHT: f32 = 24.0;
+/// Inside the 1 px border the text keeps 8 px of padding.
+const FIELD_PAD: f32 = 8.0;
+/// The select's chevron: a 10 px glyph 8 px inside the right edge of the padding box.
+const CHEVRON_SIZE: f32 = 10.0;
+const CHEVRON_RIGHT: f32 = 8.0;
+/// A disabled field is the whole element at half opacity.
+const DISABLED_OPACITY: f32 = 0.5;
+/// The radio and checkbox box, and its gap to the label.
+pub const CHOICE_SIZE: f32 = 15.0;
+const CHOICE_GAP: f32 = 7.0;
+/// The border of a radio or checkbox box.
+const CHOICE_BORDER: f32 = 1.0;
+/// A tab: 32 px high, 14 px padding each side, an empty 14 px icon slot with a 6 px gap before the label, 2 px between tabs.
+pub const TAB_HEIGHT: f32 = 32.0;
+const TAB_PAD: f32 = 14.0;
+const TAB_ICON_SLOT: f32 = 14.0 + 6.0;
+const TAB_GAP: f32 = 2.0;
+const TAB_FONT: f32 = 12.5;
+/// The strip's padding on the left (`.ui-tabs-underline > .ui-tabs-strip`).
+const TAB_STRIP_PAD: f32 = 8.0;
+/// How far above "centred in the tab with the standard nudge" a tab label's ink sits in picture 019 (measured: tab 1 ink rows 343..351
+/// against 345..353 when centred; tab 2 the same 2 px). One pixel of it is the 2 px underline taking room from the content box.
+const TAB_TEXT_LIFT: f32 = 2.0;
+/// The text size of fields and choices.
+const FIELD_FONT: f32 = 13.0;
+
+/// A tab's width around its label: padding, icon slot and padding.
+pub fn tab_width(label_width: f32) -> f32 {
+    TAB_PAD + TAB_ICON_SLOT + label_width + TAB_PAD
+}
+
+/// `color` at `alpha` opacity over `behind` (CSS `opacity` on an element lying on `behind`).
+pub fn fade_onto(color: Color32, behind: Color32, alpha: f32) -> Color32 {
+    let mix = |c: u8, b: u8| (f32::from(c) * alpha + f32::from(b) * (1.0 - alpha)).round() as u8;
+    Color32::from_rgb(
+        mix(color.r(), behind.r()),
+        mix(color.g(), behind.g()),
+        mix(color.b(), behind.b()),
+    )
+}
+
+/// The colour of something drawn in a field: faded over the window when the field is disabled.
+fn ink(d: &Design, color: Color32, enabled: bool) -> Color32 {
+    if enabled {
+        return color;
+    }
+    fade_onto(color, d.window, DISABLED_OPACITY)
+}
+
+/// The frame of a text box or select: the fill, the 1 px border, the inset shadow under the top edge. The focus look (accent
+/// border, 3 px ring) is [`paint_focus`], drawn after the content.
+fn paint_field(ui: &Ui, rect: Rect, d: &Design, enabled: bool) {
+    let radius = CornerRadius::same(RADIUS_CONTROL);
+    let fill = ink(d, d.content, enabled);
+    ui.painter().rect_filled(rect, radius, fill);
+    // `box-shadow: inset 0 1px 1px rgba(0,0,0,.03)`: the row under the top border is 3 % darker.
+    let inset = over(
+        fill,
+        Rgba {
+            r: 0,
+            g: 0,
+            b: 0,
+            a: 0.03,
+        },
+    );
+    ui.painter().rect_filled(
+        Rect::from_min_size(
+            Pos2::new(
+                rect.min.x + 1.0 + f32::from(RADIUS_CONTROL) / 2.0,
+                rect.min.y + 1.0,
+            ),
+            Vec2::new(rect.width() - 2.0 - f32::from(RADIUS_CONTROL), 1.0),
+        ),
+        CornerRadius::ZERO,
+        inset,
+    );
+    ui.painter().rect_stroke(
+        rect,
+        radius,
+        Stroke::new(1.0_f32, ink(d, d.separator_strong, enabled)),
+        egui::StrokeKind::Inside,
+    );
+}
+
+/// With the keyboard in it a field has the accent border and a 3 px ring outside (`.ui-textbox:focus`).
+fn paint_focus(ui: &Ui, rect: Rect, d: &Design) {
+    ui.painter().rect_stroke(
+        rect,
+        CornerRadius::same(RADIUS_CONTROL + FOCUS_RING_WIDTH as u8),
+        Stroke::new(FOCUS_RING_WIDTH, d.focus),
+        egui::StrokeKind::Outside,
+    );
+    ui.painter().rect_stroke(
+        rect,
+        CornerRadius::same(RADIUS_CONTROL),
+        Stroke::new(1.0_f32, d.accent),
+        egui::StrokeKind::Inside,
+    );
+}
+
+/// A single-line text box in `rect` (24 px high). Returns the edit's response; `test_id` sits on it.
+pub fn text_box(
+    ui: &mut Ui,
+    rect: Rect,
+    text: &mut String,
+    enabled: bool,
+    test_id: Option<&str>,
+) -> Response {
+    let d = Design::of(ui.visuals().dark_mode);
+    paint_field(ui, rect, &d, enabled);
+    // 1. The borderless edit covers the whole box, so a press anywhere in it focuses it and the test id's rectangle is the field's;
+    //    its margin (the border plus the padding) keeps the text inside the padding box.
+    let edit = egui::TextEdit::singleline(text)
+        .frame(false)
+        .interactive(enabled)
+        .font(FontId::new(FIELD_FONT, weight_family(400)))
+        .text_color(ink(&d, d.label, enabled))
+        .margin(egui::Margin::symmetric((1.0 + FIELD_PAD) as i8, 3))
+        .vertical_align(egui::Align::Center);
+    let mut child = ui.new_child(egui::UiBuilder::new().max_rect(rect));
+    let response = child.add_sized(rect.size(), edit);
+    // egui's response leaves the margin out; the test id names the whole field. The field's text is its node's label, as a select's.
+    tag_in(ui.ctx(), &response, rect, test_id);
+    if test_id.is_some() {
+        name(ui.ctx(), &response, text);
+    }
+    // 2. The keyboard is in it: accent border and ring.
+    if response.has_focus() {
+        paint_focus(ui, rect, &d);
+    }
+    response
+}
+
+/// A select in `rect` (24 px high) showing `value`; the caller opens its list on a click. `test_id` sits on it.
+pub fn select_box(ui: &mut Ui, rect: Rect, value: &str, enabled: bool, test_id: &str) -> Response {
+    let d = Design::of(ui.visuals().dark_mode);
+    let sense = if enabled { Sense::click() } else { Sense::hover() };
+    let response = ui.interact(rect, ui.id().with(("select", test_id)), sense);
+    tag(ui.ctx(), &response, Some(test_id));
+    name(ui.ctx(), &response, value);
+    paint_field(ui, rect, &d, enabled);
+    // 1. The value, 13 px in the label colour, from the padding.
+    let galley = ui.painter().layout_no_wrap(
+        value.to_owned(),
+        FontId::new(FIELD_FONT, weight_family(400)),
+        ink(&d, d.label, enabled),
+    );
+    ui.painter().galley(
+        Pos2::new(
+            rect.min.x + 1.0 + FIELD_PAD,
+            rect.center().y - galley.size().y / 2.0 + TEXT_NUDGE_Y,
+        ),
+        galley,
+        ink(&d, d.label, enabled),
+    );
+    // 2. The chevron (`select-chevron.svg`: rgb(60,60,67)).
+    paint_icon_at(
+        ui,
+        "select-chevron",
+        Pos2::new(rect.max.x - 1.0 - CHEVRON_RIGHT - CHEVRON_SIZE, rect.center().y),
+        CHEVRON_SIZE,
+        ink(&d, Color32::from_rgb(60, 60, 67), enabled),
+    );
+    // 3. The keyboard is on it: accent border and ring.
+    if response.has_focus() {
+        paint_focus(ui, rect, &d);
+    }
+    response
+}
+
+/// The box of a radio or checkbox at `top_left`, then its label: the response covers both. `radio` draws a circle (checked: an accent
+/// ring and a 7 px dot on `--content`), a checkbox a 4 px-radius square (checked: accent fill and a white check).
+pub fn choice(
+    ui: &mut Ui,
+    top_left: Pos2,
+    label: &str,
+    checked: bool,
+    radio: bool,
+    test_id: &str,
+) -> Response {
+    let d = Design::of(ui.visuals().dark_mode);
+    let font = FontId::new(FIELD_FONT, weight_family(400));
+    let galley = ui.painter().layout_no_wrap(label.to_owned(), font, d.label);
+    let rect = Rect::from_min_size(
+        top_left,
+        Vec2::new(CHOICE_SIZE + CHOICE_GAP + galley.size().x, CHOICE_SIZE),
+    );
+    let response = ui.interact(rect, ui.id().with(("choice", test_id)), Sense::click());
+    tag(ui.ctx(), &response, Some(test_id));
+    name(ui.ctx(), &response, label);
+    let boxed = Rect::from_min_size(top_left, Vec2::splat(CHOICE_SIZE));
+    let centre = boxed.center();
+    // 1. The box: the CSS border is 1.4 px, which Chrome draws as one device pixel (picture 019: the ring is 1 px wide), inside the
+    //    15 px square.
+    let edge = if checked { d.accent } else { d.label_3 };
+    let fill = if checked && !radio { d.accent } else { d.content };
+    if radio {
+        ui.painter().circle_filled(centre, CHOICE_SIZE / 2.0, fill);
+        // egui strokes a circle outside its radius (`tessellate_circle`: `PathStroke::outside`), so the ring's inner edge is the radius.
+        ui.painter().circle_stroke(
+            centre,
+            CHOICE_SIZE / 2.0 - CHOICE_BORDER,
+            Stroke::new(CHOICE_BORDER, edge),
+        );
+        if checked {
+            ui.painter().circle_filled(centre, 3.5, d.accent);
+        }
+    } else {
+        let corner = CornerRadius::same(4);
+        ui.painter().rect_filled(boxed, corner, fill);
+        ui.painter().rect_stroke(
+            boxed,
+            corner,
+            Stroke::new(CHOICE_BORDER, edge),
+            egui::StrokeKind::Inside,
+        );
+        if checked {
+            paint_icon_at(
+                ui,
+                "check",
+                Pos2::new(centre.x - 5.0, centre.y),
+                10.0,
+                d.on_accent,
+            );
+        }
+    }
+    // 2. The label.
+    let ink_color = d.label;
+    ui.painter().galley(
+        Pos2::new(
+            top_left.x + CHOICE_SIZE + CHOICE_GAP,
+            centre.y - galley.size().y / 2.0 + TEXT_NUDGE_Y,
+        ),
+        galley,
+        ink_color,
+    );
+    response
+}
+
+/// One tab of [`underline_tabs`].
+#[derive(Clone, Copy, Debug)]
+pub struct TabSpec<'a> {
+    pub label: &'a str,
+    pub test_id: &'a str,
+}
+
+/// The strip of underline tabs in `strip` (its top-left is the first tab's row, its width the rule's): the selected tab has weight 600, the
+/// label colour and a 2 px accent underline, the others the secondary colour. Returns the index of a pressed tab.
+pub fn underline_tabs(ui: &mut Ui, strip: Rect, tabs: &[TabSpec<'_>], selected: usize) -> Option<usize> {
+    let d = Design::of(ui.visuals().dark_mode);
+    let mut pressed = None;
+    let mut left = strip.min.x + TAB_STRIP_PAD;
+    for (index, tab) in tabs.iter().enumerate() {
+        let on = index == selected;
+        let weight = if on { 600 } else { 400 };
+        let galley = ui.painter().layout_no_wrap(
+            tab.label.to_owned(),
+            FontId::new(TAB_FONT, weight_family(weight)),
+            d.label,
+        );
+        // The tab's width follows the label as the reference's font sets it, not egui's wider step.
+        let width = tab_width(designed_width(
+            galley.size().x,
+            TAB_FONT,
+            ui.ctx().pixels_per_point(),
+        ));
+        let rect = Rect::from_min_size(Pos2::new(left, strip.min.y), Vec2::new(width, TAB_HEIGHT));
+        let response = ui.interact(rect, ui.id().with(("tab", tab.test_id)), Sense::click());
+        tag(ui.ctx(), &response, Some(tab.test_id));
+        name(ui.ctx(), &response, tab.label);
+        let color = if on || response.hovered() {
+            d.label
+        } else {
+            d.label_2
+        };
+        ui.painter().galley(
+            Pos2::new(
+                rect.min.x + TAB_PAD + TAB_ICON_SLOT,
+                rect.center().y - galley.size().y / 2.0 + TEXT_NUDGE_Y - TAB_TEXT_LIFT,
+            ),
+            galley,
+            color,
+        );
+        if on {
+            ui.painter().rect_filled(
+                Rect::from_min_max(Pos2::new(rect.min.x, rect.max.y - 2.0), rect.max),
+                CornerRadius::ZERO,
+                d.accent,
+            );
+        }
+        if response.clicked() {
+            pressed = Some(index);
+        }
+        left = rect.max.x + TAB_GAP;
+    }
+    // The strip's own border runs under all of them (the selected tab's underline lies above it).
+    ui.painter().hline(
+        strip.min.x..=strip.max.x,
+        strip.min.y + TAB_HEIGHT + 0.5,
+        Stroke::new(1.0_f32, d.separator),
+    );
+    pressed
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::theme::design::Design;
+    use egui::Color32;
+
+    /// Dump `019`: the tabs are 138, 106 and 186 px wide: padding 14, an empty 14 px icon slot and its 6 px gap, the label, padding 14
+    /// (so the width is the label's plus 48). The labels' widths in the reference font are 90, 58 and 138.
+    #[test]
+    fn a_tab_is_its_label_plus_48() {
+        assert_eq!(tab_width(90.0), 138.0);
+        assert_eq!(tab_width(58.0), 106.0);
+        assert_eq!(tab_width(138.0), 186.0);
+    }
+
+    /// `.ui-textbox:disabled { opacity: 0.5 }` over the window colour: picture `019` reads the disabled URL box's fill as (250,251,252)
+    /// (white over (246,248,250)) and its border as (227,232,236) ((209,217,224) over it).
+    #[test]
+    fn a_disabled_field_is_half_transparent_over_the_window() {
+        let d = Design::of(false);
+        let fill = fade_onto(d.content, d.window, 0.5);
+        for (got, want) in [(fill.r(), 250), (fill.g(), 251), (fill.b(), 252)] {
+            assert!((i32::from(got) - want).abs() <= 1, "{fill:?} vs (250, 251, 252)");
+        }
+        let border = fade_onto(d.separator_strong, d.window, 0.5);
+        assert!((i32::from(border.g()) - 232).abs() <= 1, "{border:?}");
+        assert_eq!(fade_onto(Color32::WHITE, d.window, 1.0), Color32::WHITE);
+    }
+}

@@ -165,6 +165,8 @@ pub struct NativeButton<'a> {
     /// A count drawn as a pill after the label (the Commit button's changed-files count).
     pub badge: Option<u32>,
     pub enabled: bool,
+    /// Extra vertical shift of the label, in points, added to the standard placement (0 except in dialogs, see [`DIALOG_LABEL_DY`]).
+    pub label_dy: f32,
     /// The button's popover is open (`.toolbar-pill-pressed`): white with the strong border, whatever the pointer does.
     pub held: bool,
     pub test_id: Option<&'a str>,
@@ -187,6 +189,7 @@ impl Default for NativeButton<'_> {
             icon_color: None,
             badge: None,
             enabled: true,
+            label_dy: 0.0,
             held: false,
             test_id: None,
         }
@@ -196,6 +199,13 @@ impl Default for NativeButton<'_> {
 /// Vertical correction of Inter text centred in a line box. egui centres the font's row; the browser rounds the baseline
 /// differently, so on the reference pictures the same text sits 1 px higher (measured on 001: labels and button text).
 pub const TEXT_NUDGE_Y: f32 = -1.0;
+
+/// How far up a 14 px button label inside a dialog sits compared with the same button on the page. Measured on the reference pictures
+/// as the vertical centre of the label's ink: the dashboard's 14 px buttons match with the standard placement (differences 0.00, 0.03,
+/// 0.03 px), while Cancel, Push, Close, Manage remotes and Show options in the dialogs `017` and `019` sit 0.72 to 0.96 px lower than the
+/// reference. The 17 px high label of a 14 px text centres on a half pixel, which egui rounds down the screen and the dialog's layout
+/// (its box lies on y = 151.5 in the browser) rounds up.
+pub const DIALOG_LABEL_DY: f32 = -1.0;
 
 /// Width of an icon in a button.
 pub const ICON_SIZE: f32 = 14.0;
@@ -348,7 +358,7 @@ fn paint_button(ui: &mut Ui, rect: Rect, response: &Response, spec: &NativeButto
     }
     if let Some(galley) = content.label {
         let width = galley.size().x;
-        let pos = egui::pos2(x, cy - galley.size().y / 2.0 + TEXT_NUDGE_Y);
+        let pos = egui::pos2(x, cy - galley.size().y / 2.0 + TEXT_NUDGE_Y + spec.label_dy);
         ui.painter().galley(pos, galley, colors.text);
         x += width + ICON_GAP;
     }

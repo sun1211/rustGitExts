@@ -183,6 +183,33 @@ Numbers are `x,y w×h` from `electron-native/003-…layout.json` (window content
 - **Not in this card:** `~` for the home folder (no home lookup exists outside the platform layer), the current branch in the caption (the original reads it
   lazily and the reference shows none), the missing-folder row with "Locate…", groups/categories, context menu.
 
+### UI-S11 · Panel dialog and the Push dialog (states 019 and 028, the same dialog on a second press)
+- **Evidence:** the toolbar's Push button runs `remote.push` at once (STATUS UI-S1); the reference opens the Push dialog first, over a dimmed window, and the
+  parity suite photographs nothing there. Spec: `dialogs/remote-dialogs.tsx` (`PushDialog`, `renderPushOptions`, `getDefaultRemote`), `skins/mac.css`
+  (`.ui-dialog-panel*`, `.ui-groupbox`, `.ui-form-row`, `.ui-textbox/.ui-select`, `input[type=radio]`, `.ui-tabs-underline`, `.ui-button-flat`), `styles.css`
+  (`.push-tab`, `.push-tabs { height: 250px; margin-top: 6px }`).
+- **Expected (dump `019`, window coordinates):** `push-dialog` 310,152 660×470 (centred; radius 12, `--window`, 1 px `--separator`, shadow-3, over the `--overlay` scrim);
+  title bar 38 px with its rule at y 190 (icon `push` 15 px `--label-2`, "Push" 13 px/600, both centred; × at x 949..955, y 168..174); body padding 12, content
+  x 323..944 (622 wide) from y 203 on, scrolling; `push-remote` 532,270 265×24; `push-url` 532,301 413×24 (disabled: opacity 0.5); "Manage remotes" 803,266 142×32;
+  tabs `tab-branch` 331,334 138×32 (selected: weight 600, 2 px accent underline at y 364..365), `tab-tags` 471,334 106×32, `tab-multiple` 579,334 186×32 (padding 14 + an
+  empty 14 px icon slot + 6, so width = text + 48), rule at y 366; `push-local-branch` 535,378 158×24; `push-remote-branch` 717,378 220×24; `push-show-options` 331,409
+  606×32 (flat); footer rule at y 564, `dialog-cancel` 805,577 76×32, `dialog-ok` 890,577 63×32 (primary); overlay scrollbar thumb x 960..965, y 194..531, (226,231,236)
+  (content 405 px in a 372 px body). Ink boxes of the picture are the test's probes (legend, radios 15 px with accent ring and 7 px dot, labels, chevrons 6×4 at the
+  select's right, tab labels). The first field (`push-remote`) has the keyboard: accent border and 3 px ring.
+- **Behaviour (spec):** Push opens it; Remote/URL radios enable one of the two fields; the remote list is the repository's, default the current branch's upstream remote,
+  else `origin`; the branch select lists local branches, default the current one, and the target text follows it; Push with an empty destination says "Specify a remote
+  or URL to push to."; otherwise it closes the dialog and runs `remote.push` (`fromBranch`, `toBranch` only when it differs, `track`, force mode), then the process sheet
+  follows the operation; Cancel, ×, Escape close it, Enter submits; the page below does not react while it is open.
+- **Tests (first):** kit geometry (panel rects from the dump, title/body/footer positions, tab widths = text + 48), screens model (default remote, default branch, target follows the
+  branch, empty destination error, argument set of the push command), e2e `layout` rectangles of every id above against dump `019`, pixels (scrim, fill, border, rules, ink boxes,
+  focus ring, disabled fill, thumb), behaviour (Push opens it, radios switch the enabled field, Cancel/Escape/× close it, Push runs and opens the sheet), break-its.
+- **Built beyond the picture (spec, no picture):** the options toggle ("Show options" / "Hide options") with its three checkboxes (Replace tracking reference → `track`, Force with lease →
+  `force: "force-with-lease"`, Force push), the remote and branch lists (a plain list under the field: the reference's is the browser's native select and is not in the picture), the error line
+  under the tab block (node `push-error`). A plain **Force push is refused** with "A force push needs a confirmation, which is not available yet." because core requires `confirmed`
+  (`CommandError::NeedsConfirm("remote.confirmForce")`) and the confirmation dialog is not built; nothing runs. The other two tabs show no body and their Push says "This tab is not available yet."
+- **Not in this card:** the "Push tags" and "Push multiple branches" tab bodies, the force-push and push confirmations, "Manage remotes" (the button says "Manage remotes is not available yet."),
+  the resize grip's behaviour (it is drawn), the options' own picture (there is none: no reference state shows them open), the hover/focus rings of the other controls, dark theme pictures.
+
 ### Later (NOT STARTED in this round): states 008 context menu items (the menu itself is native and not in the picture), 017-020/022-024/027-029/031 other toolbar states, 034 find bar, 035-042 native menu dialogs,
 the dark theme, native macOS menu bar and sheets (P8-04), every dialog of P6/P7.
 

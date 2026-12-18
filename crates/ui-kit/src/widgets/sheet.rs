@@ -4,7 +4,9 @@
 use egui::{Align2, Color32, Context, CornerRadius, FontId, Id, Order, Pos2, Rect, Sense, Stroke, Ui, Vec2};
 
 use super::a11y::{name, tag};
-use super::native::{button_auto_width, native_button_at, paint_icon_at, NativeButton, Tone, TEXT_NUDGE_Y};
+use super::native::{
+    button_auto_width, native_button_at, paint_icon_at, NativeButton, Tone, DIALOG_LABEL_DY, TEXT_NUDGE_Y,
+};
 use crate::fonts::weight_family;
 use crate::theme::design::{css_color, token_shadow_rgba, Design};
 
@@ -189,15 +191,8 @@ pub fn show_sheet(ctx: &Context, spec: &SheetSpec<'_>, body: impl FnOnce(&mut Ui
         return outcome;
     };
     let at = sheet_rects(window, spec.width, body_height);
-    // 3. The scrim covers the window. Its layer is the top one under the pointer, so presses stop there and nothing below reacts
-    //    (checked: without this area a press on the toolbar reaches it; `interactable(false)` does not change that).
-    egui::Area::new(Id::new(("sheet-scrim", spec.test_id)))
-        .order(Order::Foreground)
-        .fixed_pos(window.min)
-        .show(ctx, |ui| {
-            ui.set_min_size(window.size());
-            ui.painter().rect_filled(window, 0.0, d.overlay);
-        });
+    // 3. The scrim covers the window and takes the presses meant for the page below.
+    show_scrim(ctx, Id::new(("sheet-scrim", spec.test_id)), window, d.overlay);
     // 4. The box above the scrim.
     egui::Area::new(Id::new(("sheet-box", spec.test_id)))
         .order(Order::Tooltip)
@@ -228,8 +223,20 @@ pub fn show_sheet(ctx: &Context, spec: &SheetSpec<'_>, body: impl FnOnce(&mut Ui
     outcome
 }
 
+/// The dimmed layer over the whole window. Its layer is the top one under the pointer, so presses stop there and nothing below
+/// reacts (checked: without this area a press on the toolbar reaches it; `interactable(false)` does not change that).
+pub(crate) fn show_scrim(ctx: &Context, id: Id, window: Rect, overlay: Color32) {
+    egui::Area::new(id)
+        .order(Order::Foreground)
+        .fixed_pos(window.min)
+        .show(ctx, |ui| {
+            ui.set_min_size(window.size());
+            ui.painter().rect_filled(window, 0.0, overlay);
+        });
+}
+
 /// The shadow, the fill and the 1 px border of the box.
-fn paint_box(ui: &Ui, d: &Design, rect: Rect) {
+pub(crate) fn paint_box(ui: &Ui, d: &Design, rect: Rect) {
     let radius = CornerRadius::same(RADIUS as u8);
     // 1. `box-shadow: var(--shadow-3)` = `0 16px 44px`.
     ui.painter().add(
@@ -328,6 +335,7 @@ fn paint_footer(ui: &mut Ui, d: &Design, at: &SheetRects, spec: &SheetSpec<'_>, 
             // `.ui-button`: 14 px label, `padding: 0 14px` plus the 1 px border.
             font_size: BUTTON_FONT,
             padding_x: BUTTON_PAD,
+            label_dy: DIALOG_LABEL_DY,
             test_id: Some(button.test_id),
             ..NativeButton::default()
         };

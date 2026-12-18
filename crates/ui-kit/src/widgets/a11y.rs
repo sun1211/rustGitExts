@@ -37,6 +37,12 @@ struct LabelRegistry(Vec<(Id, String)>);
 
 /// Writes the `$SRC` `data-testid` value into the widget's AccessKit node (`author_id`) and records it.
 pub fn tag(ctx: &Context, response: &Response, test_id: Option<&str>) {
+    tag_in(ctx, response, response.rect, test_id);
+}
+
+/// [`tag`] for a widget whose response covers less than what the test id names (a text edit's response excludes its margin; the
+/// field's box is the margin included): `rect` is what `ui.inspect` reports.
+pub fn tag_in(ctx: &Context, response: &Response, rect: egui::Rect, test_id: Option<&str>) {
     // 1. Widgets without a test id keep the default node.
     let Some(test_id) = test_id else {
         return;
@@ -52,12 +58,7 @@ pub fn tag(ctx: &Context, response: &Response, test_id: Option<&str>) {
     let node = UiNode {
         id: test_id.to_owned(),
         label: None,
-        rect: [
-            response.rect.min.x,
-            response.rect.min.y,
-            response.rect.max.x,
-            response.rect.max.y,
-        ],
+        rect: [rect.min.x, rect.min.y, rect.max.x, rect.max.y],
         enabled: response.enabled(),
         focused: response.has_focus(),
     };

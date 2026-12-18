@@ -45,6 +45,10 @@ const ICONS: &[(&str, &str)] = &[
     ("filter", include_str!("../../../assets/icons/filter.svg")),
     ("folder", include_str!("../../../assets/icons/folder.svg")),
     (
+        "select-chevron",
+        include_str!("../../../assets/icons/select-chevron.svg"),
+    ),
+    (
         "dashboard-folder-git",
         include_str!("../../../assets/icons/dashboard-folder-git.svg"),
     ),
@@ -242,6 +246,7 @@ mod tests {
             "panel-left",
             "folder",
             "dashboard-folder-git",
+            "select-chevron",
             "git-branch",
             "search",
             "arrow-down",

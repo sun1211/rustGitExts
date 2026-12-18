@@ -187,6 +187,30 @@ pub fn show(
     searches: &mut [SearchSlot<'_>],
     opening: bool,
 ) -> Outcome {
+    show_ordered(
+        ctx,
+        id,
+        anchor,
+        width,
+        entries,
+        searches,
+        opening,
+        egui::Order::Foreground,
+    )
+}
+
+/// [`show`] on a given layer: a list opened from a dialog must lie above the dialog's own layer.
+#[allow(clippy::too_many_arguments)]
+pub fn show_ordered(
+    ctx: &egui::Context,
+    id: &str,
+    anchor: Rect,
+    width: f32,
+    entries: &[Entry],
+    searches: &mut [SearchSlot<'_>],
+    opening: bool,
+    order: egui::Order,
+) -> Outcome {
     let d = Design::of(ctx.style().visuals.dark_mode);
     let mut outcome = Outcome::default();
     // 1. Escape closes it (consumed, so a dialog below it does not also close).
@@ -198,7 +222,7 @@ pub fn show(
     let screen = ctx.screen_rect();
     let origin = popover_origin(anchor, size, screen.size());
     let area = egui::Area::new(egui::Id::new(("popover-menu", id)))
-        .order(egui::Order::Foreground)
+        .order(order)
         .fixed_pos(origin)
         .show(ctx, |ui| {
             let (box_rect, box_response) = ui.allocate_exact_size(size, Sense::hover());

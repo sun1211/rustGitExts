@@ -130,7 +130,7 @@ fn photograph_the_reference_states() {
         app.right_click_id_with_label("row-commit", &labels[0]).unwrap();
         app.click_id("tab-tree").unwrap();
         capture(&mut app, "008-context-menu-commit-row");
-        let steps: [(&str, Step); 16] = [
+        let steps: [(&str, Step); 18] = [
             (
                 "009-toolbar-toolbar-toggle-left",
                 Step::Click("toolbar-toggle-left"),
@@ -158,6 +158,10 @@ fn photograph_the_reference_states() {
                 "017-toolbar-toolbar-pull",
                 Step::Sheet("toolbar-pull", "dialog-ok"),
             ),
+            (
+                "019-toolbar-toolbar-push",
+                Step::Sheet("toolbar-push", "push-dialog"),
+            ),
             ("021-toolbar-toolbar-refresh", Step::Click("toolbar-refresh")),
             (
                 "025-toolbar-toolbar-more",
@@ -170,6 +174,10 @@ fn photograph_the_reference_states() {
             (
                 "027-toolbar-toolbar-pull",
                 Step::Sheet("toolbar-pull", "dialog-ok"),
+            ),
+            (
+                "028-toolbar-toolbar-push",
+                Step::Sheet("toolbar-push", "push-dialog"),
             ),
             ("030-toolbar-toolbar-search", Step::Click("toolbar-search")),
             (

@@ -145,6 +145,8 @@ pub fn native_intents(
             params: serde_json::json!({}),
             repo: Some(session.0),
         }],
+        // Push opens the Push dialog (reference states 019 and 028); the dialog's own Push button runs the command.
+        "toolbar-push" => Vec::new(),
         other => crate::toolbar::button_intents(other, session, branch),
     }
 }
@@ -189,6 +191,8 @@ pub struct ToolbarState {
     pub left_hidden: bool,
     /// The process sheet a Fetch press opens (UI-S9).
     pub sheet: crate::process_sheet::SheetState,
+    /// The Push dialog the Push button opens (UI-S11).
+    pub push: crate::push_dialog::PushState,
     /// Set when Refresh was pressed; the window takes it and tells the grid to jump back to HEAD once the reload arrives.
     pub refresh_pressed: bool,
     /// The search field has the focus, or one of the toggles inside it has (`:focus-within`): its border and ring show.
@@ -346,6 +350,11 @@ pub fn native_toolbar(
         if id == "toolbar-pull" {
             crate::process_sheet::begin(&mut state.sheet, view, session, "Fetch");
         }
+        // Push asks where to push first: it opens the dialog and runs nothing.
+        if id == "toolbar-push" {
+            crate::push_dialog::open(&mut state.push, view, session);
+            continue;
+        }
         // Refresh also jumps back to HEAD when its reload arrives; the window passes that on to the grid.
         if id == "toolbar-refresh" {
             state.refresh_pressed = true;
@@ -377,7 +386,9 @@ pub fn native_toolbar(
         &mut state.filter,
         out,
     );
-    // 7. The process sheet, over everything (its scrim dims the window and takes the presses).
+    // 7. The Push dialog; its Push button hands the operation to the process sheet below.
+    crate::push_dialog::show(ui.ctx(), view, session, &mut state.push, &mut state.sheet, out);
+    // 8. The process sheet, over everything (its scrim dims the window and takes the presses).
     crate::process_sheet::show(ui.ctx(), view, session, &mut state.sheet, out);
 }
 
@@ -742,13 +753,8 @@ mod tests {
             native_intents("toolbar-refresh", session, None, &current_only)[0],
             on_repo("revisions.load", crate::browse_filter::load_params(&current_only))
         );
-        assert_eq!(
-            native_intents("toolbar-push", session, Some("main"), &BrowseFilter::default()),
-            vec![on_repo(
-                "remote.push",
-                serde_json::json!({ "remote": "origin", "fromBranch": "main" })
-            )]
-        );
+        // Push opens its dialog and runs nothing by itself (the reference's states 019 and 028).
+        assert!(native_intents("toolbar-push", session, Some("main"), &BrowseFilter::default()).is_empty());
         // Settings, the pills and the rest open popovers or dialogs of later cards: no command yet.
         assert!(native_intents("toolbar-settings", session, None, &BrowseFilter::default()).is_empty());
     }

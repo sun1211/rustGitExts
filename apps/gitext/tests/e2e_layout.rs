@@ -1347,6 +1347,24 @@ fn ink_box(
     found.map(|(a, b, c, d)| (a, b, c, d, sum))
 }
 
+/// The vertical centre of the ink in `xs` x `ys`: every pixel weighs how far its green channel is below white, so a whole text moves
+/// it by the amount the text moved, however its edges anti-alias (a threshold-based ink box moves by 0 or 1 px for the same shift).
+fn ink_centre_y(
+    pixels: &dyn Fn(u32, u32) -> [u8; 3],
+    (x0, x1): (u32, u32),
+    (y0, y1): (u32, u32),
+) -> Option<f64> {
+    let (mut total, mut weighted) = (0.0_f64, 0.0_f64);
+    for y in y0..y1 {
+        for x in x0..x1 {
+            let weight = f64::from(255 - pixels(x, y)[1]);
+            total += weight;
+            weighted += weight * (f64::from(y) + 0.5);
+        }
+    }
+    (total > 0.0).then(|| weighted / total)
+}
+
 /// UI-S9: Fetch opens the process sheet (state 017): the box, status line, log, details toggle and Close button sit where the
 /// dump puts them.
 #[test]
@@ -1678,5 +1696,481 @@ fn ui_s10_03_recent_row_favourite_and_open() {
     // 4. A press on the row opens the repository.
     app.click_id("dashboard-repo").unwrap();
     app.wait_for_id("toolbar-commit").unwrap();
+    assert!(app.quit().unwrap());
+}
+
+/// Opens the demo repository and presses the toolbar's Push; waits for the dialog. The pointer rests on the Push button, under the
+/// scrim, so nothing in the dialog is hovered.
+fn open_push_dialog(app: &mut App, repo: &TempRepo) {
+    open_demo_with_refs(app, repo);
+    app.click_id("toolbar-push").unwrap();
+    app.wait_for_id("push-dialog").unwrap();
+    app.wait_idle().unwrap();
+}
+
+/// UI-S11: Push opens the Push dialog (state 019): the box, both fields, the three tabs, the branch row, the options button and the
+/// footer buttons sit where the dump puts them. Text rectangles (the tabs, the buttons) get the suite's text-width allowance.
+#[test]
+fn ui_s11_01_push_dialog_rectangles() {
+    let data = temp_dir("layout-push-dialog").unwrap();
+    let (repo, _remote) = TempRepo::demo().unwrap();
+    let mut app = launch(&data);
+    open_push_dialog(&mut app, &repo);
+    assert_layout(
+        &mut app,
+        "019-toolbar-toolbar-push",
+        &[
+            ("push-dialog", 0),
+            ("push-remote", 0),
+            ("push-url", 0),
+            ("push-local-branch", 0),
+            ("push-remote-branch", 0),
+            ("push-show-options", 0),
+        ],
+    );
+    assert_layout_following_text(
+        &mut app,
+        "019-toolbar-toolbar-push",
+        &[
+            ("tab-branch", 0),
+            ("tab-tags", 0),
+            ("tab-multiple", 0),
+            ("dialog-cancel", 0),
+            ("dialog-ok", 0),
+        ],
+        TEXT_WIDTH_TOLERANCE,
+    );
+    assert!(app.quit().unwrap());
+}
+
+/// UI-S11: pixels of the dialog against picture `019`: the scrim, the box (fill, border, shadow), the four rules and the tab underline,
+/// the focused select's ring, the disabled URL box, the scrollbar thumb, and the ink boxes of every label, glyph and button text. All
+/// failures are collected and reported together.
+#[test]
+fn ui_s11_02_push_dialog_pixels() {
+    let data = temp_dir("layout-push-dialog-pixels").unwrap();
+    let (repo, _remote) = TempRepo::demo().unwrap();
+    let mut app = launch(&data);
+    open_push_dialog(&mut app, &repo);
+    let shot = window_pixels(&mut app, "layout-push-dialog");
+    let picture = reference_picture("019-toolbar-toolbar-push");
+    let reference = |x: u32, y: u32| {
+        let p = picture.get_pixel(x, y);
+        [p[0], p[1], p[2]]
+    };
+    let mut failures: Vec<String> = Vec::new();
+    // 1. Single pixels: the scrim, the box, its shadow, the rules, the focus ring, the disabled box, the thumb.
+    for (what, x, y) in [
+        ("scrim over the grid", 1100_u32, 420_u32),
+        ("scrim over the toolbar strip", 300, 10),
+        ("scrim over the Commit button", 1000, 30),
+        ("fill", 400, 500),
+        ("fill by the title", 500, 170),
+        ("left border", 310, 387),
+        ("top border", 640, 152),
+        ("bottom border", 640, 621),
+        ("right border", 969, 387),
+        ("shadow left", 309, 387),
+        ("shadow left 3 px", 306, 387),
+        ("shadow under the box", 640, 622),
+        ("shadow 12 px under", 640, 634),
+        ("shadow 33 px under", 640, 655),
+        ("title rule", 640, 190),
+        ("group rule", 640, 213),
+        ("tab rule", 640, 366),
+        ("tab rule right end", 944, 366),
+        ("footer rule", 640, 564),
+        ("tab underline", 400, 364),
+        ("tab underline 2nd row", 400, 365),
+        ("select focus border", 532, 282),
+        ("select focus border top", 600, 270),
+        ("select focus ring", 600, 269),
+        ("select focus ring 3 px", 600, 267),
+        ("select fill", 600, 282),
+        ("select inset row", 600, 379),
+        ("disabled URL fill", 700, 312),
+        ("disabled URL border", 700, 301),
+        ("enabled box border", 800, 378),
+        ("scrollbar thumb", 962, 300),
+        ("above the thumb", 962, 192),
+        ("below the thumb", 962, 533),
+        ("Cancel border", 840, 577),
+        ("Push fill", 900, 595),
+        ("radio on: dot", 330, 252),
+        ("radio on: white between ring and dot", 325, 253),
+    ] {
+        if !close(shot(x, y), reference(x, y)) {
+            failures.push(format!(
+                "{what} at ({x},{y}): Rust {:?}, Electron {:?}",
+                shot(x, y),
+                reference(x, y)
+            ));
+        }
+    }
+    // 2. Ink boxes. A ring (the radios): every edge within 1 px and the ink within 0.9 to 1.1 of the reference's (measured 1.04 and
+    //    0.95; a 1.4 px stroke gives 1.27 and 1.32, so the band tells a 1 px ring from it; single pixels on a ring are not probed, the
+    //    two renderers anti-alias a circle's extreme points differently by up to 4 levels). A shape (glyph, grip): every edge within
+    //    1 px and about the same amount of ink (0.8 to 1.25). Text: the
+    //    edge the text is anchored to within 1 px, the free edge within the suite's 2 px text-width allowance (a centred text moves
+    //    both edges), and the amount of ink within 0.8 to 1.4: the pictures show Inter's stems wider than the reference font's
+    //    (select value "origin": the i stem sums 281 against 232) so regular 13 px text carries 1.15 to 1.37 times the ink.
+    #[derive(Clone, Copy, PartialEq)]
+    enum Ink {
+        Ring,
+        Shape,
+        TextLeft,
+        TextRight,
+        TextCentre,
+    }
+    use Ink::{Ring, Shape, TextCentre, TextLeft, TextRight};
+    for (what, kind, xs, ys, threshold) in [
+        (
+            "title icon",
+            Shape,
+            (600_u32, 632_u32),
+            (160_u32, 186_u32),
+            200_u8,
+        ),
+        ("title text", TextCentre, (633, 700), (160, 186), 200),
+        ("close x", Shape, (940, 965), (160, 186), 215),
+        ("legend Push to", TextLeft, (320, 420), (220, 244), 200),
+        ("radio Remote ring", Ring, (322, 340), (244, 262), 215),
+        ("radio Remote label", TextLeft, (342, 400), (244, 262), 200),
+        ("radio URL ring", Ring, (405, 423), (244, 262), 215),
+        ("radio URL label", TextLeft, (424, 470), (244, 262), 200),
+        ("Remote label", TextRight, (470, 527), (272, 292), 200),
+        ("remote select text", TextLeft, (536, 600), (274, 290), 200),
+        ("remote select chevron", Shape, (770, 795), (274, 290), 215),
+        ("Manage remotes text", TextCentre, (812, 940), (272, 296), 200),
+        ("URL label", TextRight, (480, 527), (304, 322), 200),
+        ("tab 1 text", TextCentre, (340, 460), (338, 358), 200),
+        ("tab 2 text", TextCentre, (480, 570), (338, 358), 200),
+        ("tab 3 text", TextCentre, (585, 760), (338, 358), 200),
+        ("Branch to push label", TextRight, (436, 528), (380, 398), 200),
+        ("branch select text", TextLeft, (540, 600), (382, 398), 200),
+        ("branch select chevron", Shape, (670, 692), (382, 398), 215),
+        ("to", TextLeft, (696, 716), (382, 398), 200),
+        ("target text", TextLeft, (722, 780), (382, 398), 200),
+        ("Show options", TextCentre, (560, 720), (412, 436), 200),
+        ("Cancel text", TextCentre, (812, 876), (584, 603), 200),
+        ("resize grip", Shape, (955, 969), (600, 621), 225),
+    ] {
+        let want = ink_box(&reference, xs, ys, threshold);
+        let got = ink_box(&shot, xs, ys, threshold);
+        let (Some(want), Some(got)) = (want, got) else {
+            failures.push(format!("{what}: no ink (Rust {got:?}, Electron {want:?})"));
+            continue;
+        };
+        // Tolerances of the left and right edge: the anchored edge 1, the free one 2.
+        let (left_tolerance, right_tolerance) = match kind {
+            Ring | Shape => (1, 1),
+            TextLeft => (1, 2),
+            TextRight => (2, 1),
+            TextCentre => (2, 2),
+        };
+        let same_box = got.0.abs_diff(want.0) <= left_tolerance
+            && got.1.abs_diff(want.1) <= right_tolerance
+            && got.2.abs_diff(want.2) <= 1
+            && got.3.abs_diff(want.3) <= 1;
+        let ratio = f64::from(got.4) / f64::from(want.4);
+        let band = match kind {
+            Ring => 0.9..=1.1,
+            Shape => 0.8..=1.25,
+            TextLeft | TextRight | TextCentre => 0.8..=1.4,
+        };
+        // A text must also sit at the same height: its ink's vertical centre within half a pixel (a one pixel shift of a whole text
+        // moves it by about 1).
+        if matches!(kind, TextLeft | TextRight | TextCentre) {
+            let (got_y, want_y) = (ink_centre_y(&shot, xs, ys), ink_centre_y(&reference, xs, ys));
+            if let (Some(got_y), Some(want_y)) = (got_y, want_y) {
+                if (got_y - want_y).abs() > 0.5 {
+                    failures.push(format!(
+                        "{what} vertical ink centre: Rust {got_y:.2}, Electron {want_y:.2} (diff {:+.2})",
+                        got_y - want_y
+                    ));
+                }
+            }
+        }
+        if !same_box || !band.contains(&ratio) {
+            failures.push(format!(
+                "{what} ink box (x0, x1, y0, y1, ink): Rust {got:?}, Electron {want:?} (ratio {ratio:.2})"
+            ));
+        }
+    }
+    // 3. The scrollbar thumb's extent: first and last row of the thumb colour in its column, between the two rules (the title rule at
+    //    y 190 and the footer rule at y 564 have the thumb's colour too: a scan over them returns the rules' rows for both pictures).
+    let thumb_rows = |pixels: &dyn Fn(u32, u32) -> [u8; 3]| {
+        let rows: Vec<u32> = (192..564)
+            .filter(|y| close(pixels(962, *y), [226, 231, 236]))
+            .collect();
+        (rows.first().copied(), rows.last().copied())
+    };
+    let (got, want) = (thumb_rows(&shot), thumb_rows(&reference));
+    if got.0.zip(want.0).is_none_or(|(a, b)| a.abs_diff(b) > 1)
+        || got.1.zip(want.1).is_none_or(|(a, b)| a.abs_diff(b) > 2)
+    {
+        failures.push(format!(
+            "scrollbar thumb rows (first, last): Rust {got:?}, Electron {want:?}"
+        ));
+    }
+    assert!(
+        failures.is_empty(),
+        "{} differences:\n{}",
+        failures.len(),
+        failures.join("\n")
+    );
+    assert!(app.quit().unwrap());
+}
+
+/// The label of the one node with this test id (panics when it is missing or there are several).
+fn only_label(app: &mut App, id: &str) -> String {
+    let labels = app.labels_of_all(id).unwrap();
+    assert_eq!(labels.len(), 1, "{id}: {labels:?}");
+    labels[0].clone()
+}
+
+/// The remote `origin`'s tip of `refs/heads/<branch>` as the repository's own `git ls-remote` reports it (empty when it has none).
+fn remote_tip(repo: &TempRepo, branch: &str) -> String {
+    let line = repo
+        .git(&["ls-remote", "origin", &format!("refs/heads/{branch}")])
+        .unwrap();
+    line.split_whitespace().next().unwrap_or("").to_owned()
+}
+
+/// UI-S11: Push opens the dialog filled from the repository (remote `origin`, branch `main` to `main`), runs nothing by itself, and
+/// is a modal: the scrim takes presses meant for the page; Cancel, Escape and the × close it.
+#[test]
+fn ui_s11_03_push_dialog_opens_filled_and_closes() {
+    let data = temp_dir("layout-push-open").unwrap();
+    let (repo, _remote) = TempRepo::demo().unwrap();
+    let mut app = launch(&data);
+    open_push_dialog(&mut app, &repo);
+    // 1. What the form shows when it opens, and that the first field has the keyboard.
+    assert_eq!(only_label(&mut app, "push-remote"), "origin");
+    assert_eq!(only_label(&mut app, "push-local-branch"), "main");
+    assert_eq!(only_label(&mut app, "push-remote-branch"), "main");
+    assert_eq!(only_label(&mut app, "push-url"), "");
+    let nodes = app.inspect().unwrap().0;
+    let first = nodes.iter().find(|n| n.id == "push-remote").unwrap();
+    assert!(
+        first.focused,
+        "the remote select has the keyboard when the dialog opens"
+    );
+    // 2. Pressing Push on the toolbar only opened the dialog: no operation ran, so no process sheet.
+    assert!(
+        !app.has_id("process-dialog").unwrap(),
+        "the toolbar's Push ran a command"
+    );
+    // 3. The scrim takes the press: the sidebar toggle under it must not run.
+    app.click_id("toolbar-toggle-left").unwrap();
+    app.wait_idle().unwrap();
+    assert!(
+        app.has_id("left-panel").unwrap(),
+        "a press on the page below reached it"
+    );
+    assert!(
+        app.has_id("push-dialog").unwrap(),
+        "a press on the page below closed the dialog"
+    );
+    // 4. Cancel, Escape and the × each close it (the toolbar's Push opens it again).
+    app.click_id("dialog-cancel").unwrap();
+    app.wait_for("Cancel closes it", |n| absent(n, "push-dialog"))
+        .unwrap();
+    app.click_id("toolbar-push").unwrap();
+    app.wait_for_id("push-dialog").unwrap();
+    app.key("Escape", false, false, false).unwrap();
+    app.wait_for("Escape closes it", |n| absent(n, "push-dialog"))
+        .unwrap();
+    app.click_id("toolbar-push").unwrap();
+    app.wait_for_id("push-dialog").unwrap();
+    app.click_id("dialog-close").unwrap();
+    app.wait_for("the × closes it", |n| absent(n, "push-dialog"))
+        .unwrap();
+    // 5. Closing without Push pushed nothing, and the same press on the page works once it is closed.
+    app.click_id("toolbar-toggle-left").unwrap();
+    app.wait_for("the toggle works once the dialog is closed", |n| {
+        absent(n, "left-panel")
+    })
+    .unwrap();
+    assert!(app.quit().unwrap());
+}
+
+/// UI-S11: the form's controls: the radios enable one field each, the branch list sets both branch fields, the tabs, the options and
+/// the refusals (no destination, a tab without a body yet, a plain force push) leave the dialog open with the message.
+#[test]
+fn ui_s11_04_push_dialog_form_behaviour() {
+    let data = temp_dir("layout-push-form").unwrap();
+    let (repo, _remote) = TempRepo::demo().unwrap();
+    let mut app = launch(&data);
+    open_push_dialog(&mut app, &repo);
+    // 1. "Remote" is chosen: its select opens a list of the remotes, and the URL box ignores what is typed.
+    app.type_into("push-url", "ignored").unwrap();
+    assert_eq!(
+        only_label(&mut app, "push-url"),
+        "",
+        "the URL box took text while it is disabled"
+    );
+    app.click_id("push-remote").unwrap();
+    app.wait_for_id("push-remote-option").unwrap();
+    assert_eq!(app.labels_of_all("push-remote-option").unwrap(), ["origin"]);
+    app.click_id("push-remote-option").unwrap();
+    app.wait_for("choosing closes the list", |n| absent(n, "push-remote-option"))
+        .unwrap();
+    // 2. "URL": the select stops opening its list and the URL box takes text.
+    app.click_id("push-target-url").unwrap();
+    app.click_id("push-remote").unwrap();
+    app.wait_idle().unwrap();
+    assert!(
+        !app.has_id("push-remote-option").unwrap(),
+        "the disabled select opened its list"
+    );
+    app.type_into("push-url", "https://example.com/r.git").unwrap();
+    assert_eq!(only_label(&mut app, "push-url"), "https://example.com/r.git");
+    // 3. No destination: the message, and the dialog stays.
+    app.click_id("push-url").unwrap();
+    for _ in 0.."https://example.com/r.git".len() {
+        app.key("Backspace", false, false, false).unwrap();
+    }
+    app.key("End", false, false, false).unwrap();
+    for _ in 0.."https://example.com/r.git".len() {
+        app.key("Backspace", false, false, false).unwrap();
+    }
+    assert_eq!(only_label(&mut app, "push-url"), "");
+    app.click_id("dialog-ok").unwrap();
+    app.wait_for_id("push-error").unwrap();
+    assert_eq!(
+        only_label(&mut app, "push-error"),
+        "Specify a remote or URL to push to."
+    );
+    assert!(app.has_id("push-dialog").unwrap());
+    assert!(!app.has_id("process-dialog").unwrap(), "a refused Push still ran");
+    app.click_id("push-target-remote").unwrap();
+    // 4. The branch list: both branches, the choice fills the source and the target; Escape closes the list and not the dialog.
+    app.click_id("push-local-branch").unwrap();
+    app.wait_for_id("push-branch-option").unwrap();
+    assert_eq!(
+        app.labels_of_all("push-branch-option").unwrap(),
+        ["feature/login", "main"]
+    );
+    app.click_id_with_label("push-branch-option", "feature/login")
+        .unwrap();
+    app.wait_for("choosing closes the list", |n| absent(n, "push-branch-option"))
+        .unwrap();
+    assert_eq!(only_label(&mut app, "push-local-branch"), "feature/login");
+    assert_eq!(only_label(&mut app, "push-remote-branch"), "feature/login");
+    app.click_id("push-local-branch").unwrap();
+    app.wait_for_id("push-branch-option").unwrap();
+    app.key("Escape", false, false, false).unwrap();
+    app.wait_for("Escape closes the list", |n| absent(n, "push-branch-option"))
+        .unwrap();
+    assert!(
+        app.has_id("push-dialog").unwrap(),
+        "Escape closed the dialog as well as the list"
+    );
+    // 5. The other tabs have no body yet: the branch fields go, and Push says so instead of pushing the branch tab's values.
+    app.click_id("tab-tags").unwrap();
+    app.wait_for("the branch fields are gone", |n| absent(n, "push-local-branch"))
+        .unwrap();
+    app.click_id("dialog-ok").unwrap();
+    app.wait_for_id("push-error").unwrap();
+    assert_eq!(
+        only_label(&mut app, "push-error"),
+        "This tab is not available yet."
+    );
+    assert!(!app.has_id("process-dialog").unwrap());
+    app.click_id("tab-branch").unwrap();
+    app.wait_for_id("push-local-branch").unwrap();
+    // 6. Options: the button toggles them; a plain force push is refused (it needs the confirmation, which is not built yet).
+    assert_eq!(only_label(&mut app, "push-show-options"), "Show options");
+    app.click_id("push-show-options").unwrap();
+    app.wait_for_id("push-force").unwrap();
+    assert_eq!(only_label(&mut app, "push-show-options"), "Hide options");
+    assert!(app.has_id("push-track").unwrap() && app.has_id("push-force-lease").unwrap());
+    app.click_id("push-force").unwrap();
+    app.click_id("dialog-ok").unwrap();
+    app.wait_for("the refusal is shown", |n| {
+        n.iter().any(|x| {
+            x.id == "push-error"
+                && x.label.as_deref()
+                    == Some("A force push needs a confirmation, which is not available yet.")
+        })
+    })
+    .unwrap();
+    assert!(
+        !app.has_id("process-dialog").unwrap(),
+        "a refused force push still ran"
+    );
+    assert!(app.quit().unwrap());
+}
+
+/// UI-S11: Push runs `remote.push` with the form's values and the process sheet follows it: the new commit is on the remote's `main`
+/// afterwards (clicking Push, then with Enter), and a different target name creates that branch on the remote.
+#[test]
+fn ui_s11_05_push_dialog_pushes_to_the_remote() {
+    let data = temp_dir("layout-push-run").unwrap();
+    let (repo, _remote) = TempRepo::demo().unwrap();
+    let mut app = launch(&data);
+    open_demo_with_refs(&mut app, &repo);
+    app.wait_for_id("row-worktree").unwrap();
+    let done = |n: &[Node]| {
+        n.iter()
+            .any(|x| x.id == "process-status" && x.label.as_deref() == Some("Done"))
+    };
+    // 1. A commit the remote does not have; Push sends it and the sheet reports Done.
+    let first = repo.commit_file("pushed-1.txt", "one\n", "Push me").unwrap();
+    assert_ne!(
+        remote_tip(&repo, "main"),
+        first,
+        "the remote already has the new commit"
+    );
+    app.click_id("toolbar-push").unwrap();
+    app.wait_for_id("push-dialog").unwrap();
+    app.click_id("dialog-ok").unwrap();
+    app.wait_for("the push is done", done).unwrap();
+    assert!(
+        absent(&app.inspect().unwrap().0, "push-dialog"),
+        "the dialog stays after Push"
+    );
+    assert_eq!(
+        remote_tip(&repo, "main"),
+        first,
+        "the remote's main is not the new commit"
+    );
+    app.click_id("dialog-ok").unwrap();
+    app.wait_for("the sheet is closed", |n| absent(n, "process-dialog"))
+        .unwrap();
+    // 2. Enter does the same as the Push button.
+    let second = repo.commit_file("pushed-2.txt", "two\n", "Push me too").unwrap();
+    app.click_id("toolbar-push").unwrap();
+    app.wait_for_id("push-dialog").unwrap();
+    app.key("Enter", false, false, false).unwrap();
+    app.wait_for("the push is done", done).unwrap();
+    assert_eq!(remote_tip(&repo, "main"), second, "Enter did not push");
+    app.click_id("dialog-ok").unwrap();
+    app.wait_for("the sheet is closed", |n| absent(n, "process-dialog"))
+        .unwrap();
+    // 3. A target name other than the source: the remote gets a branch of that name at the same commit.
+    app.click_id("toolbar-push").unwrap();
+    app.wait_for_id("push-dialog").unwrap();
+    app.click_id("push-remote-branch").unwrap();
+    app.key("End", false, false, false).unwrap();
+    for _ in 0.."main".len() {
+        app.key("Backspace", false, false, false).unwrap();
+    }
+    app.call("ui.text", json!({ "text": "release" })).unwrap();
+    app.wait_settled().unwrap();
+    assert_eq!(only_label(&mut app, "push-remote-branch"), "release");
+    assert_eq!(
+        remote_tip(&repo, "release"),
+        "",
+        "the branch exists before the push"
+    );
+    app.click_id("dialog-ok").unwrap();
+    app.wait_for("the push is done", done).unwrap();
+    assert_eq!(
+        remote_tip(&repo, "release"),
+        second,
+        "the remote has no `release` at the pushed commit"
+    );
     assert!(app.quit().unwrap());
 }

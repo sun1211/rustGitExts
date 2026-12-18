@@ -20,6 +20,7 @@ pub mod native_toolbar;
 pub mod native_window;
 pub mod popovers;
 pub mod process_sheet;
+pub mod push_dialog;
 pub mod revision_grid;
 pub mod sidebar_model;
 pub mod toolbar;
