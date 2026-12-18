@@ -357,7 +357,7 @@ fn paint_button(ui: &mut Ui, rect: Rect, response: &Response, spec: &NativeButto
 }
 
 /// Draws icon `name` with its left edge at `left_centre.x`, centred on `left_centre.y`; an unknown name draws nothing.
-fn paint_icon(ui: &Ui, name: &str, left_centre: egui::Pos2, size: f32, tint: Color32) {
+pub(super) fn paint_icon(ui: &Ui, name: &str, left_centre: egui::Pos2, size: f32, tint: Color32) {
     if let Some(image) = icons::image(name, size, tint) {
         let rect = Rect::from_min_size(
             egui::pos2(left_centre.x, left_centre.y - size / 2.0),
@@ -595,8 +595,19 @@ pub fn search_input(
     width: f32,
     test_id: Option<&str>,
 ) -> Response {
+    search_input_sized(ui, text, hint, Vec2::new(width, 26.0), test_id)
+}
+
+/// [`search_input`] with an explicit size (the left panel's filter is 24 px high, `.left-panel-filter`).
+pub fn search_input_sized(
+    ui: &mut Ui,
+    text: &mut String,
+    hint: &str,
+    size: Vec2,
+    test_id: Option<&str>,
+) -> Response {
     let d = Design::of(ui.visuals().dark_mode);
-    let (rect, _) = ui.allocate_exact_size(Vec2::new(width, 26.0), Sense::hover());
+    let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
     // 1. The frame and the icon.
     ui.painter()
         .rect_filled(rect, CornerRadius::same(RADIUS_CONTROL), d.control);

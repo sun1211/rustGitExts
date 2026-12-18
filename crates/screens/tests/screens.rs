@@ -250,10 +250,10 @@ fn browse_requests_history_once_then_lists_the_subjects_newest_first() {
     assert_eq!(subjects, ["third", "second", "first"]);
 }
 
-/// The browse window asks once for the history and once for the status (the toolbar's branch and Commit count need it);
-/// drawing again asks for neither.
+/// The browse window asks once for the history, the status (the toolbar's branch and Commit count need it) and the refs (the
+/// left panel's tree needs them); drawing again asks for none of them.
 #[test]
-fn browse_requests_history_and_status_once_per_session() {
+fn browse_requests_history_status_and_refs_once_per_session() {
     let k = TestKernel::builder().build().unwrap();
     let kernel = Arc::new(Mutex::new(k));
     let asked: Arc<Mutex<Vec<String>>> = Arc::default();
@@ -274,6 +274,6 @@ fn browse_requests_history_and_status_once_per_session() {
     harness.run();
     assert_eq!(
         asked.lock().unwrap().as_slice(),
-        ["revisions.load", "status.refresh"]
+        ["revisions.load", "status.refresh", "refs.load"]
     );
 }

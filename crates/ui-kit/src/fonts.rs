@@ -63,6 +63,22 @@ pub fn install(ctx: &egui::Context) {
     ctx.set_fonts(definitions());
 }
 
+/// Inter's (ascent - descent) / units-per-em, the factor egui multiplies a font size by before rounding it to whole pixels
+/// (`hhea` 1984 and -494 over 2048 units, equal in all three weights).
+const HEIGHT_RATIO: f32 = 1.209_960_9;
+
+/// The size egui really draws a font of `size` points at on a display of `pixels_per_point`: it rounds `size x ratio` to a whole
+/// number of physical pixels, so a 12.5 px design comes out as 12.4 px and a 13.5 px design as 13.2 px.
+pub fn drawn_size(size: f32, pixels_per_point: f32) -> f32 {
+    (size * pixels_per_point * HEIGHT_RATIO).round() / (HEIGHT_RATIO * pixels_per_point)
+}
+
+/// `laid_out` (an egui text width) scaled back to what the text measures at its designed `size`. Layout that places something
+/// after a text uses this, so the placement follows the design while only the glyphs take egui's step.
+pub fn designed_width(laid_out: f32, size: f32, pixels_per_point: f32) -> f32 {
+    laid_out * size / drawn_size(size, pixels_per_point)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -120,5 +136,28 @@ mod tests {
             widths = (width(FontFamily::Proportional), width(weight_family(600)));
         });
         assert!(widths.1 > widths.0, "regular {} semibold {}", widths.0, widths.1);
+    }
+
+    /// egui draws a font at `round(size x (ascent - descent) / em)` height pixels, so sizes within one step collapse: at scale 1
+    /// Inter's 12 px and 12.5 px both come out 12.40 px, 13 and 13.5 both 13.22 (measured: egui lays "No submodules" out 90.53
+    /// px wide at 12 and at 12.5, and 98.97 px at 13 and at 13.5, while the font's own advances give 92.47 at 12.5 px).
+    #[test]
+    fn a_font_is_drawn_at_the_nearest_height_pixel_step() {
+        let close = |a: f32, b: f32| (a - b).abs() < 0.01;
+        assert!(close(drawn_size(12.0, 1.0), 12.40), "{}", drawn_size(12.0, 1.0));
+        assert!(close(drawn_size(12.5, 1.0), 12.40));
+        assert!(close(drawn_size(13.0, 1.0), 13.22));
+        assert!(close(drawn_size(13.5, 1.0), 13.22));
+        assert!(close(drawn_size(14.0, 1.0), 14.05));
+    }
+
+    /// The width a text has at its designed size: egui's laid-out width scaled back by designed / drawn. "No submodules" is 90.53
+    /// px in egui at 12.5 px and 92 px in the Electron reference (`left-panel-empty-submodules-action` sits at x=168 = 66 + 92 + 10).
+    #[test]
+    fn a_laid_out_width_is_scaled_back_to_the_designed_size() {
+        let designed = designed_width(90.53, 12.5, 1.0);
+        assert!((designed - 92.0).abs() < 1.0, "{designed}");
+        // A size egui draws exactly is left alone.
+        assert!((designed_width(100.0, 14.05, 1.0) - 100.0).abs() < 0.5);
     }
 }

@@ -9,6 +9,7 @@ pub mod menu;
 pub mod native;
 pub mod popover;
 pub mod segmented;
+pub mod sidebar;
 pub mod split;
 pub mod tabs;
 pub mod tool_strip;

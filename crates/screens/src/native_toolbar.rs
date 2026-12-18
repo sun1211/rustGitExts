@@ -138,6 +138,8 @@ pub struct ToolbarState {
     pub whole_word: bool,
     pub regex: bool,
     pub smart: bool,
+    /// The sidebar toggle hid the left panel.
+    pub left_hidden: bool,
 }
 
 /// Draws the toolbar of `session` at the top of `ui`, which must start at the window's top left; also registers the
@@ -276,8 +278,11 @@ pub fn native_toolbar(
         ),
         "toolbar-filter-options",
     );
-    // 5. Each click becomes the intents of its button.
+    // 5. Each click becomes the intents of its button; the sidebar toggle is UI state, not a command.
     for id in clicked {
+        if id == "toolbar-toggle-left" {
+            state.left_hidden = !state.left_hidden;
+        }
         out.extend(native_intents(id, session, info.branch_name.as_deref()));
     }
 }

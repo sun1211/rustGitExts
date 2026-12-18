@@ -19,6 +19,8 @@ pub struct BrowseState {
     columns: Vec<GridColumn>,
     /// The native toolbar's filter field and toggles.
     pub toolbar: crate::native_toolbar::ToolbarState,
+    /// The native left panel's tree state.
+    pub left: crate::left_panel::LeftPanelState,
 }
 
 impl BrowseState {
@@ -87,6 +89,13 @@ pub fn browse(
         out.push(Intent::Run {
             id: "status.refresh".into(),
             params: serde_json::json!({}),
+            repo: Some(session.0),
+        });
+        // The left panel's branches, remotes, tags, stashes, worktrees and submodules come from the refs and the overview.
+        out.push(Intent::Run {
+            id: "refs.load".into(),
+            // Why: `refs.load` takes `()`, which serde reads only from null; `{}` is rejected by the kernel.
+            params: serde_json::Value::Null,
             repo: Some(session.0),
         });
     }

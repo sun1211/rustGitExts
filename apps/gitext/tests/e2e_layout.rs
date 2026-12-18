@@ -185,3 +185,199 @@ fn ui_s1_02_pills_and_commit_badge() {
     .unwrap();
     assert!(app.quit().unwrap());
 }
+
+/// Opens the demo repository and waits until the left panel shows loaded refs (the `v1.0` tag row exists).
+fn open_demo_with_refs(app: &mut App, repo: &TempRepo) {
+    open_demo(app, repo);
+    app.wait_for_id("tag:v1.0").unwrap();
+    app.wait_idle().unwrap();
+}
+
+/// True when no node has `id`.
+fn absent(nodes: &[Node], id: &str) -> bool {
+    !nodes.iter().any(|n| n.id == id)
+}
+
+/// UI-S2: the panel, its regions, the footer toggles, the empty-section rows and the split containers sit where the
+/// Electron reference puts them (state 003).
+#[test]
+fn ui_s2_01_left_panel_rectangles() {
+    let data = temp_dir("layout-left-panel").unwrap();
+    let (repo, _remote) = TempRepo::demo().unwrap();
+    let mut app = launch(&data);
+    open_demo_with_refs(&mut app, &repo);
+    assert_layout(
+        &mut app,
+        "003-browse-commit-selected",
+        &[
+            ("browse-split-left", 0),
+            ("browse-split-bottom", 0),
+            ("left-panel", 0),
+            ("sidebar-repo-tabs", 0),
+            ("repo-tree", 0),
+            ("left-panel-empty-worktrees", 0),
+            ("left-panel-empty-worktrees-action", 0),
+            ("left-panel-empty-submodules", 0),
+            ("left-panel-empty-submodules-action", 0),
+            ("left-panel-footer", 0),
+            ("left-panel-footer-toggle-branches", 0),
+            ("left-panel-footer-toggle-remotes", 0),
+            ("left-panel-footer-toggle-tags", 0),
+            ("left-panel-footer-toggle-stashes", 0),
+            ("left-panel-footer-toggle-worktrees", 0),
+            ("left-panel-footer-toggle-submodules", 0),
+        ],
+    );
+    assert!(app.quit().unwrap());
+}
+
+/// UI-S2: the rows of the reference repository (spec `left-panel.test.ts` "structure": the six roots in the original's
+/// order; branches, remotes with their branches, tags, stashes); closed folders and remotes hide their children.
+#[test]
+fn ui_s2_02_tree_rows_of_the_demo_repository() {
+    let data = temp_dir("layout-tree-rows").unwrap();
+    let (repo, _remote) = TempRepo::demo().unwrap();
+    let mut app = launch(&data);
+    open_demo_with_refs(&mut app, &repo);
+    let (nodes, _, _) = app.inspect().unwrap();
+    // 1. The six roots in the original's order: their rows run down the panel.
+    let roots = [
+        "root:branches",
+        "root:remotes",
+        "root:tags",
+        "root:stashes",
+        "root:worktrees",
+        "root:submodules",
+    ];
+    let top = |id: &str| {
+        rect_of(
+            nodes
+                .iter()
+                .find(|n| n.id == id)
+                .unwrap_or_else(|| panic!("{id}")),
+        )[1]
+    };
+    for pair in roots.windows(2) {
+        assert!(top(pair[0]) < top(pair[1]), "{} above {}", pair[0], pair[1]);
+    }
+    // 2. The rows and their labels.
+    for (id, label) in [
+        ("root:branches", "Branches"),
+        ("folder:branch:feature", "feature"),
+        ("branch:main", "main"),
+        ("remote:origin", "origin"),
+        ("tag:v1.0", "v1.0"),
+        ("tag:v1.1", "v1.1"),
+        ("stash:stash@{0}", "On main: WIP on app"),
+    ] {
+        assert_eq!(app.label_of(id).unwrap().as_deref(), Some(label), "{id}");
+    }
+    // 3. Closed folders and remotes show none of their children; the peeled tag entry is not a row.
+    for id in ["branch:feature/login", "remote-branch:origin/main", "tag:v1.1^{}"] {
+        assert!(absent(&nodes, id), "{id} should be hidden");
+    }
+    assert!(app.quit().unwrap());
+}
+
+/// UI-S2 (spec `left-panel.test.ts`): the twisty opens and closes a folder, a remote and a root; the footer toggles show and hide a
+/// category; the search box filters every category and hides the categories without a match.
+#[test]
+fn ui_s2_03_twisties_toggles_and_search() {
+    let data = temp_dir("layout-tree-interact").unwrap();
+    let (repo, _remote) = TempRepo::demo().unwrap();
+    let mut app = launch(&data);
+    open_demo_with_refs(&mut app, &repo);
+    // 1. A folder opens to its branches (the leaf shows its last segment) and closes again.
+    app.click_id("twisty:folder:branch:feature").unwrap();
+    app.wait_for_id("branch:feature/login").unwrap();
+    assert_eq!(
+        app.label_of("branch:feature/login").unwrap().as_deref(),
+        Some("login")
+    );
+    app.click_id("twisty:folder:branch:feature").unwrap();
+    app.wait_for("the folder closed", |n| absent(n, "branch:feature/login"))
+        .unwrap();
+    // 2. A remote opens to its branches, grouped like the local ones.
+    app.click_id("twisty:remote:origin").unwrap();
+    app.wait_for_id("remote-branch:origin/main").unwrap();
+    // 3. A root closes without being selected, and opens again.
+    app.click_id("twisty:root:tags").unwrap();
+    app.wait_for("tags closed", |n| absent(n, "tag:v1.0")).unwrap();
+    app.click_id("twisty:root:tags").unwrap();
+    app.wait_for_id("tag:v1.0").unwrap();
+    // 4. A footer toggle hides its category and brings it back.
+    app.click_id("left-panel-footer-toggle-tags").unwrap();
+    app.wait_for("tags hidden", |n| absent(n, "root:tags")).unwrap();
+    app.click_id("left-panel-footer-toggle-tags").unwrap();
+    app.wait_for_id("root:tags").unwrap();
+    // 5. The search box filters: the matching branch shows (its folder opens), the categories without a match disappear. The
+    //    demo's `origin` only has `main`, so it stays as a bare remote row (the original lists every configured remote).
+    app.type_into("left-panel-filter", "login").unwrap();
+    app.wait_for("filtered", |n| absent(n, "root:tags")).unwrap();
+    let (nodes, _, _) = app.inspect().unwrap();
+    assert!(
+        !absent(&nodes, "branch:feature/login"),
+        "feature/login should match"
+    );
+    assert!(!absent(&nodes, "remote:origin"), "origin stays listed");
+    for id in [
+        "root:stashes",
+        "root:worktrees",
+        "root:submodules",
+        "branch:main",
+        "remote-branch:origin/main",
+    ] {
+        assert!(absent(&nodes, id), "{id} should be hidden while searching");
+    }
+    // 6. Clearing the search brings every category back.
+    for _ in 0..5 {
+        app.key("Backspace", false, false, false).unwrap();
+    }
+    app.wait_for_id("root:tags").unwrap();
+    assert!(app.quit().unwrap());
+}
+
+/// UI-S2 (spec `native-toolbar.test.ts`): the sidebar toggle hides the panel (the content takes its place) and shows it again.
+#[test]
+fn ui_s2_04_sidebar_toggle_hides_and_shows_the_panel() {
+    let data = temp_dir("layout-sidebar-toggle").unwrap();
+    let (repo, _remote) = TempRepo::demo().unwrap();
+    let mut app = launch(&data);
+    open_demo_with_refs(&mut app, &repo);
+    app.click_id("toolbar-toggle-left").unwrap();
+    let nodes = app.wait_for("panel hidden", |n| absent(n, "left-panel")).unwrap();
+    let content = nodes.iter().find(|n| n.id == "browse-split-bottom").unwrap();
+    assert_eq!(
+        rect_of(content)[0],
+        0.0,
+        "the content starts at the window's left edge"
+    );
+    app.click_id("toolbar-toggle-left").unwrap();
+    let nodes = app.wait_for("panel shown", |n| !absent(n, "left-panel")).unwrap();
+    let content = nodes.iter().find(|n| n.id == "browse-split-bottom").unwrap();
+    assert_eq!(rect_of(content)[0], 261.0);
+    assert!(app.quit().unwrap());
+}
+
+/// UI-S2 (spec `left-panel.test.ts` "selecting and activating"): double-clicking a local branch checks it out; the branch pill
+/// follows. Closing the repository tab returns to the Dashboard.
+#[test]
+fn ui_s2_05_double_click_checks_out_and_the_tab_closes() {
+    let data = temp_dir("layout-activate").unwrap();
+    let (repo, _remote) = TempRepo::demo().unwrap();
+    let mut app = launch(&data);
+    open_demo_with_refs(&mut app, &repo);
+    app.click_id("twisty:folder:branch:feature").unwrap();
+    app.wait_for_id("branch:feature/login").unwrap();
+    app.dbl_click_id("branch:feature/login").unwrap();
+    app.wait_for("the branch pill reads feature/login", |nodes| {
+        nodes
+            .iter()
+            .any(|n| n.id == "toolbar-branch" && n.label.as_deref() == Some("feature/login"))
+    })
+    .unwrap();
+    // The tab's close button closes the repository; with no repository left the Dashboard shows.
+    app.click_id("repo-tab-close").unwrap();
+    app.wait_for_id("dashboard").unwrap();
+    assert!(app.quit().unwrap());
+}

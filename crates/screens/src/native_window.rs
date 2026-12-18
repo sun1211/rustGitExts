@@ -1,0 +1,126 @@
+//! The native browse window: the toolbar strip over the left panel | content split (spec: the reference dump
+//! `003-browse-commit-selected.layout.json`: `left-panel` 0,52 260x721, `browse-split-bottom` 261,52 1019x721, a 1 px divider
+//! between them; `toolbar-toggle-left` hides and shows the panel).
+
+use egui::{Rect, Sense, Stroke, Ui, Vec2};
+use gx_kernel::{ReadView, SessionId};
+use gx_ui_kit::theme::design::Design;
+use gx_ui_kit::widgets::a11y::tag;
+
+use crate::browse::{browse, BrowseState};
+use crate::left_panel::{left_panel, PANEL_WIDTH};
+use crate::native_toolbar::{native_toolbar, BAR_HEIGHT};
+use crate::Intent;
+
+/// The areas under the toolbar.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct BodySplit {
+    /// The left panel; `None` while it is hidden.
+    pub left: Option<Rect>,
+    /// The 1 px column between the panel and the content.
+    pub divider: Option<Rect>,
+    /// The content area (the grid and, later, the lower tabs).
+    pub content: Rect,
+}
+
+/// Splits `body` (everything under the toolbar): a 260 px panel, a 1 px divider, then the content; the whole body is the
+/// content while the panel is hidden.
+pub fn body_split(body: Rect, left_hidden: bool) -> BodySplit {
+    if left_hidden {
+        return BodySplit {
+            left: None,
+            divider: None,
+            content: body,
+        };
+    }
+    let left = Rect::from_min_size(body.min, Vec2::new(PANEL_WIDTH, body.height()));
+    let divider = Rect::from_min_size(left.right_top(), Vec2::new(1.0, body.height()));
+    let content = Rect::from_min_max(divider.right_top(), body.max);
+    BodySplit {
+        left: Some(left),
+        divider: Some(divider),
+        content,
+    }
+}
+
+/// Everything under the toolbar strip of `window`: the strip is `BAR_HEIGHT` high and the body follows directly, with none of the
+/// layout's item spacing in between (the reference's `browse-split-left` starts at y=52).
+pub fn body_rect(window: Rect) -> Rect {
+    Rect::from_min_max(egui::pos2(window.min.x, window.min.y + BAR_HEIGHT), window.max)
+}
+
+/// Draws the toolbar, the left panel and the content of `session`.
+pub fn native_window(
+    ui: &mut Ui,
+    view: &ReadView<'_>,
+    session: SessionId,
+    state: &mut BrowseState,
+    out: &mut Vec<Intent>,
+) {
+    let window = ui.max_rect();
+    native_toolbar(ui, view, session, &mut state.toolbar, out);
+    // 1. Everything under the toolbar, split into panel | divider | content.
+    let body = body_rect(window);
+    let split = body_split(body, state.toolbar.left_hidden);
+    // 2. The panel and its divider; the split container is a node of its own, as in the reference.
+    let container = ui.interact(body, ui.id().with("browse-split-left"), Sense::hover());
+    tag(ui.ctx(), &container, Some("browse-split-left"));
+    if let (Some(left), Some(divider)) = (split.left, split.divider) {
+        left_panel(ui, view, session, left, &mut state.left, out);
+        let d = Design::of(ui.visuals().dark_mode);
+        ui.painter().vline(
+            divider.center().x,
+            divider.y_range(),
+            Stroke::new(1.0_f32, d.separator),
+        );
+    }
+    // 3. The content in its own child UI so the grid lays out inside its rectangle.
+    let content = ui.interact(split.content, ui.id().with("browse-split-bottom"), Sense::hover());
+    tag(ui.ctx(), &content, Some("browse-split-bottom"));
+    let mut child = ui.new_child(
+        egui::UiBuilder::new()
+            .id_salt("browse-content")
+            .max_rect(split.content),
+    );
+    browse(&mut child, view, session, state, out);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn body() -> Rect {
+        Rect::from_min_max(egui::pos2(0.0, 52.0), egui::pos2(1280.0, 773.0))
+    }
+
+    /// Spec (dump): the body starts right under the 52 px strip, whatever the layout's item spacing is: `browse-split-left` is
+    /// 0,52 1280x721 in a 1280x773 window.
+    #[test]
+    fn the_body_starts_at_the_bottom_of_the_strip() {
+        let window = Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1280.0, 773.0));
+        assert_eq!(body_rect(window), body());
+    }
+
+    /// Spec (dump): with the panel shown the content is `browse-split-bottom` at 261,52 1019x721, the panel 260 wide and the
+    /// divider the 1 px column between.
+    #[test]
+    fn the_content_starts_after_the_panel_and_its_divider() {
+        let split = body_split(body(), false);
+        let content = split.content;
+        assert_eq!(
+            [content.min.x, content.min.y, content.width(), content.height()],
+            [261.0, 52.0, 1019.0, 721.0]
+        );
+        assert_eq!(split.left.expect("panel").width(), 260.0);
+        assert_eq!(split.divider.expect("divider").width(), 1.0);
+    }
+
+    /// Spec (`native-toolbar.test.ts`): the sidebar toggle hides the panel; the content then takes the whole body.
+    #[test]
+    fn a_hidden_panel_gives_its_width_to_the_content() {
+        let split = body_split(body(), true);
+        assert_eq!(split.left, None);
+        assert_eq!(split.divider, None);
+        assert_eq!(split.content, body());
+    }
+}

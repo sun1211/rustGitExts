@@ -54,19 +54,20 @@ impl eframe::App for GitExtApp {
                 }
                 match view.active_session() {
                     Some(session) => {
-                        // 1. Native: the in-window strip of the reference; classic: the flat text toolbar.
+                        // Native: the toolbar strip over the left panel | content split; classic: the flat text toolbar
+                        // over the grid.
                         if self.native {
-                            gx_screens::native_toolbar::native_toolbar(
+                            gx_screens::native_window::native_window(
                                 ui,
                                 &view,
                                 session,
-                                &mut self.browse.toolbar,
+                                &mut self.browse,
                                 &mut intents,
                             );
                         } else {
                             gx_screens::toolbar::toolbar(ui, &view, session, &mut intents);
+                            gx_screens::browse::browse(ui, &view, session, &mut self.browse, &mut intents);
                         }
-                        gx_screens::browse::browse(ui, &view, session, &mut self.browse, &mut intents);
                     }
                     None => gx_screens::dashboard::dashboard(ui, &view, &mut self.dashboard, &mut intents),
                 }

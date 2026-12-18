@@ -9,9 +9,7 @@ use gx_test_support::TempRepo;
 fn launch(data_dir: &std::path::Path) -> App {
     launch_app(&LaunchOptions {
         binary: env!("CARGO_BIN_EXE_gitext").into(),
-        // The way back to the dashboard (step 5) is a classic-toolbar control; UI-S1 builds the native one and moves this
-        // suite to it (parity/STATUS.md, card UI-S1).
-        env: vec![("GITEXT_INTERFACE_STYLE".into(), "classic".into())],
+        env: vec![],
         args: vec![],
         data_dir: Some(data_dir.to_path_buf()),
     })
@@ -79,8 +77,8 @@ fn walking_skeleton() {
         })
         .unwrap();
         assert_eq!(app.labels_of_all("row-commit").unwrap(), expected_newest_first());
-        // 5. The dashboard button returns to the list.
-        app.click_id("toolbar-dashboard").unwrap();
+        // 5. Closing the repository's tab (the native layout's way back) returns to the list.
+        app.click_id("repo-tab-close").unwrap();
         app.wait_for_id("dashboard").unwrap();
         assert!(app.quit().unwrap());
     }

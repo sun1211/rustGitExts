@@ -71,6 +71,33 @@ const ICONS: &[(&str, &str)] = &[
     ("table-2", include_str!("../../../assets/icons/table-2.svg")),
     ("tag", include_str!("../../../assets/icons/tag.svg")),
     ("x", include_str!("../../../assets/icons/x.svg")),
+    (
+        "branch-local",
+        include_str!("../../../assets/icons/branch-local.svg"),
+    ),
+    (
+        "branch-remote",
+        include_str!("../../../assets/icons/branch-remote.svg"),
+    ),
+    (
+        "tag-horizontal",
+        include_str!("../../../assets/icons/tag-horizontal.svg"),
+    ),
+    ("stash", include_str!("../../../assets/icons/stash.svg")),
+    ("worktree", include_str!("../../../assets/icons/worktree.svg")),
+    (
+        "folder-submodule",
+        include_str!("../../../assets/icons/folder-submodule.svg"),
+    ),
+    ("repo-open", include_str!("../../../assets/icons/repo-open.svg")),
+    (
+        "chevron-right-thick",
+        include_str!("../../../assets/icons/chevron-right-thick.svg"),
+    ),
+    (
+        "chevron-down-thick",
+        include_str!("../../../assets/icons/chevron-down-thick.svg"),
+    ),
 ];
 
 /// The white-stroked SVG bytes of every icon, made once.
