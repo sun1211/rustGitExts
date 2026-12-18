@@ -363,10 +363,14 @@ impl Pipeline {
         let mut last = (Outcome::Succeeded, 0, String::new(), String::new());
         // `true` once a step that changes the repository succeeded: that change must be announced even if a later step fails.
         let mut changed = false;
-        for step in &self.steps {
+        // Steps that ran (or tried to): the ones a failure may have to undo.
+        let mut ran = 0;
+        for (index, step) in self.steps.iter().enumerate() {
             if step.when_dirty && !dirty {
                 continue;
             }
+            // The step that fails (or is stopped before it starts) is not undone: it did not complete.
+            ran = index;
             if self.cancel.is_cancelled() {
                 last = (Outcome::Cancelled, -1, String::new(), String::new());
                 break;
@@ -384,6 +388,7 @@ impl Pipeline {
                 OperationSink {
                     on_output: None,
                     on_progress: Some(on_progress),
+                    stdin: step.stdin.as_ref().map(|text| Arc::from(text.as_bytes())),
                 },
                 &self.cancel,
             );
@@ -405,6 +410,23 @@ impl Pipeline {
                 break;
             }
             changed |= step.changes_repo_state;
+        }
+        // 3c. A step that did not succeed puts back what earlier steps took away (a stash pop after a failed or
+        //     stopped checkout), newest first. It runs with a fresh token: a stop must not stop the rescue.
+        if last.0 != Outcome::Succeeded {
+            for step in self.steps.iter().take(ran).rev() {
+                let Some(argv) = &step.undo else { continue };
+                if step.when_dirty && !dirty {
+                    continue;
+                }
+                let undo = Step {
+                    argv: argv.clone(),
+                    changes_repo_state: true,
+                    ..Step::default()
+                };
+                let _ = repository.execute(&undo.command(), OperationSink::default(), &CancelToken::new());
+                changed = true;
+            }
         }
         let (outcome, exit_code, stdout, stderr) = last;
         // 4. After-hooks run only when every step succeeded; their answer cannot undo it.

@@ -843,3 +843,24 @@ fn a_state_guard_refuses_a_commit_during_a_conflict_before_any_step() {
     start(&mut k, id, ok).unwrap();
     assert_eq!(last_finished(&k, id).outcome, Outcome::Succeeded);
 }
+
+#[test]
+fn a_step_can_feed_text_to_git_stdin_without_a_file() {
+    let repo = repo();
+    let mut k = kernel();
+    let id = open(&mut k, &repo);
+    start(
+        &mut k,
+        id,
+        steps(
+            "Hash",
+            json!([{ "argv": ["hash-object", "--stdin"], "stdin": "hello\n" }]),
+        ),
+    )
+    .unwrap();
+    // The well-known id of the blob "hello\n".
+    assert_eq!(
+        last_finished(&k, id).stdout.trim(),
+        "ce013625030ba8dba906f756967f9e9ca394464a"
+    );
+}

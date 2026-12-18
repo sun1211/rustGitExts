@@ -46,6 +46,11 @@ pub struct Step {
     /// Runs only when tracked files have local changes (checked once, before the first step): a stash that would
     /// save nothing must not be followed by a pop of an older stash.
     pub when_dirty: bool,
+    /// Text written to the command's stdin (`commit -F -`, `apply -`): nothing touches the disk.
+    pub stdin: Option<String>,
+    /// Run (best effort, newest first) when a LATER step does not succeed: puts back what this step took away, so a
+    /// failed checkout does not leave the person's changes only in the stash.
+    pub undo: Option<Vec<String>>,
 }
 
 impl Step {
@@ -67,6 +72,18 @@ impl Step {
         }
     }
 
+    /// The same step with `text` on its stdin.
+    pub fn with_stdin(mut self, text: impl Into<String>) -> Self {
+        self.stdin = Some(text.into());
+        self
+    }
+
+    /// The same step with the argv that undoes it should a later step fail.
+    pub fn with_undo(mut self, command: GitCommand) -> Self {
+        self.undo = Some(command.argv);
+        self
+    }
+
     /// The same step, run only when there is something to stash.
     pub fn when_dirty(mut self) -> Self {
         self.when_dirty = true;
@@ -81,6 +98,8 @@ impl From<GitCommand> for Step {
             accesses_remote: command.accesses_remote,
             changes_repo_state: command.changes_repo_state,
             when_dirty: false,
+            stdin: None,
+            undo: None,
         }
     }
 }
@@ -159,7 +178,7 @@ mod tests {
             argv: vec!["push".into()],
             accesses_remote: true,
             changes_repo_state: true,
-            when_dirty: false,
+            ..Step::default()
         };
         assert_eq!(step.command().kind, GitCommandKind::Remote);
         let read = Step::default();

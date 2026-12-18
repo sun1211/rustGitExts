@@ -224,6 +224,8 @@ pub struct OperationSink<'a> {
     pub on_output: Option<&'a mut dyn FnMut(&str)>,
     /// Live stderr text while the command runs: git's transfer progress ("Writing objects:  62% (186/300)").
     pub on_progress: Option<StderrSink>,
+    /// Bytes written to the command's stdin (a commit message for `-F -`, a patch for `apply -`).
+    pub stdin: Option<std::sync::Arc<[u8]>>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -512,6 +514,7 @@ impl GitRepository for CliGitRepository {
         let options = ExecuteOptions {
             cancel: cancel.clone(),
             on_stderr: sink.on_progress,
+            stdin: sink.stdin,
             ..ExecuteOptions::default()
         };
         match self.module.execute(command, &options) {
@@ -654,6 +657,7 @@ mod tests {
         let sink = OperationSink {
             on_output: Some(&mut on_output),
             on_progress: None,
+            stdin: None,
         };
         repo(&runner)
             .execute(&read_command(vec!["status".into()]), sink, &CancelToken::new())
@@ -676,6 +680,7 @@ mod tests {
                     s.push_str(t);
                 }
             })),
+            stdin: None,
         };
         let result = repo(&runner)
             .execute(
