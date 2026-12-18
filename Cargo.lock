@@ -1722,6 +1722,9 @@ dependencies = [
 [[package]]
 name = "gx-ui-kit"
 version = "0.0.0"
+dependencies = [
+ "serde_json",
+]
 
 [[package]]
 name = "half"

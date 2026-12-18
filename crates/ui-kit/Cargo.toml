@@ -9,3 +9,4 @@ description = "L4 widgets, tokens, icons, skins"
 workspace = true
 
 [dependencies]
+serde_json = "1"
