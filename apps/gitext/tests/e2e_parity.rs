@@ -124,8 +124,10 @@ fn photograph_the_reference_states() {
     // stash, selected; the File tree tab open). Steps whose opener is not built yet (the pull/push/commit dialogs of 017-020, the
     // Fetch menu 018, file explorer 022, filter options 023, settings 024/031) leave no picture and change nothing here.
     if app.has_id("tab-tree").unwrap() {
-        app.click_id_with_label("row-commit", &labels[0]).unwrap();
+        // 008: a right click on the first commit row selects it (the native menu is drawn by the OS and is not in the picture).
+        app.right_click_id_with_label("row-commit", &labels[0]).unwrap();
         app.click_id("tab-tree").unwrap();
+        capture(&mut app, "008-context-menu-commit-row");
         let steps: [(&str, Step); 14] = [
             (
                 "009-toolbar-toolbar-toggle-left",

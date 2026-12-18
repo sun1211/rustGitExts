@@ -673,6 +673,7 @@ fn draw_rows(ui: &mut Ui, d: &Design, dark: bool, grid: Rect, data: &GridData<'_
     body_ui.set_clip_rect(body.intersect(ui.clip_rect()));
     let total = data.slots.len() as f32 * ROW_HEIGHT;
     let mut clicked: Option<(usize, egui::Modifiers)> = None;
+    let mut context_clicked: Option<usize> = None;
     egui::ScrollArea::vertical()
         .id_salt("revision-grid-scroll")
         .auto_shrink([false, false])
@@ -695,14 +696,20 @@ fn draw_rows(ui: &mut Ui, d: &Design, dark: bool, grid: Rect, data: &GridData<'_
                     head: &head,
                     state: &*state,
                 };
-                if let Some(modifiers) = draw_row(ui, &cell, index, rect) {
-                    clicked = Some((index, modifiers));
+                match draw_row(ui, &cell, index, rect) {
+                    Some(RowClick::Primary(modifiers)) => clicked = Some((index, modifiers)),
+                    Some(RowClick::Secondary) => context_clicked = Some(index),
+                    None => {}
                 }
             }
         });
-    // 3. A click changes the selection; the arrow keys move it.
+    // 3. A click changes the selection; a right click selects the row it lands on unless it is already selected; the arrow keys
+    //    move it.
     if let Some((index, modifiers)) = clicked {
         apply_click(state, data, index, modifiers);
+    }
+    if let Some(index) = context_clicked {
+        apply_context_click(state, data, index);
     }
     apply_keys(ui, state, data, body.height());
 }
@@ -753,8 +760,16 @@ struct RowContext<'a> {
     state: &'a GridState,
 }
 
-/// Draws one row; returns the modifiers of a click on it.
-fn draw_row(ui: &mut Ui, cx: &RowContext<'_>, index: usize, rect: Rect) -> Option<egui::Modifiers> {
+/// A press on a row.
+enum RowClick {
+    /// The primary button, with the modifiers held.
+    Primary(egui::Modifiers),
+    /// The secondary button (the context menu's).
+    Secondary,
+}
+
+/// Draws one row; returns the click on it, if any.
+fn draw_row(ui: &mut Ui, cx: &RowContext<'_>, index: usize, rect: Rect) -> Option<RowClick> {
     let slot = cx.data.slots[index];
     let id = row_id(cx.data, slot);
     let selected = cx.state.selected.contains(&id);
@@ -780,7 +795,13 @@ fn draw_row(ui: &mut Ui, cx: &RowContext<'_>, index: usize, rect: Rect) -> Optio
     let alpha = text_alpha(dimmed, selected);
     draw_message_cell(ui, cx, slot, rect, alpha);
     draw_text_cells(ui, cx, slot, rect, alpha);
-    response.clicked().then(|| ui.input(|i| i.modifiers))
+    // 3. Which button pressed the row.
+    if response.secondary_clicked() {
+        return Some(RowClick::Secondary);
+    }
+    response
+        .clicked()
+        .then(|| RowClick::Primary(ui.input(|i| i.modifiers)))
 }
 
 /// The graph's shapes of one row, drawn at the column's left edge.
@@ -1181,6 +1202,23 @@ fn apply_click(state: &mut GridState, data: &GridData<'_>, index: usize, modifie
     state.selected = next.into_iter().map(|i| row_id(data, data.slots[i])).collect();
 }
 
+/// The rows selected after a right click on `index` (`handleContextMenu`): a row outside the selection is selected on its own, a
+/// row inside it keeps the whole selection.
+pub fn context_selection(selected: &BTreeSet<usize>, index: usize) -> BTreeSet<usize> {
+    // 1. Inside the selection: nothing changes, the menu acts on every selected row.
+    if selected.contains(&index) {
+        return selected.clone();
+    }
+    // 2. Outside it: the row alone, as in any list.
+    BTreeSet::from([index])
+}
+
+/// A right click: applies [`context_selection`]. The anchor of shift-clicks stays where it was (the original does not move it).
+fn apply_context_click(state: &mut GridState, data: &GridData<'_>, index: usize) {
+    let next = context_selection(&selected_indexes(state, data), index);
+    state.selected = next.into_iter().map(|i| row_id(data, data.slots[i])).collect();
+}
+
 /// The arrow, page, home and end keys move a single selection.
 fn apply_keys(ui: &Ui, state: &mut GridState, data: &GridData<'_>, body_height: f32) {
     let page = (body_height / ROW_HEIGHT).floor().max(1.0) as usize;
@@ -1205,6 +1243,21 @@ fn apply_keys(ui: &Ui, state: &mut GridState, data: &GridData<'_>, body_height: 
 
 #[cfg(test)]
 mod tests {
+    /// Spec `revision-grid.tsx` `handleContextMenu`: "Right-clicking outside the selection selects that row first (standard list
+    /// behaviour)"; inside the selection the whole selection stays.
+    #[test]
+    fn a_right_click_outside_the_selection_selects_that_row() {
+        let selection = BTreeSet::from([1, 2]);
+        assert_eq!(context_selection(&selection, 0), BTreeSet::from([0]));
+        assert_eq!(context_selection(&selection, 3), BTreeSet::from([3]));
+    }
+
+    #[test]
+    fn a_right_click_inside_the_selection_keeps_it() {
+        let selection = BTreeSet::from([1, 2]);
+        assert_eq!(context_selection(&selection, 2), selection);
+    }
+
     fn picked(ids: &[&str]) -> BTreeSet<String> {
         ids.iter().map(|id| (*id).to_owned()).collect()
     }

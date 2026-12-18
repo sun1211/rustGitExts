@@ -133,7 +133,17 @@ Numbers are `x,y w×h` from `electron-native/003-…layout.json` (window content
 - **Not in this card:** 017-020 / 024 / 031 (pull, push, commit, settings dialogs, Fetch menu), 022 (opens Finder), 023 (filter options),
   the grid scrolling to HEAD after Refresh, the fetch that the original's Refresh runs first (Rust's Refresh reloads local history and status).
 
-### Later (NOT STARTED in this round): states 008 row context menu (the menu itself is native and not in the picture), 017-020/022-024/027-029/031 other toolbar states, 034 find bar, 035-042 native menu dialogs,
+### UI-S8 · Grid row context click (state 008)
+- **Evidence:** the reference's 008 shows the first commit row selected after a right click (the working-tree row was selected in 007); the
+  menu itself is drawn by the OS and is not in the picture. Rust ignored secondary clicks on rows.
+- **Spec:** `revision-grid.tsx` `handleContextMenu` ("Right-clicking outside the selection selects that row first (standard list
+  behaviour)"; inside the selection the selection stays; the shift-click anchor is not moved).
+- **Expected:** row tints at x 806 of picture `008` (first row `(223,235,250)`, the working-tree row back to its own tint).
+- **Tests (first):** unit `a_right_click_outside_the_selection_selects_that_row`, `a_right_click_inside_the_selection_keeps_it`; e2e `layout`
+  `ui_s8_01` (007 tints, right click → 008 tints, right click again → unchanged); client `right_click_id_with_label`; break-it: no selection change.
+- **Not in this card:** the context menu's items and its drawing (native menu, P4/P8), multi-row right clicks in the e2e.
+
+### Later (NOT STARTED in this round): states 008 context menu items (the menu itself is native and not in the picture), 017-020/022-024/027-029/031 other toolbar states, 034 find bar, 035-042 native menu dialogs,
 the dark theme, native macOS menu bar and sheets (P8-04), every dialog of P6/P7.
 
 ## 4. Status

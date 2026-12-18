@@ -1277,3 +1277,32 @@ fn ui_s7_03_refresh_selects_the_head_row() {
     }
     assert!(app.quit().unwrap());
 }
+
+/// UI-S8: a right click on a commit row (state 008) selects that row first when it is outside the selection (spec
+/// `revision-grid.tsx` `handleContextMenu`). The menu itself is drawn by the OS and is not in the picture, so the pixels checked
+/// are the row tints behind it: the rows of picture 008.
+#[test]
+fn ui_s8_01_right_click_selects_the_row() {
+    let data = temp_dir("layout-grid-context").unwrap();
+    let (repo, _remote) = TempRepo::demo().unwrap();
+    let mut app = launch(&data);
+    open_demo_with_refs(&mut app, &repo);
+    app.wait_for_id("row-worktree").unwrap();
+    // 1. The reference's state before 008: the working-tree row is selected (picture 007).
+    let subjects = app.labels_of_all("row-commit").unwrap();
+    app.click_id("row-worktree").unwrap();
+    park_pointer(&mut app);
+    let pixels = window_pixels(&mut app, "layout-grid-context-before");
+    assert_row_tints(&pixels, "007-browse-worktree-row");
+    // 2. A right click on the first commit row selects it and gives the working-tree row up (picture 008).
+    app.right_click_id_with_label("row-commit", &subjects[0]).unwrap();
+    park_pointer(&mut app);
+    let pixels = window_pixels(&mut app, "layout-grid-context-after");
+    assert_row_tints(&pixels, "008-context-menu-commit-row");
+    // 3. A right click on the row that is already selected keeps it (nothing else becomes selected).
+    app.right_click_id_with_label("row-commit", &subjects[0]).unwrap();
+    park_pointer(&mut app);
+    let pixels = window_pixels(&mut app, "layout-grid-context-again");
+    assert_row_tints(&pixels, "008-context-menu-commit-row");
+    assert!(app.quit().unwrap());
+}
