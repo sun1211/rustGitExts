@@ -5,7 +5,7 @@ use egui::{Align2, Color32, Context, CornerRadius, FontId, Id, Order, Pos2, Rect
 
 use super::a11y::{name, tag};
 use super::native::{
-    button_auto_width, native_button_at, paint_icon_at, NativeButton, Tone, DIALOG_LABEL_DY, TEXT_NUDGE_Y,
+    button_auto_width, native_button_at, paint_icon_at, NativeButton, Tone, DIALOG_LABEL_DY,
 };
 use crate::fonts::weight_family;
 use crate::theme::design::{css_color, token_shadow_rgba, Design};
@@ -291,11 +291,10 @@ fn paint_title_bar(
         },
     );
     let galley = ui.painter().layout_job(job);
+    // No `TEXT_NUDGE_Y` here or on the toggle below: picture 017 has the sheet's title 0.93 px and its toggle 0.89 px lower than the
+    // standard placement puts them (vertical centre of the ink, `ui_s9_04`).
     ui.painter().galley(
-        Pos2::new(
-            at.title.min.x,
-            at.title.center().y - galley.size().y / 2.0 + TEXT_NUDGE_Y,
-        ),
+        Pos2::new(at.title.min.x, at.title.center().y - galley.size().y / 2.0),
         galley,
         d.label,
     );
@@ -365,7 +364,7 @@ fn paint_footer(ui: &mut Ui, d: &Design, at: &SheetRects, spec: &SheetSpec<'_>, 
         tag(ui.ctx(), &response, Some(leading.test_id));
         name(ui.ctx(), &response, leading.label);
         let ink = if response.hovered() { d.label } else { d.label_2 };
-        let text_pos = Pos2::new(rect.min.x, rect.center().y - galley.size().y / 2.0 + TEXT_NUDGE_Y);
+        let text_pos = Pos2::new(rect.min.x, rect.center().y - galley.size().y / 2.0);
         ui.painter().galley(text_pos, galley.clone(), ink);
         paint_triangle(
             ui,

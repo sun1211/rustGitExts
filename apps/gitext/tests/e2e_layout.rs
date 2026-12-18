@@ -1347,17 +1347,20 @@ fn ink_box(
     found.map(|(a, b, c, d)| (a, b, c, d, sum))
 }
 
-/// The vertical centre of the ink in `xs` x `ys`: every pixel weighs how far its green channel is below white, so a whole text moves
-/// it by the amount the text moved, however its edges anti-alias (a threshold-based ink box moves by 0 or 1 px for the same shift).
+/// The vertical centre of the ink in `xs` x `ys`: every pixel weighs how far its green channel is below the box's own background (the
+/// pixel in its top-left corner, which must be free of ink), so a whole text moves it by the amount the text moved, however its edges
+/// anti-alias (a threshold-based ink box moves by 0 or 1 px for the same shift), and a tinted background does not pull it to the box's
+/// middle (measured: on the sheet's 248 grey the plain "below white" weights halved a one pixel shift).
 fn ink_centre_y(
     pixels: &dyn Fn(u32, u32) -> [u8; 3],
     (x0, x1): (u32, u32),
     (y0, y1): (u32, u32),
 ) -> Option<f64> {
+    let background = pixels(x0, y0)[1];
     let (mut total, mut weighted) = (0.0_f64, 0.0_f64);
     for y in y0..y1 {
         for x in x0..x1 {
-            let weight = f64::from(255 - pixels(x, y)[1]);
+            let weight = f64::from(background.saturating_sub(pixels(x, y)[1]));
             total += weight;
             weighted += weight * (f64::from(y) + 0.5);
         }
@@ -2171,6 +2174,68 @@ fn ui_s11_05_push_dialog_pushes_to_the_remote() {
         remote_tip(&repo, "release"),
         second,
         "the remote has no `release` at the pushed commit"
+    );
+    assert!(app.quit().unwrap());
+}
+
+/// UI-S9 (found while measuring UI-S11): the sheet's texts sit at the reference's height. The ink boxes of `ui_s9_02` allow 1 px, which
+/// hides a text that is a whole pixel off; the vertical centre of a text's ink moves by the amount the text moved. Measured before the
+/// fix: "Done" -0.94 px and the details toggle -0.89 px (Rust higher), the title and the Close label within 0.1 px.
+#[test]
+fn ui_s9_04_sheet_texts_sit_at_the_reference_height() {
+    let data = temp_dir("layout-process-heights").unwrap();
+    let (repo, _remote) = TempRepo::demo().unwrap();
+    let mut app = launch(&data);
+    open_fetch_sheet(&mut app, &repo);
+    let shot = window_pixels(&mut app, "layout-process-heights");
+    let reference = reference_picture("017-toolbar-toolbar-pull");
+    let reference = |x: u32, y: u32| {
+        let p = reference.get_pixel(x, y);
+        [p[0], p[1], p[2]]
+    };
+    let mut failures = Vec::new();
+    // 1. Dark texts on the sheet's white: the weight of a pixel is how far it is below white.
+    for (what, xs, ys) in [
+        ("status \"Done\"", (451_u32, 520_u32), (354_u32, 373_u32)),
+        ("title text", (477, 600), (318, 344)),
+        ("details toggle", (451, 540), (428, 447)),
+    ] {
+        let (got, want) = (ink_centre_y(&shot, xs, ys), ink_centre_y(&reference, xs, ys));
+        let (Some(got), Some(want)) = (got, want) else {
+            failures.push(format!("{what}: no ink"));
+            continue;
+        };
+        if (got - want).abs() > 0.5 {
+            failures.push(format!(
+                "{what} vertical ink centre: Rust {got:.2}, Electron {want:.2} (diff {:+.2})",
+                got - want
+            ));
+        }
+    }
+    // 2. The Close label is white on the accent: the weight of a pixel is how far its red channel is above the accent's (9).
+    let white_centre = |pixels: &dyn Fn(u32, u32) -> [u8; 3]| {
+        let (mut total, mut weighted) = (0.0_f64, 0.0_f64);
+        for y in 425..449_u32 {
+            for x in 771..819_u32 {
+                let weight = f64::from(pixels(x, y)[0].saturating_sub(9));
+                total += weight;
+                weighted += weight * (f64::from(y) + 0.5);
+            }
+        }
+        weighted / total
+    };
+    let (got, want) = (white_centre(&shot), white_centre(&reference));
+    if (got - want).abs() > 0.5 {
+        failures.push(format!(
+            "Close label vertical ink centre: Rust {got:.2}, Electron {want:.2} (diff {:+.2})",
+            got - want
+        ));
+    }
+    assert!(
+        failures.is_empty(),
+        "{} differences:\n{}",
+        failures.len(),
+        failures.join("\n")
     );
     assert!(app.quit().unwrap());
 }

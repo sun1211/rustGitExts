@@ -192,7 +192,7 @@ Open inside this card's scope (said plainly):
 - The select's list is a plain popover list under the field (the reference's is the browser's native one and is not in the picture). Arrow-key navigation inside it is not built.
 - Hover and focus rings of the radios, the checkboxes, the tabs and the buttons, the text weight (Inter is heavier), the resize grip's behaviour (drawn only), dark theme.
 - Parity precision of state 040 reads 89 or 90 on captures of identical code (three captures of this card's code gave 89, 90, 89; UI-S10 recorded 90); the table values for 040 are therefore ±1.
-- The 11 px texts of the UI-S9 sheet ("Done", "Hide details") measured 0.94 / 0.89 px *higher* than the reference (`dy -0.94`, `-0.89`) in the same measurement: found here, not fixed here (not this card).
+- The title, "Done" and the details toggle of the UI-S9 sheet were found here to sit about 0.9 px *higher* than the reference; fixed afterwards in its own commit (see "UI-S9 detail", point on text heights).
 
 ## UI-S10 detail
 
@@ -214,6 +214,8 @@ Open inside this card's scope (said plainly):
 - The row's hover tint and the star's opacity are not photographed (the reference has no hovered row).
 
 ## UI-S9 detail
+
+**Text heights (found while measuring UI-S11, fixed in a separate commit).** The ink boxes of `ui_s9_02` allow 1 px and hid it: the vertical centre of the ink (new `ui_s9_04`, background subtracted) read `title text: Rust 331.41, Electron 332.34 (diff -0.93)`, `status "Done": … -0.92`, `details toggle: … -0.89`; the raw rows agree (toggle ink rows 431..440 in Rust, 432..441 in the picture). The three texts carried the standard `TEXT_NUDGE_Y` (-1), which this sheet's texts do not want; the nudge is gone from those three placements. A first version of the probe returned -0.68 / -0.64 because the sheet body is not white and its constant background weight pulled the centre to the box's middle; the helper now subtracts the box's own background. The Close label (14 px, white on accent) was +0.95 low until `DIALOG_LABEL_DY` (UI-S11) and is checked here as well. Break-its, red then restored with `diff -q`: the -1 put back on each of the three (`-0.93`, `-0.89`, `-0.92`). Parity 017 96 / 91 and 027 97 / 92 are unchanged (a 1 px text shift is below what the coarse score resolves).
 
 Spec used: `dialogs/basic-dialogs.tsx` (`ProgressSheet`, `renderProgressStatus`, `getOperationIcon`, `getProcessTone`), `dialogs/progress-title.ts`, `packages/ui-dom/src/dialog.tsx`, `skins/mac.css` `.ui-dialog*`, `.ui-button`, `mac.css` `.process-*`; dump and picture `017` (`027` has the same rectangles).
 

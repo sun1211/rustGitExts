@@ -10,7 +10,7 @@ use gx_kernel::{ReadView, SessionId};
 use gx_ui_kit::fonts::weight_family;
 use gx_ui_kit::theme::design::{token_rgba, Design};
 use gx_ui_kit::widgets::a11y::{name, tag};
-use gx_ui_kit::widgets::native::{over, TEXT_NUDGE_Y};
+use gx_ui_kit::widgets::native::over;
 use gx_ui_kit::widgets::sheet::{show_sheet, FooterButton, Leading, SheetSpec, Tint};
 
 use crate::Intent;
@@ -309,8 +309,9 @@ fn draw_body(ui: &mut egui::Ui, dark: bool, process: &ProcessState, details: boo
     let galley = ui
         .painter()
         .layout_no_wrap(text, FontId::new(11.0, weight_family(400)), ink);
+    // No `TEXT_NUDGE_Y`: picture 017 has "Done" 0.92 px lower than the standard placement puts it (`ui_s9_04`).
     ui.painter().galley(
-        Pos2::new(rect.min.x, rect.center().y - galley.size().y / 2.0 + TEXT_NUDGE_Y),
+        Pos2::new(rect.min.x, rect.center().y - galley.size().y / 2.0),
         galley,
         ink,
     );
