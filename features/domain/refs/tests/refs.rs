@@ -129,6 +129,21 @@ fn the_overview_lists_remotes_stashes_worktrees_and_tracking() {
     assert!(!s.remote_branches().is_empty());
 }
 
+/// Spec (`revision-grid.tsx` `findUserEmail`): the overview carries the effective `user.email`, the last config entry winning,
+/// so the grid can tint the commits written by it ("Highlight authored revisions").
+#[test]
+fn the_overview_carries_the_configured_user_email() {
+    let repo = repo_with_refs();
+    repo.git(&["config", "user.email", "First@Example.com"]).unwrap();
+    let mut k = kernel();
+    let id = open(&mut k, &repo);
+    on(&mut k, id, "refs.load", Value::Null).unwrap();
+    assert_eq!(
+        state(&k, id).overview().unwrap().user_email.as_deref(),
+        Some("First@Example.com")
+    );
+}
+
 #[test]
 fn a_new_branch_shows_after_a_watcher_change_on_the_tab_on_screen() {
     let repo = repo_with_refs();

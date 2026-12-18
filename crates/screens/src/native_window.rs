@@ -7,9 +7,10 @@ use gx_kernel::{ReadView, SessionId};
 use gx_ui_kit::theme::design::Design;
 use gx_ui_kit::widgets::a11y::tag;
 
-use crate::browse::{browse, BrowseState};
+use crate::browse::{request_first_visit, BrowseState};
 use crate::left_panel::{left_panel, PANEL_WIDTH};
 use crate::native_toolbar::{native_toolbar, BAR_HEIGHT};
+use crate::revision_grid::{grid_height, native_grid, splitter_rect, DEFAULT_BOTTOM_HEIGHT};
 use crate::Intent;
 
 /// The areas under the toolbar.
@@ -74,15 +75,30 @@ pub fn native_window(
             Stroke::new(1.0_f32, d.separator),
         );
     }
-    // 3. The content in its own child UI so the grid lays out inside its rectangle.
+    // 3. The content: a node of its own, and the session's first visit asks for the data.
     let content = ui.interact(split.content, ui.id().with("browse-split-bottom"), Sense::hover());
     tag(ui.ctx(), &content, Some("browse-split-bottom"));
+    request_first_visit(state, session, out);
+    // 4. The content area is the content surface (white in the light theme) under the grid and the lower pane alike.
+    let d = Design::of(ui.visuals().dark_mode);
+    ui.painter().rect_filled(split.content, 0.0, d.content);
+    // 5. The revision grid takes what the lower pane (a later card) leaves, at the top of the content.
+    let grid = Rect::from_min_size(
+        split.content.min,
+        Vec2::new(
+            split.content.width(),
+            grid_height(split.content.height(), DEFAULT_BOTTOM_HEIGHT),
+        ),
+    );
     let mut child = ui.new_child(
         egui::UiBuilder::new()
             .id_salt("browse-content")
             .max_rect(split.content),
     );
-    browse(&mut child, view, session, state, out);
+    native_grid(&mut child, view, session, grid, &mut state.grid, out);
+    // 6. The split's 1 px handle under the grid, in the same rule colour as the panel's divider.
+    let handle = splitter_rect(split.content, DEFAULT_BOTTOM_HEIGHT);
+    ui.painter().rect_filled(handle, 0.0, d.separator);
 }
 
 #[cfg(test)]

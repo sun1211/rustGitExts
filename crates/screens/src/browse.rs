@@ -21,6 +21,8 @@ pub struct BrowseState {
     pub toolbar: crate::native_toolbar::ToolbarState,
     /// The native left panel's tree state.
     pub left: crate::left_panel::LeftPanelState,
+    /// The native revision grid's selection, widths and highlight cache.
+    pub grid: crate::revision_grid::GridState,
 }
 
 impl BrowseState {
@@ -48,6 +50,19 @@ impl BrowseState {
     }
 }
 
+/// The `revisions.load` params of the grid's default query (`defaultGridRevisionFilter`): every branch (so a stash entry and
+/// its index commit are rows too), merges included, one page of 1000, message previews only.
+pub fn grid_load_params() -> serde_json::Value {
+    serde_json::json!({
+        "filter": {
+            "allBranches": true,
+            "firstParentOnly": false,
+            "maxCount": 1000,
+            "previewBodies": true
+        }
+    })
+}
+
 /// `YYYY-MM-DD HH:MM` (UTC) of unix seconds; the original shows local time, which needs a time-zone source (later step).
 pub fn format_date(unix_seconds: i64) -> String {
     // 1. Civil-from-days (Howard Hinnant), no time-zone database needed for UTC.
@@ -70,19 +85,13 @@ pub fn format_date(unix_seconds: i64) -> String {
     )
 }
 
-/// Draws the grid of `session`; asks for the first page once.
-pub fn browse(
-    ui: &mut Ui,
-    view: &ReadView<'_>,
-    session: SessionId,
-    state: &mut BrowseState,
-    out: &mut Vec<Intent>,
-) {
-    // 1. First visit: request the history once (the answer arrives through the kernel).
+/// The first visit of a session asks the kernel for what the window shows: the history, the status and the refs (once).
+pub fn request_first_visit(state: &mut BrowseState, session: SessionId, out: &mut Vec<Intent>) {
+    // 1. Only the first time the session is drawn (the answers arrive through the kernel).
     if state.requested.insert(session.0) {
         out.push(Intent::Run {
             id: "revisions.load".into(),
-            params: serde_json::json!({ "filter": {} }),
+            params: grid_load_params(),
             repo: Some(session.0),
         });
         // The toolbar's branch pill and Commit count come from the status; read it on the first visit too.
@@ -99,6 +108,18 @@ pub fn browse(
             repo: Some(session.0),
         });
     }
+}
+
+/// Draws the grid of `session`; asks for the first page once.
+pub fn browse(
+    ui: &mut Ui,
+    view: &ReadView<'_>,
+    session: SessionId,
+    state: &mut BrowseState,
+    out: &mut Vec<Intent>,
+) {
+    // 1. The first visit asks for the data.
+    request_first_visit(state, session, out);
     // 2. Rows come from the session's page; before it arrives the grid is empty.
     let page = view
         .session::<RevisionsState>(session)

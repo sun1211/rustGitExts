@@ -277,3 +277,39 @@ fn browse_requests_history_status_and_refs_once_per_session() {
         ["revisions.load", "status.refresh", "refs.load"]
     );
 }
+
+/// Spec (`grid-filter.ts` `defaultGridRevisionFilter`): the grid's first request is every branch (a stash entry and its index
+/// commit are `--all` rows), merges included, one page of 1000 and message previews.
+#[test]
+fn the_history_is_requested_with_the_grids_default_query() {
+    let k = TestKernel::builder().build().unwrap();
+    let kernel = Arc::new(Mutex::new(k));
+    let params: Arc<Mutex<Option<serde_json::Value>>> = Arc::default();
+    let mut harness = Harness::new_ui_state(
+        with_kit(|ui, state: &mut BrowseState| {
+            let guard = kernel.lock().unwrap();
+            let mut out = Vec::new();
+            browse(ui, &guard.kernel.view(), gx_kernel::SessionId(1), state, &mut out);
+            for intent in out {
+                if let Intent::Run { id, params: p, .. } = intent {
+                    if id == "revisions.load" {
+                        *params.lock().unwrap() = Some(p);
+                    }
+                }
+            }
+        }),
+        BrowseState::default(),
+    );
+    harness.run();
+    assert_eq!(
+        params.lock().unwrap().clone(),
+        Some(serde_json::json!({
+            "filter": {
+                "allBranches": true,
+                "firstParentOnly": false,
+                "maxCount": 1000,
+                "previewBodies": true
+            }
+        }))
+    );
+}

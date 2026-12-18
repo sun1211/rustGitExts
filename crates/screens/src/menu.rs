@@ -117,7 +117,7 @@ pub fn command_intents(command: &AppCommand, repo: Option<u64>) -> Vec<Intent> {
         "repo.refresh" if repo.is_some() => vec![
             Intent::Run {
                 id: "revisions.load".into(),
-                params: serde_json::json!({ "filter": {} }),
+                params: crate::browse::grid_load_params(),
                 repo,
             },
             on_repo("status.refresh"),

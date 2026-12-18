@@ -47,6 +47,9 @@ pub struct Overview {
     pub stashes: Vec<Stash>,
     pub submodules: Vec<Submodule>,
     pub worktrees: Vec<Worktree>,
+    /// The effective `user.email` (the last entry wins), as configured; the grid tints the commits written by it.
+    #[serde(default)]
+    pub user_email: Option<String>,
 }
 
 /// One commit's facts for the commit-info panel (`CommitDetails`).
@@ -202,6 +205,8 @@ fn read_overview(module: &GitModule) -> Result<Overview, String> {
         stashes: module.get_stashes().map_err(e)?,
         submodules: module.get_submodules().map_err(e)?,
         worktrees: module.get_worktrees().map_err(e)?,
+        // The identity is optional: a repository without one simply tints nothing.
+        user_email: module.get_setting("user.email").map_err(e)?,
     })
 }
 

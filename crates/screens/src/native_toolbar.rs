@@ -544,7 +544,7 @@ mod tests {
         assert_eq!(
             native_intents("toolbar-refresh", session, None),
             vec![
-                on_repo("revisions.load", serde_json::json!({ "filter": {} })),
+                on_repo("revisions.load", crate::browse::grid_load_params()),
                 on_repo("status.refresh", serde_json::json!({})),
             ]
         );

@@ -1,0 +1,1194 @@
+//! The native revision grid: the header, the 32 px rows with the graph column, the message cell (ref pills and subject), the
+//! author, date and id cells. The numbers come from the Electron reference (`003-browse-commit-selected.layout.json` and the
+//! picture) and from `mac.css` / `styles.css`; each is named where it is used.
+
+use std::collections::{BTreeSet, HashMap};
+
+use egui::epaint::{CubicBezierShape, PathStroke};
+use egui::text::{LayoutJob, TextFormat};
+use egui::{
+    Align2, Color32, FontId, Painter, Pos2, Rect, Sense, Shape as EShape, Stroke, StrokeKind, Ui, Vec2,
+};
+use gx_feature_refs::RefsState;
+use gx_feature_revisions::{Page, RevisionsState};
+use gx_feature_status::StatusState;
+use gx_git_model::models::misc::BranchTracking;
+use gx_git_model::models::refs::GitRef;
+use gx_git_model::models::status::StagedStatus;
+use gx_graph::{
+    GraphCommit, GraphDecorationsInput, GraphRowHighlight, IncrementalGraphDecorations, BRANCH_FAMILIES,
+    DEFAULT_GRAPH_COLOR_COUNT,
+};
+use gx_kernel::{ReadView, SessionId};
+use gx_ui_kit::fonts::weight_family;
+use gx_ui_kit::theme::design::{css_color, token_rgba, Design};
+use gx_ui_kit::widgets::a11y::{name, tag};
+use gx_ui_kit::widgets::grid_cells::{
+    avatar_lane, badge_extent, paint_avatar, paint_badge, paint_pill, pill_extent as kit_pill_extent,
+    PillColors, PillIcon, AVATAR_SIZE, PILLS_GAP, PILL_HEIGHT, SUBJECT_GAP,
+};
+use gx_ui_kit::widgets::sidebar::ellipsize;
+use gx_ui_kit::widgets::virtual_grid::{click_selection, navigate};
+
+use crate::graph_paint::{
+    column_width, head_line, lanes_needed, row_shapes, Ink, NodeKind, NodeStyle, RowGraph, Shape, DOT_RADIUS,
+    HEAD_RING, HOLLOW_DASH, LINE_WIDTH,
+};
+use crate::grid_model::{
+    is_authored, is_dimmed, pills, plan_rows, pseudo_caption, relative_date, short_id, Pill, PillKind,
+    RowSlot, INDEX_ROW_ID, WORK_TREE_ROW_ID,
+};
+use crate::Intent;
+
+/// The lower pane's default height (`lower-tabs` is 300 px high in the reference window); it is the split's fixed panel.
+pub const DEFAULT_BOTTOM_HEIGHT: f32 = 300.0;
+/// The grid's smallest height (`minFirst={120}` of the bottom split).
+pub const MIN_GRID_HEIGHT: f32 = 120.0;
+/// The lower pane's smallest height (`minSecond={100}`).
+pub const MIN_BOTTOM_HEIGHT: f32 = 100.0;
+/// The 1 px splitter between the grid and the lower pane.
+pub const SPLITTER: f32 = 1.0;
+/// The header's height without its 1 px bottom border.
+pub const HEADER_HEIGHT: f32 = 29.0;
+/// The header's bottom border.
+pub const HEADER_BORDER: f32 = 1.0;
+/// One row.
+pub const ROW_HEIGHT: f32 = 32.0;
+/// Left and right padding of a cell (`.ui-grid-cell`).
+pub const CELL_PAD: f32 = 10.0;
+/// The message cell's left padding (`.ui-grid-cell-message`).
+pub const MESSAGE_PAD: f32 = 2.0;
+/// Gap between the avatar and the author's name.
+pub const AUTHOR_GAP: f32 = 6.0;
+
+/// The widths of the columns that can be resized (the graph column follows its lanes).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ColumnWidths {
+    pub message: f32,
+    pub author: f32,
+    pub date: f32,
+    pub id: f32,
+}
+
+impl Default for ColumnWidths {
+    /// The design's widths (`MAC_DEFAULT_WIDTHS`: Author 110, Date 100, ID 70, message 500).
+    fn default() -> Self {
+        Self {
+            message: 500.0,
+            author: 110.0,
+            date: 100.0,
+            id: 70.0,
+        }
+    }
+}
+
+/// The columns side by side, each as a rectangle of the grid's height.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ColumnRects {
+    pub graph: Rect,
+    pub message: Rect,
+    pub author: Rect,
+    pub date: Rect,
+    pub id: Rect,
+}
+
+/// Places the columns left to right from the grid's left edge.
+pub fn column_rects(grid: Rect, graph_width: f32, widths: &ColumnWidths) -> ColumnRects {
+    // Each column starts where the one before it ends and spans the grid's height.
+    let mut x = grid.min.x;
+    let mut next = |width: f32| {
+        let rect = Rect::from_min_max(egui::pos2(x, grid.min.y), egui::pos2(x + width, grid.max.y));
+        x += width;
+        rect
+    };
+    ColumnRects {
+        graph: next(graph_width),
+        message: next(widths.message),
+        author: next(widths.author),
+        date: next(widths.date),
+        id: next(widths.id),
+    }
+}
+
+/// The 1 px column cues in the header, one at the right edge of each column (`.ui-grid-resize::after`: 8 px from the top and
+/// bottom of the 29 px header, 1 px wide, inside the last pixel of the column).
+pub fn header_cues(columns: &ColumnRects, grid: Rect) -> Vec<Rect> {
+    [
+        columns.graph,
+        columns.message,
+        columns.author,
+        columns.date,
+        columns.id,
+    ]
+    .iter()
+    .map(|column| {
+        Rect::from_min_max(
+            egui::pos2(column.max.x - 1.0, grid.min.y + 8.0),
+            egui::pos2(column.max.x, grid.min.y + HEADER_HEIGHT - 8.0),
+        )
+    })
+    .collect()
+}
+
+/// Where the rows start: under the header and its border.
+pub fn body_top(grid: Rect) -> f32 {
+    grid.min.y + HEADER_HEIGHT + HEADER_BORDER
+}
+
+/// The rectangle of row `index` when the list is scrolled by `scroll` px; as wide as the grid.
+pub fn row_rect(grid: Rect, index: usize, scroll: f32) -> Rect {
+    let top = body_top(grid) + index as f32 * ROW_HEIGHT - scroll;
+    Rect::from_min_size(egui::pos2(grid.min.x, top), Vec2::new(grid.width(), ROW_HEIGHT))
+}
+
+/// The height the grid takes of a content area `content_height` high when the lower pane (the fixed panel) is `bottom_height`:
+/// what is left after it and the 1 px splitter, within the split's minimums.
+pub fn grid_height(content_height: f32, bottom_height: f32) -> f32 {
+    // 1. What is left after the fixed lower pane and the splitter; 2. never below the grid's minimum, never so tall that the
+    // lower pane drops under its own minimum.
+    let left = content_height - bottom_height - SPLITTER;
+    let most = content_height - MIN_BOTTOM_HEIGHT - SPLITTER;
+    left.min(most).max(MIN_GRID_HEIGHT)
+}
+
+/// The split's 1 px handle: the full width of `content`, directly under the grid (spec: picture 002, the rule at y 472).
+pub fn splitter_rect(content: Rect, bottom_height: f32) -> Rect {
+    // 1. It starts where the grid ends (the grid is as tall as `grid_height` says).
+    let top = content.min.y + grid_height(content.height(), bottom_height);
+    Rect::from_min_size(
+        egui::pos2(content.min.x, top),
+        Vec2::new(content.width(), SPLITTER),
+    )
+}
+
+/// What fills a row's background.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RowTint {
+    /// The selection tint.
+    Selected,
+    /// The faint accent of a commit by the configured `user.email`.
+    Authored,
+    /// The faint stripe of every other row.
+    Alternate,
+    Plain,
+}
+
+/// Which background a row gets (`getRowClassName`): a selected row keeps the selection colour; otherwise "authored" wins over the
+/// stripe of the even rows.
+pub fn row_tint(selected: bool, authored: bool, index: usize, alternate: bool) -> RowTint {
+    if selected {
+        return RowTint::Selected;
+    }
+    if authored {
+        return RowTint::Authored;
+    }
+    // The original stripes the even rows (index 0, 2, ...).
+    if alternate && index.is_multiple_of(2) {
+        return RowTint::Alternate;
+    }
+    RowTint::Plain
+}
+
+/// The opacity of a row's text cells: commits outside the active branch fade to half, 0.85 while selected.
+pub fn text_alpha(dimmed: bool, selected: bool) -> f32 {
+    match (dimmed, selected) {
+        (false, _) => 1.0,
+        (true, false) => 0.5,
+        (true, true) => 0.85,
+    }
+}
+
+/// Where the pills and the subject of a message cell start.
+#[derive(Clone, Debug, PartialEq)]
+pub struct MessageLayout {
+    pub pill_x: Vec<f32>,
+    pub subject_x: f32,
+}
+
+/// Lays out pills of the given widths from `origin_x`, 3 px apart, and the subject 4 px after the last one.
+pub fn message_layout(origin_x: f32, pill_widths: &[f32]) -> MessageLayout {
+    let mut x = origin_x;
+    let mut pill_x = Vec::with_capacity(pill_widths.len());
+    for (index, width) in pill_widths.iter().enumerate() {
+        // 3 px between two pills (`.ref-labels { gap: 3px }`).
+        if index > 0 {
+            x += PILLS_GAP;
+        }
+        pill_x.push(x);
+        x += width;
+    }
+    // The subject follows the last pill by 4 px (`.grid-message { gap: 4px }`).
+    let subject_x = if pill_widths.is_empty() {
+        origin_x
+    } else {
+        x + SUBJECT_GAP
+    };
+    MessageLayout { pill_x, subject_x }
+}
+
+/// The author cell: the avatar's left edge and the name's left edge.
+pub fn author_layout(cell: Rect) -> (f32, f32) {
+    let avatar = cell.min.x + CELL_PAD;
+    (avatar, avatar + AVATAR_SIZE + AUTHOR_GAP)
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// State
+// ---------------------------------------------------------------------------------------------------------------------
+
+/// The highlight pass of one loaded page, kept until the page or HEAD changes.
+#[derive(Clone, Debug, Default)]
+struct Decorations {
+    seq: u64,
+    head: Option<String>,
+    highlights: Vec<GraphRowHighlight>,
+    lanes: usize,
+}
+
+/// UI-only state of the native grid.
+#[derive(Clone, Debug, Default)]
+pub struct GridState {
+    /// The selected rows, by row id (a commit's object id, or one of the two artificial ids).
+    pub selected: BTreeSet<String>,
+    /// The row of the last plain click, where a shift-click range starts.
+    anchor: Option<usize>,
+    /// The resizable columns' widths.
+    pub widths: ColumnWidths,
+    decorations: Option<Decorations>,
+    /// Sessions whose HEAD row was selected when their history first arrived.
+    head_selected: BTreeSet<u64>,
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Colours
+// ---------------------------------------------------------------------------------------------------------------------
+
+/// The grey of lines and dots outside the active branch (`--gitext-app-graph-non-relative-branch`).
+const DIM_LINE: Color32 = Color32::from_rgb(211, 211, 211);
+
+/// A layout colour slot as a colour: the seven lane colours, then the branch families' own slots (`getLaneColor`); grey when the
+/// line is not part of the active branch.
+fn ink_color(d: &Design, dark: bool, ink: Ink) -> Color32 {
+    if !ink.relative {
+        return DIM_LINE;
+    }
+    if ink.slot >= DEFAULT_GRAPH_COLOR_COUNT {
+        return family_color(d, dark, ink.slot - DEFAULT_GRAPH_COLOR_COUNT);
+    }
+    d.lane[ink.slot % DEFAULT_GRAPH_COLOR_COUNT]
+}
+
+/// The text colour of a branch family (`--gitext-branch-family-<key>`), the lane colour when the theme has none.
+fn family_color(d: &Design, dark: bool, index: usize) -> Color32 {
+    let Some(family) = BRANCH_FAMILIES.get(index) else {
+        return d.lane[0];
+    };
+    match token_rgba(dark, &format!("family-{}-text", family.key())) {
+        Some(c) => css_color(c.r, c.g, c.b, c.a),
+        None => d.lane[0],
+    }
+}
+
+/// A token's colour with its own alpha scaled by `factor` (a 2 % or 6 % tint of a text or accent colour).
+fn tinted(dark: bool, token: &str, factor: f32, fallback: Color32) -> Color32 {
+    match token_rgba(dark, token) {
+        Some(c) => css_color(c.r, c.g, c.b, c.a * factor),
+        None => fallback,
+    }
+}
+
+/// The background of a row (`RowTint`): the selection tint, the 6 % accent of authored rows, the 2 % label stripe, or none.
+fn tint_color(d: &Design, dark: bool, tint: RowTint) -> Color32 {
+    match tint {
+        RowTint::Selected => d.selection_tint,
+        RowTint::Authored => tinted(dark, "accent", 0.06, Color32::TRANSPARENT),
+        RowTint::Alternate => tinted(dark, "label", 0.02, Color32::TRANSPARENT),
+        RowTint::Plain => Color32::TRANSPARENT,
+    }
+}
+
+/// A pill's colours: the HEAD pill solid accent with white text; a family branch its family's text on its background; any other
+/// the kind's colour as text on a 16 % (tags 18 %) tint of it.
+fn pill_colors(d: &Design, dark: bool, pill: &Pill) -> PillColors {
+    if pill.kind == PillKind::HeadPointer {
+        return PillColors {
+            text: Color32::WHITE,
+            fill: d.accent,
+        };
+    }
+    if let Some(family) = pill.family {
+        let text = token_rgba(dark, &format!("family-{}-text", family.key()));
+        let fill = token_rgba(dark, &format!("family-{}-bg", family.key()));
+        if let (Some(t), Some(f)) = (text, fill) {
+            return PillColors {
+                text: css_color(t.r, t.g, t.b, t.a),
+                fill: css_color(f.r, f.g, f.b, f.a),
+            };
+        }
+    }
+    let (token, strength) = match pill.kind {
+        PillKind::Remote => ("branch-remote", 0.16),
+        PillKind::Tag => ("tag", 0.18),
+        _ => ("branch-local", 0.16),
+    };
+    let ink = match pill.kind {
+        PillKind::Remote => d.branch_remote,
+        PillKind::Tag => d.tag,
+        _ => d.branch_local,
+    };
+    PillColors {
+        text: ink,
+        fill: tinted(dark, token, strength, Color32::TRANSPARENT),
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Data
+// ---------------------------------------------------------------------------------------------------------------------
+
+/// What the grid reads from the kernel for one frame.
+struct GridData<'a> {
+    page: &'a Page,
+    refs_by_object: HashMap<&'a str, Vec<&'a GitRef>>,
+    current_branch: Option<&'a str>,
+    tracking: &'a [BranchTracking],
+    /// The configured `user.email` ("Highlight authored revisions"), when there is one.
+    user_email: Option<&'a str>,
+    slots: Vec<RowSlot>,
+    head_index: Option<usize>,
+    now: i64,
+}
+
+/// The loaded page and everything around it, or `None` before the first page arrives.
+fn read_data<'a>(view: &ReadView<'a>, session: SessionId) -> Option<GridData<'a>> {
+    let page = view.session::<RevisionsState>(session)?.page()?;
+    let refs_state = view.session::<RefsState>(session);
+    // 1. The refs grouped by the commit they sit on (peeled tag entries are bookkeeping).
+    let mut refs_by_object: HashMap<&str, Vec<&GitRef>> = HashMap::new();
+    for r in refs_state.map_or(&[][..], |s| s.refs()) {
+        if !r.is_dereference {
+            refs_by_object.entry(r.object_id.as_str()).or_default().push(r);
+        }
+    }
+    let overview = refs_state.and_then(|s| s.overview());
+    // 2. The changed files: unstaged ones make the working-tree row, staged ones the staged row.
+    let files = view
+        .session::<StatusState>(session)
+        .and_then(|s| s.snapshot())
+        .map_or(&[][..], |snap| snap.files.as_slice());
+    let staged = files.iter().filter(|f| f.staged == StagedStatus::Index).count();
+    let unstaged = files.len() - staged;
+    // 3. Which rows there are, with the artificial ones directly above HEAD.
+    let head_index = page
+        .head_id
+        .as_deref()
+        .and_then(|head| page.revisions.iter().position(|r| r.object_id.as_str() == head));
+    Some(GridData {
+        page,
+        refs_by_object,
+        current_branch: overview.and_then(|o| o.current_branch.as_deref()),
+        tracking: overview.map_or(&[][..], |o| o.tracking.as_slice()),
+        user_email: overview
+            .and_then(|o| o.user_email.as_deref())
+            .map(str::trim)
+            .filter(|email| !email.is_empty()),
+        slots: plan_rows(page.revisions.len(), head_index, unstaged, staged),
+        head_index,
+        now: now_seconds(),
+    })
+}
+
+/// The clock the relative dates read (the original's `Date.now()`).
+fn now_seconds() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| i64::try_from(d.as_secs()).unwrap_or(0))
+}
+
+/// The id a row is selected by.
+fn row_id(data: &GridData<'_>, slot: RowSlot) -> String {
+    match slot {
+        RowSlot::Commit(i) => data.page.revisions[i].object_id.as_str().to_owned(),
+        RowSlot::Worktree(_) => WORK_TREE_ROW_ID.to_owned(),
+        RowSlot::Index(_) => INDEX_ROW_ID.to_owned(),
+    }
+}
+
+/// The highlight pass of the page: which rows are outside the active branch (cached while the page and HEAD stay the same).
+fn refresh_decorations(state: &mut GridState, data: &GridData<'_>) {
+    let head = data.page.head_id.clone();
+    let fresh = state
+        .decorations
+        .as_ref()
+        .is_some_and(|d| d.seq == data.page.seq && d.head == head);
+    if fresh {
+        return;
+    }
+    let commits: Vec<GraphCommit> = data
+        .page
+        .revisions
+        .iter()
+        .map(GraphCommit::from_revision)
+        .collect();
+    let mut pass = IncrementalGraphDecorations::default();
+    let result = pass.update(&GraphDecorationsInput {
+        commits: &commits,
+        layout: &data.page.graph,
+        head_id: head.as_deref(),
+        highlight: true,
+        gap: None,
+    });
+    state.decorations = Some(Decorations {
+        seq: data.page.seq,
+        head,
+        highlights: result.highlights.map(<[_]>::to_vec).unwrap_or_default(),
+        lanes: result.lane_count,
+    });
+}
+
+/// The first time a session's history arrives, HEAD's row is selected (the original jumps to and selects HEAD).
+fn select_head_once(state: &mut GridState, session: SessionId, data: &GridData<'_>) {
+    if state.head_selected.contains(&session.0) || !state.selected.is_empty() {
+        return;
+    }
+    let Some(index) = data.head_index else {
+        return;
+    };
+    state.head_selected.insert(session.0);
+    state
+        .selected
+        .insert(data.page.revisions[index].object_id.as_str().to_owned());
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Drawing
+// ---------------------------------------------------------------------------------------------------------------------
+
+/// Draws the grid of `session` inside `grid` (the 1019 x 420 `revision-grid` of the reference window).
+pub fn native_grid(
+    ui: &mut Ui,
+    view: &ReadView<'_>,
+    session: SessionId,
+    grid: Rect,
+    state: &mut GridState,
+    out: &mut Vec<Intent>,
+) {
+    let _ = out;
+    let dark = ui.visuals().dark_mode;
+    let d = Design::of(dark);
+    // 1. The grid is a node of its own, on the content colour.
+    let node = ui.interact(grid, ui.id().with("revision-grid"), Sense::hover());
+    tag(ui.ctx(), &node, Some("revision-grid"));
+    ui.painter().rect_filled(grid, 0.0, d.content);
+    // 2. Without a page there is only the header.
+    let Some(data) = read_data(view, session) else {
+        draw_header(ui, &d, grid, &column_rects(grid, column_width(1), &state.widths));
+        return;
+    };
+    refresh_decorations(state, &data);
+    select_head_once(state, session, &data);
+    // 3. The rows with their graphs, and the column widths they need.
+    draw_rows(ui, &d, dark, grid, &data, state);
+    // 4. The relative dates change once a minute.
+    ui.ctx().request_repaint_after(std::time::Duration::from_secs(60));
+}
+
+/// The header: titles, the cues between columns and the border below.
+fn draw_header(ui: &Ui, d: &Design, grid: Rect, columns: &ColumnRects) {
+    let painter = ui.painter();
+    // 1. The titles (12 px, semibold, 0.4 px letter spacing, upper case).
+    for (rect, title) in [
+        (columns.message, "MESSAGE"),
+        (columns.author, "AUTHOR"),
+        (columns.date, "DATE"),
+        (columns.id, "ID"),
+    ] {
+        let mut job = LayoutJob::default();
+        job.append(
+            title,
+            0.0,
+            TextFormat {
+                font_id: FontId::new(12.0, weight_family(600)),
+                color: d.label_3,
+                extra_letter_spacing: 0.4,
+                ..TextFormat::default()
+            },
+        );
+        let galley = painter.layout_job(job);
+        let origin = Pos2::new(
+            rect.min.x + CELL_PAD,
+            grid.min.y + HEADER_HEIGHT / 2.0 - galley.size().y / 2.0,
+        );
+        painter.galley(origin, galley, d.label_3);
+    }
+    // 2. The cues between the columns, then the border under the header.
+    for cue in header_cues(columns, grid) {
+        painter.rect_filled(cue, 0.0, d.separator);
+    }
+    let border_y = grid.min.y + HEADER_HEIGHT;
+    painter.rect_filled(
+        Rect::from_min_max(
+            Pos2::new(grid.min.x, border_y),
+            Pos2::new(grid.max.x, border_y + HEADER_BORDER),
+        ),
+        0.0,
+        d.separator,
+    );
+}
+
+/// The header, then the rows that are in view.
+fn draw_rows(ui: &mut Ui, d: &Design, dark: bool, grid: Rect, data: &GridData<'_>, state: &mut GridState) {
+    // 1. The graph column's width follows the lanes in use (and the artificial rows' lane).
+    let row_graphs = row_graphs(data, state);
+    let head = head_line(&row_graphs);
+    let has_pseudo = data.slots.iter().any(|s| !matches!(s, RowSlot::Commit(_)));
+    let layout_lanes = state.decorations.as_ref().map_or(1, |x| x.lanes);
+    let lanes = lanes_needed(layout_lanes, has_pseudo, &head);
+    let columns = column_rects(grid, column_width(lanes), &state.widths);
+    draw_header(ui, d, grid, &columns);
+    // 2. The rows scroll under the header.
+    let body = Rect::from_min_max(Pos2::new(grid.min.x, body_top(grid)), grid.max);
+    let mut body_ui = ui.new_child(
+        egui::UiBuilder::new()
+            .id_salt("revision-grid-body")
+            .max_rect(body),
+    );
+    body_ui.set_clip_rect(body.intersect(ui.clip_rect()));
+    let total = data.slots.len() as f32 * ROW_HEIGHT;
+    let mut clicked: Option<(usize, egui::Modifiers)> = None;
+    egui::ScrollArea::vertical()
+        .id_salt("revision-grid-scroll")
+        .auto_shrink([false, false])
+        .show_viewport(&mut body_ui, |ui, viewport| {
+            ui.set_min_height(total);
+            let origin = ui.min_rect().min;
+            let first = (viewport.min.y / ROW_HEIGHT).floor().max(0.0) as usize;
+            let last = ((viewport.max.y / ROW_HEIGHT).ceil() as usize + 1).min(data.slots.len());
+            for index in first..last {
+                let rect = Rect::from_min_size(
+                    Pos2::new(grid.min.x, origin.y + index as f32 * ROW_HEIGHT),
+                    Vec2::new(grid.width(), ROW_HEIGHT),
+                );
+                let cell = RowContext {
+                    d,
+                    dark,
+                    data,
+                    columns: &columns,
+                    row_graphs: &row_graphs,
+                    head: &head,
+                    state: &*state,
+                };
+                if let Some(modifiers) = draw_row(ui, &cell, index, rect) {
+                    clicked = Some((index, modifiers));
+                }
+            }
+        });
+    // 3. A click changes the selection; the arrow keys move it.
+    if let Some((index, modifiers)) = clicked {
+        apply_click(state, data, index, modifiers);
+    }
+    apply_keys(ui, state, data, body.height());
+}
+
+/// What the layout knows about each grid row.
+fn row_graphs<'a>(data: &'a GridData<'_>, state: &'a GridState) -> Vec<RowGraph<'a>> {
+    let highlights = state.decorations.as_ref().map(|d| d.highlights.as_slice());
+    data.slots
+        .iter()
+        .map(|slot| match *slot {
+            RowSlot::Commit(i) => {
+                let revision = &data.page.revisions[i];
+                RowGraph {
+                    kind: NodeKind::Commit,
+                    graph: data.page.graph.get(i).map(|g| g.as_ref()),
+                    highlight: highlights.and_then(|h| h.get(i)),
+                    has_refs: data
+                        .refs_by_object
+                        .get(revision.object_id.as_str())
+                        .is_some_and(|r| !r.is_empty()),
+                    is_head: data.page.head_id.as_deref() == Some(revision.object_id.as_str()),
+                }
+            }
+            RowSlot::Worktree(_) => pseudo_row(NodeKind::Worktree),
+            RowSlot::Index(_) => pseudo_row(NodeKind::Index),
+        })
+        .collect()
+}
+
+fn pseudo_row<'a>(kind: NodeKind) -> RowGraph<'a> {
+    RowGraph {
+        kind,
+        graph: None,
+        highlight: None,
+        has_refs: false,
+        is_head: false,
+    }
+}
+
+/// Everything one row needs to be drawn.
+struct RowContext<'a> {
+    d: &'a Design,
+    dark: bool,
+    data: &'a GridData<'a>,
+    columns: &'a ColumnRects,
+    row_graphs: &'a [RowGraph<'a>],
+    head: &'a crate::graph_paint::HeadLine<'a>,
+    state: &'a GridState,
+}
+
+/// Draws one row; returns the modifiers of a click on it.
+fn draw_row(ui: &mut Ui, cx: &RowContext<'_>, index: usize, rect: Rect) -> Option<egui::Modifiers> {
+    let slot = cx.data.slots[index];
+    let id = row_id(cx.data, slot);
+    let selected = cx.state.selected.contains(&id);
+    let response = ui.interact(rect, ui.id().with(("grid-row", index)), Sense::click());
+    // 1. The background: selection, authored, stripe, or the hover tint.
+    let revision = match slot {
+        RowSlot::Commit(i) => Some(&cx.data.page.revisions[i]),
+        _ => None,
+    };
+    let authored = revision.is_some_and(|r| is_authored(r.author_email.as_deref(), cx.data.user_email));
+    let tint = row_tint(selected, authored, index, true);
+    ui.painter()
+        .rect_filled(rect, 0.0, tint_color(cx.d, cx.dark, tint));
+    if response.hovered() && !selected {
+        ui.painter().rect_filled(rect, 0.0, cx.d.control_hover);
+    }
+    // 2. The graph column, then the text cells.
+    draw_graph_cell(ui, cx, index, rect);
+    let dimmed = match slot {
+        RowSlot::Commit(i) => is_dimmed(cx.state.decorations.as_ref().map(|x| x.highlights.as_slice()), i),
+        _ => false,
+    };
+    let alpha = text_alpha(dimmed, selected);
+    draw_message_cell(ui, cx, slot, rect, alpha);
+    draw_text_cells(ui, cx, slot, rect, alpha);
+    response.clicked().then(|| ui.input(|i| i.modifiers))
+}
+
+/// The graph's shapes of one row, drawn at the column's left edge.
+fn draw_graph_cell(ui: &Ui, cx: &RowContext<'_>, index: usize, rect: Rect) {
+    let shapes = row_shapes(cx.row_graphs, cx.head, index, ROW_HEIGHT);
+    let origin = Pos2::new(cx.columns.graph.min.x, rect.min.y);
+    let column_clip = Rect::from_min_max(
+        Pos2::new(cx.columns.graph.min.x, rect.min.y - 1.0),
+        Pos2::new(cx.columns.graph.max.x, rect.max.y + 1.0),
+    )
+    .intersect(ui.clip_rect());
+    let full = ui.painter().with_clip_rect(column_clip);
+    let row_only = ui.painter().with_clip_rect(
+        Rect::from_min_max(
+            Pos2::new(column_clip.min.x, rect.min.y - 0.5),
+            Pos2::new(column_clip.max.x, rect.max.y + 0.5),
+        )
+        .intersect(column_clip),
+    );
+    for shape in &shapes {
+        draw_shape(
+            cx,
+            if is_clipped(shape) { &row_only } else { &full },
+            origin,
+            shape,
+        );
+    }
+}
+
+fn is_clipped(shape: &Shape) -> bool {
+    matches!(
+        shape,
+        Shape::Line { clip: true, .. } | Shape::Curve { clip: true, .. }
+    )
+}
+
+/// One graph shape, `origin` being the row's top-left corner of the graph column.
+fn draw_shape(cx: &RowContext<'_>, painter: &Painter, origin: Pos2, shape: &Shape) {
+    let at = |p: [f32; 2]| Pos2::new(origin.x + p[0], origin.y + p[1]);
+    match shape {
+        Shape::Line { from, to, ink, .. } => {
+            painter.line_segment(
+                [at(*from), at(*to)],
+                Stroke::new(LINE_WIDTH, ink_color(cx.d, cx.dark, *ink)),
+            );
+        }
+        Shape::Curve { points, ink, .. } => {
+            let stroke = PathStroke::new(LINE_WIDTH, ink_color(cx.d, cx.dark, *ink));
+            painter.add(CubicBezierShape::from_points_stroke(
+                [at(points[0]), at(points[1]), at(points[2]), at(points[3])],
+                false,
+                Color32::TRANSPARENT,
+                stroke,
+            ));
+        }
+        Shape::Node {
+            center,
+            radius,
+            square,
+            ink,
+            style,
+        } => {
+            draw_node(
+                cx,
+                painter,
+                at(*center),
+                *radius,
+                *square,
+                ink_color(cx.d, cx.dark, *ink),
+                *style,
+            );
+        }
+    }
+}
+
+/// A node: filled with the lane colour, ringed in white when it is the checked-out commit, hollow and dashed for the working tree.
+fn draw_node(
+    cx: &RowContext<'_>,
+    painter: &Painter,
+    center: Pos2,
+    radius: f32,
+    square: bool,
+    color: Color32,
+    style: NodeStyle,
+) {
+    let (fill, stroke) = match style {
+        NodeStyle::Plain => (color, Stroke::NONE),
+        NodeStyle::Head => (color, Stroke::new(1.6_f32.max(HEAD_RING), cx.d.content)),
+        NodeStyle::Hollow => (cx.d.window, Stroke::new(LINE_WIDTH, color)),
+        NodeStyle::Staged => (color, Stroke::new(LINE_WIDTH, color)),
+    };
+    // 1. A rounded square (a commit with refs) or a circle.
+    if square {
+        let rect = Rect::from_center_size(center, Vec2::splat(radius * 2.0));
+        painter.rect_filled(rect, radius / 2.5, fill);
+        painter.rect_stroke(rect, radius / 2.5, stroke, StrokeKind::Middle);
+        return;
+    }
+    painter.circle_filled(center, radius, fill);
+    // 2. The working tree's outline is dashed (1.6 on, 2 off); every other outline is solid.
+    if style == NodeStyle::Hollow {
+        draw_dashed_circle(painter, center, DOT_RADIUS, stroke);
+        return;
+    }
+    painter.circle_stroke(center, radius, stroke);
+}
+
+/// A dashed circle outline (the working-tree dot).
+fn draw_dashed_circle(painter: &Painter, center: Pos2, radius: f32, stroke: Stroke) {
+    let steps = 48;
+    let points: Vec<Pos2> = (0..=steps)
+        .map(|i| {
+            let angle = std::f32::consts::TAU * i as f32 / steps as f32;
+            Pos2::new(center.x + radius * angle.cos(), center.y + radius * angle.sin())
+        })
+        .collect();
+    painter.extend(EShape::dashed_line(
+        &points,
+        stroke,
+        HOLLOW_DASH[0],
+        HOLLOW_DASH[1],
+    ));
+}
+
+/// The message cell: ref pills, then the subject (or the artificial rows' caption).
+fn draw_message_cell(ui: &mut Ui, cx: &RowContext<'_>, slot: RowSlot, rect: Rect, alpha: f32) {
+    let cell = cx.columns.message;
+    let clip = Rect::from_min_max(
+        Pos2::new(cell.min.x, rect.min.y),
+        Pos2::new(cell.max.x, rect.max.y),
+    )
+    .intersect(ui.clip_rect());
+    let saved = ui.clip_rect();
+    ui.set_clip_rect(clip);
+    let origin_x = cell.min.x + MESSAGE_PAD;
+    match slot {
+        RowSlot::Commit(i) => draw_commit_message(ui, cx, i, rect, origin_x, cell.max.x - CELL_PAD, alpha),
+        other => draw_pseudo_message(ui, cx, other, rect, origin_x),
+    }
+    ui.set_clip_rect(saved);
+}
+
+/// Pills in front of a commit's subject; the whole cell is the row's `row-commit` node.
+fn draw_commit_message(
+    ui: &mut Ui,
+    cx: &RowContext<'_>,
+    index: usize,
+    rect: Rect,
+    origin_x: f32,
+    limit_x: f32,
+    alpha: f32,
+) {
+    let revision = &cx.data.page.revisions[index];
+    let refs: &[&GitRef] = cx
+        .data
+        .refs_by_object
+        .get(revision.object_id.as_str())
+        .map_or(&[], Vec::as_slice);
+    let list = pills(refs, cx.data.current_branch, cx.data.tracking);
+    // 1. Pills and badges left to right, measured first so the subject can follow them.
+    let widths: Vec<f32> = list.iter().map(|p| pill_extent(ui, p)).collect();
+    let layout = message_layout(origin_x, &widths);
+    let top = rect.center().y - PILL_HEIGHT / 2.0;
+    for (pill, x) in list.iter().zip(&layout.pill_x) {
+        draw_pill(ui, cx, pill, Pos2::new(*x, top), alpha);
+    }
+    // 2. The subject, cut with an ellipsis at the cell's edge.
+    let font = FontId::proportional(14.0);
+    let measure = |text: &str| {
+        ui.painter()
+            .layout_no_wrap(text.to_owned(), font.clone(), Color32::WHITE)
+            .size()
+            .x
+    };
+    let subject = ellipsize(&revision.subject, (limit_x - layout.subject_x).max(0.0), measure);
+    let color = cx.d.label.gamma_multiply(alpha);
+    let galley = ui.painter().layout_no_wrap(subject.clone(), font, color);
+    let size = galley.size();
+    let pos = Pos2::new(layout.subject_x, rect.center().y - size.y / 2.0);
+    ui.painter().galley(pos, galley, color);
+    // 3. The node the tests and the screen reader find (`row-commit`): pills and subject together.
+    let node = Rect::from_min_max(
+        Pos2::new(origin_x, rect.center().y - 9.5),
+        Pos2::new(layout.subject_x + size.x, rect.center().y + 9.5),
+    );
+    let response = ui.interact(node, ui.id().with(("row-commit", index)), Sense::hover());
+    tag(ui.ctx(), &response, Some("row-commit"));
+    name(ui.ctx(), &response, &revision.subject);
+}
+
+/// Width of a pill or badge on the row.
+fn pill_extent(ui: &Ui, pill: &Pill) -> f32 {
+    match pill.kind {
+        PillKind::Ahead | PillKind::Behind => badge_extent(ui, &pill.text),
+        PillKind::Tag => kit_pill_extent(ui, &pill.text, PillIcon::Tag),
+        PillKind::HeadPointer => kit_pill_extent(ui, &pill.text, PillIcon::Arrow),
+        _ => kit_pill_extent(ui, &pill.text, PillIcon::None),
+    }
+}
+
+/// One pill or badge at `min`.
+fn draw_pill(ui: &Ui, cx: &RowContext<'_>, pill: &Pill, min: Pos2, alpha: f32) {
+    let _ = alpha;
+    match pill.kind {
+        PillKind::Ahead => draw_tracking_badge(ui, cx, pill, min, cx.d.success, "success"),
+        PillKind::Behind => draw_tracking_badge(ui, cx, pill, min, cx.d.warning, "warning"),
+        PillKind::Tag => drop(paint_pill(
+            ui,
+            min,
+            &pill.text,
+            PillIcon::Tag,
+            pill_colors(cx.d, cx.dark, pill),
+        )),
+        PillKind::HeadPointer => drop(paint_pill(
+            ui,
+            min,
+            &pill.text,
+            PillIcon::Arrow,
+            pill_colors(cx.d, cx.dark, pill),
+        )),
+        _ => drop(paint_pill(
+            ui,
+            min,
+            &pill.text,
+            PillIcon::None,
+            pill_colors(cx.d, cx.dark, pill),
+        )),
+    }
+}
+
+/// "N ahead" (green) / "N behind" (orange): a 16 % tint with a 45 % border.
+fn draw_tracking_badge(ui: &Ui, cx: &RowContext<'_>, pill: &Pill, min: Pos2, ink: Color32, token: &str) {
+    let fill = tinted(cx.dark, token, 0.16, Color32::TRANSPARENT);
+    let border = tinted(cx.dark, token, 0.45, Color32::TRANSPARENT);
+    let min = Pos2::new(
+        min.x,
+        min.y + (PILL_HEIGHT - gx_ui_kit::widgets::grid_cells::BADGE_HEIGHT) / 2.0,
+    );
+    paint_badge(ui, min, &pill.text, ink, fill, border);
+}
+
+/// "Uncommitted changes  2 files": italic accent, the count a quiet caption; and the row's `row-worktree` / `row-index` node.
+fn draw_pseudo_message(ui: &mut Ui, cx: &RowContext<'_>, slot: RowSlot, rect: Rect, origin_x: f32) {
+    let (label, count) = pseudo_caption(slot);
+    let ppp = ui.ctx().pixels_per_point();
+    // 1. The label (14 px italic accent) with the space that follows it in the original's markup, then the caption (11 px).
+    let label_font = FontId::proportional(14.0);
+    let caption_font = FontId::proportional(11.0);
+    let label_galley = ui
+        .painter()
+        .layout_no_wrap(label.to_owned(), label_font.clone(), cx.d.accent);
+    let mut job = LayoutJob::default();
+    job.append(
+        label,
+        0.0,
+        TextFormat {
+            font_id: label_font.clone(),
+            color: cx.d.accent,
+            italics: true,
+            ..TextFormat::default()
+        },
+    );
+    let italic_galley = ui.painter().layout_job(job);
+    let space = ui
+        .painter()
+        .layout_no_wrap(" ".to_owned(), label_font, cx.d.accent)
+        .size()
+        .x;
+    let caption_galley = ui.painter().layout_no_wrap(count, caption_font, cx.d.label_2);
+    // 2. The glyphs are drawn at egui's pixel step; the node's box is the layout at design size.
+    let label_w = gx_ui_kit::fonts::designed_width(label_galley.size().x, 14.0, ppp);
+    let space_w = gx_ui_kit::fonts::designed_width(space, 14.0, ppp);
+    let caption_w = gx_ui_kit::fonts::designed_width(caption_galley.size().x, 11.0, ppp);
+    let centre_y = rect.center().y;
+    let caption_x = origin_x + label_w + space_w;
+    ui.painter().galley(
+        Pos2::new(origin_x, centre_y - italic_galley.size().y / 2.0),
+        italic_galley,
+        cx.d.accent,
+    );
+    ui.painter().galley(
+        Pos2::new(caption_x, centre_y - caption_galley.size().y / 2.0),
+        caption_galley,
+        cx.d.label_2,
+    );
+    // 3. The node the tests and the screen reader find.
+    let test_id = match slot {
+        RowSlot::Index(_) => "row-index",
+        _ => "row-worktree",
+    };
+    let node = Rect::from_min_max(
+        Pos2::new(origin_x, centre_y - 9.5),
+        Pos2::new(caption_x + caption_w, centre_y + 9.5),
+    );
+    let response = ui.interact(node, ui.id().with((test_id, rect.min.y as i32)), Sense::hover());
+    tag(ui.ctx(), &response, Some(test_id));
+    name(ui.ctx(), &response, label);
+}
+
+/// The author (avatar and name), date and id cells; the artificial rows show a dash in each.
+fn draw_text_cells(ui: &mut Ui, cx: &RowContext<'_>, slot: RowSlot, rect: Rect, alpha: f32) {
+    let RowSlot::Commit(index) = slot else {
+        draw_no_value(ui, cx, rect);
+        return;
+    };
+    let revision = &cx.data.page.revisions[index];
+    let painter = ui.painter();
+    // 1. Author: an 18 px initials avatar, then the name.
+    let (avatar_x, name_x) = author_layout(cx.columns.author);
+    let author = revision.author.clone().unwrap_or_default();
+    let centre = Pos2::new(avatar_x + AVATAR_SIZE / 2.0, rect.center().y);
+    let fill = cx.d.lane[avatar_lane(&author)].gamma_multiply(alpha);
+    paint_avatar(painter, centre, AVATAR_SIZE, &author, fill);
+    let limit = cx.columns.author.max.x - CELL_PAD - name_x;
+    draw_clipped_text(
+        ui,
+        &author,
+        Pos2::new(name_x, rect.center().y),
+        limit,
+        FontId::proportional(12.0),
+        cx.d.label_2.gamma_multiply(alpha),
+    );
+    // 2. Date and id.
+    let date = relative_date(revision.author_unix_time, cx.data.now);
+    let date_x = cx.columns.date.min.x + CELL_PAD;
+    draw_clipped_text(
+        ui,
+        &date,
+        Pos2::new(date_x, rect.center().y),
+        cx.columns.date.width() - 2.0 * CELL_PAD,
+        FontId::proportional(12.0),
+        cx.d.label_2.gamma_multiply(alpha),
+    );
+    // The id is not ellipsized: its 8 characters are wider than the cell's content box and the cell's edge cuts them (reference picture).
+    let id_x = cx.columns.id.min.x + CELL_PAD;
+    let id = short_id(revision.object_id.as_str(), 8);
+    let clip = Rect::from_min_max(
+        Pos2::new(cx.columns.id.min.x, rect.min.y),
+        Pos2::new(cx.columns.id.max.x, rect.max.y),
+    )
+    .intersect(ui.clip_rect());
+    ui.painter().with_clip_rect(clip).text(
+        Pos2::new(id_x, rect.center().y),
+        Align2::LEFT_CENTER,
+        id,
+        FontId::monospace(12.0),
+        cx.d.label.gamma_multiply(alpha),
+    );
+}
+
+/// Text left-aligned at `at`, vertically centred, cut with an ellipsis at `limit` px.
+fn draw_clipped_text(ui: &Ui, text: &str, at: Pos2, limit: f32, font: FontId, color: Color32) {
+    let measure = |t: &str| {
+        ui.painter()
+            .layout_no_wrap(t.to_owned(), font.clone(), Color32::WHITE)
+            .size()
+            .x
+    };
+    let shown = ellipsize(text, limit.max(0.0), measure);
+    ui.painter().text(at, Align2::LEFT_CENTER, shown, font, color);
+}
+
+/// The dash the artificial rows show where a commit has author, date and id.
+fn draw_no_value(ui: &Ui, cx: &RowContext<'_>, rect: Rect) {
+    for column in [cx.columns.author, cx.columns.date, cx.columns.id] {
+        draw_clipped_text(
+            ui,
+            "—",
+            Pos2::new(column.min.x + CELL_PAD, rect.center().y),
+            column.width() - 2.0 * CELL_PAD,
+            FontId::proportional(12.0),
+            cx.d.label_3,
+        );
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Selection
+// ---------------------------------------------------------------------------------------------------------------------
+
+/// The grid indexes of the selected rows.
+fn selected_indexes(state: &GridState, data: &GridData<'_>) -> BTreeSet<usize> {
+    data.slots
+        .iter()
+        .enumerate()
+        .filter(|(_, slot)| state.selected.contains(&row_id(data, **slot)))
+        .map(|(i, _)| i)
+        .collect()
+}
+
+/// A click: plain selects the row, command toggles it, shift extends from the last plain click.
+fn apply_click(state: &mut GridState, data: &GridData<'_>, index: usize, modifiers: egui::Modifiers) {
+    let current = selected_indexes(state, data);
+    let next = click_selection(&current, state.anchor, index, modifiers.command, modifiers.shift);
+    if !modifiers.shift {
+        state.anchor = Some(index);
+    }
+    state.selected = next.into_iter().map(|i| row_id(data, data.slots[i])).collect();
+}
+
+/// The arrow, page, home and end keys move a single selection.
+fn apply_keys(ui: &Ui, state: &mut GridState, data: &GridData<'_>, body_height: f32) {
+    let page = (body_height / ROW_HEIGHT).floor().max(1.0) as usize;
+    for key in [
+        egui::Key::ArrowDown,
+        egui::Key::ArrowUp,
+        egui::Key::Home,
+        egui::Key::End,
+        egui::Key::PageDown,
+        egui::Key::PageUp,
+    ] {
+        if !ui.input(|i| i.key_pressed(key)) {
+            continue;
+        }
+        let current = selected_indexes(state, data).iter().next_back().copied();
+        if let Some(next) = navigate(current, data.slots.len(), key, page) {
+            state.anchor = Some(next);
+            state.selected = BTreeSet::from([row_id(data, data.slots[next])]);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use egui::pos2;
+
+    fn grid() -> Rect {
+        // `revision-grid` of the reference window.
+        Rect::from_min_size(pos2(261.0, 52.0), Vec2::new(1019.0, 420.0))
+    }
+
+    // Reference picture 003, measured: the header cues sit at x 330, 830, 940, 1040 and 1110, so the columns are the graph (70
+    // px, three lanes), message 500, author 110, date 100 and id 70 side by side, each ending at the cue's x + 1.
+    #[test]
+    fn the_columns_end_where_the_reference_header_cues_are() {
+        let columns = column_rects(grid(), 70.0, &ColumnWidths::default());
+        let right_edges = [
+            columns.graph.max.x,
+            columns.message.max.x,
+            columns.author.max.x,
+            columns.date.max.x,
+            columns.id.max.x,
+        ];
+        assert_eq!(right_edges, [331.0, 831.0, 941.0, 1041.0, 1111.0]);
+        assert_eq!(columns.graph.min.x, 261.0);
+        let cues = header_cues(&columns, grid());
+        let xs: Vec<f32> = cues.iter().map(|c| c.min.x).collect();
+        assert_eq!(xs, [330.0, 830.0, 940.0, 1040.0, 1110.0]);
+        // 8 px below the top of the header to 8 px above its bottom: y 60..73 (13 px).
+        assert_eq!((cues[0].min.y, cues[0].max.y), (60.0, 73.0));
+    }
+
+    // Reference picture 003: the header is white from y 52 to 80, its border is y 81, and the first row starts at y 82; rows
+    // are 32 px apart.
+    #[test]
+    fn rows_start_under_the_header_and_its_border() {
+        assert_eq!(body_top(grid()), 82.0);
+        assert_eq!(row_rect(grid(), 0, 0.0).min.y, 82.0);
+        assert_eq!(row_rect(grid(), 3, 0.0).min.y, 82.0 + 96.0);
+        assert_eq!(row_rect(grid(), 3, 40.0).min.y, 82.0 + 96.0 - 40.0);
+        assert_eq!(row_rect(grid(), 0, 0.0).size(), Vec2::new(1019.0, 32.0));
+    }
+
+    // Reference dump: `revision-grid` is 420 high and `lower-tabs` 300 in a content area of 721 (420 + 1 px splitter + 300). The
+    // lower pane is the split's fixed panel, so a taller window gives the grid the extra; `minFirst={120}` keeps 120 px of grid.
+    #[test]
+    fn the_grid_takes_what_the_fixed_lower_pane_and_splitter_leave() {
+        assert_eq!(grid_height(721.0, DEFAULT_BOTTOM_HEIGHT), 420.0);
+        assert_eq!(grid_height(1000.0, DEFAULT_BOTTOM_HEIGHT), 699.0);
+        assert_eq!(grid_height(300.0, DEFAULT_BOTTOM_HEIGHT), 120.0);
+    }
+
+    // Reference picture 002: pixel row y 472 is a 1 px rule (230,234,238) across x 261..1280, directly under the grid (which ends
+    // at 52 + 420) and above `lower-tabs` (which starts at 473): the split's handle.
+    #[test]
+    fn the_splitter_is_the_one_pixel_line_under_the_grid() {
+        let content = Rect::from_min_size(egui::pos2(261.0, 52.0), Vec2::new(1019.0, 721.0));
+        let line = splitter_rect(content, DEFAULT_BOTTOM_HEIGHT);
+        assert_eq!(
+            line,
+            Rect::from_min_max(egui::pos2(261.0, 472.0), egui::pos2(1280.0, 473.0))
+        );
+    }
+
+    // Reference picture 003, row colours at x 1270: selected (223,235,250); authored (240,246,253); the worktree row (250,250,250)
+    // is an even row that is not authored; and `getRowClassName`: selection beats everything, authored beats the stripe.
+    #[test]
+    fn a_row_background_follows_selection_then_authorship_then_the_stripe() {
+        assert_eq!(row_tint(true, true, 0, true), RowTint::Selected);
+        assert_eq!(row_tint(false, true, 0, true), RowTint::Authored);
+        assert_eq!(row_tint(false, false, 2, true), RowTint::Alternate);
+        assert_eq!(row_tint(false, false, 3, true), RowTint::Plain);
+        assert_eq!(row_tint(false, false, 2, false), RowTint::Plain);
+    }
+
+    // Spec `styles.css`: `.grid-row-nonrelative` cells are at opacity 0.5, 0.85 while selected.
+    #[test]
+    fn dimmed_rows_fade_to_half() {
+        assert_eq!(text_alpha(true, false), 0.5);
+        assert_eq!(text_alpha(true, true), 0.85);
+        assert_eq!(text_alpha(false, false), 1.0);
+        assert_eq!(text_alpha(false, true), 1.0);
+    }
+
+    // Reference picture 003, row "Add app module": the v1.0 pill starts at x 333 (cell 331 + 2) and is 50 wide; the subject's
+    // ink starts at x 387, so 4 px after the pill. Between two pills (`.ref-labels { gap: 3px }`).
+    #[test]
+    fn the_subject_follows_the_pills_by_four_pixels() {
+        let one = message_layout(333.0, &[50.0]);
+        assert_eq!(one.pill_x, [333.0]);
+        assert_eq!(one.subject_x, 387.0);
+        let two = message_layout(333.0, &[40.0, 50.0]);
+        assert_eq!(two.pill_x, [333.0, 376.0]);
+        assert_eq!(two.subject_x, 430.0);
+        let none = message_layout(333.0, &[]);
+        assert_eq!(none.subject_x, 333.0);
+    }
+
+    // Reference picture 003: the author cell starts at x 831; the avatar's rim starts at x 842 and the name's ink at 866:
+    // 10 px padding, an 18 px avatar, a 6 px gap.
+    #[test]
+    fn the_author_cell_has_an_avatar_then_the_name() {
+        let cell = Rect::from_min_size(pos2(831.0, 242.0), Vec2::new(110.0, 32.0));
+        let (avatar, name) = author_layout(cell);
+        assert_eq!((avatar, name), (841.0, 865.0));
+    }
+}

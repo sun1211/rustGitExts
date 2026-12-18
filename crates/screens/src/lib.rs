@@ -5,10 +5,13 @@ use serde_json::Value;
 
 pub mod browse;
 pub mod dashboard;
+pub mod graph_paint;
+pub mod grid_model;
 pub mod left_panel;
 pub mod menu;
 pub mod native_toolbar;
 pub mod native_window;
+pub mod revision_grid;
 pub mod sidebar_model;
 pub mod toolbar;
 

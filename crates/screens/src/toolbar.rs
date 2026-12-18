@@ -27,7 +27,7 @@ pub fn button_intents(test_id: &str, session: SessionId, branch: Option<&str>) -
     match test_id {
         // 1. Refresh reloads the grid and the status.
         "toolbar-refresh" => vec![
-            on_repo("revisions.load", serde_json::json!({ "filter": {} })),
+            on_repo("revisions.load", crate::browse::grid_load_params()),
             on_repo("status.refresh", serde_json::json!({})),
         ],
         // 2. Pull and push use the default remote; push sends the checked-out branch (HEAD when unknown).

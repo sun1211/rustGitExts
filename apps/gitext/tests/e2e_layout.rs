@@ -64,6 +64,18 @@ fn rect_of(node: &Node) -> [f64; 4] {
 
 /// Asserts that every listed test id sits at its reference rectangle; the message names the id, both rects and the state.
 fn assert_layout(app: &mut App, state: &str, ids: &[(&str, usize)]) {
+    assert_layout_with_text(app, state, ids, 0.0);
+}
+
+/// How far a text rectangle's width may differ from the reference, in logical pixels. Measured on the UI-S3 rows: the font's own
+/// advances (no kerning) match the reference within 0.6 px, a browser's kerning takes up to 1.3 px off the HEAD row, and egui rounds
+/// every glyph's advance to whole pixels (up to 1.2 px on a short string), so the widest gap seen was 1.8 px. The first guess, 1 % of
+/// the width, was 0.2 px too tight for the `v1.0` row; the rule was changed to this fixed value after seeing those numbers.
+const TEXT_WIDTH_TOLERANCE: f64 = 2.0;
+
+/// Like [`assert_layout`] for rectangles that hold text: the width may differ by `text_width` px (see [`TEXT_WIDTH_TOLERANCE`]).
+/// Position and height keep the 1 px tolerance.
+fn assert_layout_with_text(app: &mut App, state: &str, ids: &[(&str, usize)], text_width: f64) {
     let dump = reference(state);
     for (id, nth) in ids {
         let want = expected_rect(&dump, id, *nth);
@@ -71,8 +83,13 @@ fn assert_layout(app: &mut App, state: &str, ids: &[(&str, usize)]) {
         let nodes = nodes.unwrap();
         let got = rect_of(nodes.iter().filter(|n| n.id == *id).nth(*nth).unwrap());
         for (axis, (g, w)) in ["x", "y", "w", "h"].iter().zip(got.iter().zip(want.iter())) {
+            let allowed = if *axis == "w" {
+                TOLERANCE.max(text_width)
+            } else {
+                TOLERANCE
+            };
             assert!(
-                (g - w).abs() <= TOLERANCE,
+                (g - w).abs() <= allowed,
                 "{state}: {id} {axis}: Rust {g:.1}, Electron {w:.1} (rect Rust {got:?}, Electron {want:?})"
             );
         }
@@ -379,5 +396,190 @@ fn ui_s2_05_double_click_checks_out_and_the_tab_closes() {
     // The tab's close button closes the repository; with no repository left the Dashboard shows.
     app.click_id("repo-tab-close").unwrap();
     app.wait_for_id("dashboard").unwrap();
+    assert!(app.quit().unwrap());
+}
+
+/// UI-S3: the grid and its rows sit where the Electron reference puts them (state 003): `revision-grid` 261,52 1019x420 and
+/// the message cell of every row (`row-commit` x 333, 19 px high, 32 px apart; the working-tree row sits between the stash
+/// rows and HEAD).
+#[test]
+fn ui_s3_01_grid_and_row_rectangles() {
+    let data = temp_dir("layout-grid").unwrap();
+    let (repo, _remote) = TempRepo::demo().unwrap();
+    let mut app = launch(&data);
+    open_demo_with_refs(&mut app, &repo);
+    app.wait_for_id("row-worktree").unwrap();
+    app.wait_idle().unwrap();
+    // The stash's index commit (row 1) reads "index on main: <hash> Merge branch ...": the reference repository's commit ids cannot
+    // be reproduced (a commit id hashes the capture machine's time zone and configuration), so that text has other digits and
+    // another width. Its position and height are still compared; every other rectangle is compared whole.
+    let mut ids: Vec<(&str, usize)> = vec![("revision-grid", 0), ("row-worktree", 0)];
+    ids.extend([0, 2, 3, 4, 5, 6, 7].map(|n| ("row-commit", n)));
+    assert_layout_with_text(&mut app, "003-browse-commit-selected", &ids, TEXT_WIDTH_TOLERANCE);
+    let want = expected_rect(&reference("003-browse-commit-selected"), "row-commit", 1);
+    let (nodes, _settled, _frame) = app.inspect().unwrap();
+    let got = rect_of(nodes.iter().filter(|n| n.id == "row-commit").nth(1).unwrap());
+    for (axis, index) in [("x", 0), ("y", 1), ("h", 3)] {
+        assert!(
+            (got[index] - want[index]).abs() <= TOLERANCE,
+            "index row {axis}: Rust {:.1}, Electron {:.1}",
+            got[index],
+            want[index]
+        );
+    }
+    assert!(app.quit().unwrap());
+}
+
+/// A pixel of a reference picture (`parity/electron-native/<state>.png`), as straight RGB. The pictures have transparent regions
+/// only outside the window content, so the probes below always read opaque pixels.
+fn reference_pixel(state: &str, x: u32, y: u32) -> [u8; 3] {
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../docs/plan/05-rust-migration/parity/electron-native")
+        .join(format!("{state}.png"));
+    let picture = image::open(path).unwrap().to_rgba8();
+    let p = picture.get_pixel(x, y);
+    [p[0], p[1], p[2]]
+}
+
+/// Moves the pointer off the grid by clicking the lower pane's blank area (the control channel has no pointer-move command):
+/// the reference pictures were taken with the pointer elsewhere, and a row under the pointer shows the hover tint
+/// (`mac.css` `.ui-grid-row.grid-row-authored:hover`).
+fn park_pointer(app: &mut App) {
+    app.click_id("browse-split-bottom").unwrap();
+}
+
+/// Takes a screenshot of the running app and returns a function that reads a logical-pixel position from it. The picture may be
+/// larger than 1280 px wide on a scaled display, so positions are multiplied by the picture's scale.
+fn window_pixels(app: &mut App, name: &str) -> impl Fn(u32, u32) -> [u8; 3] {
+    let dir = temp_dir(name).unwrap();
+    let path = dir.join("window.png");
+    app.screenshot(&path).unwrap();
+    let picture = image::open(&path).unwrap().to_rgba8();
+    let scale = f64::from(picture.width()) / WINDOW.0;
+    move |x, y| {
+        let p = picture.get_pixel((f64::from(x) * scale) as u32, (f64::from(y) * scale) as u32);
+        [p[0], p[1], p[2]]
+    }
+}
+
+/// True when two colours differ by at most 2 levels per channel (colour space rounding between the browser and egui).
+fn close(a: [u8; 3], b: [u8; 3]) -> bool {
+    a.iter()
+        .zip(b.iter())
+        .all(|(x, y)| (i32::from(*x) - i32::from(*y)).abs() <= 2)
+}
+
+/// Asserts that the nine rows' tint (probed in the empty part of the message cell) equals the reference picture's, within 2 levels
+/// (colour space rounding), and names the first row that differs.
+fn assert_row_tints(pixels: &impl Fn(u32, u32) -> [u8; 3], state: &str) {
+    // x 806 is inside the message cell, right of every subject; rows are 32 px apart from y 82, centred at +16.
+    for row in 0..9u32 {
+        let (x, y) = (806, 98 + 32 * row);
+        let (got, want) = (pixels(x, y), reference_pixel(state, x, y));
+        for channel in 0..3 {
+            assert!(
+                (i32::from(got[channel]) - i32::from(want[channel])).abs() <= 2,
+                "{state}: row {row} tint at ({x},{y}): Rust {got:?}, Electron {want:?}"
+            );
+        }
+    }
+}
+
+/// UI-S3: row backgrounds and the header rule equal the reference pictures' pixels, and HEAD's row starts selected
+/// (state 002: the original jumps to and selects HEAD).
+#[test]
+fn ui_s3_02_row_tints_header_rule_and_head_selected() {
+    let data = temp_dir("layout-grid-pixels").unwrap();
+    let (repo, _remote) = TempRepo::demo().unwrap();
+    let mut app = launch(&data);
+    open_demo_with_refs(&mut app, &repo);
+    app.wait_for_id("row-worktree").unwrap();
+    app.wait_idle().unwrap();
+    park_pointer(&mut app);
+    let pixels = window_pixels(&mut app, "layout-grid-pixels-shot");
+    // Rows: stash WIP, stash index, working tree, HEAD (selected), then five authored rows.
+    assert_row_tints(&pixels, "002-browse-no-selection");
+    // The header's bottom rule (1 px at y 81) is the border colour, left of the first column cue.
+    let rule = (
+        pixels(600, 81),
+        reference_pixel("002-browse-no-selection", 600, 81),
+    );
+    assert_eq!(rule.0, rule.1, "header rule at (600,81): Rust vs Electron");
+    // The split's 1 px handle under the grid (y 472) is the same rule colour, and the row above it is the grid's white.
+    let handle = (
+        pixels(700, 472),
+        reference_pixel("002-browse-no-selection", 700, 472),
+    );
+    assert_eq!(handle.0, handle.1, "split handle at (700,472): Rust vs Electron");
+    let above = (
+        pixels(700, 471),
+        reference_pixel("002-browse-no-selection", 700, 471),
+    );
+    assert_eq!(
+        above.0, above.1,
+        "grid body above the handle at (700,471): Rust vs Electron"
+    );
+    // The area under the handle (the lower pane's place) is the content surface, not the window colour.
+    let lower = (
+        pixels(700, 600),
+        reference_pixel("002-browse-no-selection", 700, 600),
+    );
+    assert_eq!(lower.0, lower.1, "lower pane area at (700,600): Rust vs Electron");
+    assert!(app.quit().unwrap());
+}
+
+/// UI-S3: the rows come in the history's order (two stash rows, the working tree between them and HEAD), a click selects the
+/// clicked row only (state 003: the stash's index commit), and Down moves the selection one row (pseudo rows included).
+#[test]
+fn ui_s3_03_order_click_selects_and_arrow_moves() {
+    let data = temp_dir("layout-grid-select").unwrap();
+    let (repo, _remote) = TempRepo::demo().unwrap();
+    let mut app = launch(&data);
+    open_demo_with_refs(&mut app, &repo);
+    app.wait_for_id("row-worktree").unwrap();
+    app.wait_idle().unwrap();
+    // 1. The subjects, top to bottom, are the reference's (the stash entries come from `git log --all`).
+    let subjects = app.labels_of_all("row-commit").unwrap();
+    assert_eq!(subjects.len(), 8, "{subjects:?}");
+    assert_eq!(subjects[0], "On main: WIP on app");
+    assert!(subjects[1].starts_with("index on main: "), "{subjects:?}");
+    assert_eq!(
+        subjects[2..],
+        [
+            "Merge branch 'feature/login'",
+            "Fix login redirect",
+            "Add login form",
+            "Write the guide",
+            "Add app module",
+            "Initial commit"
+        ]
+    );
+    // 2. Clicking the stash's index commit selects it (and deselects HEAD): the picture equals state 003's row tints.
+    app.click_id_with_label("row-commit", &subjects[1]).unwrap();
+    park_pointer(&mut app);
+    let pixels = window_pixels(&mut app, "layout-grid-select-shot");
+    assert_row_tints(&pixels, "003-browse-commit-selected");
+    // 3. Spec `virtual-grid.tsx` `navigate`: ArrowDown selects the next row, pseudo rows included. The first Down selects the
+    //    working-tree row (selection colour taken from the reference picture's selected row), the second one lands on HEAD,
+    //    which is state 002's picture.
+    app.key("ArrowDown", false, false, false).unwrap();
+    park_pointer(&mut app);
+    let pixels = window_pixels(&mut app, "layout-grid-select-shot-2");
+    let selected = reference_pixel("003-browse-commit-selected", 806, 130);
+    let authored = reference_pixel("003-browse-commit-selected", 806, 98);
+    assert!(
+        close(pixels(806, 162), selected),
+        "working-tree row after the first Down: {:?} vs {selected:?}",
+        pixels(806, 162)
+    );
+    assert!(
+        close(pixels(806, 130), authored),
+        "the index row after the first Down: {:?} vs {authored:?}",
+        pixels(806, 130)
+    );
+    app.key("ArrowDown", false, false, false).unwrap();
+    park_pointer(&mut app);
+    let pixels = window_pixels(&mut app, "layout-grid-select-shot-3");
+    assert_row_tints(&pixels, "002-browse-no-selection");
     assert!(app.quit().unwrap());
 }

@@ -4,6 +4,7 @@
 pub mod a11y;
 pub mod controls;
 pub mod dialog;
+pub mod grid_cells;
 pub mod list_box;
 pub mod menu;
 pub mod native;

@@ -220,6 +220,11 @@ impl TempRepo {
     pub fn demo() -> Result<(Self, tempfile::TempDir), String> {
         // The reference pictures were taken in a folder called `demo-repo`; the toolbar's repository pill shows it.
         let repo = Self::in_folder("demo-repo").map_err(|e| e.to_string())?;
+        // The capture script configures the repository itself (`user.email` and `user.name`), which the grid reads to tint "authored" rows.
+        repo.git(&["config", "user.email", "dev@example.com"])
+            .map_err(|e| e.to_string())?;
+        repo.git(&["config", "user.name", "Demo Dev"])
+            .map_err(|e| e.to_string())?;
         // 1. The identity and dates of the reference repository.
         let dated: [(&str, &str); 5] = [
             ("GIT_AUTHOR_DATE", "2025-03-01T10:00:00"),
@@ -312,6 +317,18 @@ impl TempRepo {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Spec: the capture script runs `git config user.email dev@example.com` and `user.name "Demo Dev"` in the repository, so
+    /// the reference grid tints every commit as "authored by me" (the configured email equals the commits' author).
+    #[test]
+    fn demo_repo_is_configured_like_the_reference_repository() {
+        let (repo, _remote) = TempRepo::demo().unwrap();
+        assert_eq!(
+            repo.git(&["config", "--local", "user.email"]).unwrap(),
+            "dev@example.com"
+        );
+        assert_eq!(repo.git(&["config", "--local", "user.name"]).unwrap(), "Demo Dev");
+    }
 
     /// Spec: the Electron capture script's repository (`capture-electron-native.mjs`): 6 commits, tags v1.0 and v1.1,
     /// branches feature/login and main, remote origin, one stash, two changed paths; all commits by Demo Dev on 2025-03-01.
