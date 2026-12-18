@@ -1,0 +1,30 @@
+[package]
+name = "gx-safety-tests"
+version = "0.0.0"
+edition = "2021"
+publish = false
+description = "test: the 8 safety policies of ARCHITECTURE section 12, proven end to end on real git"
+
+[lints]
+workspace = true
+
+[[test]]
+name = "safety_policies"
+path = "safety_policies.rs"
+
+[dev-dependencies]
+gx-contracts = { path = "../../crates/contracts" }
+gx-kernel = { path = "../../crates/kernel" }
+gx-platform = { path = "../../crates/platform" }
+gx-test-support = { path = "../../crates/test-support" }
+gx-feature-branches = { path = "../domain/branches" }
+gx-feature-commit = { path = "../domain/commit" }
+gx-feature-history-ops = { path = "../domain/history-ops" }
+gx-feature-operations = { path = "../domain/operations" }
+gx-feature-remote = { path = "../domain/remote" }
+gx-feature-reset-clean = { path = "../domain/reset-clean" }
+gx-feature-stash = { path = "../domain/stash" }
+gx-feature-status = { path = "../domain/status" }
+gx-feature-workspace = { path = "../domain/workspace" }
+serde_json = "1"
+tempfile = "3"

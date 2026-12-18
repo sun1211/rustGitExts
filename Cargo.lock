@@ -1199,6 +1199,21 @@ dependencies = [
 [[package]]
 name = "gx-feature-external"
 version = "0.0.0"
+dependencies = [
+ "gx-contracts",
+ "gx-desktop-model",
+ "gx-feature-operations",
+ "gx-feature-status",
+ "gx-feature-workspace",
+ "gx-git-commands",
+ "gx-git-engine",
+ "gx-git-parsers",
+ "gx-kernel",
+ "gx-platform",
+ "gx-test-support",
+ "serde",
+ "serde_json",
+]
 
 [[package]]
 name = "gx-feature-files"
@@ -1255,6 +1270,16 @@ dependencies = [
 [[package]]
 name = "gx-feature-integration"
 version = "0.0.0"
+dependencies = [
+ "gx-contracts",
+ "gx-desktop-model",
+ "gx-feature-status",
+ "gx-feature-workspace",
+ "gx-kernel",
+ "gx-test-support",
+ "serde",
+ "serde_json",
+]
 
 [[package]]
 name = "gx-feature-operations"
@@ -1480,6 +1505,15 @@ dependencies = [
 [[package]]
 name = "gx-feature-updates"
 version = "0.0.0"
+dependencies = [
+ "gx-contracts",
+ "gx-desktop-model",
+ "gx-kernel",
+ "gx-platform",
+ "gx-test-support",
+ "serde",
+ "serde_json",
+]
 
 [[package]]
 name = "gx-feature-workspace"
@@ -1621,6 +1655,27 @@ name = "gx-revision-filter"
 version = "0.0.0"
 dependencies = [
  "serde_json",
+]
+
+[[package]]
+name = "gx-safety-tests"
+version = "0.0.0"
+dependencies = [
+ "gx-contracts",
+ "gx-feature-branches",
+ "gx-feature-commit",
+ "gx-feature-history-ops",
+ "gx-feature-operations",
+ "gx-feature-remote",
+ "gx-feature-reset-clean",
+ "gx-feature-stash",
+ "gx-feature-status",
+ "gx-feature-workspace",
+ "gx-kernel",
+ "gx-platform",
+ "gx-test-support",
+ "serde_json",
+ "tempfile",
 ]
 
 [[package]]
