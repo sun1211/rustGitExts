@@ -11,6 +11,8 @@ workspace = true
 [dependencies]
 serde_json = "1"
 egui = { version = "0.31", default-features = true, features = ["accesskit"] }
+# Why: lucide icons are SVG; the plan (P4-01) rasterises them, and egui_extras's loader is the smallest way to do it.
+egui_extras = { version = "0.31", default-features = false, features = ["svg"] }
 
 [dev-dependencies]
 egui_kittest = { version = "0.31", features = ["snapshot"] }

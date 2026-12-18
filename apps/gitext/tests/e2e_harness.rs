@@ -9,7 +9,7 @@ use serde_json::json;
 fn launch() -> App {
     launch_app(&LaunchOptions {
         binary: env!("CARGO_BIN_EXE_gitext").into(),
-        env: vec![],
+        env: vec![("GITEXT_E2E_HARNESS".into(), "1".into())],
         args: vec![],
         data_dir: None,
     })

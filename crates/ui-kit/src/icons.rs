@@ -1,0 +1,198 @@
+//! Icons: lucide (ISC, `assets/icons/LICENSE-lucide.txt`) as SVG, drawn through egui_extras's SVG loader. Each icon is a
+//! stroke drawn with `currentColor`; it is made white here and tinted by the caller, so one file serves every colour.
+
+use egui::{Color32, Image, Ui, Vec2};
+use std::collections::HashMap;
+use std::sync::{Arc, OnceLock};
+
+/// Every icon a screen may ask for: (name, SVG text).
+const ICONS: &[(&str, &str)] = &[
+    ("archive", include_str!("../../../assets/icons/archive.svg")),
+    ("arrow-down", include_str!("../../../assets/icons/arrow-down.svg")),
+    ("arrow-up", include_str!("../../../assets/icons/arrow-up.svg")),
+    (
+        "case-sensitive",
+        include_str!("../../../assets/icons/case-sensitive.svg"),
+    ),
+    ("check", include_str!("../../../assets/icons/check.svg")),
+    (
+        "chevron-down",
+        include_str!("../../../assets/icons/chevron-down.svg"),
+    ),
+    (
+        "chevron-right",
+        include_str!("../../../assets/icons/chevron-right.svg"),
+    ),
+    ("chevron-up", include_str!("../../../assets/icons/chevron-up.svg")),
+    ("circle-dot", include_str!("../../../assets/icons/circle-dot.svg")),
+    ("clock", include_str!("../../../assets/icons/clock.svg")),
+    ("cloud", include_str!("../../../assets/icons/cloud.svg")),
+    ("copy", include_str!("../../../assets/icons/copy.svg")),
+    ("ellipsis", include_str!("../../../assets/icons/ellipsis.svg")),
+    ("file", include_str!("../../../assets/icons/file.svg")),
+    ("file-text", include_str!("../../../assets/icons/file-text.svg")),
+    ("filter", include_str!("../../../assets/icons/filter.svg")),
+    ("folder", include_str!("../../../assets/icons/folder.svg")),
+    (
+        "folder-down",
+        include_str!("../../../assets/icons/folder-down.svg"),
+    ),
+    (
+        "folder-open",
+        include_str!("../../../assets/icons/folder-open.svg"),
+    ),
+    (
+        "folder-plus",
+        include_str!("../../../assets/icons/folder-plus.svg"),
+    ),
+    (
+        "folder-search",
+        include_str!("../../../assets/icons/folder-search.svg"),
+    ),
+    (
+        "folder-tree",
+        include_str!("../../../assets/icons/folder-tree.svg"),
+    ),
+    ("git-branch", include_str!("../../../assets/icons/git-branch.svg")),
+    ("layers", include_str!("../../../assets/icons/layers.svg")),
+    ("list-tree", include_str!("../../../assets/icons/list-tree.svg")),
+    ("panel-left", include_str!("../../../assets/icons/panel-left.svg")),
+    ("plus", include_str!("../../../assets/icons/plus.svg")),
+    ("refresh-cw", include_str!("../../../assets/icons/refresh-cw.svg")),
+    ("search", include_str!("../../../assets/icons/search.svg")),
+    ("settings", include_str!("../../../assets/icons/settings.svg")),
+    ("sparkles", include_str!("../../../assets/icons/sparkles.svg")),
+    ("star", include_str!("../../../assets/icons/star.svg")),
+    ("table-2", include_str!("../../../assets/icons/table-2.svg")),
+    ("tag", include_str!("../../../assets/icons/tag.svg")),
+    ("x", include_str!("../../../assets/icons/x.svg")),
+];
+
+/// The white-stroked SVG bytes of every icon, made once.
+fn white_svgs() -> &'static HashMap<&'static str, Arc<[u8]>> {
+    static CACHE: OnceLock<HashMap<&'static str, Arc<[u8]>>> = OnceLock::new();
+    CACHE.get_or_init(|| {
+        ICONS
+            .iter()
+            .map(|(name, svg)| {
+                (
+                    *name,
+                    Arc::from(svg.replace("currentColor", "white").into_bytes()),
+                )
+            })
+            .collect()
+    })
+}
+
+/// Names of every available icon.
+pub fn names() -> Vec<&'static str> {
+    ICONS.iter().map(|(name, _)| *name).collect()
+}
+
+/// Installs the image loaders the icons need (call once per context).
+pub fn install(ctx: &egui::Context) {
+    egui_extras::install_image_loaders(ctx);
+}
+
+/// The image of icon `name`, `size` points square, drawn in `tint`; `None` for an unknown name.
+pub fn image(name: &str, size: f32, tint: Color32) -> Option<Image<'static>> {
+    let bytes = white_svgs().get(name)?;
+    Some(
+        Image::from_bytes(
+            format!("bytes://icon-{name}.svg"),
+            egui::load::Bytes::Shared(bytes.clone()),
+        )
+        .tint(tint)
+        .fit_to_exact_size(Vec2::splat(size)),
+    )
+}
+
+/// Draws icon `name` at the cursor; an unknown name reserves the same space and draws nothing (a typo is caught by
+/// the `every_used_name_exists` test, not by a crash).
+pub fn show(ui: &mut Ui, name: &str, size: f32, tint: Color32) -> egui::Response {
+    match image(name, size, tint) {
+        Some(img) => ui.add(img),
+        None => ui.allocate_response(Vec2::splat(size), egui::Sense::hover()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Spec: every icon is a valid lucide-style SVG (24x24 view box, `currentColor` stroke) and becomes white.
+    #[test]
+    fn every_icon_is_a_stroked_svg_that_becomes_white() {
+        for (name, svg) in ICONS {
+            assert!(svg.contains("viewBox=\"0 0 24 24\""), "{name}");
+            assert!(svg.contains("currentColor"), "{name}");
+            let white = String::from_utf8(white_svgs()[name].to_vec()).unwrap();
+            assert!(
+                !white.contains("currentColor") && white.contains("white"),
+                "{name}"
+            );
+        }
+    }
+
+    /// Spec: the icons the Electron toolbar and left panel show all exist.
+    #[test]
+    fn every_name_the_reference_pictures_use_exists() {
+        for name in [
+            "panel-left",
+            "folder",
+            "git-branch",
+            "search",
+            "arrow-down",
+            "arrow-up",
+            "check",
+            "refresh-cw",
+            "folder-search",
+            "filter",
+            "settings",
+            "ellipsis",
+            "chevron-down",
+            "chevron-right",
+            "x",
+            "plus",
+            "cloud",
+            "tag",
+            "archive",
+            "copy",
+            "table-2",
+            "star",
+            "folder-plus",
+            "folder-down",
+            "folder-open",
+            "sparkles",
+            "case-sensitive",
+        ] {
+            assert!(names().contains(&name), "{name} is missing");
+            assert!(image(name, 14.0, Color32::BLACK).is_some(), "{name}");
+        }
+        assert!(image("no-such-icon", 14.0, Color32::BLACK).is_none());
+    }
+
+    /// Spec: an icon is drawn as a rectangle textured with the rasterised SVG and filled with the tint colour (the SVG
+    /// loader rasterised it and the tint is not lost). The font atlas is texture 0, so the icon is any other texture.
+    #[test]
+    fn an_icon_draws_a_textured_rect_in_the_tint_colour() {
+        let ctx = egui::Context::default();
+        install(&ctx);
+        let tint = Color32::from_rgb(220, 20, 60);
+        let mut found = false;
+        // The loader may answer on the second frame; look at the shapes of three.
+        for _ in 0..3 {
+            let output = ctx.run(Default::default(), |ctx| {
+                egui::CentralPanel::default().show(ctx, |ui| {
+                    show(ui, "git-branch", 32.0, tint);
+                });
+            });
+            for clipped in &output.shapes {
+                if let egui::epaint::Shape::Rect(rect) = &clipped.shape {
+                    found |= rect.fill == tint && rect.fill_texture_id() != egui::TextureId::default();
+                }
+            }
+        }
+        assert!(found, "no icon rect tinted {tint:?}");
+    }
+}

@@ -1,0 +1,100 @@
+# UI parity plan: the Rust app against the Electron native layout
+
+Method copied from the ShareX Rust rebuild (`/Users/tam/data/ai/shareX_Rust/docs/plan/v6/`: `PROMPTS_ui_parity_fix_loop.md`,
+`ui-parity/04-implementation-plan.md`). Spec in order of authority: (1) the Electron pictures in `electron-native/` and their
+`*.layout.json` (rect, font, colour of every test id); (2) the design system `docs/design/design-system-artifact-snapshot.html`
+(tokens, component rules); (3) `$SRC` component source. Never a value taken from the current Rust code.
+
+## 0. Rules for this plan
+
+1. Never change a test, an expected value, a threshold (`xtask/src/parity_image.rs` `Params::default()`) or a reference picture
+   to make something pass. A threshold change needs the owner.
+2. Tests come from the spec: sizes and positions from `*.layout.json` (±2 px), colours from the design tokens, texts from the
+   pictures. Each card writes its tests first and keeps the failing output.
+3. Done for a state = `cargo xtask parity` says `size ok, layout ok` **and** the behaviour test passes **and** the evidence
+   picture (`target/parity/evidence/<id>.png`, Electron left, Rust right) was looked at. The tool compares block boundaries and
+   content rows only; icons, colours, weight and text are checked by eye and by the colour/behaviour tests.
+4. A state that the screen cannot reach has no Rust picture ("not captured"), never a picture of another state.
+5. One Conventional Commit per finished card, footer `Refs: <card>`, no AI trailer. Update `apps/gitext/tests/e2e/E2E-REPORT.md`
+   for every E2E added or re-run.
+6. Limits that stay open: light theme only (no dark Electron pictures exist); fonts and OS chrome (title bar, native menu,
+   native context menus) are not in the pictures; Electron was captured on Linux (Inter-like fallback font, no SF).
+
+## 1. How to run it
+
+```sh
+cargo xtask e2e --suite parity          # photograph the Rust app in the reference states -> target/parity/rust/<id>.png + .json
+cargo xtask parity [--ids a,b]          # measure -> target/parity/report.json, evidence/<id>.png, overlay/<id>.{electron,rust}.png
+```
+
+The window is resized to 1280 x 773 logical px (the Electron pictures are the content area of a 1280 x 800 window). The
+sidecar holds the display scale the app drew at (`ui.screenshot` reports `scale`); the tool never guesses it.
+
+## 2. Baseline (macOS arm64, 2026-12-18, commit `7e9d1ce`)
+
+| State | Result |
+|---|---|
+| 001 dashboard | size ok, layout differs (recall 1 %, precision 3 %) |
+| 002 browse, nothing selected | size ok, layout differs (recall 1 %, precision 8 %) |
+| 003 browse, commit selected | size ok, layout differs (recall 3 %, precision 15 %) |
+| 004..042 | not captured: the screen has no `tab-*`, `row-worktree`, toolbar popovers, context menu, find bar, native menu |
+
+Cause (looked at in `evidence/003-…png`): the Rust window is the classic walking skeleton (menu strip, flat text toolbar, a
+three-column list). The target is the native layout: 52 px in-window toolbar, 260 px left panel, graph + 4-column grid,
+pill-tabbed lower pane. Zero of the 42 states is signed off.
+
+## 3. Cards (order = dependency order)
+
+Numbers are `x,y w×h` from `electron-native/003-…layout.json` (window content coordinates).
+
+### UI-K1 · Tokens, font, icons (shared; changes every screen)
+- **Evidence:** Rust draws egui's default visuals and font; the pictures use the design system's light palette and Inter-like type 13 px.
+- **Expected:** `--window #f6f8fa`, `--content #fff`, `--separator rgba(209,217,224,.55)`, `--label rgba(31,35,40,.92)`, `--accent #0969da`,
+  `--selection-tint rgba(9,105,218,.13)`, radius 6 / 8, font Inter (OFL) 13 px, mono `ui-monospace`. Icons are lucide (ISC), 14-16 px.
+- **Tests (first):** every colour of the light theme equals the design token (hex from the snapshot); the visuals use them (panel fill,
+  selection fill, accent button fill); the font family list starts with Inter; each icon name used by a screen resolves to a drawable SVG.
+- **Done when:** unit tests pass and a screenshot of the dashboard shows the new fill (`#f6f8fa` window, white card).
+
+### UI-S1 · Browse frame and toolbar (states 002, 003 top strip; 009-033 later)
+- **Expected rects:** toolbar 0,0 1280×52; toggle-left 78,10 32×32; repo 135,11 135×30; branch 278,11 93×30; search 421,11 170×30 with
+  inline toggles Aa/ab/.*/✦ at 597,15 21×22 · 620 · 642 · 664; Fetch 702,11 87×30 + menu 789,11 26×30; Push 824,10 85×32; Commit
+  918,10 126×32 (accent fill, count badge); refresh 1069,10 · file-explorer 1109 · filter-options 1149,10 37×32 · settings 1194 · more 1234
+  (32×32 white, radius 6). Below it a 1 px separator at y=51.
+- **Test ids:** `browse-window`, `toolbars`, `toolbar-*` as listed; macOS shows no menu strip in the window (native menu is P8-04).
+- **Tests (first):** each id exists with the rect above ±2 px at 1280×773; Commit button fill is `#0969da`; classic strip still available
+  with `GITEXT_INTERFACE_STYLE=classic` (existing `menu_toolbar` suite runs in that mode).
+- **Done when:** the layout tests pass; parity row 002/003 strip region improves (the `y=51` boundary matches).
+
+### UI-S2 · Left panel (260 px)
+- **Expected:** `left-panel` 0,52 260×721; `sidebar-repo-tabs` 0,62 260×83 (repo card with close ×, dashed "Open another repo…", search
+  "Search branches, tags, remotes…"); `repo-tree` 0,175 260×563 with sections BRANCHES (feature ▸ folder, **main** ● selected),
+  REMOTES (origin ▸), TAGS (v1.0, v1.1), STASHES (On main: WIP on app), WORKTREES / SUBMODULES empty states with a `+` button;
+  `left-panel-footer` 0,738 260×35 with six 22×22 toggles. Vertical divider at x=260.
+- **Tests (first):** ids and rects; section order; a tag row per tag, a stash row per stash from the kernel (real git, demo repo); filter
+  narrows the tree; double-click on a branch runs `branches.checkout`.
+
+### UI-S3 · Revision grid and graph
+- **Expected:** `revision-grid` 261,52 1019×420; header 29 px (MESSAGE · AUTHOR · DATE · ID, 11 px caps, label-3); rows 32 px
+  (`row-commit` 19 px high text at x=333); graph lanes in x 261-330 (lane colours `--lane-1..8`, 10 px nodes, merge squares);
+  working-tree row `row-worktree` "Uncommitted changes 2 files"; stash rows ("On main: WIP on app", index row) before HEAD;
+  ref badges (`v1.0`, `feature/login`, `HEAD main origin/main v1.1`); avatar 16 px; relative dates ("1 year ago"); hover card.
+- **Tests (first):** row count and order for the demo repo; ref labels per row; relative-date text; selection of row 2 shows the
+  lower pane; graph painter unit tests (lane assignment from `gx-graph`, shapes at known coordinates).
+
+### UI-S4 · Lower pane
+- **Expected:** `lower-tabs` 261,473 1019×300; pill tabs `tab-commit` 275,480 93×26, `tab-diff` 370,480 67×26, `tab-tree` 439,480 95×26;
+  `commit-info` 261,512 (author link, `<email>`, "committed 3/1/2025, 10:00:00 AM", Hash/Parents/Children chips in mono,
+  message card, "Derives from"); Diff tab: `diff-file-list` 261,512 280×261 + `file-viewer` 542,512 738×261 with
+  `diff-layout` Unified/Split; File tree tab: `file-tree-toolbar` 32 px + `file-tree` 300×229.
+
+### UI-S5 · Dashboard (state 001)
+- **Expected:** `dashboard` fills the window on `#f6f8fa`; white card 31,27 1218×716 radius 8; title "GitExt" 22 px/600; subtitle;
+  RECENT REPOSITORIES + `dashboard-search` 61,145 897×26 + `dashboard-list`; right column GET STARTED with `dashboard-open`
+  1019,147 200×32, `dashboard-clone` 187, `dashboard-create` 227; PINNED with star empty state; vertical divider at x=988.
+
+### Later (NOT STARTED in this round): states 008 context menu, 009-033 toolbar popovers, 034 find bar, 035-042 native menu dialogs,
+the dark theme, native macOS menu bar and sheets (P8-04), every dialog of P6/P7.
+
+## 4. Status
+
+Single board: `parity/STATUS.md` (one row per card: DONE / PARTIAL / BLOCKED: reason / NOT STARTED, with the command output).

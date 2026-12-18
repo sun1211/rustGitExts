@@ -8,7 +8,10 @@
 //! A colour is read by name (`AppColorKey` string) from [`resolve_theme`]; the result is checked against what the real
 //! `$SRC` function returns for all 8 theme/variation combinations (`fixtures/tokens/resolved.json`).
 
+mod design_data;
 mod original_palette;
+
+pub mod design;
 
 use std::collections::BTreeMap;
 

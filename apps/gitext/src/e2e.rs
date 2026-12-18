@@ -72,7 +72,10 @@ pub fn start_from_env(
     // The client learns the port from this line on stdout.
     println!("GITEXT_CONTROL_LISTENING {}", server.port());
     enable_inspect(ctx);
-    Some((server, Pump::new(rx)))
+    let mut pump = Pump::new(rx);
+    // The harness widgets exist only for the harness suite; screens are photographed and tested without them.
+    pump.show_harness = env("GITEXT_E2E_HARNESS").as_deref() == Some("1");
+    Some((server, pump))
 }
 
 /// UI-thread state of the control channel.
@@ -86,6 +89,8 @@ pub struct Pump {
     screenshots: Vec<(Reply, PathBuf)>,
     /// State of the harness widgets drawn in e2e builds.
     pub harness: HarnessState,
+    /// Whether the harness widgets are drawn (`GITEXT_E2E_HARNESS=1`, the harness suite only).
+    pub show_harness: bool,
 }
 
 /// Values behind the harness widgets.
@@ -107,6 +112,7 @@ impl Pump {
             fake_folders: VecDeque::new(),
             screenshots: Vec::new(),
             harness: HarnessState::default(),
+            show_harness: false,
         }
     }
 
@@ -314,6 +320,10 @@ impl Pump {
 
     /// Draws the harness widgets (test hooks that only exist in e2e builds).
     pub fn draw_harness(&mut self, ui: &mut egui::Ui) {
+        // 1. Nothing is drawn unless the harness suite asked for it.
+        if !self.show_harness {
+            return;
+        }
         use gx_ui_kit::widgets::{
             a11y::{name, tag},
             controls,
