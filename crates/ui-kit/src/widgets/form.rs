@@ -256,9 +256,10 @@ pub fn choice_shifted(
             egui::StrokeKind::Inside,
         );
         if checked {
+            // `check-white.svg` at 10 px (`background-size: 10px 10px`): the glyph's stroke is 3.4 of 24, 1.4 px.
             paint_icon_at(
                 ui,
-                "check",
+                "check-white",
                 Pos2::new(centre.x - 5.0, centre.y),
                 10.0,
                 d.on_accent,

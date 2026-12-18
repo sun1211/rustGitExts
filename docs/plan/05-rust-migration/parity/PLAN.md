@@ -230,6 +230,23 @@ Numbers are `x,y w×h` from `electron-native/003-…layout.json` (window content
   when the footer has a Cancel, and draws a disabled primary button as the CSS does and reports it disabled.
 - **Tests first / done when:** the cases of STATUS UI-S12; `cargo xtask parity` has no 037 row (no opener in the capture suite); the evidence picture is looked at.
 
+### UI-S13 · Clone sheet (state 039)
+- **Evidence:** the dashboard's "Clone Repository…" asked for a folder and ran `remote.clone` with `{path}`, which the command does not take (it needs `from` and `to`), so it
+  could not work; the reference opens a form (picture/dump `039`, File ▸ Clone Repository…, not built: the dialog is reachable from the dashboard button only). Spec:
+  `dialogs/remote-dialogs.tsx` (`CloneDialog`), `skins/mac.css` (`.ui-dialog-sheet*`, `input[type=checkbox]`, the check glyph `skins/glyphs/check-white.svg`), `icons-mac/CloneRepoGit.svg`,
+  `libs/repo-model` `folder_name_of` / `join_folder_path`, core `remote.clone` (`from`, `to`, `bare`, `initSubmodules`, `branch`, `depth`, `open`).
+- **Expected (dump/picture `039`):** `clone-dialog` 320,127 640×520 (box rows 127..645: 519.5 px laid out at y 126.75, snapped); body from x 341, y 182 (598 wide, 387.5 high with an empty
+  preview line); captions 11 px; `clone-from` 341,205 512×24 (focused: accent border + ring) with Browse 859,201 80×32; `clone-to` 341,267 512×24 with `clone-to-browse` 859,263;
+  `clone-subdirectory` 341,326 598×24; `clone-branch` 341,381 598×24; rule at y 427, "Repository type" (13 px/600), two radios at y 461 and 482; rule at y 519; `clone-submodules` and
+  `clone-full-history` checkboxes 15×15 at 341,529 and 517,529 (accent fill, white check 10 px, 1.4 px stroke); the preview line `clone-target` at y 565 (0 px high while empty);
+  `dialog-cancel` 786,595 76×32, `dialog-ok` "Clone" 870,595 69×32 (disabled primary). Title icon `clone` (the original `CloneRepoGit`). No close control.
+- **Behaviour (spec):** the source box takes the keyboard when it opens; the source suggests the subdirectory (last segment without `.git`) until the user types one; the preview line is the destination
+  joined with the subdirectory; Clone is disabled without a source and a destination, Enter then says "Specify the repository to clone and a destination folder."; Clone closes the dialog and runs
+  `remote.clone` (trimmed source, target, `bare`, `initSubmodules`, `branch` only when typed, `depth` 1 only without the full history, `open`) and the repository is opened when it worked;
+  Cancel and Escape close.
+- **Needs from outside the screen:** the kit's checkbox draws the original check glyph (`check-white`), and the sheet title uses the original clone icon.
+- **Tests first / done when:** the cases of STATUS UI-S13; `cargo xtask parity` has no 039 row (no opener in the capture suite); the evidence picture is looked at.
+
 ### Later (NOT STARTED in this round): states 008 context menu items (the menu itself is native and not in the picture), 017-020/022-024/027-029/031 other toolbar states, 034 find bar, 035-042 native menu dialogs,
 the dark theme, native macOS menu bar and sheets (P8-04), every dialog of P6/P7.
 

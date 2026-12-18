@@ -127,6 +127,10 @@ const ICONS: &[(&str, &str)] = &[
     ("console", include_str!("../../../assets/icons/console.svg")),
     ("check-bold", include_str!("../../../assets/icons/check-bold.svg")),
     (
+        "check-white",
+        include_str!("../../../assets/icons/check-white.svg"),
+    ),
+    (
         "key-command",
         include_str!("../../../assets/icons/key-command.svg"),
     ),

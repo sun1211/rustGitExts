@@ -2589,3 +2589,352 @@ fn ui_s12_04_init_dialog_creates_repositories() {
     );
     assert!(app.quit().unwrap());
 }
+
+/// Opens the dashboard's "Clone Repository…" dialog (state 039) and waits until it has been drawn.
+fn open_clone_dialog(app: &mut App) {
+    app.wait_for_id("dashboard").unwrap();
+    app.click_id("dashboard-clone").unwrap();
+    app.wait_for_id("clone-dialog").unwrap();
+    app.wait_idle().unwrap();
+}
+
+/// UI-S13: "Clone Repository…" opens the Clone sheet (state 039): the box, the four boxes, the second Browse button, both checkboxes'
+/// boxes and the footer buttons sit where the dump puts them. The checkbox nodes span the box and its label (a click on the label
+/// toggles, as in the original), so only their position and height are compared with the dump's 15 px input; the dump's empty preview
+/// paragraph (0 px high) has no node here until there is something to show.
+#[test]
+fn ui_s13_01_clone_dialog_rectangles() {
+    let data = temp_dir("layout-clone-dialog").unwrap();
+    let mut app = launch(&data);
+    open_clone_dialog(&mut app);
+    assert_layout(
+        &mut app,
+        "039-menu-file-clone-repository",
+        &[
+            ("clone-dialog", 0),
+            ("clone-from", 0),
+            ("clone-to", 0),
+            ("clone-subdirectory", 0),
+            ("clone-branch", 0),
+        ],
+    );
+    assert_layout_following_text(
+        &mut app,
+        "039-menu-file-clone-repository",
+        &[("dialog-cancel", 0), ("dialog-ok", 0)],
+        TEXT_WIDTH_TOLERANCE,
+    );
+    let dump = reference("039-menu-file-clone-repository");
+    let nodes = app.inspect().unwrap().0;
+    // The Browse button of the destination row has the dump's own id; its twin on the first row has none in the dump.
+    let browse = nodes.iter().find(|n| n.id == "clone-to-browse").unwrap();
+    let want = expected_rect(&dump, "clone-to-browse", 0);
+    for (axis, (g, w)) in ["x", "y", "w", "h"]
+        .iter()
+        .zip(rect_of(browse).iter().zip(want.iter()))
+    {
+        assert!(
+            (g - w).abs() <= TOLERANCE,
+            "clone-to-browse {axis}: Rust {g}, Electron {w}"
+        );
+    }
+    for id in ["clone-submodules", "clone-full-history"] {
+        let node = nodes
+            .iter()
+            .find(|n| n.id == id)
+            .unwrap_or_else(|| panic!("{id} is not on screen"));
+        let (got, want) = (rect_of(node), expected_rect(&dump, id, 0));
+        assert!(
+            (got[0] - want[0]).abs() <= TOLERANCE
+                && (got[1] - want[1]).abs() <= TOLERANCE
+                && (got[3] - want[3]).abs() <= TOLERANCE,
+            "{id} (x, y, h): Rust {got:?}, Electron {want:?}"
+        );
+    }
+    assert!(
+        absent(&nodes, "clone-target"),
+        "the preview line has a node while it is empty"
+    );
+    assert!(app.quit().unwrap());
+}
+
+/// UI-S13: pixels of the sheet against picture `039`, inside the box only (as `ui_s12_02`): fill, four borders, both rules, the
+/// focused source box's border and 3 px ring, the other boxes' borders, Browse, Cancel, the disabled Clone button, the radio dot, the
+/// checked checkboxes (accent fill and the white check), and the ink box and height of every text.
+#[test]
+fn ui_s13_02_clone_dialog_pixels() {
+    let data = temp_dir("layout-clone-dialog-pixels").unwrap();
+    let mut app = launch(&data);
+    open_clone_dialog(&mut app);
+    let shot = window_pixels(&mut app, "layout-clone-dialog");
+    let picture = reference_picture("039-menu-file-clone-repository");
+    let reference = |x: u32, y: u32| {
+        let p = picture.get_pixel(x, y);
+        [p[0], p[1], p[2]]
+    };
+    let mut failures: Vec<String> = Vec::new();
+    for (what, x, y) in [
+        ("fill", 800_u32, 440_u32),
+        ("fill by the title", 700, 160),
+        ("left border", 320, 400),
+        ("right border", 959, 400),
+        ("top border", 640, 127),
+        ("bottom border", 640, 645),
+        ("type rule", 600, 427),
+        ("above the type rule", 600, 426),
+        ("options rule", 600, 519),
+        ("source box focus border", 600, 205),
+        ("source box focus ring", 600, 203),
+        ("source box focus ring 3 px", 600, 202),
+        ("source box fill", 600, 217),
+        ("destination box top border", 600, 267),
+        ("subdirectory box top border", 600, 326),
+        ("subdirectory box bottom border", 600, 349),
+        ("branch box top border", 600, 381),
+        ("Browse 1 top border", 880, 201),
+        ("Browse 1 fill", 880, 206),
+        ("Browse 2 top border", 880, 263),
+        ("Cancel fill", 800, 600),
+        ("Cancel top border", 820, 595),
+        ("Clone fill (disabled)", 880, 600),
+        ("Clone border (none)", 900, 595),
+        ("radio on: dot", 348, 468),
+        ("radio off: inside", 348, 489),
+        ("checkbox 1 fill", 344, 532),
+        ("checkbox 1 corner", 341, 529),
+        ("checkbox 1 check", 350, 536),
+        ("checkbox 2 fill", 520, 532),
+    ] {
+        if !close(shot(x, y), reference(x, y)) {
+            failures.push(format!(
+                "{what} at ({x},{y}): Rust {:?}, Electron {:?}",
+                shot(x, y),
+                reference(x, y)
+            ));
+        }
+    }
+    #[derive(Clone, Copy, PartialEq)]
+    enum Ink {
+        Ring,
+        Shape,
+        TextLeft,
+        TextCentre,
+    }
+    use Ink::{Ring, Shape, TextCentre, TextLeft};
+    for (what, kind, xs, ys, threshold) in [
+        (
+            "title icon",
+            Shape,
+            (341_u32, 361_u32),
+            (146_u32, 176_u32),
+            200_u8,
+        ),
+        ("title text", TextLeft, (364, 440), (146, 176), 200),
+        ("caption source", TextLeft, (341, 480), (182, 198), 200),
+        ("caption destination", TextLeft, (341, 440), (245, 261), 200),
+        ("caption subdirectory", TextLeft, (341, 500), (307, 323), 200),
+        ("caption branch", TextLeft, (341, 420), (363, 375), 200),
+        ("legend", TextLeft, (341, 470), (436, 454), 200),
+        ("radio personal ring", Ring, (341, 358), (459, 477), 215),
+        ("radio personal label", TextLeft, (361, 540), (459, 478), 200),
+        ("radio bare ring", Ring, (341, 358), (480, 498), 215),
+        ("radio bare label", TextLeft, (361, 700), (480, 499), 200),
+        ("checkbox 1", Shape, (338, 359), (526, 546), 150),
+        ("checkbox 1 label", TextLeft, (361, 505), (526, 546), 200),
+        ("checkbox 2", Shape, (514, 535), (526, 546), 150),
+        ("checkbox 2 label", TextLeft, (537, 700), (526, 546), 200),
+        ("Browse 1 text", TextCentre, (866, 932), (205, 229), 200),
+        ("Browse 2 text", TextCentre, (866, 932), (267, 291), 200),
+        ("Cancel text", TextCentre, (792, 856), (599, 623), 200),
+    ] {
+        let want = ink_box(&reference, xs, ys, threshold);
+        let got = ink_box(&shot, xs, ys, threshold);
+        let (Some(want), Some(got)) = (want, got) else {
+            failures.push(format!("{what}: no ink (Rust {got:?}, Electron {want:?})"));
+            continue;
+        };
+        // A long text's free edge moves with egui's glyph advances (see `ui_s12_02`): 4 % of the reference's width, at least 2 px.
+        let allowance = (f64::from(want.1 - want.0) * 0.04).ceil().max(2.0) as u32;
+        let (left_tolerance, right_tolerance) = match kind {
+            Ring | Shape => (1, 1),
+            TextLeft => (1, allowance),
+            TextCentre => (2, 2),
+        };
+        let same_box = got.0.abs_diff(want.0) <= left_tolerance
+            && got.1.abs_diff(want.1) <= right_tolerance
+            && got.2.abs_diff(want.2) <= 1
+            && got.3.abs_diff(want.3) <= 1;
+        let ratio = f64::from(got.4) / f64::from(want.4);
+        let band = match kind {
+            Ring => 0.9..=1.1,
+            Shape => 0.8..=1.25,
+            TextLeft | TextCentre => 0.8..=1.4,
+        };
+        if matches!(kind, TextLeft | TextCentre) {
+            let (got_y, want_y) = (ink_centre_y(&shot, xs, ys), ink_centre_y(&reference, xs, ys));
+            if let (Some(got_y), Some(want_y)) = (got_y, want_y) {
+                if (got_y - want_y).abs() > 0.5 {
+                    failures.push(format!(
+                        "{what} vertical ink centre: Rust {got_y:.2}, Electron {want_y:.2} (diff {:+.2})",
+                        got_y - want_y
+                    ));
+                }
+            }
+        }
+        if !same_box || !band.contains(&ratio) {
+            failures.push(format!(
+                "{what} ink box (x0, x1, y0, y1, ink): Rust {got:?}, Electron {want:?} (ratio {ratio:.2})"
+            ));
+        }
+    }
+    assert!(
+        failures.is_empty(),
+        "{} differences:\n{}",
+        failures.len(),
+        failures.join("\n")
+    );
+    assert!(app.quit().unwrap());
+}
+
+/// UI-S13: the dialog opens empty with the keyboard in the source box, Clone disabled and no close control; it is a modal; the source
+/// suggests the folder (`repo.git` gives `repo`), the preview line follows the destination and the subdirectory, a typed subdirectory
+/// stops following the source; Enter with something missing shows the message and keeps the dialog; Cancel and Escape close it.
+#[test]
+fn ui_s13_03_clone_dialog_form_and_modal() {
+    let data = temp_dir("layout-clone-form").unwrap();
+    let (repo, _remote) = TempRepo::demo().unwrap();
+    let mut app = launch(&data);
+    open_clone_dialog(&mut app);
+    // 1. What the form shows when it opens.
+    for id in ["clone-from", "clone-to", "clone-subdirectory", "clone-branch"] {
+        assert_eq!(only_label(&mut app, id), "", "{id} opens with text");
+    }
+    let nodes = app.inspect().unwrap().0;
+    assert!(
+        nodes.iter().find(|n| n.id == "clone-from").unwrap().focused,
+        "the source box has the keyboard when the dialog opens"
+    );
+    assert!(
+        !is_enabled(&mut app, "dialog-ok"),
+        "Clone is enabled with nothing to clone"
+    );
+    assert!(
+        absent(&nodes, "dialog-close"),
+        "a sheet with a Cancel button shows a close control"
+    );
+    // 2. The scrim takes the press meant for Open Repository.
+    app.fake_pick_folder(repo.path()).unwrap();
+    app.click_id("dashboard-open").unwrap();
+    app.wait_idle().unwrap();
+    assert!(
+        absent(&app.inspect().unwrap().0, "toolbar-push"),
+        "a press on the page below reached it: a repository opened"
+    );
+    // 3. Enter with something missing says so and keeps the dialog.
+    app.key("Enter", false, false, false).unwrap();
+    app.wait_for_id("clone-error").unwrap();
+    assert_eq!(
+        only_label(&mut app, "clone-error"),
+        "Specify the repository to clone and a destination folder."
+    );
+    assert!(
+        app.has_id("clone-dialog").unwrap(),
+        "Enter closed the dialog with nothing to clone"
+    );
+    // 4. The source suggests the folder; the preview line shows where the clone goes.
+    app.type_into("clone-from", "https://host/team/repo.git").unwrap();
+    assert_eq!(only_label(&mut app, "clone-subdirectory"), "repo");
+    assert_eq!(only_label(&mut app, "clone-target"), "repo");
+    assert!(
+        !is_enabled(&mut app, "dialog-ok"),
+        "Clone is enabled without a destination"
+    );
+    app.type_into("clone-to", "/dest").unwrap();
+    assert_eq!(only_label(&mut app, "clone-target"), "/dest/repo");
+    assert!(
+        is_enabled(&mut app, "dialog-ok"),
+        "Clone is disabled with a source and a destination"
+    );
+    // 5. A subdirectory of the user's own stops following the source (End first: the harness's click selects the whole text).
+    app.click_id("clone-subdirectory").unwrap();
+    app.key("End", false, false, false).unwrap();
+    app.call("ui.text", serde_json::json!({ "text": "2" })).unwrap();
+    app.wait_settled().unwrap();
+    assert_eq!(only_label(&mut app, "clone-target"), "/dest/repo2");
+    app.click_id("clone-from").unwrap();
+    app.key("End", false, false, false).unwrap();
+    app.call("ui.text", serde_json::json!({ "text": "x" })).unwrap();
+    app.wait_settled().unwrap();
+    assert_eq!(
+        only_label(&mut app, "clone-subdirectory"),
+        "repo2",
+        "the suggestion followed the source after the subdirectory was typed"
+    );
+    // 6. Cancel and Escape close it (the dashboard's button opens it again, empty).
+    app.click_id("dialog-cancel").unwrap();
+    app.wait_for("Cancel closes it", |n| absent(n, "clone-dialog"))
+        .unwrap();
+    app.click_id("dashboard-clone").unwrap();
+    app.wait_for_id("clone-dialog").unwrap();
+    assert_eq!(
+        only_label(&mut app, "clone-from"),
+        "",
+        "the dialog reopened with the last text"
+    );
+    app.key("Escape", false, false, false).unwrap();
+    app.wait_for("Escape closes it", |n| absent(n, "clone-dialog"))
+        .unwrap();
+    assert!(app.quit().unwrap());
+}
+
+/// UI-S13: Clone runs `git clone` for real: the dialog closes at once, the repository appears at `<destination>/<subdirectory>` with its
+/// history and is opened (Enter and the button do the same); a source that is not a repository leaves nothing behind and opens nothing.
+#[test]
+fn ui_s13_04_clone_dialog_clones_a_repository() {
+    let data = temp_dir("layout-clone-run").unwrap();
+    let work = temp_dir("layout-clone-work").unwrap();
+    let (repo, _remote) = TempRepo::demo().unwrap();
+    let mut app = launch(&data);
+    // 1. A real repository: cloned into <work>/demo-repo (the suggested folder) and opened.
+    open_clone_dialog(&mut app);
+    app.type_into("clone-from", repo.path().to_str().unwrap())
+        .unwrap();
+    app.type_into("clone-to", work.to_str().unwrap()).unwrap();
+    assert_eq!(
+        only_label(&mut app, "clone-target"),
+        work.join("demo-repo").to_str().unwrap(),
+        "the preview line is not the destination and the suggested folder"
+    );
+    app.click_id("dialog-ok").unwrap();
+    app.wait_for("the dialog is closed", |n| absent(n, "clone-dialog"))
+        .unwrap();
+    app.wait_for("the clone is open", |n| n.iter().any(|x| x.id == "toolbar-push"))
+        .unwrap();
+    let cloned = work.join("demo-repo");
+    assert!(cloned.join(".git").is_dir(), "no repository in {cloned:?}");
+    assert!(
+        cloned.join("README.md").is_file(),
+        "the clone has no working files"
+    );
+    // 2. A source that is not a repository: nothing is created and nothing opens (the way back is the repo popover).
+    app.click_id("toolbar-repo").unwrap();
+    app.wait_for_id("repo-popover-dashboard").unwrap();
+    app.click_id("repo-popover-dashboard").unwrap();
+    open_clone_dialog(&mut app);
+    let missing = work.join("no-such-source");
+    app.type_into("clone-from", missing.to_str().unwrap()).unwrap();
+    app.type_into("clone-to", work.to_str().unwrap()).unwrap();
+    app.key("Enter", false, false, false).unwrap();
+    app.wait_for("the dialog is closed", |n| absent(n, "clone-dialog"))
+        .unwrap();
+    app.wait_idle().unwrap();
+    assert!(
+        app.has_id("dashboard").unwrap(),
+        "a failed clone opened a repository"
+    );
+    assert!(
+        !work.join("no-such-source").join(".git").exists(),
+        "a failed clone left a repository"
+    );
+    assert!(app.quit().unwrap());
+}

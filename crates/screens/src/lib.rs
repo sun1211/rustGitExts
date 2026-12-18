@@ -5,6 +5,7 @@ use serde_json::Value;
 
 pub mod browse;
 pub mod browse_filter;
+pub mod clone_dialog;
 pub mod dashboard;
 pub mod diff_model;
 pub mod diff_tab;

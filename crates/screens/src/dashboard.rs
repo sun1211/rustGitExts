@@ -24,6 +24,8 @@ pub struct DashboardState {
     pub filter: String,
     /// The "Create new repository" dialog that "Create Repository…" opens.
     pub init: crate::init_dialog::InitState,
+    /// The "Clone" dialog that "Clone Repository…" opens.
+    pub clone: crate::clone_dialog::CloneState,
 }
 
 /// Entries matching the filter (case-insensitive, over the path), in list order.
@@ -74,6 +76,8 @@ const CHEVRON_POINTS: [(f32, f32); 3] = [(-0.35, -4.60), (4.24, 0.00), (-0.35, 4
 enum Start {
     /// Ask for a folder, then run this command with it.
     Pick(&'static str),
+    /// Open the "Clone" dialog.
+    CloneDialog,
     /// Open the "Create new repository" dialog.
     CreateDialog,
 }
@@ -90,7 +94,7 @@ const START_LINKS: [(&str, &str, &str, Start); 3] = [
         "dashboard-clone",
         "Clone Repository…",
         "folder-down",
-        Start::Pick("remote.clone"),
+        Start::CloneDialog,
     ),
     (
         "dashboard-create",
@@ -263,6 +267,7 @@ pub fn dashboard(ui: &mut Ui, view: &ReadView<'_>, state: &mut DashboardState, o
     );
     // 6. The dialogs the dashboard opens, over everything.
     crate::init_dialog::show(ui.ctx(), view, &mut state.init, out);
+    crate::clone_dialog::show(ui.ctx(), &mut state.clone, out);
 }
 
 /// The card's inner box (inside its 1 px border) in a window area `full`.
@@ -521,6 +526,7 @@ fn press_start(action: Start, state: &mut DashboardState, out: &mut Vec<Intent>)
         Start::Pick(command) => out.push(Intent::PickFolder {
             command: command.to_owned(),
         }),
+        Start::CloneDialog => crate::clone_dialog::open(&mut state.clone),
         Start::CreateDialog => crate::init_dialog::open(&mut state.init),
     }
 }
