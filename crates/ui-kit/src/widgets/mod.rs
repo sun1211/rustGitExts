@@ -9,6 +9,7 @@ pub mod list_box;
 pub mod menu;
 pub mod native;
 pub mod popover;
+pub mod popover_menu;
 pub mod segmented;
 pub mod segmented_tabs;
 pub mod sidebar;

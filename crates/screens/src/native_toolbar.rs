@@ -15,7 +15,9 @@ use gx_ui_kit::widgets::native::{
     Tone,
 };
 
+use crate::browse_filter::BrowseFilter;
 use crate::dashboard::repo_name;
+use crate::popovers::{PopoverState, Which};
 use crate::Intent;
 
 /// Height of the strip.
@@ -118,8 +120,26 @@ pub fn commit_badge(changed_files: usize) -> Option<u32> {
 
 /// The intents of a toolbar button. The Fetch button fetches (native-toolbar spec: "the Fetch button fetches a commit pushed by
 /// someone else"); Refresh and Push are the classic toolbar's; the rest open popovers or dialogs of later cards.
-pub fn native_intents(test_id: &str, session: SessionId, branch: Option<&str>) -> Vec<Intent> {
+pub fn native_intents(
+    test_id: &str,
+    session: SessionId,
+    branch: Option<&str>,
+    filter: &BrowseFilter,
+) -> Vec<Intent> {
     match test_id {
+        // Refresh reloads the history under the filter the branch popover set, then the status.
+        "toolbar-refresh" => vec![
+            Intent::Run {
+                id: "revisions.load".to_owned(),
+                params: crate::browse_filter::load_params(filter),
+                repo: Some(session.0),
+            },
+            Intent::Run {
+                id: "status.refresh".to_owned(),
+                params: serde_json::json!({}),
+                repo: Some(session.0),
+            },
+        ],
         "toolbar-pull" => vec![Intent::Run {
             id: "remote.fetch".to_owned(),
             params: serde_json::json!({}),
@@ -140,6 +160,10 @@ pub struct ToolbarState {
     pub smart: bool,
     /// The sidebar toggle hid the left panel.
     pub left_hidden: bool,
+    /// The branch part of the grid's filter (the branch popover edits it).
+    pub filter: BrowseFilter,
+    /// The open popover and its search text.
+    pub popover: PopoverState,
 }
 
 /// Draws the toolbar of `session` at the top of `ui`, which must start at the window's top left; also registers the
@@ -169,7 +193,7 @@ pub fn native_toolbar(
         Some(d.label_3),
         "toolbar-repo",
     );
-    let branch_spec = pill(
+    let mut branch_spec = pill(
         "git-branch",
         &info.branch,
         14.0,
@@ -177,6 +201,8 @@ pub fn native_toolbar(
         Some(d.branch_local),
         "toolbar-branch",
     );
+    // While its popover is open the branch pill stays in the pressed look (`.toolbar-pill-pressed`).
+    branch_spec.held = state.popover.open == Some(Which::Branch);
     let at = slots(
         bar.width(),
         button_auto_width(ui, &repo_spec),
@@ -283,7 +309,42 @@ pub fn native_toolbar(
         if id == "toolbar-toggle-left" {
             state.left_hidden = !state.left_hidden;
         }
-        out.extend(native_intents(id, session, info.branch_name.as_deref()));
+        // The pills and the "more" button open their popover (a second press closes it); no command runs.
+        if let Some(which) = popover_of(id) {
+            state.popover.toggle(which);
+            continue;
+        }
+        out.extend(native_intents(
+            id,
+            session,
+            info.branch_name.as_deref(),
+            &state.filter,
+        ));
+    }
+    // 6. The open popover, over everything.
+    let anchors = crate::popovers::Anchors {
+        repo: at.repo,
+        branch: at.branch,
+        more: at.more,
+    };
+    crate::popovers::show_open(
+        ui.ctx(),
+        view,
+        session,
+        &anchors,
+        &mut state.popover,
+        &mut state.filter,
+        out,
+    );
+}
+
+/// The popover a toolbar button opens.
+fn popover_of(test_id: &str) -> Option<Which> {
+    match test_id {
+        "toolbar-repo" => Some(Which::Repo),
+        "toolbar-branch" => Some(Which::Branch),
+        "toolbar-more" => Some(Which::More),
+        _ => None,
     }
 }
 
@@ -538,24 +599,33 @@ mod tests {
             repo: Some(7),
         };
         assert_eq!(
-            native_intents("toolbar-pull", session, Some("main")),
+            native_intents("toolbar-pull", session, Some("main"), &BrowseFilter::default()),
             vec![on_repo("remote.fetch", serde_json::json!({}))]
         );
         assert_eq!(
-            native_intents("toolbar-refresh", session, None),
+            native_intents("toolbar-refresh", session, None, &BrowseFilter::default()),
             vec![
                 on_repo("revisions.load", crate::browse::grid_load_params()),
                 on_repo("status.refresh", serde_json::json!({})),
             ]
         );
+        // Refresh reloads under the filter the branch popover set.
+        let current_only = BrowseFilter {
+            branches: crate::browse_filter::Branches::Current,
+            ..BrowseFilter::default()
+        };
         assert_eq!(
-            native_intents("toolbar-push", session, Some("main")),
+            native_intents("toolbar-refresh", session, None, &current_only)[0],
+            on_repo("revisions.load", crate::browse_filter::load_params(&current_only))
+        );
+        assert_eq!(
+            native_intents("toolbar-push", session, Some("main"), &BrowseFilter::default()),
             vec![on_repo(
                 "remote.push",
                 serde_json::json!({ "remote": "origin", "fromBranch": "main" })
             )]
         );
         // Settings, the pills and the rest open popovers or dialogs of later cards: no command yet.
-        assert!(native_intents("toolbar-settings", session, None).is_empty());
+        assert!(native_intents("toolbar-settings", session, None, &BrowseFilter::default()).is_empty());
     }
 }

@@ -16,6 +16,7 @@ gx-git-model = { path = "../../libs/git-model" }
 gx-repo-model = { path = "../../libs/repo-model" }
 gx-menu-model = { path = "../../libs/menu-model" }
 gx-feature-recent = { path = "../../features/core/recent" }
+gx-feature-hotkeys = { path = "../../features/core/hotkeys" }
 gx-contracts = { path = "../contracts" }
 gx-shell = { path = "../shell" }
 gx-hotkeys-model = { path = "../../libs/hotkeys-model" }

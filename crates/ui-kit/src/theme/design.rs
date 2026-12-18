@@ -62,6 +62,16 @@ pub fn token_rgba(dark: bool, name: &str) -> Option<super::Rgba> {
     parse_css_color(text)
 }
 
+/// The colour of a `--shadow-N` token (`0 16px 44px rgba(20, 20, 22, 0.22)`): the part from `rgba(` on. The skin's own
+/// `--c-shadow` (popovers) is this colour in both themes. `None` when the token is absent or has no colour.
+pub fn token_shadow_rgba(dark: bool, name: &str) -> Option<super::Rgba> {
+    let table = if dark { DARK } else { LIGHT };
+    let (_, text) = table.iter().find(|(k, _)| *k == name)?;
+    // 1. The colour starts at `rgba(`; the offsets and blur before it are not needed here.
+    let start = text.find("rgba(")?;
+    parse_css_color(&text[start..])
+}
+
 /// A colour as CSS writes it (straight alpha) as an egui colour. egui's shader blends `src + dst * (1 - a)` on sRGB values,
 /// which is CSS compositing only when the colour is premultiplied in sRGB space too; `Color32::from_rgba_unmultiplied` and
 /// `from_white_alpha` premultiply in linear space and overflow to opaque white for light translucent colours.
@@ -204,6 +214,19 @@ pub fn apply(ctx: &egui::Context, dark: bool) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// `skins/mac.css` `--c-shadow`: `rgba(20, 20, 22, 0.22)` in the light theme, `rgba(0, 0, 0, 0.55)` in the dark one; the
+    /// `--shadow-3` token carries the same colour.
+    #[test]
+    fn the_popover_shadow_colour_is_read_from_the_shadow_token() {
+        let light = token_shadow_rgba(false, "shadow-3").unwrap();
+        assert_eq!((light.r, light.g, light.b), (20, 20, 22));
+        assert!((light.a - 0.22).abs() < 1e-6);
+        let dark = token_shadow_rgba(true, "shadow-3").unwrap();
+        assert_eq!((dark.r, dark.g, dark.b), (0, 0, 0));
+        assert!((dark.a - 0.55).abs() < 1e-6);
+        assert!(token_shadow_rgba(false, "content").is_none());
+    }
 
     /// The snapshot, read from the repository (the spec).
     fn snapshot() -> String {

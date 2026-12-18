@@ -110,5 +110,39 @@ fn photograph_the_reference_states() {
     } else {
         forget("007-browse-worktree-row");
     }
+
+    // 009..033 start from the state the reference was in after 008: the first row (the stash) selected, the File tree tab open.
+    // The pictures below are the popovers; the other toolbar states (dialogs, menus) are later cards and get no picture.
+    if app.has_id("tab-tree").unwrap() {
+        app.click_id_with_label("row-commit", &labels[0]).unwrap();
+        app.click_id("tab-tree").unwrap();
+        for (opener, popover, ids) in [
+            (
+                "toolbar-repo",
+                "repo-popover",
+                &["010-toolbar-toolbar-repo", "032-toolbar-toolbar-repo"][..],
+            ),
+            (
+                "toolbar-branch",
+                "branch-popover",
+                &["011-toolbar-toolbar-branch", "026-toolbar-toolbar-branch"][..],
+            ),
+            ("toolbar-more", "more-menu", &["025-toolbar-toolbar-more"][..]),
+        ] {
+            app.click_id(opener).unwrap();
+            if app.has_id(popover).unwrap() {
+                for id in ids {
+                    capture(&mut app, id);
+                }
+            } else {
+                for id in ids {
+                    forget(id);
+                }
+            }
+            // Escape closes it; the next opener starts from the closed state.
+            app.key("Escape", false, false, false).unwrap();
+            app.wait_settled().unwrap();
+        }
+    }
     assert!(app.quit().unwrap());
 }

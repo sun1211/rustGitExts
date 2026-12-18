@@ -93,6 +93,26 @@ const ICONS: &[(&str, &str)] = &[
         include_str!("../../../assets/icons/file-status-renamed.svg"),
     ),
     ("minus", include_str!("../../../assets/icons/minus.svg")),
+    (
+        "branch-create",
+        include_str!("../../../assets/icons/branch-create.svg"),
+    ),
+    (
+        "branch-checkout",
+        include_str!("../../../assets/icons/branch-checkout.svg"),
+    ),
+    (
+        "command-log",
+        include_str!("../../../assets/icons/command-log.svg"),
+    ),
+    ("console", include_str!("../../../assets/icons/console.svg")),
+    ("check-bold", include_str!("../../../assets/icons/check-bold.svg")),
+    (
+        "key-command",
+        include_str!("../../../assets/icons/key-command.svg"),
+    ),
+    ("key-option", include_str!("../../../assets/icons/key-option.svg")),
+    ("key-shift", include_str!("../../../assets/icons/key-shift.svg")),
     ("file-tree", include_str!("../../../assets/icons/file-tree.svg")),
     (
         "show-entire-file",

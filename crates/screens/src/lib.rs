@@ -4,6 +4,7 @@
 use serde_json::Value;
 
 pub mod browse;
+pub mod browse_filter;
 pub mod dashboard;
 pub mod diff_model;
 pub mod diff_tab;
@@ -17,6 +18,7 @@ pub mod lower_pane;
 pub mod menu;
 pub mod native_toolbar;
 pub mod native_window;
+pub mod popovers;
 pub mod revision_grid;
 pub mod sidebar_model;
 pub mod toolbar;

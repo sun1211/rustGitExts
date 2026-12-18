@@ -82,6 +82,24 @@ pub fn button_colors(
     ButtonColors { fill, stroke, text }
 }
 
+/// Width of the ring around a focused search field (`box-shadow: 0 0 0 3px var(--c-focus)`).
+pub const FOCUS_RING_WIDTH: f32 = 3.0;
+
+/// The border and the ring of a focused search field (`.ui-search:focus-within`).
+pub fn search_focus_colors(d: &Design) -> (Color32, Color32) {
+    (d.accent, d.focus)
+}
+
+/// The colours of a button whose popover is open (`mac.css` `.branch-pill.toolbar-pill-pressed`): the control fill and the
+/// strong border, the ordinary ink; the pointer's hover and press layers do not apply.
+pub fn held_colors(d: &Design) -> ButtonColors {
+    ButtonColors {
+        fill: d.control,
+        stroke: d.separator_strong,
+        text: d.label,
+    }
+}
+
 /// The shadow under a button: `--shadow-1` (`0 1px 2px rgba(20,20,22,.08)`) for the white buttons, an accent glow for the
 /// primary one, none for a ghost. Measured on the reference toolbar: white buttons shade 1 px above and 3 px below, the
 /// primary one 2 px above and 4 px below.
@@ -147,6 +165,8 @@ pub struct NativeButton<'a> {
     /// A count drawn as a pill after the label (the Commit button's changed-files count).
     pub badge: Option<u32>,
     pub enabled: bool,
+    /// The button's popover is open (`.toolbar-pill-pressed`): white with the strong border, whatever the pointer does.
+    pub held: bool,
     pub test_id: Option<&'a str>,
 }
 
@@ -167,6 +187,7 @@ impl Default for NativeButton<'_> {
             icon_color: None,
             badge: None,
             enabled: true,
+            held: false,
             test_id: None,
         }
     }
@@ -285,16 +306,21 @@ fn paint_button(ui: &mut Ui, rect: Rect, response: &Response, spec: &NativeButto
         return;
     }
     let content = measure(ui, spec);
-    let colors = button_colors(
-        &d,
-        ui.visuals().dark_mode,
-        spec.tone,
-        response.hovered(),
-        response.is_pointer_button_down_on(),
-        spec.enabled,
-    );
+    // 1. An open popover holds its button in the pressed look; otherwise hover and press decide.
+    let colors = if spec.held {
+        held_colors(&d)
+    } else {
+        button_colors(
+            &d,
+            ui.visuals().dark_mode,
+            spec.tone,
+            response.hovered(),
+            response.is_pointer_button_down_on(),
+            spec.enabled,
+        )
+    };
     let radius = CornerRadius::same(RADIUS_CONTROL);
-    // 1. Shadow, fill, border.
+    // 2. Shadow, fill, border.
     if let Some(shadow) = button_shadow(&d, spec.tone) {
         ui.painter().add(shadow.as_shape(rect, radius));
     }
@@ -307,7 +333,7 @@ fn paint_button(ui: &mut Ui, rect: Rect, response: &Response, spec: &NativeButto
             egui::StrokeKind::Inside,
         );
     }
-    // 2. Content: icon, label, trailing icon, badge, left to right.
+    // 3. Content: icon, label, trailing icon, badge, left to right.
     let mut x = content_origin(rect, content.width, spec.align);
     let cy = rect.center().y;
     if let Some(icon) = spec.icon {
@@ -603,12 +629,47 @@ pub fn search_input(
     search_input_sized(ui, text, hint, Vec2::new(width, 26.0), test_id)
 }
 
+/// Where the borderless edit sits inside a search field: its left inset (after the icon), its right inset and its height,
+/// centred vertically.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct EditBox {
+    pub left: f32,
+    pub right: f32,
+    pub height: f32,
+}
+
+/// The toolbar's and the left panel's field: the edit starts 30 px in, ends 8 px short and is 18 px high.
+pub const EDIT_DEFAULT: EditBox = EditBox {
+    left: 30.0,
+    right: 8.0,
+    height: 18.0,
+};
+
+/// The branch popover's field (`010`/`011` dumps: a 208 x 22 field holds a 171 x 20 input 28 px in and 1 px down).
+pub const EDIT_POPOVER: EditBox = EditBox {
+    left: 28.0,
+    right: 9.0,
+    height: 20.0,
+};
+
 /// [`search_input`] with an explicit size (the left panel's filter is 24 px high, `.left-panel-filter`).
 pub fn search_input_sized(
     ui: &mut Ui,
     text: &mut String,
     hint: &str,
     size: Vec2,
+    test_id: Option<&str>,
+) -> Response {
+    search_input_boxed(ui, text, hint, size, EDIT_DEFAULT, test_id)
+}
+
+/// [`search_input_sized`] with the edit's own box.
+pub fn search_input_boxed(
+    ui: &mut Ui,
+    text: &mut String,
+    hint: &str,
+    size: Vec2,
+    edit: EditBox,
     test_id: Option<&str>,
 ) -> Response {
     let d = Design::of(ui.visuals().dark_mode);
@@ -629,10 +690,10 @@ pub fn search_input_sized(
     if let Some(image) = icons::image("search", 12.0, d.label_3) {
         image.paint_at(ui, icon_rect);
     }
-    // 2. The borderless edit fills the rest: x = frame + 30, 18 px high, centred.
+    // 2. The borderless edit fills the rest, centred vertically.
     let edit_rect = Rect::from_min_size(
-        egui::pos2(rect.min.x + 30.0, rect.center().y - 9.0),
-        Vec2::new(rect.width() - 38.0, 18.0),
+        egui::pos2(rect.min.x + edit.left, rect.center().y - edit.height / 2.0),
+        Vec2::new(rect.width() - edit.left - edit.right, edit.height),
     );
     let edit = egui::TextEdit::singleline(text)
         .frame(false)
@@ -644,6 +705,22 @@ pub fn search_input_sized(
     let mut child = ui.new_child(egui::UiBuilder::new().max_rect(edit_rect));
     let response = child.add_sized(edit_rect.size(), edit);
     tag(ui.ctx(), &response, test_id);
+    // 3. With the keyboard in it the field shows the accent border and a ring outside (`.ui-search:focus-within`).
+    if response.has_focus() {
+        let (border, ring) = search_focus_colors(&d);
+        ui.painter().rect_stroke(
+            rect,
+            CornerRadius::same(RADIUS_CONTROL + FOCUS_RING_WIDTH as u8),
+            Stroke::new(FOCUS_RING_WIDTH, ring),
+            egui::StrokeKind::Outside,
+        );
+        ui.painter().rect_stroke(
+            rect,
+            CornerRadius::same(RADIUS_CONTROL),
+            Stroke::new(1.0_f32, border),
+            egui::StrokeKind::Inside,
+        );
+    }
     response
 }
 
@@ -653,6 +730,34 @@ mod tests {
 
     fn light() -> Design {
         Design::of(false)
+    }
+
+    /// Dump `011` / `012`, `skins/mac.css` `.ui-search:focus-within`: a focused search field has the accent border (9,105,218) and a
+    /// 3 px ring of `--focus` (probes: ring (144,187,238) over white).
+    #[test]
+    fn a_focused_search_field_has_the_accent_border_and_the_focus_ring() {
+        let d = light();
+        let (border, ring_colour) = search_focus_colors(&d);
+        assert_eq!(border, Color32::from_rgb(9, 105, 218));
+        assert_eq!(ring_colour, d.focus);
+        // The picture's ring is (144,187,238); 255 x 0.55 + 105 x 0.45 = 187.5, which `over` rounds to 188 and the browser to 187.
+        let ring = token_rgba(false, "focus")
+            .map(|t| over(Color32::WHITE, t))
+            .unwrap();
+        for (got, want) in [ring.r(), ring.g(), ring.b()].into_iter().zip([144_u8, 187, 238]) {
+            assert!(got.abs_diff(want) <= 1, "ring channel {got} vs {want}");
+        }
+        assert_eq!(FOCUS_RING_WIDTH, 3.0);
+    }
+
+    /// Dump `011` / `mac.css` `.branch-pill.toolbar-pill-pressed`: while its popover is open the pill is white with the
+    /// strong border (probes (282,26) = 255 and (278,26) = (209,217,224)).
+    #[test]
+    fn a_held_pill_is_white_with_the_strong_border() {
+        let c = held_colors(&light());
+        assert_eq!(c.fill, Color32::WHITE);
+        assert_eq!(c.stroke, Color32::from_rgb(0xd1, 0xd9, 0xe0));
+        assert_eq!(c.text, light().label);
     }
 
     /// Spec (design `.btn`): a default button is white with the strong separator border and `label` ink.

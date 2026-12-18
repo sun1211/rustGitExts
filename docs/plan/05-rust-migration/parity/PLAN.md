@@ -92,7 +92,27 @@ Numbers are `x,y w×h` from `electron-native/003-…layout.json` (window content
   RECENT REPOSITORIES + `dashboard-search` 61,145 897×26 + `dashboard-list`; right column GET STARTED with `dashboard-open`
   1019,147 200×32, `dashboard-clone` 187, `dashboard-create` 227; PINNED with star empty state; vertical divider at x=988.
 
-### Later (NOT STARTED in this round): states 008 context menu, 009-033 toolbar popovers, 034 find bar, 035-042 native menu dialogs,
+### UI-S6 · Toolbar popovers: repository, branch, "more" (states 010/032, 011/026, 025)
+- **Evidence:** the pills and the "…" button open nothing (STATUS UI-S1). Spec: `repo-popover.tsx`, `branch-popover.tsx`, `more-menu.tsx`,
+  `packages/ui-dom/src/popover.tsx` (`placePopover`), `skins/mac.css` `.ui-popover`, `mac.css` `.popover-menu-*`.
+- **Expected (dumps `010`, `011`, `025`, window coordinates):** popover = fill `--content` at 94 %, 1 px `--separator` border, radius 10,
+  padding 8, shadow `0 10px 30px` of `rgba(20,20,22,.22)`, 4 px under its anchor, left edge on the anchor's, slid 8 px inside the window.
+  `repo-popover` 135,45 240×77 (item 144,54 222×24; rule; `repo-popover-dashboard` 144,89 222×24 with "⇧⌘D"); `branch-popover` 278,45 230×297
+  (`branch-popover-filter` input 317,57 171×20 focused; items 287,84 / 108 212×24; New Branch… 143, Checkout… 167; scope rows 202 / 226 / 250;
+  Show reflog 285, Show only first parent 309); `more-menu` 1092,46 180×90 (rows 55 / 79 / 103, 162×24). Rows: 24 px high, 8 px side padding,
+  8 px gap, 15 px check column, 12.5 px label, 11 px `--label-3` shortcut right-aligned, hover = `--selection` fill with white text;
+  rule = 1 px, 5 px above and below, 2 px side inset.
+- **Behaviour (spec):** the repo pill lists the open repository (checked), up to 5 other recents (a click opens it), "Open Dashboard…" goes to the
+  dashboard; the branch pill lists local branches sorted, the current one checked, the field filters them, a click on another checks it out; the
+  scope rows, "Show reflog" and "Show only first parent" are the grid's filter (`to-revision-filter.ts`); Escape or a press outside closes;
+  the pill looks pressed while its popover is open.
+- **Tests (first):** kit geometry (popover size from its rows equals 240×77 / 230×297 / 180×90; placement left/top/slide), row model tests,
+  e2e `layout` rectangles of every id above against the dumps, behaviour tests on the demo repository (branches listed, checkout, filter
+  narrows the list, Escape closes, open recent), break-its on padding / row height / gap.
+- **Done when:** the three popovers' rectangles equal the dumps in the live app, pictures `010/011/025` are captured and compared.
+- **Not in this card (needs P6/P7 dialogs):** "New Branch…", "Checkout…", "Stash…", "Command Log" open their dialogs.
+
+### Later (NOT STARTED in this round): states 008 row context menu (the menu itself is native and not in the picture), 009-033 other toolbar states, 034 find bar, 035-042 native menu dialogs,
 the dark theme, native macOS menu bar and sheets (P8-04), every dialog of P6/P7.
 
 ## 4. Status

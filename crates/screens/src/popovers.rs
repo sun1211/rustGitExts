@@ -1,0 +1,667 @@
+//! The toolbar's popovers: what the repository, branch and "more" popovers list, and what choosing a row does (spec
+//! `repo-popover.tsx`, `branch-popover.tsx`, `more-menu.tsx`, `to-revision-filter.ts`). The drawing is the kit's `popover_menu`.
+
+use egui::Rect;
+use gx_contracts::RepoSessionInfo;
+use gx_feature_hotkeys::HotkeyState;
+use gx_feature_recent::RecentState;
+use gx_feature_refs::RefsState;
+use gx_feature_status::StatusState;
+use gx_hotkeys_model::{find_binding, format_binding, HotkeyCommand, HotkeyPlatform, HotkeyScope};
+use gx_kernel::{ReadView, SessionId};
+use gx_ui_kit::widgets::popover_menu::{self, Entry, Lead, Row, SearchSlot};
+
+use crate::browse_filter::{load_params, Branches, BrowseFilter};
+use crate::Intent;
+
+/// The popover's width per kind (`width={240}`, `230`, `180`).
+pub const REPO_WIDTH: f32 = 240.0;
+pub const BRANCH_WIDTH: f32 = 230.0;
+pub const MORE_WIDTH: f32 = 180.0;
+/// The repository popover lists the open repository and at most this many other recent ones.
+const OTHER_RECENTS: usize = 5;
+
+/// Which popover is open.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Which {
+    Repo,
+    Branch,
+    More,
+}
+
+/// UI-only state of the popovers.
+#[derive(Clone, Debug, Default)]
+pub struct PopoverState {
+    pub open: Option<Which>,
+    /// The branch list's search text; it is forgotten when the popover closes.
+    pub query: String,
+    /// True until the first frame of a newly opened popover was drawn (its first field takes the keyboard then).
+    pub opening: bool,
+}
+
+impl PopoverState {
+    /// A press on the popover's button: opens it, or closes it when it is the open one. Opening starts with an empty search
+    /// and the keyboard on the first field.
+    pub fn toggle(&mut self, which: Which) {
+        if self.open == Some(which) {
+            self.close();
+        } else {
+            self.open = Some(which);
+            self.query.clear();
+            self.opening = true;
+        }
+    }
+
+    /// Closes the popover and forgets its search text.
+    pub fn close(&mut self) {
+        self.open = None;
+        self.query.clear();
+    }
+}
+
+/// Where the three buttons that open a popover are.
+#[derive(Clone, Copy, Debug)]
+pub struct Anchors {
+    pub repo: Rect,
+    pub branch: Rect,
+    pub more: Rect,
+}
+
+/// The shortcut texts the rows show ("⇧⌘D"); `None` when the command is unbound.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Shortcuts {
+    pub dashboard: Option<String>,
+    pub new_branch: Option<String>,
+    pub checkout: Option<String>,
+}
+
+/// The shortcut of a command in the mac glyph style (this popover only exists in the mac skin), or `None` when unbound.
+fn shortcut_text(keymap: &[gx_hotkeys_model::HotkeyDefinition], command: HotkeyCommand) -> Option<String> {
+    find_binding(keymap, HotkeyScope::Browse, command).map(|b| format_binding(b, HotkeyPlatform::Mac))
+}
+
+/// What a row does.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Action {
+    OpenRepository(String),
+    OpenDashboard,
+    Checkout(String),
+    Scope(Branches),
+    ToggleReflog,
+    ToggleFirstParent,
+    /// Opens a dialog of a later card (new branch, checkout, stash, command log) or a program (terminal).
+    NotYet,
+}
+
+/// The last folder name of a repository path.
+fn base_name(path: &str) -> &str {
+    path.trim_end_matches(['/', '\\'])
+        .rsplit(['/', '\\'])
+        .next()
+        .unwrap_or(path)
+}
+
+/// The other recent repositories shown under the open one: the open one is left out, at most five remain.
+pub fn other_recents(recents: &[String], current_path: &str) -> Vec<String> {
+    recents
+        .iter()
+        .filter(|path| path.as_str() != current_path)
+        .take(OTHER_RECENTS)
+        .cloned()
+        .collect()
+}
+
+/// The repository popover: the open repository (checked), the other recents, a rule, "Open Dashboard…".
+pub fn repo_entries(current_path: &str, others: &[String], shortcuts: &Shortcuts) -> Vec<Entry> {
+    let mut entries = vec![Entry::Row(Row {
+        id: "repo:current".to_owned(),
+        test_id: "repo-popover-item",
+        label: base_name(current_path).to_owned(),
+        lead: Lead::Check(true),
+        shortcut: None,
+    })];
+    for path in others {
+        entries.push(Entry::Row(Row {
+            id: format!("repo:{path}"),
+            test_id: "repo-popover-item",
+            label: base_name(path).to_owned(),
+            lead: Lead::Check(false),
+            shortcut: None,
+        }));
+    }
+    entries.push(Entry::Rule);
+    entries.push(Entry::Row(Row {
+        id: "dashboard".to_owned(),
+        test_id: "repo-popover-dashboard",
+        label: "Open Dashboard…".to_owned(),
+        lead: Lead::Icon("repo-open"),
+        shortcut: shortcuts.dashboard.clone(),
+    }));
+    entries
+}
+
+/// The branches that match the search: case-insensitive substring of the trimmed text; an empty text keeps all (`filterNames`).
+pub fn filter_branches<'a>(names: &'a [String], query: &str) -> Vec<&'a String> {
+    let needle = query.trim().to_lowercase();
+    names
+        .iter()
+        .filter(|name| needle.is_empty() || name.to_lowercase().contains(&needle))
+        .collect()
+}
+
+fn row(id: &str, test_id: &'static str, label: &str, lead: Lead, shortcut: Option<String>) -> Entry {
+    Entry::Row(Row {
+        id: id.to_owned(),
+        test_id,
+        label: label.to_owned(),
+        lead,
+        shortcut,
+    })
+}
+
+/// The branch popover: search, the matching local branches (the current one checked), New Branch… and Checkout…, the three
+/// scopes (and the branch-name field while "Filtered branches" is on), then Show reflog and Show only first parent.
+pub fn branch_entries(
+    names: &[String],
+    current: Option<&str>,
+    query: &str,
+    filter: &BrowseFilter,
+    shortcuts: &Shortcuts,
+) -> Vec<Entry> {
+    let mut entries = vec![Entry::Search(0)];
+    for name in filter_branches(names, query) {
+        let lead = Lead::Check(Some(name.as_str()) == current);
+        entries.push(row(
+            &format!("branch:{name}"),
+            "branch-popover-item",
+            name,
+            lead,
+            None,
+        ));
+    }
+    entries.push(Entry::Rule);
+    entries.push(row(
+        "new-branch",
+        "branch-popover-new",
+        "New Branch…",
+        Lead::Icon("branch-create"),
+        shortcuts.new_branch.clone(),
+    ));
+    entries.push(row(
+        "checkout",
+        "branch-popover-checkout",
+        "Checkout…",
+        Lead::Icon("branch-checkout"),
+        shortcuts.checkout.clone(),
+    ));
+    entries.push(Entry::Rule);
+    let scope = |scope: Branches, id: &str, test_id: &'static str, label: &str| {
+        row(id, test_id, label, Lead::Check(filter.branches == scope), None)
+    };
+    entries.push(scope(
+        Branches::All,
+        "scope:all",
+        "branch-popover-scope-all",
+        "All branches",
+    ));
+    entries.push(scope(
+        Branches::Current,
+        "scope:current",
+        "branch-popover-scope-current",
+        "Current branch only",
+    ));
+    entries.push(scope(
+        Branches::Filtered,
+        "scope:filtered",
+        "branch-popover-scope-filtered",
+        "Filtered branches",
+    ));
+    // The branch-name field only exists while the scope is "Filtered branches".
+    if filter.branches == Branches::Filtered {
+        entries.push(Entry::Search(1));
+    }
+    entries.push(Entry::Rule);
+    entries.push(row(
+        "reflog",
+        "branch-popover-reflog",
+        "Show reflog",
+        Lead::Check(filter.show_reflog),
+        None,
+    ));
+    entries.push(row(
+        "first-parent",
+        "branch-popover-first-parent",
+        "Show only first parent",
+        Lead::Check(filter.first_parent_only),
+        None,
+    ));
+    entries
+}
+
+/// The "more" popover: the actions the toolbar has no room for.
+pub fn more_entries() -> Vec<Entry> {
+    vec![
+        row(
+            "more:stash",
+            "more-menu-stash",
+            "Stash…",
+            Lead::Icon("stash"),
+            None,
+        ),
+        row(
+            "more:terminal",
+            "more-menu-terminal",
+            "Open in Terminal",
+            Lead::Icon("console"),
+            None,
+        ),
+        row(
+            "more:command-log",
+            "more-menu-command-log",
+            "Command Log",
+            Lead::Icon("command-log"),
+            None,
+        ),
+    ]
+}
+
+/// What the row with this id does in the popover `which`.
+pub fn action_of(id: &str) -> Action {
+    if id == "repo:current" {
+        // The open repository is already open: choosing it only closes the popover.
+        return Action::NotYet;
+    }
+    if let Some(path) = id.strip_prefix("repo:") {
+        return Action::OpenRepository(path.to_owned());
+    }
+    if let Some(name) = id.strip_prefix("branch:") {
+        return Action::Checkout(name.to_owned());
+    }
+    match id {
+        "dashboard" => Action::OpenDashboard,
+        "scope:all" => Action::Scope(Branches::All),
+        "scope:current" => Action::Scope(Branches::Current),
+        "scope:filtered" => Action::Scope(Branches::Filtered),
+        "reflog" => Action::ToggleReflog,
+        "first-parent" => Action::ToggleFirstParent,
+        _ => Action::NotYet,
+    }
+}
+
+/// What applying an action changes: the intents to run and whether the popover closes.
+#[derive(Debug, Default, PartialEq)]
+pub struct Applied {
+    pub intents: Vec<Intent>,
+    pub close: bool,
+}
+
+/// Applies `action`: a filter row edits `filter` and reloads the history (the popover stays open, as `setFilter` leaves it);
+/// every other row closes the popover.
+pub fn apply(
+    action: &Action,
+    session: u64,
+    current_branch: Option<&str>,
+    filter: &mut BrowseFilter,
+) -> Applied {
+    let on_repo = |id: &str, params: serde_json::Value| Intent::Run {
+        id: id.to_owned(),
+        params,
+        repo: Some(session),
+    };
+    let reload = |filter: &BrowseFilter| on_repo("revisions.load", load_params(filter));
+    match action {
+        Action::OpenRepository(path) => Applied {
+            intents: vec![Intent::run("workspace.open", serde_json::json!({ "path": path }))],
+            close: true,
+        },
+        Action::OpenDashboard => Applied {
+            // Closing the session shows the Dashboard (the left panel's tab close does the same).
+            intents: vec![on_repo("workspace.close", serde_json::Value::Null)],
+            close: true,
+        },
+        Action::Checkout(name) => Applied {
+            // Choosing the checked-out branch only closes the popover.
+            intents: if Some(name.as_str()) == current_branch {
+                Vec::new()
+            } else {
+                vec![on_repo(
+                    "branches.checkoutBranch",
+                    serde_json::json!({ "name": name }),
+                )]
+            },
+            close: true,
+        },
+        Action::Scope(scope) => {
+            filter.branches = *scope;
+            Applied {
+                intents: vec![reload(filter)],
+                close: false,
+            }
+        }
+        Action::ToggleReflog => {
+            filter.show_reflog = !filter.show_reflog;
+            Applied {
+                intents: vec![reload(filter)],
+                close: false,
+            }
+        }
+        Action::ToggleFirstParent => {
+            filter.first_parent_only = !filter.first_parent_only;
+            Applied {
+                intents: vec![reload(filter)],
+                close: false,
+            }
+        }
+        Action::NotYet => Applied {
+            intents: Vec::new(),
+            close: true,
+        },
+    }
+}
+
+/// Draws the open popover (if any) and applies what was chosen in it.
+pub fn show_open(
+    ctx: &egui::Context,
+    view: &ReadView<'_>,
+    session: SessionId,
+    anchors: &Anchors,
+    popover: &mut PopoverState,
+    filter: &mut BrowseFilter,
+    out: &mut Vec<Intent>,
+) {
+    // 1. Nothing open, nothing drawn.
+    let Some(which) = popover.open else {
+        return;
+    };
+    // 2. What the popover lists, from the kernel's state.
+    let current_path = view
+        .session::<RepoSessionInfo>(session)
+        .map(|info| info.working_dir.clone())
+        .unwrap_or_default();
+    let current_branch = view
+        .session::<StatusState>(session)
+        .and_then(|s| s.branch().map(str::to_owned));
+    let keymap = view
+        .slice::<HotkeyState>()
+        .map(HotkeyState::keymap)
+        .unwrap_or_default();
+    let shortcuts = Shortcuts {
+        dashboard: shortcut_text(&keymap, HotkeyCommand::ShowDashboard),
+        new_branch: shortcut_text(&keymap, HotkeyCommand::NewBranch),
+        checkout: shortcut_text(&keymap, HotkeyCommand::CheckoutBranch),
+    };
+    let (entries, anchor, width, id) = match which {
+        Which::Repo => {
+            let recents: Vec<String> = view
+                .slice::<RecentState>()
+                .map(|r| r.all().into_iter().map(|e| e.path).collect())
+                .unwrap_or_default();
+            let others = other_recents(&recents, &current_path);
+            (
+                repo_entries(&current_path, &others, &shortcuts),
+                anchors.repo,
+                REPO_WIDTH,
+                "repo-popover",
+            )
+        }
+        Which::Branch => {
+            let mut names: Vec<String> = view
+                .session::<RefsState>(session)
+                .map(|r| r.branches().iter().map(|b| b.name.clone()).collect())
+                .unwrap_or_default();
+            names.sort();
+            let entries = branch_entries(
+                &names,
+                current_branch.as_deref(),
+                &popover.query,
+                filter,
+                &shortcuts,
+            );
+            (entries, anchors.branch, BRANCH_WIDTH, "branch-popover")
+        }
+        Which::More => (more_entries(), anchors.more, MORE_WIDTH, "more-menu"),
+    };
+    // 3. Draw it; the two search fields edit the popover's query and the filter's branch name.
+    let before = filter.branch_filter.clone();
+    let outcome = {
+        let mut slots = [
+            SearchSlot {
+                text: &mut popover.query,
+                hint: "Search branches…",
+                test_id: "branch-popover-filter",
+            },
+            SearchSlot {
+                text: &mut filter.branch_filter,
+                hint: "Branch filter",
+                test_id: "branch-popover-branch-filter",
+            },
+        ];
+        popover_menu::show(ctx, id, anchor, width, &entries, &mut slots, popover.opening)
+    };
+    popover.opening = false;
+    // 4. Typing in the branch-name field reloads the history when that scope is on.
+    if filter.branch_filter != before && filter.branches == Branches::Filtered {
+        out.push(Intent::Run {
+            id: "revisions.load".to_owned(),
+            params: load_params(filter),
+            repo: Some(session.0),
+        });
+    }
+    // 5. A chosen row acts; Escape or a press outside closes.
+    let mut close = outcome.close;
+    if let Some(row) = outcome.chosen {
+        let applied = apply(&action_of(&row), session.0, current_branch.as_deref(), filter);
+        out.extend(applied.intents);
+        close |= applied.close;
+    }
+    if close {
+        popover.close();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn labels(entries: &[Entry]) -> Vec<String> {
+        entries
+            .iter()
+            .map(|e| match e {
+                Entry::Row(r) => r.label.clone(),
+                Entry::Rule => "-".to_owned(),
+                Entry::Search(n) => format!("search{n}"),
+            })
+            .collect()
+    }
+
+    fn shortcuts() -> Shortcuts {
+        Shortcuts {
+            dashboard: Some("⇧⌘D".to_owned()),
+            new_branch: Some("⇧⌘B".to_owned()),
+            checkout: Some("⌥⌘B".to_owned()),
+        }
+    }
+
+    /// Dump `010`: the open repository (checked) then a rule then "Open Dashboard…" with its shortcut.
+    #[test]
+    fn the_repository_popover_lists_the_open_repo_a_rule_and_the_dashboard() {
+        let entries = repo_entries("/home/me/demo-repo", &[], &shortcuts());
+        assert_eq!(labels(&entries), ["demo-repo", "-", "Open Dashboard…"]);
+        let Entry::Row(first) = &entries[0] else {
+            panic!("a row")
+        };
+        assert_eq!(first.lead, Lead::Check(true));
+        let Entry::Row(last) = &entries[2] else {
+            panic!("a row")
+        };
+        assert_eq!(last.shortcut.as_deref(), Some("⇧⌘D"));
+    }
+
+    /// Spec `repo-popover.tsx`: the open repository is left out of the others and at most five remain, in the given order.
+    #[test]
+    fn at_most_five_other_recents_follow_the_open_repository() {
+        let recents: Vec<String> = ["/r/a", "/r/b", "/r/c", "/r/d", "/r/e", "/r/f", "/r/g"]
+            .iter()
+            .map(|s| (*s).to_owned())
+            .collect();
+        let others = other_recents(&recents, "/r/c");
+        assert_eq!(others, ["/r/a", "/r/b", "/r/d", "/r/e", "/r/f"]);
+        let entries = repo_entries("/r/c", &others, &shortcuts());
+        assert_eq!(
+            labels(&entries),
+            ["c", "a", "b", "d", "e", "f", "-", "Open Dashboard…"]
+        );
+    }
+
+    /// Dump `011` (demo repository): search, `feature/login`, `main` (checked), rule, New Branch…, Checkout…, rule, the three
+    /// scopes with "All branches" checked, rule, Show reflog, Show only first parent.
+    #[test]
+    fn the_branch_popover_lists_what_the_dump_shows() {
+        let names = vec!["main".to_owned(), "feature/login".to_owned()];
+        let mut sorted = names.clone();
+        sorted.sort();
+        let entries = branch_entries(&sorted, Some("main"), "", &BrowseFilter::default(), &shortcuts());
+        assert_eq!(
+            labels(&entries),
+            [
+                "search0",
+                "feature/login",
+                "main",
+                "-",
+                "New Branch…",
+                "Checkout…",
+                "-",
+                "All branches",
+                "Current branch only",
+                "Filtered branches",
+                "-",
+                "Show reflog",
+                "Show only first parent"
+            ]
+        );
+        let checks: Vec<bool> = entries
+            .iter()
+            .filter_map(|e| match e {
+                Entry::Row(r) => Some(r.lead == Lead::Check(true)),
+                _ => None,
+            })
+            .collect();
+        // main and All branches are checked; nothing else is.
+        assert_eq!(
+            checks,
+            [false, true, false, false, true, false, false, false, false]
+        );
+    }
+
+    /// Spec `filterNames`: the text is trimmed and matched without regard to case as a substring.
+    #[test]
+    fn the_search_keeps_branches_containing_the_trimmed_text() {
+        let names = vec!["feature/login".to_owned(), "main".to_owned()];
+        assert_eq!(filter_branches(&names, "  LOG "), [&"feature/login".to_owned()]);
+        assert_eq!(filter_branches(&names, "").len(), 2);
+        assert!(filter_branches(&names, "zzz").is_empty());
+    }
+
+    /// Spec `renderBranchFilterField`: the branch-name field follows the scope rows only while "Filtered branches" is on.
+    #[test]
+    fn the_branch_name_field_exists_only_for_the_filtered_scope() {
+        let names = vec!["main".to_owned()];
+        let off = branch_entries(&names, Some("main"), "", &BrowseFilter::default(), &shortcuts());
+        assert!(!off.contains(&Entry::Search(1)));
+        let on = branch_entries(
+            &names,
+            Some("main"),
+            "",
+            &BrowseFilter {
+                branches: Branches::Filtered,
+                ..BrowseFilter::default()
+            },
+            &shortcuts(),
+        );
+        assert!(on.contains(&Entry::Search(1)));
+    }
+
+    /// Dump `025`: Stash…, Open in Terminal, Command Log.
+    #[test]
+    fn the_more_popover_lists_three_actions() {
+        assert_eq!(
+            labels(&more_entries()),
+            ["Stash…", "Open in Terminal", "Command Log"]
+        );
+    }
+
+    /// Spec: choosing another recent opens it; "Open Dashboard…" closes the session; the open repo only closes the popover.
+    #[test]
+    fn repository_rows_open_a_repository_or_the_dashboard() {
+        let mut filter = BrowseFilter::default();
+        let opened = apply(&action_of("repo:/r/a"), 4, Some("main"), &mut filter);
+        assert_eq!(
+            opened,
+            Applied {
+                intents: vec![Intent::run(
+                    "workspace.open",
+                    serde_json::json!({ "path": "/r/a" })
+                )],
+                close: true
+            }
+        );
+        let dashboard = apply(&action_of("dashboard"), 4, Some("main"), &mut filter);
+        assert_eq!(
+            dashboard.intents,
+            vec![Intent::Run {
+                id: "workspace.close".into(),
+                params: serde_json::Value::Null,
+                repo: Some(4)
+            }]
+        );
+        assert_eq!(
+            apply(&action_of("repo:current"), 4, None, &mut filter),
+            Applied {
+                intents: vec![],
+                close: true
+            }
+        );
+    }
+
+    /// Spec `choose`: another branch is checked out; the checked-out one only closes the popover.
+    #[test]
+    fn choosing_a_branch_checks_it_out_unless_it_is_the_current_one() {
+        let mut filter = BrowseFilter::default();
+        let other = apply(&action_of("branch:feature/login"), 4, Some("main"), &mut filter);
+        assert_eq!(
+            other.intents,
+            vec![Intent::Run {
+                id: "branches.checkoutBranch".into(),
+                params: serde_json::json!({ "name": "feature/login" }),
+                repo: Some(4)
+            }]
+        );
+        assert!(other.close);
+        let same = apply(&action_of("branch:main"), 4, Some("main"), &mut filter);
+        assert!(same.intents.is_empty() && same.close);
+    }
+
+    /// Spec `setFilter`: the scope, reflog and first-parent rows change the filter, reload the history with it and leave the
+    /// popover open.
+    #[test]
+    fn filter_rows_edit_the_filter_and_reload_the_history() {
+        let mut filter = BrowseFilter::default();
+        let scope = apply(&action_of("scope:current"), 4, Some("main"), &mut filter);
+        assert_eq!(filter.branches, Branches::Current);
+        assert!(!scope.close);
+        assert_eq!(
+            scope.intents,
+            vec![Intent::Run {
+                id: "revisions.load".into(),
+                params: load_params(&filter),
+                repo: Some(4)
+            }]
+        );
+        apply(&action_of("reflog"), 4, None, &mut filter);
+        assert!(filter.show_reflog);
+        apply(&action_of("first-parent"), 4, None, &mut filter);
+        assert!(filter.first_parent_only);
+        apply(&action_of("reflog"), 4, None, &mut filter);
+        assert!(!filter.show_reflog);
+    }
+}

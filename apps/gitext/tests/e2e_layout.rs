@@ -749,3 +749,288 @@ fn ui_s4_04_file_tree_lists_opens_and_reads() {
     .unwrap();
     assert!(app.quit().unwrap());
 }
+
+/// UI-S6: the repository popover (state 010): the box, its item and "Open Dashboard…" sit where the dump puts them.
+#[test]
+fn ui_s6_01_repo_popover_rectangles() {
+    let data = temp_dir("layout-popover-repo").unwrap();
+    let (repo, _remote) = TempRepo::demo().unwrap();
+    let mut app = launch(&data);
+    open_demo_with_refs(&mut app, &repo);
+    app.click_id("toolbar-repo").unwrap();
+    app.wait_for_id("repo-popover").unwrap();
+    assert_layout(
+        &mut app,
+        "010-toolbar-toolbar-repo",
+        &[
+            ("repo-popover", 0),
+            ("repo-popover-item", 0),
+            ("repo-popover-dashboard", 0),
+        ],
+    );
+    assert!(app.quit().unwrap());
+}
+
+/// UI-S6: the branch popover (state 011): the box, the search input and the 9 rows (2 branches, New Branch…, Checkout…,
+/// 3 scopes, Show reflog, Show only first parent).
+#[test]
+fn ui_s6_02_branch_popover_rectangles() {
+    let data = temp_dir("layout-popover-branch").unwrap();
+    let (repo, _remote) = TempRepo::demo().unwrap();
+    let mut app = launch(&data);
+    open_demo_with_refs(&mut app, &repo);
+    app.click_id("toolbar-branch").unwrap();
+    app.wait_for_id("branch-popover").unwrap();
+    assert_layout(
+        &mut app,
+        "011-toolbar-toolbar-branch",
+        &[
+            ("branch-popover", 0),
+            ("branch-popover-filter", 0),
+            ("branch-popover-item", 0),
+            ("branch-popover-item", 1),
+            ("branch-popover-new", 0),
+            ("branch-popover-checkout", 0),
+            ("branch-popover-scope-all", 0),
+            ("branch-popover-scope-current", 0),
+            ("branch-popover-scope-filtered", 0),
+            ("branch-popover-reflog", 0),
+            ("branch-popover-first-parent", 0),
+        ],
+    );
+    assert!(app.quit().unwrap());
+}
+
+/// UI-S6: the "more" popover (state 025): slid 8 px inside the window's right edge, three rows.
+#[test]
+fn ui_s6_03_more_popover_rectangles() {
+    let data = temp_dir("layout-popover-more").unwrap();
+    let (repo, _remote) = TempRepo::demo().unwrap();
+    let mut app = launch(&data);
+    open_demo_with_refs(&mut app, &repo);
+    app.click_id("toolbar-more").unwrap();
+    app.wait_for_id("more-menu").unwrap();
+    assert_layout(
+        &mut app,
+        "025-toolbar-toolbar-more",
+        &[
+            ("more-menu", 0),
+            ("more-menu-stash", 0),
+            ("more-menu-terminal", 0),
+            ("more-menu-command-log", 0),
+        ],
+    );
+    assert!(app.quit().unwrap());
+}
+
+/// UI-S6: what the popovers do on the demo repository. The branch list shows `feature/login` and `main`; typing narrows it and
+/// closing forgets the text; a branch row checks the branch out; "Current branch only" drops the stash rows from the grid and
+/// "All branches" brings them back; the repository popover's dashboard row leaves the repository; Escape closes.
+#[test]
+fn ui_s6_04_popovers_list_filter_check_out_and_close() {
+    let data = temp_dir("layout-popover-behaviour").unwrap();
+    let (repo, _remote) = TempRepo::demo().unwrap();
+    let mut app = launch(&data);
+    open_demo_with_refs(&mut app, &repo);
+    app.wait_for_id("row-worktree").unwrap();
+    let branch_rows = |app: &mut App| app.labels_of_all("branch-popover-item").unwrap();
+    // 1. The list, sorted, and the search narrowing it.
+    app.click_id("toolbar-branch").unwrap();
+    app.wait_for_id("branch-popover").unwrap();
+    assert_eq!(branch_rows(&mut app), ["feature/login", "main"]);
+    app.type_into("branch-popover-filter", "LOG").unwrap();
+    assert_eq!(branch_rows(&mut app), ["feature/login"]);
+    // 2. Escape closes; opening again starts with an empty search.
+    app.key("Escape", false, false, false).unwrap();
+    app.wait_for("the popover closed", |n| absent(n, "branch-popover"))
+        .unwrap();
+    app.click_id("toolbar-branch").unwrap();
+    app.wait_for_id("branch-popover").unwrap();
+    assert_eq!(branch_rows(&mut app), ["feature/login", "main"]);
+    // 3. "Current branch only" drops what only the stash reaches; the popover stays open; "All branches" restores it.
+    let all_rows = app.labels_of_all("row-commit").unwrap();
+    app.click_id("branch-popover-scope-current").unwrap();
+    app.wait_for("fewer rows under the current branch", |n| {
+        n.iter().filter(|x| x.id == "row-commit").count() < all_rows.len()
+    })
+    .unwrap();
+    assert!(
+        app.has_id("branch-popover").unwrap(),
+        "a filter row leaves the popover open"
+    );
+    let current_rows = app.labels_of_all("row-commit").unwrap();
+    assert!(
+        !current_rows.iter().any(|l| l.starts_with("On main: WIP")),
+        "the stash commit is not reachable from HEAD: {current_rows:?}"
+    );
+    app.click_id("branch-popover-scope-all").unwrap();
+    app.wait_for("all rows again", |n| {
+        n.iter().filter(|x| x.id == "row-commit").count() == all_rows.len()
+    })
+    .unwrap();
+    // 4. A branch row checks the branch out and closes the popover.
+    app.click_id_with_label("branch-popover-item", "feature/login")
+        .unwrap();
+    app.wait_for("the branch pill reads feature/login", |n| {
+        n.iter()
+            .any(|x| x.id == "toolbar-branch" && x.label.as_deref() == Some("feature/login"))
+    })
+    .unwrap();
+    assert!(absent(&app.inspect().unwrap().0, "branch-popover"));
+    // 5. The "more" popover lists its three actions (none is run here: Terminal would start a real program).
+    app.click_id("toolbar-more").unwrap();
+    app.wait_for_id("more-menu").unwrap();
+    assert_eq!(
+        ["more-menu-stash", "more-menu-terminal", "more-menu-command-log"]
+            .iter()
+            .filter(|id| app.has_id(id).unwrap())
+            .count(),
+        3
+    );
+    app.key("Escape", false, false, false).unwrap();
+    // 6. "Open Dashboard…" leaves the repository.
+    app.click_id("toolbar-repo").unwrap();
+    app.wait_for_id("repo-popover-dashboard").unwrap();
+    app.click_id("repo-popover-dashboard").unwrap();
+    app.wait_for_id("dashboard").unwrap();
+    assert!(app.quit().unwrap());
+}
+
+/// A whole reference picture, for scans (`reference_pixel` reopens the file for every pixel).
+fn reference_picture(state: &str) -> image::RgbaImage {
+    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("../../docs/plan/05-rust-migration/parity/electron-native")
+        .join(format!("{state}.png"));
+    image::open(path).unwrap().to_rgba8()
+}
+
+/// The first and last row inside `x0..x1` x `y0..y1` that holds ink (a pixel darker than `threshold` in the green channel).
+fn ink_rows(
+    picture: &image::RgbaImage,
+    scale: f64,
+    x0: u32,
+    x1: u32,
+    y0: u32,
+    y1: u32,
+) -> Option<(u32, u32)> {
+    let dark = |x: u32, y: u32| {
+        let p = picture.get_pixel((f64::from(x) * scale) as u32, (f64::from(y) * scale) as u32);
+        p[1] < 170
+    };
+    let rows: Vec<u32> = (y0..y1).filter(|y| (x0..x1).any(|x| dark(x, *y))).collect();
+    Some((*rows.first()?, *rows.last()?))
+}
+
+/// UI-S6: pixels of the branch popover against the reference picture `011`: the fill (blank spots inside the box), the focused
+/// search field's border and 3 px ring, the shadow under the box, and the rows of ink of five labels.
+#[test]
+fn ui_s6_05_branch_popover_pixels() {
+    let state = "011-toolbar-toolbar-branch";
+    let data = temp_dir("layout-popover-pixels").unwrap();
+    let (repo, _remote) = TempRepo::demo().unwrap();
+    let mut app = launch(&data);
+    open_demo_with_refs(&mut app, &repo);
+    app.click_id("toolbar-branch").unwrap();
+    app.wait_for_id("branch-popover").unwrap();
+    app.wait_idle().unwrap();
+    let pixels = window_pixels(&mut app, "layout-popover-pixels-shot");
+    // 1. Blank spots inside the box are the content colour, with none of the grid behind showing through.
+    for (x, y) in [(480, 100), (480, 230), (480, 300), (400, 332), (290, 100)] {
+        let (got, want) = (pixels(x, y), reference_pixel(state, x, y));
+        assert!(
+            close(got, want),
+            "{state}: fill at ({x},{y}): Rust {got:?}, Electron {want:?}"
+        );
+    }
+    // 2. The search field has the keyboard: accent border on the field's edge, the 3 px focus ring outside it.
+    for (x, y) in [
+        (289, 67),
+        (286, 67),
+        (287, 67),
+        (288, 67),
+        (400, 56),
+        (400, 53),
+        (400, 55),
+        (400, 77),
+        (400, 78),
+        (400, 80),
+    ] {
+        let (got, want) = (pixels(x, y), reference_pixel(state, x, y));
+        assert!(
+            close(got, want),
+            "{state}: focus ring at ({x},{y}): Rust {got:?}, Electron {want:?}"
+        );
+    }
+    // 3. The shadow under the box (`0 10px 30px`): within 4 levels at three depths.
+    for y in [343, 350, 360] {
+        let (got, want) = (pixels(393, y), reference_pixel(state, 393, y));
+        assert!(
+            got.iter()
+                .zip(want.iter())
+                .all(|(a, b)| (i32::from(*a) - i32::from(*b)).abs() <= 4),
+            "{state}: shadow at (393,{y}): Rust {got:?}, Electron {want:?}"
+        );
+    }
+    // 4. The ink of each label starts on the reference's row (1 px tolerance): vertical text placement.
+    let dir = temp_dir("layout-popover-ink").unwrap();
+    let shot = dir.join("window.png");
+    app.screenshot(&shot).unwrap();
+    let rust = image::open(&shot).unwrap().to_rgba8();
+    let scale = f64::from(rust.width()) / WINDOW.0;
+    let reference = reference_picture(state);
+    for (label, x0, x1, y0, y1) in [
+        ("feature/login", 310, 420, 84, 108),
+        ("main", 310, 420, 108, 132),
+        ("New Branch…", 310, 420, 143, 167),
+        ("All branches", 310, 420, 202, 226),
+        ("Show reflog", 310, 420, 285, 309),
+    ] {
+        let want = ink_rows(&reference, 1.0, x0, x1, y0, y1).unwrap();
+        let got = ink_rows(&rust, scale, x0, x1, y0, y1).unwrap();
+        assert!(
+            got.0.abs_diff(want.0) <= 1,
+            "{state}: first ink row of {label}: Rust {}, Electron {}",
+            got.0,
+            want.0
+        );
+    }
+    assert!(app.quit().unwrap());
+}
+
+/// UI-S6: the repository popover lists the open repository (checked) first and the other recent one after it; choosing that one
+/// opens it (the pill then names it). Two repositories with different folder names are opened one after the other.
+#[test]
+fn ui_s6_06_repo_popover_switches_between_recent_repositories() {
+    let data = temp_dir("layout-popover-recents").unwrap();
+    let (demo, _remote) = TempRepo::demo().unwrap();
+    let second = TempRepo::in_folder("second-repo").unwrap();
+    second.git(&["config", "user.email", "dev@example.com"]).unwrap();
+    second.git(&["config", "user.name", "Demo Dev"]).unwrap();
+    second.commit_file("a.txt", "a", "First commit").unwrap();
+    let mut app = launch(&data);
+    open_demo_with_refs(&mut app, &demo);
+    // 1. Open the second repository through the left panel's "Open another repo…" chip.
+    app.fake_pick_folder(second.path()).unwrap();
+    app.click_id("repo-tab-add").unwrap();
+    app.wait_for("the pill names the second repository", |n| {
+        n.iter()
+            .any(|x| x.id == "toolbar-repo" && x.label.as_deref() == Some("second-repo"))
+    })
+    .unwrap();
+    // 2. The popover: the open one first, the other recent one after it.
+    app.click_id("toolbar-repo").unwrap();
+    app.wait_for_id("repo-popover").unwrap();
+    assert_eq!(
+        app.labels_of_all("repo-popover-item").unwrap(),
+        ["second-repo", "demo-repo"]
+    );
+    // 3. Choosing the other one opens it.
+    app.click_id_with_label("repo-popover-item", "demo-repo").unwrap();
+    app.wait_for("the pill names demo-repo", |n| {
+        n.iter()
+            .any(|x| x.id == "toolbar-repo" && x.label.as_deref() == Some("demo-repo"))
+    })
+    .unwrap();
+    assert!(absent(&app.inspect().unwrap().0, "repo-popover"));
+    assert!(app.quit().unwrap());
+}
