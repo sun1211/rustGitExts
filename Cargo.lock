@@ -1481,7 +1481,19 @@ name = "gitext"
 version = "0.0.0"
 dependencies = [
  "eframe",
+ "gx-contracts",
  "gx-control",
+ "gx-desktop-model",
+ "gx-feature-catalog",
+ "gx-feature-command-log",
+ "gx-feature-remote",
+ "gx-feature-status",
+ "gx-kernel",
+ "gx-platform",
+ "gx-shell",
+ "gx-test-support",
+ "gx-ui-kit",
+ "serde_json",
 ]
 
 [[package]]
@@ -1683,6 +1695,38 @@ version = "0.0.0"
 [[package]]
 name = "gx-feature-catalog"
 version = "0.0.0"
+dependencies = [
+ "gx-contracts",
+ "gx-feature-appearance",
+ "gx-feature-branches",
+ "gx-feature-command-log",
+ "gx-feature-commit",
+ "gx-feature-external",
+ "gx-feature-files",
+ "gx-feature-history-ops",
+ "gx-feature-hotkeys",
+ "gx-feature-integration",
+ "gx-feature-operations",
+ "gx-feature-recent",
+ "gx-feature-refs",
+ "gx-feature-remote",
+ "gx-feature-repo-tools",
+ "gx-feature-reset-clean",
+ "gx-feature-revisions",
+ "gx-feature-scripts",
+ "gx-feature-search",
+ "gx-feature-settings",
+ "gx-feature-stash",
+ "gx-feature-status",
+ "gx-feature-updates",
+ "gx-feature-workspace",
+ "gx-hotkeys-model",
+ "gx-kernel",
+ "gx-platform",
+ "gx-settings-model",
+ "gx-test-support",
+ "serde_json",
+]
 
 [[package]]
 name = "gx-feature-command-log"
@@ -2227,6 +2271,18 @@ dependencies = [
 [[package]]
 name = "gx-shell"
 version = "0.0.0"
+dependencies = [
+ "egui",
+ "egui_kittest",
+ "gx-contracts",
+ "gx-desktop-model",
+ "gx-hotkeys-model",
+ "gx-kernel",
+ "gx-menu-model",
+ "gx-test-support",
+ "gx-ui-kit",
+ "serde_json",
+]
 
 [[package]]
 name = "gx-test-support"

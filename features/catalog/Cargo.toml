@@ -9,3 +9,35 @@ description = "L3 feature install order"
 workspace = true
 
 [dependencies]
+gx-kernel = { path = "../../crates/kernel" }
+gx-platform = { path = "../../crates/platform" }
+gx-hotkeys-model = { path = "../../libs/hotkeys-model" }
+gx-settings-model = { path = "../../libs/settings-model" }
+gx-feature-appearance = { path = "../core/appearance" }
+gx-feature-command-log = { path = "../core/command-log" }
+gx-feature-hotkeys = { path = "../core/hotkeys" }
+gx-feature-recent = { path = "../core/recent" }
+gx-feature-scripts = { path = "../core/scripts" }
+gx-feature-settings = { path = "../core/settings" }
+gx-feature-branches = { path = "../domain/branches" }
+gx-feature-commit = { path = "../domain/commit" }
+gx-feature-external = { path = "../domain/external" }
+gx-feature-files = { path = "../domain/files" }
+gx-feature-history-ops = { path = "../domain/history-ops" }
+gx-feature-integration = { path = "../domain/integration" }
+gx-feature-operations = { path = "../domain/operations" }
+gx-feature-refs = { path = "../domain/refs" }
+gx-feature-remote = { path = "../domain/remote" }
+gx-feature-repo-tools = { path = "../domain/repo-tools" }
+gx-feature-reset-clean = { path = "../domain/reset-clean" }
+gx-feature-revisions = { path = "../domain/revisions" }
+gx-feature-search = { path = "../domain/search" }
+gx-feature-stash = { path = "../domain/stash" }
+gx-feature-status = { path = "../domain/status" }
+gx-feature-updates = { path = "../domain/updates" }
+gx-feature-workspace = { path = "../domain/workspace" }
+
+[dev-dependencies]
+gx-test-support = { path = "../../crates/test-support" }
+gx-contracts = { path = "../../crates/contracts" }
+serde_json = "1"

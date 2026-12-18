@@ -9,3 +9,15 @@ description = "L4 viewports, frame loop, menus, modal stack"
 workspace = true
 
 [dependencies]
+egui = { version = "0.31", features = ["accesskit"] }
+gx-ui-kit = { path = "../ui-kit" }
+gx-kernel = { path = "../kernel" }
+gx-contracts = { path = "../contracts" }
+gx-menu-model = { path = "../../libs/menu-model" }
+gx-hotkeys-model = { path = "../../libs/hotkeys-model" }
+gx-desktop-model = { path = "../../libs/desktop-model" }
+serde_json = "1"
+
+[dev-dependencies]
+egui_kittest = { version = "0.31" }
+gx-test-support = { path = "../test-support" }
