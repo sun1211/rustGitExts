@@ -9,3 +9,20 @@ description = "L3 domain feature repo-tools"
 workspace = true
 
 [dependencies]
+gx-contracts = { path = "../../../crates/contracts" }
+gx-git-commands = { path = "../../../libs/git-commands" }
+gx-git-engine = { path = "../../../libs/git-engine" }
+gx-git-model = { path = "../../../libs/git-model" }
+gx-git-parsers = { path = "../../../libs/git-parsers" }
+gx-repo-model = { path = "../../../libs/repo-model" }
+gx-platform = { path = "../../../crates/platform" }
+gx-kernel = { path = "../../../crates/kernel" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[dev-dependencies]
+gx-feature-operations = { path = "../operations" }
+gx-feature-status = { path = "../status" }
+gx-feature-workspace = { path = "../workspace" }
+gx-test-support = { path = "../../../crates/test-support" }
+tempfile = "3"

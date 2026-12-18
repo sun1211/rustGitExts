@@ -112,6 +112,10 @@ pub enum Guard {
     CanCommit,
     /// A new checkout, merge, rebase, cherry-pick or revert: only from a clean state.
     CanStartOperation,
+    /// Continue or skip: only while an operation is in progress (and not a bisect).
+    CanContinue,
+    /// Abort: always offered while an operation is in progress.
+    CanAbort,
 }
 
 /// What `operations.start` takes.

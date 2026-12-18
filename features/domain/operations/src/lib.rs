@@ -26,7 +26,9 @@ use gx_contracts::{CancelToken, Origin, RepoSessionInfo};
 use gx_git_commands::operation::Guard as StateGuard;
 use gx_git_engine::{CliGitRepository, GitRepository, OperationResultKind, OperationSink};
 use gx_git_engine::{ExecuteOptions, GitModule};
-use gx_git_model::rules::repo_state_gating::{can_commit, can_start_new_operation};
+use gx_git_model::rules::repo_state_gating::{
+    can_abort_operation, can_commit, can_continue_operation, can_start_new_operation,
+};
 use gx_git_parsers::{find_latest_progress, GitProgress};
 use gx_kernel::{
     Command, CommandError, CommandMeta, CommandRequest, Ctx, Feature, FeatureKind, InstallError, Installer,
@@ -459,6 +461,12 @@ impl Pipeline {
             }
             StateGuard::CanStartOperation if !can_start_new_operation(state) => {
                 Some(format!("another operation is in progress ({state:?})"))
+            }
+            StateGuard::CanContinue if !can_continue_operation(state) => {
+                Some("nothing to continue: no operation is in progress".into())
+            }
+            StateGuard::CanAbort if !can_abort_operation(state) => {
+                Some("nothing to abort: no operation is in progress".into())
             }
             _ => None,
         }
