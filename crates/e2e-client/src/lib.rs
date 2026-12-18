@@ -233,6 +233,12 @@ impl App {
         self.wait_for("settled", |_| true).map(|_| ())
     }
 
+    /// True when a widget with this test id is on screen right now (no waiting).
+    pub fn has_id(&mut self, id: &str) -> Result<bool, String> {
+        let (nodes, _, _) = self.inspect()?;
+        Ok(nodes.iter().any(|n| n.id == id))
+    }
+
     /// Waits until a widget with this test id exists.
     pub fn wait_for_id(&mut self, id: &str) -> Result<Node, String> {
         let nodes = self.wait_for(&format!("widget {id}"), |n| n.iter().any(|x| x.id == id))?;

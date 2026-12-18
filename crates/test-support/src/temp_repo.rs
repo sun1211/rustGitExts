@@ -187,6 +187,104 @@ impl TempRepo {
         Ok(String::from_utf8_lossy(&out.stdout).trim().to_string())
     }
 
+    /// Like [`Self::git`] with extra environment variables (fixed commit dates for pictures that show them).
+    pub fn git_env(&self, args: &[&str], extra: &[(&str, &str)]) -> std::io::Result<String> {
+        // 1. The same isolated environment as `git`, then the caller's variables on top.
+        let out = Command::new("git")
+            .args(args)
+            .current_dir(&self.root)
+            .envs(self.env())
+            .envs(extra.iter().copied())
+            .output()?;
+        // 2. A non-zero exit is an error that carries git's own message.
+        if !out.status.success() {
+            let msg = format!(
+                "git {} failed: {}",
+                args.join(" "),
+                String::from_utf8_lossy(&out.stderr)
+            );
+            return Err(std::io::Error::other(msg));
+        }
+        Ok(String::from_utf8_lossy(&out.stdout).trim().to_string())
+    }
+
+    /// The repository of the Electron reference pictures (`docs/plan/05-rust-migration/parity/tools/
+    /// capture-electron-native.mjs`): two branches with a no-ff merge, tags `v1.0` and annotated `v1.1`, a remote `origin`,
+    /// one stash, and a modified tracked file plus an untracked file. Every commit is dated 2025-03-01 10:00:00 by
+    /// `Demo Dev <dev@example.com>`. Returns the repository and the bare remote's folder (kept alive by the caller).
+    pub fn demo() -> Result<(Self, tempfile::TempDir), String> {
+        let repo = Self::new().map_err(|e| e.to_string())?;
+        // 1. The identity and dates of the reference repository.
+        let dated: [(&str, &str); 5] = [
+            ("GIT_AUTHOR_DATE", "2025-03-01T10:00:00"),
+            ("GIT_COMMITTER_DATE", "2025-03-01T10:00:00"),
+            ("GIT_AUTHOR_NAME", "Demo Dev"),
+            ("GIT_COMMITTER_NAME", "Demo Dev"),
+            ("GIT_AUTHOR_EMAIL", "dev@example.com"),
+        ];
+        let dated: Vec<(&str, &str)> = dated
+            .into_iter()
+            .chain([("GIT_COMMITTER_EMAIL", "dev@example.com")])
+            .collect();
+        let step = |args: &[&str]| repo.git_env(args, &dated).map(|_| ()).map_err(|e| e.to_string());
+        let commit = |file: &str, content: &str, message: &str| -> Result<(), String> {
+            repo.write(file, content).map_err(|e| e.to_string())?;
+            step(&["add", "."])?;
+            step(&["commit", "-q", "-m", message])
+        };
+        // 2. main: two commits and the v1.0 tag.
+        commit("README.md", "# Demo\n", "Initial commit")?;
+        commit("src/app.ts", "export const a = 1;\n", "Add app module")?;
+        step(&["tag", "v1.0"])?;
+        // 3. feature/login: two commits, the second with a body.
+        step(&["checkout", "-q", "-b", "feature/login"])?;
+        commit(
+            "src/login.ts",
+            "export const login = () => 1;\n",
+            "Add login form",
+        )?;
+        commit(
+            "src/login.ts",
+            "export const login = () => 2;\nexport const logout = () => 0;\n",
+            "Fix login redirect\n\nLong body line explaining the change.",
+        )?;
+        // 4. Back on main: one more commit, a no-ff merge and the annotated tag v1.1.
+        step(&["checkout", "-q", "main"])?;
+        commit("docs/guide.md", "guide\n", "Write the guide")?;
+        step(&[
+            "merge",
+            "-q",
+            "--no-ff",
+            "feature/login",
+            "-m",
+            "Merge branch 'feature/login'",
+        ])?;
+        step(&["tag", "-a", "v1.1", "-m", "Release 1.1"])?;
+        // 5. A bare remote named origin that has main.
+        let remote = tempfile::Builder::new()
+            .prefix("gitext-demo-remote-")
+            .tempdir()
+            .map_err(|e| e.to_string())?;
+        let remote_path = remote.path().to_string_lossy().into_owned();
+        Command::new("git")
+            .args(["init", "-q", "--bare", "-b", "main"])
+            .arg(&remote_path)
+            .envs(repo.env())
+            .status()
+            .map_err(|e| e.to_string())?;
+        step(&["remote", "add", "origin", &remote_path])?;
+        step(&["push", "-q", "origin", "main"])?;
+        // 6. One stash, then a modified tracked file and an untracked file (the "2 files" of the working tree row).
+        repo.write("src/app.ts", "export const a = 2;\n")
+            .map_err(|e| e.to_string())?;
+        step(&["stash", "push", "-q", "-m", "WIP on app"])?;
+        repo.write("src/app.ts", "export const a = 3;\n")
+            .map_err(|e| e.to_string())?;
+        repo.write("notes.txt", "untracked\n")
+            .map_err(|e| e.to_string())?;
+        Ok((repo, remote))
+    }
+
     /// Writes a file (creating parent folders).
     pub fn write(&self, path: &str, content: &str) -> std::io::Result<()> {
         let full = self.root.join(path);
@@ -208,6 +306,44 @@ impl TempRepo {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Spec: the Electron capture script's repository (`capture-electron-native.mjs`): 6 commits, tags v1.0 and v1.1,
+    /// branches feature/login and main, remote origin, one stash, two changed paths; all commits by Demo Dev on 2025-03-01.
+    #[test]
+    fn demo_repo_matches_the_reference_recipe() {
+        let (repo, _remote) = TempRepo::demo().unwrap();
+        assert_eq!(repo.git(&["rev-list", "--count", "HEAD"]).unwrap(), "6");
+        assert_eq!(repo.git(&["tag", "--list"]).unwrap(), "v1.0\nv1.1");
+        assert_eq!(
+            repo.git(&["branch", "--format=%(refname:short)"]).unwrap(),
+            "feature/login\nmain"
+        );
+        assert_eq!(repo.git(&["remote"]).unwrap(), "origin");
+        assert_eq!(
+            repo.git(&["stash", "list"]).unwrap(),
+            "stash@{0}: On main: WIP on app"
+        );
+        // `git()` trims the output, which drops the leading space of the first porcelain line.
+        assert_eq!(
+            repo.git(&["status", "--porcelain"]).unwrap(),
+            "M src/app.ts\n?? notes.txt"
+        );
+        assert_eq!(
+            repo.git(&["log", "-1", "--format=%an <%ae> %aI", "main"])
+                .unwrap()
+                .split('+')
+                .next()
+                .unwrap(),
+            "Demo Dev <dev@example.com> 2025-03-01T10:00:00"
+        );
+        assert_eq!(
+            repo.git(&["log", "-1", "--format=%P", "main"])
+                .unwrap()
+                .split(' ')
+                .count(),
+            2
+        );
+    }
 
     #[test]
     fn recipe_parses_all_three_step_kinds() {

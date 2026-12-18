@@ -143,7 +143,7 @@ impl Pump {
         });
         for image in shots {
             if let Some((reply, path)) = self.screenshots.pop() {
-                let _ = reply.send(save_png(&image, &path));
+                let _ = reply.send(save_png(&image, &path, ctx.pixels_per_point()));
             }
         }
         // 3. Answer every call that arrived; read-only calls (polling) do not count as activity, otherwise a
@@ -360,7 +360,9 @@ impl Pump {
     }
 }
 
-fn save_png(image: &egui::ColorImage, path: &std::path::Path) -> Result<Value, String> {
+/// Saves a screenshot; the reply carries the display scale (physical pixels per logical point) so a picture is never
+/// compared at a guessed scale.
+fn save_png(image: &egui::ColorImage, path: &std::path::Path, scale: f32) -> Result<Value, String> {
     let (w, h) = (image.size[0] as u32, image.size[1] as u32);
     let mut bytes = Vec::with_capacity(image.pixels.len() * 4);
     for p in &image.pixels {
@@ -368,5 +370,5 @@ fn save_png(image: &egui::ColorImage, path: &std::path::Path) -> Result<Value, S
     }
     let buffer = image::RgbaImage::from_raw(w, h, bytes).ok_or("bad screenshot size")?;
     buffer.save(path).map_err(|e| e.to_string())?;
-    Ok(json!({ "path": path, "width": w, "height": h }))
+    Ok(json!({ "path": path, "width": w, "height": h, "scale": scale }))
 }
