@@ -273,9 +273,54 @@ pub fn first_selected_slot(
         .find(|slot| selected.contains(&id_of(*slot)))
 }
 
+/// A Refresh waiting for its reload: what the selection was when it started and which page was on screen
+/// (`refreshAndFocusHead` in `browse-window.tsx`).
+#[derive(Clone, Debug, PartialEq)]
+pub struct HeadJump {
+    selection_at_start: BTreeSet<String>,
+    seq_at_start: u64,
+}
+
+/// What a waiting Refresh does with the page on screen now.
+#[derive(Clone, Debug, PartialEq)]
+pub enum JumpOutcome {
+    /// The reload it asked for has not arrived: keep waiting.
+    Wait,
+    /// Select this row (HEAD's).
+    Select(String),
+    /// Nothing to do any more: the user picked something else, or there is no HEAD row.
+    Drop,
+}
+
+impl HeadJump {
+    /// A Refresh that starts now, with `selected` picked and page `seq` on screen.
+    pub fn new(selected: &BTreeSet<String>, seq: u64) -> Self {
+        Self {
+            selection_at_start: selected.clone(),
+            seq_at_start: seq,
+        }
+    }
+
+    /// Decides from the current selection, the page on screen and HEAD's row id.
+    pub fn outcome(&self, selected: &BTreeSet<String>, seq: u64, head_row: Option<&str>) -> JumpOutcome {
+        // 1. The reload the Refresh asked for is a newer page; jumping on the old rows would land on the old HEAD.
+        if seq <= self.seq_at_start {
+            return JumpOutcome::Wait;
+        }
+        // 2. A row the user picked meanwhile must not be taken away from them.
+        if *selected != self.selection_at_start {
+            return JumpOutcome::Drop;
+        }
+        // 3. HEAD's row, when the page has one.
+        head_row.map_or(JumpOutcome::Drop, |id| JumpOutcome::Select(id.to_owned()))
+    }
+}
+
 /// UI-only state of the native grid.
 #[derive(Clone, Debug, Default)]
 pub struct GridState {
+    /// A Refresh waiting for its reload (set by the window when the toolbar's Refresh is pressed).
+    pub head_jump: Option<HeadJump>,
     /// The selection's first row, kept up to date by the grid every frame (the lower pane reads it).
     pub primary: Option<Primary>,
     /// The selected rows, by row id (a commit's object id, or one of the two artificial ids).
@@ -492,6 +537,30 @@ fn refresh_decorations(state: &mut GridState, data: &GridData<'_>) {
     });
 }
 
+/// Starts a Refresh's jump to HEAD: remembers the selection and the page on screen.
+pub fn request_head_jump(state: &mut GridState, view: &ReadView<'_>, session: SessionId) {
+    let seq = read_data(view, session).map_or(0, |data| data.page.seq);
+    state.head_jump = Some(HeadJump::new(&state.selected, seq));
+}
+
+/// Runs a waiting Refresh once its reload has arrived: selects HEAD's row, or drops the request.
+fn apply_head_jump(state: &mut GridState, data: &GridData<'_>) {
+    let Some(jump) = state.head_jump.clone() else {
+        return;
+    };
+    let head_row = data
+        .head_index
+        .map(|index| data.page.revisions[index].object_id.as_str());
+    match jump.outcome(&state.selected, data.page.seq, head_row) {
+        JumpOutcome::Wait => {}
+        JumpOutcome::Select(id) => {
+            state.head_jump = None;
+            state.selected = BTreeSet::from([id]);
+        }
+        JumpOutcome::Drop => state.head_jump = None,
+    }
+}
+
 /// The first time a session's history arrives, HEAD's row is selected (the original jumps to and selects HEAD).
 fn select_head_once(state: &mut GridState, session: SessionId, data: &GridData<'_>) {
     if state.head_selected.contains(&session.0) || !state.selected.is_empty() {
@@ -533,6 +602,7 @@ pub fn native_grid(
     };
     refresh_decorations(state, &data);
     select_head_once(state, session, &data);
+    apply_head_jump(state, &data);
     state.primary = primary_of(&data, &state.selected);
     // 3. The rows with their graphs, and the column widths they need.
     draw_rows(ui, &d, dark, grid, &data, state);
@@ -1135,6 +1205,44 @@ fn apply_keys(ui: &Ui, state: &mut GridState, data: &GridData<'_>, body_height: 
 
 #[cfg(test)]
 mod tests {
+    fn picked(ids: &[&str]) -> BTreeSet<String> {
+        ids.iter().map(|id| (*id).to_owned()).collect()
+    }
+
+    /// Spec `browse-window.tsx` `refreshAndFocusHead`: Refresh jumps back to HEAD only when the selection is where it was when
+    /// Refresh started, and only once the reload it asked for has arrived (a newer page than the one on screen).
+    #[test]
+    fn refresh_selects_head_once_the_new_page_arrives_and_nothing_moved() {
+        let jump = HeadJump::new(&picked(&["stash"]), 4);
+        // The old page is still on screen: wait.
+        assert_eq!(
+            jump.outcome(&picked(&["stash"]), 4, Some("head")),
+            JumpOutcome::Wait
+        );
+        // The new page arrived and the selection did not move: select HEAD.
+        assert_eq!(
+            jump.outcome(&picked(&["stash"]), 5, Some("head")),
+            JumpOutcome::Select("head".to_owned())
+        );
+    }
+
+    /// Spec: "Only jump back to HEAD when the user didn't move the selection while it was fetching".
+    #[test]
+    fn refresh_leaves_a_selection_the_user_moved() {
+        let jump = HeadJump::new(&picked(&["stash"]), 4);
+        assert_eq!(
+            jump.outcome(&picked(&["other"]), 5, Some("head")),
+            JumpOutcome::Drop
+        );
+    }
+
+    /// A history without HEAD (an empty or detached-away page) has no row to jump to: the request is dropped, not kept forever.
+    #[test]
+    fn refresh_without_a_head_row_is_dropped() {
+        let jump = HeadJump::new(&picked(&["stash"]), 4);
+        assert_eq!(jump.outcome(&picked(&["stash"]), 5, None), JumpOutcome::Drop);
+    }
+
     use super::*;
     use egui::pos2;
 

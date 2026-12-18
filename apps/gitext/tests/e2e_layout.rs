@@ -1034,3 +1034,246 @@ fn ui_s6_06_repo_popover_switches_between_recent_repositories() {
     assert!(absent(&app.inspect().unwrap().0, "repo-popover"));
     assert!(app.quit().unwrap());
 }
+
+/// UI-S7: the sidebar toggle hides the left panel (state 009): the content takes the whole window width and everything in it
+/// moves 261 px left, to the dump's rectangles.
+#[test]
+fn ui_s7_01_hidden_left_panel_rectangles() {
+    let data = temp_dir("layout-left-hidden").unwrap();
+    let (repo, _remote) = TempRepo::demo().unwrap();
+    let mut app = launch(&data);
+    open_demo_with_refs(&mut app, &repo);
+    app.wait_for_id("row-worktree").unwrap();
+    // The state the reference was in: the stash row selected, the File tree tab open, then the panel hidden.
+    let subjects = app.labels_of_all("row-commit").unwrap();
+    app.click_id_with_label("row-commit", &subjects[0]).unwrap();
+    app.click_id("tab-tree").unwrap();
+    app.click_id("toolbar-toggle-left").unwrap();
+    app.wait_for("the panel is gone", |n| absent(n, "left-panel"))
+        .unwrap();
+    let state = "009-toolbar-toolbar-toggle-left";
+    assert_layout(
+        &mut app,
+        state,
+        &[
+            ("browse-split-bottom", 0),
+            ("revision-grid", 0),
+            ("lower-tabs", 0),
+            ("tab-commit", 0),
+            ("file-tree-toolbar", 0),
+            ("file-tree", 0),
+        ],
+    );
+    // Row 1's text holds a commit id ("index on main: 7f470d6 …") that cannot be reproduced (STATUS UI-S3), so its width differs.
+    assert_layout_with_text(
+        &mut app,
+        state,
+        &[("row-commit", 0), ("row-worktree", 0)],
+        TEXT_WIDTH_TOLERANCE,
+    );
+    assert_layout_following_text(
+        &mut app,
+        state,
+        &[("tab-diff", 0), ("tab-tree", 0)],
+        TEXT_WIDTH_TOLERANCE,
+    );
+    assert!(app.quit().unwrap());
+}
+
+/// UI-S7: the filter field in the states the reference passes through (012-016): focused it has the accent border and a 3 px ring
+/// that stay while a toggle inside it is pressed; Smart mode dims Regex and the ring goes when something else is pressed.
+#[test]
+fn ui_s7_02_search_focus_ring_toggles_and_smart_mode() {
+    let data = temp_dir("layout-search-states").unwrap();
+    let (repo, _remote) = TempRepo::demo().unwrap();
+    let mut app = launch(&data);
+    open_demo_with_refs(&mut app, &repo);
+    app.wait_for_id("row-worktree").unwrap();
+    app.click_id("toolbar-toggle-left").unwrap();
+    app.wait_for("the panel is gone", |n| absent(n, "left-panel"))
+        .unwrap();
+    // Probes (x, y) on the field's edges, from picture 012: left ring, border, top ring, bottom border, right border and ring.
+    let ring = [
+        (392, 26),
+        (393, 26),
+        (394, 26),
+        (395, 26),
+        (500, 7),
+        (500, 9),
+        (500, 10),
+        (500, 41),
+        (500, 43),
+        (692, 26),
+        (694, 26),
+    ];
+    // 1. At rest the field has the plain border (picture 011 has no ring there; 003 shows the rest state).
+    let rest = window_pixels(&mut app, "layout-search-rest");
+    for (x, y) in ring {
+        assert!(
+            close(
+                rest(x, y),
+                reference_pixel("003-browse-commit-selected", x - 261 + 261, y)
+            ),
+            "003 field edge at ({x},{y}): Rust {:?}",
+            rest(x, y)
+        );
+    }
+    // 2. Clicking the field gives it the ring (012).
+    app.click_id("toolbar-search").unwrap();
+    app.wait_idle().unwrap();
+    let focused = window_pixels(&mut app, "layout-search-focused");
+    for (x, y) in ring {
+        let (got, want) = (focused(x, y), reference_pixel("012-toolbar-toolbar-search", x, y));
+        assert!(
+            close(got, want),
+            "012 focus ring at ({x},{y}): Rust {got:?}, Electron {want:?}"
+        );
+    }
+    // The chip labels: the same columns and about the same amount of ink as the picture (11 px, weight 400 in Inter stands for the
+    // reference's 12 px system font, which is narrower: at 12 px / 500 "Aa" spans 16 columns against the picture's 13).
+    for (name, left, right) in [("Aa", 599, 616), ("ab", 622, 637)] {
+        let ink_of = |pixels: &dyn Fn(u32, u32) -> [u8; 3]| {
+            let dark: Vec<(u32, u32)> = (17..35)
+                .flat_map(|y| (left..right).map(move |x| (x, y)))
+                .filter(|&(x, y)| pixels(x, y)[1] < 200)
+                .collect();
+            let first = dark.iter().map(|p| p.0).min().unwrap();
+            let last = dark.iter().map(|p| p.0).max().unwrap();
+            let sum: u32 = (17..35)
+                .flat_map(|y| (left..right).map(move |x| (x, y)))
+                .map(|(x, y)| 255 - u32::from(pixels(x, y)[1]))
+                .sum();
+            (first, last, sum)
+        };
+        let (rust, electron) = (
+            ink_of(&focused),
+            ink_of(&|x, y| reference_pixel("012-toolbar-toolbar-search", x, y)),
+        );
+        assert!(
+            rust.0.abs_diff(electron.0) <= 1 && rust.1.abs_diff(electron.1) <= 1,
+            "chip {name} columns: Rust {rust:?}, Electron {electron:?}"
+        );
+        let ratio = f64::from(rust.2) / f64::from(electron.2);
+        assert!(
+            (0.9..=1.1).contains(&ratio),
+            "chip {name} ink: Rust {} Electron {} (ratio {ratio:.2})",
+            rust.2,
+            electron.2
+        );
+    }
+    // 3. Pressing the toggles keeps the ring (013-016) and turns them on; Smart dims Regex to 40 % (016).
+    for id in [
+        "toolbar-match-case",
+        "toolbar-whole-word",
+        "toolbar-regex",
+        "toolbar-smart",
+    ] {
+        app.click_id(id).unwrap();
+    }
+    app.wait_idle().unwrap();
+    let smart = window_pixels(&mut app, "layout-search-smart");
+    for (x, y) in ring {
+        let (got, want) = (smart(x, y), reference_pixel("016-toolbar-toolbar-smart", x, y));
+        assert!(
+            close(got, want),
+            "016 focus ring at ({x},{y}): Rust {got:?}, Electron {want:?}"
+        );
+    }
+    // The chips: Aa, ab and the sparkle are on (accent border on the flat edges, accent tint inside), the dimmed Regex is off
+    // (plain white). Flat edges and the inside only: the anti-aliasing of a rounded corner differs between the two renderers.
+    for (x, y) in [
+        (607, 15),
+        (597, 26),
+        (607, 36),
+        (600, 22),
+        (630, 15),
+        (620, 26),
+        (623, 22),
+        (674, 15),
+        (664, 26),
+        (668, 22),
+        (645, 22),
+    ] {
+        let (got, want) = (smart(x, y), reference_pixel("016-toolbar-toolbar-smart", x, y));
+        assert!(
+            close(got, want),
+            "016 chip background at ({x},{y}): Rust {got:?}, Electron {want:?}"
+        );
+    }
+    // Regex's ink: the darkest green value in its box is 193 in the picture (an enabled chip's is about 103); allow 12 for the
+    // anti-aliasing of two renderers, which still tells the dimmed chip from an enabled one.
+    let darkest = |pixels: &dyn Fn(u32, u32) -> [u8; 3]| {
+        (16..36)
+            .flat_map(|y| (644..661).map(move |x| (x, y)))
+            .map(|(x, y)| pixels(x, y)[1])
+            .min()
+            .unwrap()
+    };
+    let got = darkest(&smart);
+    assert!(
+        (i32::from(got) - 193).abs() <= 12,
+        "016 dimmed Regex ink: Rust darkest {got}, Electron 193"
+    );
+    // 4. A press outside the field takes the ring away (021: after Refresh the field is plain again).
+    app.click_id("toolbar-refresh").unwrap();
+    app.wait_idle().unwrap();
+    let after = window_pixels(&mut app, "layout-search-after");
+    for (x, y) in ring {
+        let (got, want) = (after(x, y), reference_pixel("021-toolbar-toolbar-refresh", x, y));
+        assert!(
+            close(got, want),
+            "021 field edge at ({x},{y}): Rust {got:?}, Electron {want:?}"
+        );
+    }
+    assert!(app.quit().unwrap());
+}
+
+/// UI-S7: Refresh (state 021) fetches the history again and jumps back to HEAD: the HEAD row takes the selection colour and the
+/// row that was selected gives it up, unless the user picked another row while it reloaded.
+#[test]
+fn ui_s7_03_refresh_selects_the_head_row() {
+    let data = temp_dir("layout-refresh-head").unwrap();
+    let (repo, _remote) = TempRepo::demo().unwrap();
+    let mut app = launch(&data);
+    open_demo_with_refs(&mut app, &repo);
+    app.wait_for_id("row-worktree").unwrap();
+    // The reference's state: the stash row selected and the left panel hidden.
+    let subjects = app.labels_of_all("row-commit").unwrap();
+    app.click_id_with_label("row-commit", &subjects[0]).unwrap();
+    app.click_id("toolbar-toggle-left").unwrap();
+    app.wait_for("the panel is gone", |n| absent(n, "left-panel"))
+        .unwrap();
+    // Probes inside the first row and the HEAD row, clear of text and graph: x 900 is in the date column.
+    let (first_row, head_row) = ((900, 98), (900, 194));
+    app.wait_idle().unwrap();
+    let before = window_pixels(&mut app, "layout-refresh-before");
+    assert!(
+        close(
+            before(first_row.0, first_row.1),
+            reference_pixel("016-toolbar-toolbar-smart", first_row.0, first_row.1)
+        ),
+        "before: the stash row is selected (016): Rust {:?}",
+        before(first_row.0, first_row.1)
+    );
+    // Refresh: the HEAD row gets the selection colour of picture 021 once the new page arrives (polled, the reload is async).
+    app.click_id("toolbar-refresh").unwrap();
+    let mut after = window_pixels(&mut app, "layout-refresh-after");
+    for attempt in 0..40 {
+        if close(
+            after(head_row.0, head_row.1),
+            reference_pixel("021-toolbar-toolbar-refresh", head_row.0, head_row.1),
+        ) {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(150));
+        after = window_pixels(&mut app, &format!("layout-refresh-after-{attempt}"));
+    }
+    for (name, (x, y)) in [("HEAD row", head_row), ("first row", first_row)] {
+        let (got, want) = (after(x, y), reference_pixel("021-toolbar-toolbar-refresh", x, y));
+        assert!(
+            close(got, want),
+            "021 {name} background at ({x},{y}): Rust {got:?}, Electron {want:?}"
+        );
+    }
+    assert!(app.quit().unwrap());
+}

@@ -65,6 +65,14 @@ fn forget(id: &str) {
     }
 }
 
+/// What it takes to reach a state after the one before it.
+enum Step {
+    /// Click the widget with this test id.
+    Click(&'static str),
+    /// Click the opener, photograph the popover with this test id, then close it with Escape.
+    Popover(&'static str, &'static str),
+}
+
 #[test]
 fn photograph_the_reference_states() {
     let data = temp_dir("parity").unwrap();
@@ -111,37 +119,75 @@ fn photograph_the_reference_states() {
         forget("007-browse-worktree-row");
     }
 
-    // 009..033 start from the state the reference was in after 008: the first row (the stash) selected, the File tree tab open.
-    // The pictures below are the popovers; the other toolbar states (dialogs, menus) are later cards and get no picture.
+    // 009..033 are cumulative in the reference: its script clicked each toolbar control in turn without resetting, so from 009 on
+    // the left panel stays hidden and from 016 on the Smart toggle is on. They start from the state of 008 (the first row, the
+    // stash, selected; the File tree tab open). Steps whose opener is not built yet (the pull/push/commit dialogs of 017-020, the
+    // Fetch menu 018, file explorer 022, filter options 023, settings 024/031) leave no picture and change nothing here.
     if app.has_id("tab-tree").unwrap() {
         app.click_id_with_label("row-commit", &labels[0]).unwrap();
         app.click_id("tab-tree").unwrap();
-        for (opener, popover, ids) in [
+        let steps: [(&str, Step); 14] = [
             (
-                "toolbar-repo",
-                "repo-popover",
-                &["010-toolbar-toolbar-repo", "032-toolbar-toolbar-repo"][..],
+                "009-toolbar-toolbar-toggle-left",
+                Step::Click("toolbar-toggle-left"),
             ),
             (
-                "toolbar-branch",
-                "branch-popover",
-                &["011-toolbar-toolbar-branch", "026-toolbar-toolbar-branch"][..],
+                "010-toolbar-toolbar-repo",
+                Step::Popover("toolbar-repo", "repo-popover"),
             ),
-            ("toolbar-more", "more-menu", &["025-toolbar-toolbar-more"][..]),
-        ] {
-            app.click_id(opener).unwrap();
-            if app.has_id(popover).unwrap() {
-                for id in ids {
-                    capture(&mut app, id);
+            (
+                "011-toolbar-toolbar-branch",
+                Step::Popover("toolbar-branch", "branch-popover"),
+            ),
+            ("012-toolbar-toolbar-search", Step::Click("toolbar-search")),
+            (
+                "013-toolbar-toolbar-match-case",
+                Step::Click("toolbar-match-case"),
+            ),
+            (
+                "014-toolbar-toolbar-whole-word",
+                Step::Click("toolbar-whole-word"),
+            ),
+            ("015-toolbar-toolbar-regex", Step::Click("toolbar-regex")),
+            ("016-toolbar-toolbar-smart", Step::Click("toolbar-smart")),
+            ("021-toolbar-toolbar-refresh", Step::Click("toolbar-refresh")),
+            (
+                "025-toolbar-toolbar-more",
+                Step::Popover("toolbar-more", "more-menu"),
+            ),
+            (
+                "026-toolbar-toolbar-branch",
+                Step::Popover("toolbar-branch", "branch-popover"),
+            ),
+            ("030-toolbar-toolbar-search", Step::Click("toolbar-search")),
+            (
+                "032-toolbar-toolbar-repo",
+                Step::Popover("toolbar-repo", "repo-popover"),
+            ),
+            ("033-toolbar-toolbar-refresh", Step::Click("toolbar-refresh")),
+        ];
+        for (id, step) in steps {
+            match step {
+                Step::Click(opener) => {
+                    if app.has_id(opener).unwrap() {
+                        app.click_id(opener).unwrap();
+                        capture(&mut app, id);
+                    } else {
+                        forget(id);
+                    }
                 }
-            } else {
-                for id in ids {
-                    forget(id);
+                Step::Popover(opener, popover) => {
+                    app.click_id(opener).unwrap();
+                    if app.has_id(popover).unwrap() {
+                        capture(&mut app, id);
+                    } else {
+                        forget(id);
+                    }
+                    // Escape closes it; the next step starts from the closed state.
+                    app.key("Escape", false, false, false).unwrap();
+                    app.wait_settled().unwrap();
                 }
             }
-            // Escape closes it; the next opener starts from the closed state.
-            app.key("Escape", false, false, false).unwrap();
-            app.wait_settled().unwrap();
         }
     }
     assert!(app.quit().unwrap());

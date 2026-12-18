@@ -11,8 +11,8 @@ use gx_ui_kit::fonts::weight_family;
 use gx_ui_kit::theme::design::Design;
 use gx_ui_kit::widgets::a11y::tag;
 use gx_ui_kit::widgets::native::{
-    button_auto_width, native_button_at, split_button, toggle_chip, ChipContent, NativeButton, SplitButton,
-    Tone,
+    button_auto_width, native_button_at, search_focus_colors, split_button, toggle_chip_enabled, ChipContent,
+    NativeButton, SplitButton, Tone, FOCUS_RING_WIDTH,
 };
 
 use crate::browse_filter::BrowseFilter;
@@ -149,6 +149,33 @@ pub fn native_intents(
     }
 }
 
+/// The field's hint: it names the mode, so a glance says what typing will do (`filter-toggles.tsx` `getFilterPlaceholder`).
+pub fn filter_hint(smart: bool) -> &'static str {
+    // Smart mode searches instead of filtering, so the hint must not promise a filter.
+    if smart {
+        "Smart search commits…"
+    } else {
+        "Filter commits, files…"
+    }
+}
+
+/// How the Regex chip shows: `(pressed, enabled)`. Smart search ignores Regex but keeps the setting, so in Smart mode the chip
+/// shows off and is disabled (`isRegexPressed`, `disabled={filter.smartSearch}`).
+pub fn regex_chip(smart: bool, regex: bool) -> (bool, bool) {
+    (regex && !smart, !smart)
+}
+
+/// Whether the search field is "focused within" (`.ui-search:focus-within`): the text has the keyboard, or it had it before and
+/// the focus moved to one of the toggles inside the field. A press outside the field ends it.
+pub fn focus_within(was: bool, text_focused: bool, pressed_inside: bool, pressed_outside: bool) -> bool {
+    // 1. A press outside the field takes the focus out of it, whatever the text still reports this frame.
+    if pressed_outside {
+        return false;
+    }
+    // 2. The text has the keyboard; or a press on a toggle keeps the focus inside; or nothing changed.
+    text_focused || pressed_inside || was
+}
+
 /// UI-only state of the toolbar.
 #[derive(Clone, Debug, Default)]
 pub struct ToolbarState {
@@ -160,6 +187,10 @@ pub struct ToolbarState {
     pub smart: bool,
     /// The sidebar toggle hid the left panel.
     pub left_hidden: bool,
+    /// Set when Refresh was pressed; the window takes it and tells the grid to jump back to HEAD once the reload arrives.
+    pub refresh_pressed: bool,
+    /// The search field has the focus, or one of the toggles inside it has (`:focus-within`): its border and ring show.
+    pub search_focused: bool,
     /// The branch part of the grid's filter (the branch popover edits it).
     pub filter: BrowseFilter,
     /// The open popover and its search text.
@@ -309,6 +340,10 @@ pub fn native_toolbar(
         if id == "toolbar-toggle-left" {
             state.left_hidden = !state.left_hidden;
         }
+        // Refresh also jumps back to HEAD when its reload arrives; the window passes that on to the grid.
+        if id == "toolbar-refresh" {
+            state.refresh_pressed = true;
+        }
         // The pills and the "more" button open their popover (a second press closes it); no command runs.
         if let Some(which) = popover_of(id) {
             state.popover.toggle(which);
@@ -420,6 +455,24 @@ fn divider(ui: &Ui, d: &Design, x: f32, top: f32, bottom: f32) {
     );
 }
 
+/// The accent border and the 3 px ring of a field that has the focus within (`.ui-search:focus-within`).
+fn draw_focus_ring(ui: &Ui, d: &Design, frame: Rect, radius: CornerRadius) {
+    let (border, ring) = search_focus_colors(d);
+    let outer = CornerRadius::same(gx_ui_kit::theme::design::RADIUS_CONTROL + FOCUS_RING_WIDTH as u8);
+    ui.painter().rect_stroke(
+        frame,
+        outer,
+        Stroke::new(FOCUS_RING_WIDTH, ring),
+        egui::StrokeKind::Outside,
+    );
+    ui.painter().rect_stroke(
+        frame,
+        radius,
+        Stroke::new(1.0_f32, border),
+        egui::StrokeKind::Inside,
+    );
+}
+
 /// The framed filter field: funnel icon, the text input, and the four toggles.
 fn draw_search(ui: &mut Ui, d: &Design, at: &Slots, state: &mut ToolbarState) {
     let radius = CornerRadius::same(gx_ui_kit::theme::design::RADIUS_CONTROL);
@@ -441,7 +494,7 @@ fn draw_search(ui: &mut Ui, d: &Design, at: &Slots, state: &mut ToolbarState) {
     }
     let edit = egui::TextEdit::singleline(&mut state.query)
         .frame(false)
-        .hint_text(egui::RichText::new("Filter commits, files…").color(d.label_3))
+        .hint_text(egui::RichText::new(filter_hint(state.smart)).color(d.label_3))
         .font(FontId::new(13.0, weight_family(400)))
         .margin(egui::Margin::ZERO)
         .vertical_align(egui::Align::Center);
@@ -449,11 +502,34 @@ fn draw_search(ui: &mut Ui, d: &Design, at: &Slots, state: &mut ToolbarState) {
     let mut child = ui.new_child(egui::UiBuilder::new().max_rect(at.search));
     let response = child.add_sized(at.search.size(), edit);
     tag(ui.ctx(), &response, Some("toolbar-search"));
-    for (rect, content, on, id, flag) in [
+    // The ring and the accent border while the focus is inside the field; the press positions decide when it leaves.
+    let (pressed_inside, pressed_outside) = ui.input(|i| {
+        let press = i
+            .pointer
+            .any_pressed()
+            .then(|| i.pointer.interact_pos())
+            .flatten();
+        (
+            press.is_some_and(|p| at.search_frame.contains(p)),
+            press.is_some_and(|p| !at.search_frame.contains(p)),
+        )
+    });
+    state.search_focused = focus_within(
+        state.search_focused,
+        response.has_focus(),
+        pressed_inside,
+        pressed_outside,
+    );
+    if state.search_focused {
+        draw_focus_ring(ui, d, at.search_frame, radius);
+    }
+    let (regex_on, regex_enabled) = regex_chip(state.smart, state.regex);
+    for (rect, content, on, enabled, id, flag) in [
         (
             at.match_case,
             ChipContent::Text("Aa"),
             state.match_case,
+            true,
             "toolbar-match-case",
             0,
         ),
@@ -461,19 +537,28 @@ fn draw_search(ui: &mut Ui, d: &Design, at: &Slots, state: &mut ToolbarState) {
             at.whole_word,
             ChipContent::Text("ab"),
             state.whole_word,
+            true,
             "toolbar-whole-word",
             1,
         ),
-        (at.regex, ChipContent::Text(".*"), state.regex, "toolbar-regex", 2),
+        (
+            at.regex,
+            ChipContent::Text(".*"),
+            regex_on,
+            regex_enabled,
+            "toolbar-regex",
+            2,
+        ),
         (
             at.smart,
             ChipContent::Icon("sparkle-solid"),
             state.smart,
+            true,
             "toolbar-smart",
             3,
         ),
     ] {
-        if toggle_chip(ui, rect, content, on, id).clicked() {
+        if toggle_chip_enabled(ui, rect, content, on, enabled, id).clicked() {
             match flag {
                 0 => state.match_case = !state.match_case,
                 1 => state.whole_word = !state.whole_word,
@@ -587,6 +672,37 @@ mod tests {
     fn the_commit_badge_counts_changed_files() {
         assert_eq!(commit_badge(0), None);
         assert_eq!(commit_badge(2), Some(2));
+    }
+
+    /// Spec `filter-toggles.tsx` `getFilterPlaceholder`: the hint names the mode; Smart mode must not promise a filter.
+    #[test]
+    fn the_hint_names_the_mode() {
+        assert_eq!(filter_hint(false), "Filter commits, files…");
+        assert_eq!(filter_hint(true), "Smart search commits…");
+    }
+
+    /// Spec `isRegexPressed` / `disabled={filter.smartSearch}`: in Smart mode Regex shows off and is disabled, whatever it was
+    /// set to (the setting is kept, so it is back when Smart is switched off).
+    #[test]
+    fn regex_is_off_and_disabled_in_smart_mode() {
+        assert_eq!(regex_chip(false, false), (false, true));
+        assert_eq!(regex_chip(false, true), (true, true));
+        assert_eq!(regex_chip(true, true), (false, false));
+        assert_eq!(regex_chip(true, false), (false, false));
+    }
+
+    /// Spec `.ui-search:focus-within`: the ring stays while the focus is anywhere inside the field (the text, or a toggle that
+    /// a press on it focused) and goes when a press lands outside it.
+    #[test]
+    fn the_focus_ring_follows_focus_within_the_field() {
+        // The text has the keyboard.
+        assert!(focus_within(false, true, false, false));
+        // A press on a toggle keeps the ring although the text lost the keyboard.
+        assert!(focus_within(true, false, true, false));
+        assert!(focus_within(true, false, false, false));
+        // A press elsewhere drops it, even if the text still reports focus this frame.
+        assert!(!focus_within(true, true, false, true));
+        assert!(!focus_within(false, false, false, false));
     }
 
     /// Spec (native-toolbar e2e): the Fetch button fetches; Refresh reloads history and status; Push sends the branch.

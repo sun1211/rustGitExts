@@ -61,6 +61,10 @@ pub fn native_window(
 ) {
     let window = ui.max_rect();
     native_toolbar(ui, view, session, &mut state.toolbar, out);
+    // 0. A pressed Refresh asks the grid to select HEAD once the reload it started has arrived.
+    if std::mem::take(&mut state.toolbar.refresh_pressed) {
+        crate::revision_grid::request_head_jump(&mut state.grid, view, session);
+    }
     // 1. Everything under the toolbar, split into panel | divider | content.
     let body = body_rect(window);
     let split = body_split(body, state.toolbar.left_hidden);

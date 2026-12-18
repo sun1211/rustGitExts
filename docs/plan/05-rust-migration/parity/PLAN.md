@@ -112,7 +112,28 @@ Numbers are `x,y w×h` from `electron-native/003-…layout.json` (window content
 - **Done when:** the three popovers' rectangles equal the dumps in the live app, pictures `010/011/025` are captured and compared.
 - **Not in this card (needs P6/P7 dialogs):** "New Branch…", "Checkout…", "Stash…", "Command Log" open their dialogs.
 
-### Later (NOT STARTED in this round): states 008 row context menu (the menu itself is native and not in the picture), 009-033 other toolbar states, 034 find bar, 035-042 native menu dialogs,
+### UI-S7 · Toolbar states the reference passes through: sidebar hidden, filter focus and toggles, Smart mode, Refresh (states 009, 012-016, 021, 030, 033)
+- **Evidence:** the reference clicks the toolbar controls one after the other without resetting (STATUS UI-S6 detail), so these pictures
+  carry the state of the earlier clicks: the left panel hidden from 009 on, Smart on from 016 on. Side by side (`target/parity/evidence`):
+  Rust had no focus ring on the toolbar field, the Smart hint still read "Filter commits, files…", `.*` looked like an enabled chip,
+  on-chips had no accent border, chip labels were 3 px wider ("Aa" 16 columns against 13), and Refresh left the stash row selected where
+  the reference selects HEAD's row (parity 021: recall 88 % / precision 84 %).
+- **Spec:** `filter-toggles.tsx` (`getFilterPlaceholder`: "Smart search commits…"; `isRegexPressed`; Regex `disabled` in Smart mode),
+  `styles.css` `.ui-search-toggle-on` (1 px accent border, accent tint) and `:disabled { opacity: .4 }`, `skins/mac.css`
+  `.ui-search:focus-within`, `browse-window.tsx` `refreshAndFocusHead` ("Only jump back to HEAD when the user didn't move the selection
+  while it was fetching").
+- **Expected (picture / dump pixels):** field focused: 1 px `(9,105,218)` border + 3 px ring `(139,184,236)` at x 392..395, y 7..10 / 41..44,
+  x 692..695; on-chip edges `(9,105,218)`, inside `(230,240,251)`; dimmed `.*` darkest ink g 193 (enabled ≈ 103); chip labels 13 columns
+  wide; 009 rectangles (`revision-grid` 0,52 1280×420, `lower-tabs` 0,473, `file-tree` 0,544 300×229, `row-commit` x 72); after Refresh the
+  HEAD row background is `(223,235,250)` and the first row's `(240,246,253)`.
+- **Tests (first):** unit `the_hint_names_the_mode`, `regex_is_off_and_disabled_in_smart_mode`, `the_focus_ring_follows_focus_within_the_field`,
+  `a_disabled_chip_fades_to_forty_percent`, `an_on_chip_has_an_accent_border`, `refresh_selects_head_once_the_new_page_arrives_and_nothing_moved`,
+  `refresh_leaves_a_selection_the_user_moved`, `refresh_without_a_head_row_is_dropped`; e2e `layout` `ui_s7_01..03` against the dumps and
+  pictures above; break-its on label size, focus-within, the jump request.
+- **Not in this card:** 017-020 / 024 / 031 (pull, push, commit, settings dialogs, Fetch menu), 022 (opens Finder), 023 (filter options),
+  the grid scrolling to HEAD after Refresh, the fetch that the original's Refresh runs first (Rust's Refresh reloads local history and status).
+
+### Later (NOT STARTED in this round): states 008 row context menu (the menu itself is native and not in the picture), 017-020/022-024/027-029/031 other toolbar states, 034 find bar, 035-042 native menu dialogs,
 the dark theme, native macOS menu bar and sheets (P8-04), every dialog of P6/P7.
 
 ## 4. Status

@@ -420,21 +420,67 @@ pub fn chip_colors(d: &Design, dark: bool, on: bool, hovered: bool) -> (Color32,
     (Color32::TRANSPARENT, d.label_2)
 }
 
+/// The border of a chip: the accent while it is on (`.ui-search-toggle-on`), none otherwise.
+pub fn chip_border(d: &Design, on: bool) -> Option<Color32> {
+    on.then_some(d.accent)
+}
+
+/// The ink of a chip at its opacity: a disabled chip is drawn at 40 % (`.ui-search-toggle:disabled`), which fades its ink toward
+/// the field behind it; an enabled one is unchanged.
+pub fn faded_ink(ink: Color32, behind: Color32, enabled: bool) -> Color32 {
+    if enabled {
+        return ink;
+    }
+    // The ink is premultiplied (`--label-2` is 74 % opaque): over the field it is `ink + behind * (1 - alpha)`, then 40 % of that.
+    let alpha = f32::from(ink.a()) / 255.0;
+    let fade = |i: u8, b: u8| {
+        let flat = f32::from(i) + f32::from(b) * (1.0 - alpha);
+        (flat * 0.4 + f32::from(b) * 0.6).round().min(255.0) as u8
+    };
+    Color32::from_rgb(
+        fade(ink.r(), behind.r()),
+        fade(ink.g(), behind.g()),
+        fade(ink.b(), behind.b()),
+    )
+}
+
 /// A small toggle button at an exact rectangle; the response is clicked when pressed, `on` is the caller's state.
 pub fn toggle_chip(ui: &mut Ui, rect: Rect, content: ChipContent<'_>, on: bool, test_id: &str) -> Response {
+    toggle_chip_enabled(ui, rect, content, on, true, test_id)
+}
+
+/// [`toggle_chip`] that can be disabled: no hover, no click, drawn at 40 % opacity.
+pub fn toggle_chip_enabled(
+    ui: &mut Ui,
+    rect: Rect,
+    content: ChipContent<'_>,
+    on: bool,
+    enabled: bool,
+    test_id: &str,
+) -> Response {
     let d = Design::of(ui.visuals().dark_mode);
-    let response = ui.interact(rect, ui.id().with(("chip", test_id)), Sense::click());
+    let sense = if enabled { Sense::click() } else { Sense::hover() };
+    let response = ui.interact(rect, ui.id().with(("chip", test_id)), sense);
     tag(ui.ctx(), &response, Some(test_id));
     if !ui.is_rect_visible(rect) {
         return response;
     }
-    let (fill, ink) = chip_colors(&d, ui.visuals().dark_mode, on, response.hovered());
+    let (fill, ink) = chip_colors(&d, ui.visuals().dark_mode, on, enabled && response.hovered());
+    let ink = faded_ink(ink, d.control, enabled);
     ui.painter().rect_filled(rect, CornerRadius::same(4), fill);
+    if let Some(border) = chip_border(&d, on) {
+        ui.painter().rect_stroke(
+            rect,
+            CornerRadius::same(4),
+            Stroke::new(1.0_f32, border),
+            egui::StrokeKind::Inside,
+        );
+    }
     match content {
         ChipContent::Text(text) => {
             let galley =
                 ui.painter()
-                    .layout_no_wrap(text.to_owned(), FontId::new(12.0, weight_family(500)), ink);
+                    .layout_no_wrap(text.to_owned(), FontId::new(11.0, weight_family(400)), ink);
             let pos = egui::pos2(
                 rect.center().x - galley.size().x / 2.0,
                 rect.center().y - galley.size().y / 2.0 + TEXT_NUDGE_Y,
@@ -730,6 +776,27 @@ mod tests {
 
     fn light() -> Design {
         Design::of(false)
+    }
+
+    /// `styles.css` `.ui-search-toggle-on`: an on chip has a 1 px accent border (picture `016`: (9,105,218) on all four edges of
+    /// `Aa`, `ab` and the sparkle); an off chip has none.
+    #[test]
+    fn an_on_chip_has_an_accent_border() {
+        let d = light();
+        assert_eq!(chip_border(&d, true), Some(Color32::from_rgb(9, 105, 218)));
+        assert_eq!(chip_border(&d, false), None);
+    }
+
+    /// `styles.css` `.ui-search-toggle:disabled { opacity: 0.4 }`; picture `016`: the disabled `.*` chip's darkest ink is 193 where an
+    /// enabled one's is 102-105. The ink fades toward the field behind it.
+    #[test]
+    fn a_disabled_chip_fades_to_forty_percent() {
+        let d = light();
+        let (_, ink) = chip_colors(&d, false, false, false);
+        let faded = faded_ink(ink, d.control, false);
+        // The thin strokes of a 12 px label never reach the full ink; the formula's value for the full ink is 190 (g).
+        assert_eq!(faded.g(), 190);
+        assert_eq!(faded_ink(ink, d.control, true), ink);
     }
 
     /// Dump `011` / `012`, `skins/mac.css` `.ui-search:focus-within`: a focused search field has the accent border (9,105,218) and a
