@@ -1,0 +1,27 @@
+[package]
+name = "gx-screens"
+version = "0.0.0"
+edition = "2021"
+publish = false
+description = "L4 screens: dashboard and browse window, drawn from kernel state, returning intents"
+
+[lints]
+workspace = true
+
+[dependencies]
+egui = { version = "0.31", features = ["accesskit"] }
+gx-ui-kit = { path = "../ui-kit" }
+gx-kernel = { path = "../kernel" }
+gx-git-model = { path = "../../libs/git-model" }
+gx-repo-model = { path = "../../libs/repo-model" }
+gx-menu-model = { path = "../../libs/menu-model" }
+gx-feature-recent = { path = "../../features/core/recent" }
+gx-feature-revisions = { path = "../../features/domain/revisions" }
+serde_json = "1"
+
+[dev-dependencies]
+egui_kittest = { version = "0.31" }
+gx-test-support = { path = "../test-support" }
+gx-feature-workspace = { path = "../../features/domain/workspace" }
+gx-platform = { path = "../platform" }
+gx-contracts = { path = "../contracts" }

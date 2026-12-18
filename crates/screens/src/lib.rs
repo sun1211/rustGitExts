@@ -1,0 +1,31 @@
+//! Screens drawn from kernel state. A screen reads a `ReadView`, draws widgets and returns [`Intent`]s;
+//! it never mutates state and never calls the platform.
+
+use serde_json::Value;
+
+pub mod browse;
+pub mod dashboard;
+
+/// What a screen asks the app to do.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Intent {
+    /// Run a command (origin Ui), optionally on a repository session.
+    Run {
+        id: String,
+        params: Value,
+        repo: Option<u64>,
+    },
+    /// Ask the user for a folder, then run `command` with `{ "path": <folder> }`.
+    PickFolder { command: String },
+}
+
+impl Intent {
+    /// A command without a repository.
+    pub fn run(id: &str, params: Value) -> Self {
+        Self::Run {
+            id: id.to_owned(),
+            params,
+            repo: None,
+        }
+    }
+}

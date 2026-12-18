@@ -1,0 +1,124 @@
+//! The browse window's revision grid (`$SRC` revision-grid, walking-skeleton part: subject, author, date).
+
+use std::collections::BTreeSet;
+
+use egui::Ui;
+use gx_feature_revisions::RevisionsState;
+use gx_kernel::{ReadView, SessionId};
+use gx_ui_kit::widgets::a11y::{name, tag};
+use gx_ui_kit::widgets::virtual_grid::{virtual_grid, GridColumn, GridSpec};
+
+use crate::Intent;
+
+/// UI-only state of one browse window.
+#[derive(Clone, Debug, Default)]
+pub struct BrowseState {
+    /// Sessions whose first history page was requested.
+    requested: BTreeSet<u64>,
+    selection: BTreeSet<usize>,
+    columns: Vec<GridColumn>,
+}
+
+impl BrowseState {
+    fn columns(&mut self) -> &[GridColumn] {
+        if self.columns.is_empty() {
+            self.columns = vec![
+                GridColumn {
+                    id: "message".into(),
+                    title: "Message".into(),
+                    width: 520.0,
+                },
+                GridColumn {
+                    id: "author".into(),
+                    title: "Author".into(),
+                    width: 180.0,
+                },
+                GridColumn {
+                    id: "date".into(),
+                    title: "Date".into(),
+                    width: 150.0,
+                },
+            ];
+        }
+        &self.columns
+    }
+}
+
+/// `YYYY-MM-DD HH:MM` (UTC) of unix seconds; the original shows local time, which needs a time-zone source (later step).
+pub fn format_date(unix_seconds: i64) -> String {
+    // 1. Civil-from-days (Howard Hinnant), no time-zone database needed for UTC.
+    let days = unix_seconds.div_euclid(86_400);
+    let secs = unix_seconds.rem_euclid(86_400);
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z.rem_euclid(146_097);
+    let yoe = (doe - doe / 1_460 + doe / 36_524 - doe / 146_096) / 365;
+    let year = yoe + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let day = doy - (153 * mp + 2) / 5 + 1;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = if month <= 2 { year + 1 } else { year };
+    format!(
+        "{year:04}-{month:02}-{day:02} {:02}:{:02}",
+        secs / 3600,
+        (secs % 3600) / 60
+    )
+}
+
+/// Draws the grid of `session`; asks for the first page once.
+pub fn browse(
+    ui: &mut Ui,
+    view: &ReadView<'_>,
+    session: SessionId,
+    state: &mut BrowseState,
+    out: &mut Vec<Intent>,
+) {
+    // 1. First visit: request the history once (the answer arrives through the kernel).
+    if state.requested.insert(session.0) {
+        out.push(Intent::Run {
+            id: "revisions.load".into(),
+            params: serde_json::json!({ "filter": {} }),
+            repo: Some(session.0),
+        });
+    }
+    // 2. Rows come from the session's page; before it arrives the grid is empty.
+    let page = view
+        .session::<RevisionsState>(session)
+        .and_then(|r| r.page().cloned());
+    let revisions = page.map(|p| p.revisions).unwrap_or_default();
+    state.columns();
+    let columns = state.columns.clone();
+    let selection = state.selection.clone();
+    let spec = GridSpec {
+        row_count: revisions.len(),
+        row_height: 22.0,
+        columns: &columns,
+        selected: &selection,
+        show_header: true,
+        multi: true,
+        test_id: "revision-grid",
+    };
+    let events = virtual_grid(ui, &spec, |ui, column, index, _row| {
+        let Some(revision) = revisions.get(index) else {
+            return;
+        };
+        match column {
+            0 => {
+                let response = ui.label(&revision.subject);
+                tag(ui.ctx(), &response, Some("row-commit"));
+                name(ui.ctx(), &response, &revision.subject);
+            }
+            1 => drop(ui.label(revision.author.clone().unwrap_or_default())),
+            _ => drop(ui.label(format_date(revision.author_unix_time))),
+        }
+    });
+    if let Some(next) = events.selection {
+        state.selection = next;
+    }
+    if let Some((index, width)) = events.resized {
+        if let Some(column) = state.columns.get_mut(index) {
+            column.width = width;
+        }
+    }
+}

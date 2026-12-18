@@ -6,3 +6,5 @@ pub mod compose;
 /// Test hooks: exist only in e2e builds (`cargo xtask ci` checks the release build has none).
 #[cfg(feature = "e2e")]
 pub mod e2e;
+
+pub mod intents;

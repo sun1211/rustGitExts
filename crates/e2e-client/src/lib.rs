@@ -221,6 +221,22 @@ impl App {
         self.wait_settled()
     }
 
+    /// Clicks the widget `id` whose label is exactly `label` (lists such as the dashboard repeat one id).
+    pub fn click_id_with_label(&mut self, id: &str, label: &str) -> Result<(), String> {
+        self.wait_for(&format!("widget {id} labelled {label}"), |n| {
+            n.iter().any(|x| x.id == id && x.label.as_deref() == Some(label))
+        })?;
+        self.call("ui.clickId", json!({ "id": id, "label": label }))?;
+        self.wait_settled()
+    }
+
+    /// Labels of every widget with this id, in screen order (top to bottom).
+    pub fn labels_of_all(&mut self, id: &str) -> Result<Vec<String>, String> {
+        let mut nodes: Vec<Node> = self.inspect()?.0.into_iter().filter(|n| n.id == id).collect();
+        nodes.sort_by(|a, b| a.rect[1].total_cmp(&b.rect[1]));
+        Ok(nodes.into_iter().filter_map(|n| n.label).collect())
+    }
+
     /// Double-clicks a widget.
     pub fn dbl_click_id(&mut self, id: &str) -> Result<(), String> {
         self.wait_for_id(id)?;

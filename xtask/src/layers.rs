@@ -51,7 +51,10 @@ fn level(dir: &str) -> Option<u8> {
         Some(2)
     } else if dir.starts_with("features/") {
         Some(3)
-    } else if matches!(dir, "crates/ui-kit" | "crates/shell" | "crates/control") {
+    } else if matches!(
+        dir,
+        "crates/ui-kit" | "crates/shell" | "crates/control" | "crates/screens"
+    ) {
         Some(4)
     } else if dir.starts_with("apps/") {
         Some(5)

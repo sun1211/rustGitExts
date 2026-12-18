@@ -1,0 +1,45 @@
+//! Applies the intents a screen returned: runs commands, answers folder pickers.
+
+use gx_contracts::Origin;
+use gx_kernel::{CommandRequest, Kernel, SessionId};
+use gx_screens::Intent;
+use serde_json::json;
+
+/// What happened to one intent (kept for banners and tests).
+#[derive(Debug, PartialEq)]
+pub enum Applied {
+    /// The command ran; its error text when it failed.
+    Ran { id: String, error: Option<String> },
+    /// The user cancelled the folder picker (or none is available).
+    PickCancelled,
+}
+
+/// Runs every intent. `pick_folder` answers a folder picker with a path, or `None` when cancelled.
+pub fn apply_intents(
+    kernel: &mut Kernel,
+    intents: Vec<Intent>,
+    pick_folder: &mut dyn FnMut() -> Option<String>,
+) -> Vec<Applied> {
+    let mut results = Vec::new();
+    for intent in intents {
+        // 1. A folder picker first asks the user, then runs the command with the chosen path.
+        let (id, params, repo) = match intent {
+            Intent::Run { id, params, repo } => (id, params, repo),
+            Intent::PickFolder { command } => match pick_folder() {
+                Some(path) => (command, json!({ "path": path }), None),
+                None => {
+                    results.push(Applied::PickCancelled);
+                    continue;
+                }
+            },
+        };
+        // 2. Commands run with origin Ui; a failure is reported, never fatal.
+        let mut request = CommandRequest::new(id.clone(), Origin::Ui).with_params(params);
+        if let Some(repo) = repo {
+            request = request.on_repo(SessionId(repo));
+        }
+        let error = kernel.dispatch(request).err().map(|e| format!("{e:?}"));
+        results.push(Applied::Ran { id, error });
+    }
+    results
+}

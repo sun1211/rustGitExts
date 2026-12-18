@@ -1488,9 +1488,11 @@ dependencies = [
  "gx-feature-catalog",
  "gx-feature-command-log",
  "gx-feature-remote",
+ "gx-feature-revisions",
  "gx-feature-status",
  "gx-kernel",
  "gx-platform",
+ "gx-screens",
  "gx-shell",
  "gx-test-support",
  "gx-ui-kit",
@@ -2248,6 +2250,26 @@ dependencies = [
  "gx-test-support",
  "serde_json",
  "tempfile",
+]
+
+[[package]]
+name = "gx-screens"
+version = "0.0.0"
+dependencies = [
+ "egui",
+ "egui_kittest",
+ "gx-contracts",
+ "gx-feature-recent",
+ "gx-feature-revisions",
+ "gx-feature-workspace",
+ "gx-git-model",
+ "gx-kernel",
+ "gx-menu-model",
+ "gx-platform",
+ "gx-repo-model",
+ "gx-test-support",
+ "gx-ui-kit",
+ "serde_json",
 ]
 
 [[package]]

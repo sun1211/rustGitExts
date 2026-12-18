@@ -7,6 +7,8 @@ use gx_shell::app::ShellApp;
 /// The eframe adapter around the shell.
 struct GitExtApp {
     shell: ShellApp,
+    dashboard: gx_screens::dashboard::DashboardState,
+    browse: gx_screens::browse::BrowseState,
     exit_after_first_frame: bool,
     /// The control channel exists only in e2e builds.
     #[cfg(feature = "e2e")]
@@ -25,18 +27,57 @@ impl eframe::App for GitExtApp {
     fn update(&mut self, ctx: &eframe::egui::Context, _frame: &mut eframe::Frame) {
         // 1. The shell polls the kernel and draws banners.
         self.shell.update(ctx);
-        // 2. The central area is empty until the screens land (P4-06 onwards); e2e builds draw the harness.
-        eframe::egui::CentralPanel::default().show(ctx, |_ui| {
+        // 2. The central area shows the browse window of the current repository, or the dashboard.
+        let mut intents = Vec::new();
+        eframe::egui::CentralPanel::default().show(ctx, |ui| {
+            let view = self.shell.kernel.view();
+            match view.active_session() {
+                Some(session) => {
+                    // A bar above the grid takes the user back to the dashboard.
+                    if gx_ui_kit::widgets::controls::button(
+                        ui,
+                        &gx_ui_kit::widgets::controls::ButtonSpec {
+                            label: Some("Dashboard"),
+                            test_id: Some("toolbar-dashboard"),
+                            ..Default::default()
+                        },
+                    ) {
+                        intents.push(gx_screens::Intent::run(
+                            "workspace.clearCurrent",
+                            serde_json::Value::Null,
+                        ));
+                    }
+                    gx_screens::browse::browse(ui, &view, session, &mut self.browse, &mut intents);
+                }
+                None => gx_screens::dashboard::dashboard(ui, &view, &mut self.dashboard, &mut intents),
+            }
             #[cfg(feature = "e2e")]
             if let Some((_, pump)) = self.control.as_mut() {
-                pump.draw_harness(_ui);
+                ui.separator();
+                pump.draw_harness(ui);
             }
         });
+        // 3. Apply what the screens asked for; folder pickers answer from the fake queue in e2e builds, else cancel.
+        #[cfg(feature = "e2e")]
+        let mut pick = || {
+            self.control
+                .as_mut()
+                .and_then(|(_, pump)| pump.next_folder_answer())
+        };
+        #[cfg(not(feature = "e2e"))]
+        let mut pick = || None;
+        let applied = gitext::intents::apply_intents(&mut self.shell.kernel, intents, &mut pick);
+        if applied
+            .iter()
+            .any(|a| matches!(a, gitext::intents::Applied::PickCancelled))
+        {
+            ctx.request_repaint();
+        }
         #[cfg(feature = "e2e")]
         if let Some((_, pump)) = self.control.as_mut() {
             pump.pump(ctx, &mut self.shell);
         }
-        // 3. A smoke run closes after the first frame.
+        // 4. A smoke run closes after the first frame.
         if self.exit_after_first_frame {
             ctx.send_viewport_cmd(eframe::egui::ViewportCommand::Close);
         }
@@ -77,6 +118,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     let _ = cc;
                     Ok(Box::new(GitExtApp {
                         shell: ShellApp::new(composed.kernel),
+                        dashboard: Default::default(),
+                        browse: Default::default(),
                         exit_after_first_frame: smoke_exit,
                         #[cfg(feature = "e2e")]
                         control,

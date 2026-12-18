@@ -10,6 +10,15 @@ Run a suite with `cargo xtask e2e --suite <name> [--repeat N]` (builds the `e2e`
 | Suite | Test file | Cases | Latest result |
 |---|---|---|---|
 | harness | `tests/e2e_harness.rs` | 10 | **PASS 20/20 runs**, 2026-12-18, Linux container, Xvfb 1280x800, git 2.43.0 (not run on mac-primary: BLOCKED, no macOS machine) |
+| walking_skeleton | `tests/e2e_walking_skeleton.rs` | 1 (5 steps) | **PASS 20/20 runs**, 2026-12-18, Linux container, Xvfb, git 2.x (mac-primary: BLOCKED, no macOS machine) |
+
+### walking_skeleton steps
+1. Fresh data folder: dashboard shows no `dashboard-repo` rows.
+2. Fake folder picker answers with the recipe repo; `dashboard-open` opens it; the grid shows exactly the three recipe subjects, newest first.
+3. `repositories.json` in the data folder contains the repository path.
+4. Quit, restart with the same data folder: Recent lists exactly that repository; clicking it shows the same grid.
+5. `toolbar-dashboard` returns to the dashboard.
+Source cases: `dashboard.test.ts` case 1 (empty state, start links, search placeholder) is covered only in part (empty state, links, search field exist); `browse.test.ts` case 1 (menu bar, toolbars) is not covered yet.
 
 ### harness cases
 1. launch_and_quit: app starts, settles, exits with status 0 on `app.quit`.

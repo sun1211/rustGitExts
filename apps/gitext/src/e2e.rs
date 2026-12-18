@@ -165,11 +165,12 @@ impl Pump {
         self.quiet_frames >= 2 && self.queued.is_empty() && shell.kernel.pending_jobs() == 0
     }
 
-    fn center_of(&self, id: &str) -> Result<Pos2, String> {
+    /// Centre of the widget `id`; with `label`, the first one carrying exactly that label (lists repeat ids).
+    fn center_of(&self, id: &str, label: Option<&str>) -> Result<Pos2, String> {
         let node = self
             .nodes
             .iter()
-            .find(|n| n.id == id)
+            .find(|n| n.id == id && label.is_none_or(|l| n.label.as_deref() == Some(l)))
             .ok_or_else(|| format!("no widget with id {id}"))?;
         if !node.enabled {
             return Err(format!("widget {id} is disabled"));
@@ -230,7 +231,7 @@ impl Pump {
             "ui.clickId" | "ui.rightClickId" | "ui.dblClickId" => str_param("id")
                 .ok_or_else(|| "missing id".to_owned())
                 .and_then(|id| {
-                    let pos = self.center_of(&id)?;
+                    let pos = self.center_of(&id, str_param("label").as_deref())?;
                     let (button, count) = match method.as_str() {
                         "ui.rightClickId" => (PointerButton::Secondary, 1),
                         "ui.dblClickId" => (PointerButton::Primary, 2),

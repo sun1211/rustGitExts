@@ -137,3 +137,95 @@ fn single_instance_second_launch_forwards_its_arguments() {
     );
     drop(primary);
 }
+
+#[test]
+fn intents_run_commands_answer_pickers_and_report_failures() {
+    use gitext::intents::{apply_intents, Applied};
+    use gx_screens::Intent;
+    let dir = temp_dir("intents");
+    let repo = gx_test_support::TempRepo::new().unwrap();
+    repo.commit_file("a.txt", "1", "one").unwrap();
+    let mut composed = compose(&options(&dir)).unwrap();
+    // a cancelled picker runs nothing
+    let applied = apply_intents(
+        &mut composed.kernel,
+        vec![Intent::PickFolder {
+            command: "workspace.open".into(),
+        }],
+        &mut || None,
+    );
+    assert_eq!(applied, vec![Applied::PickCancelled]);
+    assert!(composed.kernel.view().active_session().is_none());
+    // an answered picker runs the command with the chosen path
+    let path = repo.path().to_string_lossy().into_owned();
+    let applied = apply_intents(
+        &mut composed.kernel,
+        vec![Intent::PickFolder {
+            command: "workspace.open".into(),
+        }],
+        &mut || Some(path.clone()),
+    );
+    assert_eq!(
+        applied,
+        vec![Applied::Ran {
+            id: "workspace.open".into(),
+            error: None
+        }]
+    );
+    assert!(composed.kernel.settle(std::time::Duration::from_secs(20)));
+    assert!(composed.kernel.view().active_session().is_some());
+    // a repository-scoped intent runs on ITS session even when another one is active
+    let first = composed.kernel.view().active_session().unwrap();
+    let other = gx_test_support::TempRepo::new().unwrap();
+    other.commit_file("o.txt", "1", "other").unwrap();
+    apply_intents(
+        &mut composed.kernel,
+        vec![Intent::run(
+            "workspace.open",
+            serde_json::json!({ "path": other.path().to_string_lossy() }),
+        )],
+        &mut || None,
+    );
+    assert!(composed.kernel.settle(std::time::Duration::from_secs(20)));
+    assert_ne!(composed.kernel.view().active_session(), Some(first));
+    let session = first;
+    let applied = apply_intents(
+        &mut composed.kernel,
+        vec![Intent::Run {
+            id: "revisions.load".into(),
+            params: serde_json::json!({ "filter": {} }),
+            repo: Some(session.0),
+        }],
+        &mut || None,
+    );
+    assert_eq!(
+        applied,
+        vec![Applied::Ran {
+            id: "revisions.load".into(),
+            error: None
+        }]
+    );
+    assert!(composed.kernel.settle(std::time::Duration::from_secs(20)));
+    let page = composed
+        .kernel
+        .view()
+        .session::<gx_feature_revisions::RevisionsState>(session)
+        .and_then(|r| r.page().cloned());
+    assert_eq!(
+        page.map(|p| p.revisions[0].subject.clone()).as_deref(),
+        Some("one"),
+        "history of the first repository, not the active one"
+    );
+    // an unknown command is reported, the rest still run
+    let applied = apply_intents(
+        &mut composed.kernel,
+        vec![
+            Intent::run("no.such", serde_json::Value::Null),
+            Intent::run("workspace.clearCurrent", serde_json::Value::Null),
+        ],
+        &mut || None,
+    );
+    assert!(matches!(&applied[0], Applied::Ran { error: Some(_), .. }));
+    assert!(matches!(&applied[1], Applied::Ran { error: None, .. }));
+    assert!(composed.kernel.view().active_session().is_none());
+}
