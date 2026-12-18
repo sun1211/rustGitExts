@@ -1484,6 +1484,7 @@ dependencies = [
  "gx-contracts",
  "gx-control",
  "gx-desktop-model",
+ "gx-e2e-client",
  "gx-feature-catalog",
  "gx-feature-command-log",
  "gx-feature-remote",
@@ -1493,6 +1494,7 @@ dependencies = [
  "gx-shell",
  "gx-test-support",
  "gx-ui-kit",
+ "image",
  "serde_json",
 ]
 
@@ -1636,6 +1638,9 @@ dependencies = [
 [[package]]
 name = "gx-control"
 version = "0.0.0"
+dependencies = [
+ "serde_json",
+]
 
 [[package]]
 name = "gx-desktop-model"
@@ -1658,6 +1663,9 @@ dependencies = [
 [[package]]
 name = "gx-e2e-client"
 version = "0.0.0"
+dependencies = [
+ "serde_json",
+]
 
 [[package]]
 name = "gx-feature-appearance"

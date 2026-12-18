@@ -1,1 +1,310 @@
-//! test: control channel client and helpers
+//! Test client for the control channel, with the helper names of `$SRC` `e2e/support/{harness,ui}.ts`.
+
+use std::io::{BufRead, BufReader, Read, Write};
+use std::net::{Ipv4Addr, TcpStream};
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Stdio};
+use std::time::{Duration, Instant};
+
+use serde_json::{json, Value};
+
+/// How long `wait_for` polls before giving up.
+const DEFAULT_WAIT: Duration = Duration::from_secs(30);
+
+/// Options of one launch.
+#[derive(Clone, Debug)]
+pub struct LaunchOptions {
+    /// The e2e binary.
+    pub binary: PathBuf,
+    /// Extra environment for the app.
+    pub env: Vec<(String, String)>,
+    /// Command-line arguments.
+    pub args: Vec<String>,
+    /// Config + HOME folder; a fresh temp one when `None`.
+    pub data_dir: Option<PathBuf>,
+}
+
+/// One widget as reported by `ui.inspect`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Node {
+    pub id: String,
+    pub label: Option<String>,
+    pub rect: [f64; 4],
+    pub enabled: bool,
+    pub focused: bool,
+}
+
+/// A running app with an authenticated control connection.
+pub struct App {
+    child: Child,
+    stream: TcpStream,
+    reader: BufReader<TcpStream>,
+    next_id: u64,
+    /// The isolated config/HOME folder of this run.
+    pub data_dir: PathBuf,
+    owns_data_dir: bool,
+}
+
+/// A unique folder under the system temp dir.
+pub fn temp_dir(label: &str) -> std::io::Result<PathBuf> {
+    static COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let n = COUNTER.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    let dir = std::env::temp_dir().join(format!("gitext-e2e-{label}-{}-{n}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir)?;
+    Ok(dir)
+}
+
+/// Starts the app with the control channel on a free port and connects to it.
+pub fn launch_app(options: &LaunchOptions) -> Result<App, String> {
+    // 1. Isolated data: config folder and HOME so the user's real settings and git config are never touched.
+    let (data_dir, owns_data_dir) = match &options.data_dir {
+        Some(dir) => (dir.clone(), false),
+        None => (temp_dir("app").map_err(|e| e.to_string())?, true),
+    };
+    let token = format!(
+        "{:x}{:x}",
+        std::process::id(),
+        Instant::now().elapsed().as_nanos() ^ 0x9e37_79b9
+    );
+    let mut command = Command::new(&options.binary);
+    command
+        .args(&options.args)
+        .env("GITEXT_CONFIG_DIR", data_dir.join("config"))
+        .env("HOME", &data_dir)
+        .env("GIT_CONFIG_GLOBAL", data_dir.join("gitconfig"))
+        .env("GITEXT_SECURE_STORE", "memory")
+        .env(gx_control_env_port(), "0")
+        .env(gx_control_env_token(), &token)
+        .stdout(Stdio::piped())
+        .stderr(Stdio::inherit());
+    for (key, value) in &options.env {
+        command.env(key, value);
+    }
+    let mut child = command
+        .spawn()
+        .map_err(|e| format!("cannot start {}: {e}", options.binary.display()))?;
+    // 2. The app prints the port it listens on.
+    let stdout = child.stdout.take().ok_or("no stdout")?;
+    let mut lines = BufReader::new(stdout);
+    let started = Instant::now();
+    let port = loop {
+        let mut line = String::new();
+        let read = lines.read_line(&mut line).map_err(|e| e.to_string())?;
+        if read == 0 {
+            return Err("app exited before the control channel was ready".into());
+        }
+        if let Some(rest) = line.trim().strip_prefix("GITEXT_CONTROL_LISTENING ") {
+            break rest.parse::<u16>().map_err(|e| e.to_string())?;
+        }
+        if started.elapsed() > Duration::from_secs(60) {
+            return Err("control channel did not start in 60 s".into());
+        }
+    };
+    // 3. Keep draining stdout so the app never blocks on a full pipe.
+    std::thread::spawn(move || {
+        let mut sink = Vec::new();
+        let _ = lines.read_to_end(&mut sink);
+    });
+    let stream = TcpStream::connect((Ipv4Addr::LOCALHOST, port)).map_err(|e| e.to_string())?;
+    stream
+        .set_read_timeout(Some(Duration::from_secs(90)))
+        .map_err(|e| e.to_string())?;
+    let reader = BufReader::new(stream.try_clone().map_err(|e| e.to_string())?);
+    let mut app = App {
+        child,
+        stream,
+        reader,
+        next_id: 1,
+        data_dir,
+        owns_data_dir,
+    };
+    app.call("auth", json!({ "token": token }))?;
+    Ok(app)
+}
+
+fn gx_control_env_port() -> &'static str {
+    "GITEXT_CONTROL_PORT"
+}
+fn gx_control_env_token() -> &'static str {
+    "GITEXT_CONTROL_TOKEN"
+}
+
+impl App {
+    /// One request/response round trip.
+    pub fn call(&mut self, method: &str, params: Value) -> Result<Value, String> {
+        let id = self.next_id;
+        self.next_id += 1;
+        writeln!(
+            self.stream,
+            "{}",
+            json!({ "id": id, "method": method, "params": params })
+        )
+        .map_err(|e| e.to_string())?;
+        let mut line = String::new();
+        self.reader.read_line(&mut line).map_err(|e| e.to_string())?;
+        let response: Value =
+            serde_json::from_str(&line).map_err(|e| format!("bad response {line:?}: {e}"))?;
+        if response["ok"] == json!(true) {
+            Ok(response["result"].clone())
+        } else {
+            Err(response["error"].as_str().unwrap_or("unknown error").to_owned())
+        }
+    }
+
+    /// `callBridge` of `$SRC`: runs one engine command with origin Control.
+    pub fn engine_execute(&mut self, id: &str, params: Value) -> Result<Value, String> {
+        self.call("engine.execute", json!({ "id": id, "params": params }))
+    }
+
+    /// The widgets of the last frame, with the frame number and the settled flag.
+    pub fn inspect(&mut self) -> Result<(Vec<Node>, bool, u64), String> {
+        let r = self.call("ui.inspect", json!({}))?;
+        let nodes = r["nodes"]
+            .as_array()
+            .ok_or("no nodes")?
+            .iter()
+            .map(|n| Node {
+                id: n["id"].as_str().unwrap_or_default().to_owned(),
+                label: n["label"].as_str().map(str::to_owned),
+                rect: [
+                    n["rect"][0].as_f64().unwrap_or(0.0),
+                    n["rect"][1].as_f64().unwrap_or(0.0),
+                    n["rect"][2].as_f64().unwrap_or(0.0),
+                    n["rect"][3].as_f64().unwrap_or(0.0),
+                ],
+                enabled: n["enabled"].as_bool().unwrap_or(true),
+                focused: n["focused"].as_bool().unwrap_or(false),
+            })
+            .collect();
+        Ok((
+            nodes,
+            r["settled"] == json!(true),
+            r["frame"].as_u64().unwrap_or(0),
+        ))
+    }
+
+    /// Polls `ui.inspect` until `predicate` holds on a settled frame (never sleeps for a fixed time).
+    pub fn wait_for(&mut self, what: &str, predicate: impl Fn(&[Node]) -> bool) -> Result<Vec<Node>, String> {
+        let started = Instant::now();
+        loop {
+            let (nodes, settled, _) = self.inspect()?;
+            if settled && predicate(&nodes) {
+                return Ok(nodes);
+            }
+            if started.elapsed() > DEFAULT_WAIT {
+                return Err(format!("timed out waiting for {what}"));
+            }
+            // A short pause between polls is allowed; correctness never depends on its length.
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
+
+    /// Waits for the app to be settled with nothing queued.
+    pub fn wait_settled(&mut self) -> Result<(), String> {
+        self.wait_for("settled", |_| true).map(|_| ())
+    }
+
+    /// Waits until a widget with this test id exists.
+    pub fn wait_for_id(&mut self, id: &str) -> Result<Node, String> {
+        let nodes = self.wait_for(&format!("widget {id}"), |n| n.iter().any(|x| x.id == id))?;
+        nodes
+            .into_iter()
+            .find(|n| n.id == id)
+            .ok_or_else(|| format!("widget {id} vanished"))
+    }
+
+    /// Clicks the widget with this test id and waits until the app settled again.
+    pub fn click_id(&mut self, id: &str) -> Result<(), String> {
+        self.wait_for_id(id)?;
+        self.call("ui.clickId", json!({ "id": id }))?;
+        self.wait_settled()
+    }
+
+    /// Double-clicks a widget.
+    pub fn dbl_click_id(&mut self, id: &str) -> Result<(), String> {
+        self.wait_for_id(id)?;
+        self.call("ui.dblClickId", json!({ "id": id }))?;
+        self.wait_settled()
+    }
+
+    /// Right-clicks a widget.
+    pub fn right_click_id(&mut self, id: &str) -> Result<(), String> {
+        self.wait_for_id(id)?;
+        self.call("ui.rightClickId", json!({ "id": id }))?;
+        self.wait_settled()
+    }
+
+    /// Focuses a widget by clicking it, then types.
+    pub fn type_into(&mut self, id: &str, text: &str) -> Result<(), String> {
+        self.click_id(id)?;
+        self.call("ui.text", json!({ "text": text }))?;
+        self.wait_settled()
+    }
+
+    /// Presses a key chord (`key` is an egui key name such as `Enter`).
+    pub fn key(&mut self, key: &str, ctrl: bool, shift: bool, alt: bool) -> Result<(), String> {
+        self.call(
+            "ui.key",
+            json!({ "key": key, "ctrl": ctrl, "shift": shift, "alt": alt }),
+        )?;
+        self.wait_settled()
+    }
+
+    /// Text of a label widget as the app shows it (the node's label is not enough; this reads `state` via inspect).
+    pub fn label_of(&mut self, id: &str) -> Result<Option<String>, String> {
+        Ok(self
+            .inspect()?
+            .0
+            .into_iter()
+            .find(|n| n.id == id)
+            .and_then(|n| n.label))
+    }
+
+    /// Saves a PNG of the window.
+    pub fn screenshot(&mut self, path: &Path) -> Result<(), String> {
+        self.call("ui.screenshot", json!({ "path": path.to_string_lossy() }))
+            .map(|_| ())
+    }
+
+    /// Makes the next folder picker answer with `path`.
+    pub fn fake_pick_folder(&mut self, path: &Path) -> Result<(), String> {
+        self.call(
+            "platform.fake.pickFolder",
+            json!({ "path": path.to_string_lossy() }),
+        )
+        .map(|_| ())
+    }
+
+    /// Asks the app to quit and waits for the process to end; true when it exited with status 0.
+    pub fn quit(&mut self) -> Result<bool, String> {
+        let _ = self.call("app.quit", json!({}));
+        let started = Instant::now();
+        loop {
+            if let Some(status) = self.child.try_wait().map_err(|e| e.to_string())? {
+                return Ok(status.success());
+            }
+            if started.elapsed() > Duration::from_secs(30) {
+                let _ = self.child.kill();
+                return Err("app did not quit in 30 s".into());
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    }
+
+    /// True while the process runs.
+    pub fn is_running(&mut self) -> bool {
+        matches!(self.child.try_wait(), Ok(None))
+    }
+}
+
+impl Drop for App {
+    fn drop(&mut self) {
+        // Never leave a window behind when a test fails halfway.
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+        if self.owns_data_dir {
+            let _ = std::fs::remove_dir_all(&self.data_dir);
+        }
+    }
+}

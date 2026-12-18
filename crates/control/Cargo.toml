@@ -9,3 +9,4 @@ description = "L4 control channel (e2e builds only)"
 workspace = true
 
 [dependencies]
+serde_json = "1"

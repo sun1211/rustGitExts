@@ -410,3 +410,50 @@ fn group_box_and_form_row_render_title_label_and_hint() {
     harness.get_by_label("Name");
     harness.get_by_label("Shown in commits");
 }
+
+#[test]
+fn node_registry_fills_only_when_inspection_is_on_and_is_taken_once_per_frame() {
+    use gx_ui_kit::widgets::a11y::{enable_inspect, take_frame_nodes};
+    // off: nothing is recorded (release builds must not accumulate)
+    let mut harness = Harness::new_ui(|ui| {
+        button(
+            ui,
+            &ButtonSpec {
+                label: Some("Go"),
+                test_id: Some("go"),
+                ..Default::default()
+            },
+        );
+    });
+    harness.run();
+    let ctx = harness.ctx.clone();
+    assert!(take_frame_nodes(&ctx).is_empty());
+    // on: the tagged widget shows up with its rect, state and label
+    enable_inspect(&ctx);
+    let mut harness = Harness::new_ui(|ui| {
+        enable_inspect(ui.ctx());
+        button(
+            ui,
+            &ButtonSpec {
+                icon: Some("x"),
+                title: Some("Close"),
+                disabled: true,
+                test_id: Some("close"),
+                ..Default::default()
+            },
+        );
+    });
+    harness.run();
+    let nodes = take_frame_nodes(&harness.ctx.clone());
+    let close = nodes
+        .iter()
+        .find(|n| n.id == "close")
+        .expect("tagged node recorded");
+    assert!(!close.enabled);
+    assert_eq!(close.label.as_deref(), Some("Close"));
+    assert!(close.rect[2] > close.rect[0] && close.rect[3] > close.rect[1]);
+    assert!(
+        take_frame_nodes(&harness.ctx.clone()).is_empty(),
+        "taking clears the registry"
+    );
+}

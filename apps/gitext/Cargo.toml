@@ -10,7 +10,7 @@ workspace = true
 
 [features]
 # The control channel exists only in e2e builds (ARCHITECTURE §17.3).
-e2e = ["dep:gx-control"]
+e2e = ["dep:gx-control", "dep:image"]
 
 [dependencies]
 eframe = { version = "0.31", default-features = false, features = ["glow", "x11", "wayland", "default_fonts", "accesskit"] }
@@ -26,6 +26,8 @@ gx-feature-command-log = { path = "../../features/core/command-log" }
 gx-feature-status = { path = "../../features/domain/status" }
 gx-feature-remote = { path = "../../features/domain/remote" }
 serde_json = "1"
+image = { version = "0.25", default-features = false, features = ["png"], optional = true }
 
 [dev-dependencies]
 gx-test-support = { path = "../../crates/test-support" }
+gx-e2e-client = { path = "../../crates/e2e-client" }

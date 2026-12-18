@@ -47,9 +47,72 @@ fn ci() -> bool {
             "cargo",
             &["clippy", "--workspace", "--all-targets", "--", "-D", "warnings"],
         )
+        && run(
+            "clippy-e2e",
+            "cargo",
+            &[
+                "clippy",
+                "-p",
+                "gitext",
+                "--features",
+                "e2e",
+                "--all-targets",
+                "--",
+                "-D",
+                "warnings",
+            ],
+        )
         && layers::run_layers()
         && run("tests", "cargo", &["test", "--workspace", "--no-fail-fast"])
         && release_has_no_control()
+}
+
+// Why: `cargo xtask e2e --suite NAME [--repeat N]` builds the e2e binary and runs one suite on a display.
+fn e2e(args: &[String]) -> bool {
+    // 1. Parse the two flags; the suite name maps to its test target.
+    let mut suite = String::from("harness");
+    let mut repeat = 1usize;
+    let mut it = args.iter();
+    while let Some(flag) = it.next() {
+        match flag.as_str() {
+            "--suite" => suite = it.next().cloned().unwrap_or_default(),
+            "--repeat" => repeat = it.next().and_then(|v| v.parse().ok()).unwrap_or(1),
+            other => {
+                eprintln!("unknown e2e flag {other}");
+                return false;
+            }
+        }
+    }
+    let target = format!("e2e_{suite}");
+    // 2. Without a display (CI, containers) the suite runs under xvfb-run.
+    let has_display = std::env::var_os("DISPLAY").is_some() || cfg!(not(target_os = "linux"));
+    let mut passed = 0;
+    for run_no in 1..=repeat {
+        eprintln!("==> e2e {suite}: run {run_no}/{repeat}");
+        let test = [
+            "cargo",
+            "test",
+            "-p",
+            "gitext",
+            "--features",
+            "e2e",
+            "--test",
+            target.as_str(),
+            "--",
+            "--test-threads=1",
+        ];
+        let ok = if has_display {
+            run("e2e", test[0], &test[1..])
+        } else {
+            run("e2e", "xvfb-run", &[&["-a"][..], &test[..]].concat())
+        };
+        if ok {
+            passed += 1;
+        }
+    }
+    // 3. The result line is what the report quotes.
+    eprintln!("e2e {suite}: {passed}/{repeat} runs passed");
+    passed == repeat
 }
 
 fn main() {
@@ -59,8 +122,9 @@ fn main() {
     let ok = match task.as_str() {
         "ci" => ci(),
         "layers" => layers::run_layers(),
+        "e2e" => e2e(&std::env::args().skip(2).collect::<Vec<_>>()),
         _ => {
-            eprintln!("usage: cargo xtask <ci|layers>");
+            eprintln!("usage: cargo xtask <ci|layers|e2e>");
             false
         }
     };

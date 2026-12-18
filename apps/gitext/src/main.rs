@@ -8,14 +8,34 @@ use gx_shell::app::ShellApp;
 struct GitExtApp {
     shell: ShellApp,
     exit_after_first_frame: bool,
+    /// The control channel exists only in e2e builds.
+    #[cfg(feature = "e2e")]
+    control: Option<(gx_control::ControlServer, gitext::e2e::Pump)>,
 }
 
 impl eframe::App for GitExtApp {
+    /// Input injected by the control channel joins the real input of the next frame.
+    #[cfg(feature = "e2e")]
+    fn raw_input_hook(&mut self, _ctx: &eframe::egui::Context, raw_input: &mut eframe::egui::RawInput) {
+        if let Some((_, pump)) = self.control.as_mut() {
+            raw_input.events.extend(pump.take_events());
+        }
+    }
+
     fn update(&mut self, ctx: &eframe::egui::Context, _frame: &mut eframe::Frame) {
         // 1. The shell polls the kernel and draws banners.
         self.shell.update(ctx);
-        // 2. The central area is empty until the screens land (P4-06 onwards).
-        eframe::egui::CentralPanel::default().show(ctx, |_ui| {});
+        // 2. The central area is empty until the screens land (P4-06 onwards); e2e builds draw the harness.
+        eframe::egui::CentralPanel::default().show(ctx, |_ui| {
+            #[cfg(feature = "e2e")]
+            if let Some((_, pump)) = self.control.as_mut() {
+                pump.draw_harness(_ui);
+            }
+        });
+        #[cfg(feature = "e2e")]
+        if let Some((_, pump)) = self.control.as_mut() {
+            pump.pump(ctx, &mut self.shell);
+        }
         // 3. A smoke run closes after the first frame.
         if self.exit_after_first_frame {
             ctx.send_viewport_cmd(eframe::egui::ViewportCommand::Close);
@@ -49,10 +69,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             eframe::run_native(
                 "GitExt",
                 options,
-                Box::new(move |_cc| {
+                Box::new(move |cc| {
+                    // 1. The control channel (e2e builds only) needs the egui context to wake the UI.
+                    #[cfg(feature = "e2e")]
+                    let control = gitext::e2e::start_from_env(&cc.egui_ctx, &env);
+                    #[cfg(not(feature = "e2e"))]
+                    let _ = cc;
                     Ok(Box::new(GitExtApp {
                         shell: ShellApp::new(composed.kernel),
                         exit_after_first_frame: smoke_exit,
+                        #[cfg(feature = "e2e")]
+                        control,
                     }))
                 }),
             )?;

@@ -1,0 +1,367 @@
+//! E2E build only: the control-channel backend and the UI-thread pump that answers it.
+
+use std::collections::VecDeque;
+use std::path::PathBuf;
+use std::sync::mpsc::{channel, Receiver, Sender};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use eframe::egui::{self, Context, Event, PointerButton, Pos2};
+use gx_contracts::Origin;
+use gx_control::Backend;
+use gx_kernel::CommandRequest;
+use gx_shell::app::ShellApp;
+use gx_ui_kit::widgets::a11y::{enable_inspect, take_frame_nodes, UiNode};
+use serde_json::{json, Value};
+
+/// How long a control call may wait for the UI thread.
+const CALL_TIMEOUT: Duration = Duration::from_secs(60);
+
+type Reply = Sender<Result<Value, String>>;
+
+struct Request {
+    method: String,
+    params: Value,
+    reply: Reply,
+}
+
+/// The control-channel side: forwards every call to the UI thread and waits for the answer.
+pub struct Bridge {
+    tx: Mutex<Sender<Request>>,
+    ctx: Context,
+}
+
+impl Backend for Bridge {
+    fn call(&self, method: &str, params: &Value) -> Result<Value, String> {
+        // 1. Hand the call to the UI thread and wake it (an idle app draws no frames).
+        let (reply, answer) = channel();
+        let request = Request {
+            method: method.to_owned(),
+            params: params.clone(),
+            reply,
+        };
+        self.tx
+            .lock()
+            .map_err(|_| "bridge poisoned".to_owned())?
+            .send(request)
+            .map_err(|_| "app is gone".to_owned())?;
+        self.ctx.request_repaint();
+        // 2. Wait for the answer; a stuck UI thread is an error, not a hang.
+        answer
+            .recv_timeout(CALL_TIMEOUT)
+            .map_err(|_| format!("timeout waiting for {method}"))?
+    }
+}
+
+/// Starts the server when `GITEXT_CONTROL_PORT` and `GITEXT_CONTROL_TOKEN` are set; returns it with the UI-side pump.
+pub fn start_from_env(
+    ctx: &Context,
+    env: &dyn Fn(&str) -> Option<String>,
+) -> Option<(gx_control::ControlServer, Pump)> {
+    let port: u16 = env(gx_control::ENV_PORT)?.parse().ok()?;
+    let token = env(gx_control::ENV_TOKEN)?;
+    let (tx, rx) = channel();
+    let bridge = Arc::new(Bridge {
+        tx: Mutex::new(tx),
+        ctx: ctx.clone(),
+    });
+    let server = gx_control::ControlServer::start(port, &token, bridge).ok()?;
+    // The client learns the port from this line on stdout.
+    println!("GITEXT_CONTROL_LISTENING {}", server.port());
+    enable_inspect(ctx);
+    Some((server, Pump::new(rx)))
+}
+
+/// UI-thread state of the control channel.
+pub struct Pump {
+    rx: Receiver<Request>,
+    nodes: Vec<UiNode>,
+    queued: Vec<Event>,
+    frame: u64,
+    quiet_frames: u32,
+    fake_folders: VecDeque<String>,
+    screenshots: Vec<(Reply, PathBuf)>,
+    /// State of the harness widgets drawn in e2e builds.
+    pub harness: HarnessState,
+}
+
+/// Values behind the harness widgets.
+#[derive(Default, Debug)]
+pub struct HarnessState {
+    pub clicks: u32,
+    pub input: String,
+    pub picked: String,
+}
+
+impl Pump {
+    fn new(rx: Receiver<Request>) -> Self {
+        Self {
+            rx,
+            nodes: Vec::new(),
+            queued: Vec::new(),
+            frame: 0,
+            quiet_frames: 0,
+            fake_folders: VecDeque::new(),
+            screenshots: Vec::new(),
+            harness: HarnessState::default(),
+        }
+    }
+
+    /// Events to inject into the next frame's input (called from `raw_input_hook`).
+    pub fn take_events(&mut self) -> Vec<Event> {
+        std::mem::take(&mut self.queued)
+    }
+
+    /// Next answer the fake folder picker gives.
+    pub fn next_folder_answer(&mut self) -> Option<String> {
+        self.fake_folders.pop_front()
+    }
+
+    /// One frame: answers queued calls, reads screenshots, keeps the node list of the last frame.
+    pub fn pump(&mut self, ctx: &Context, shell: &mut ShellApp) {
+        self.frame += 1;
+        // 1. Nodes tagged during the previous frame are what a client can see and click now.
+        let fresh = take_frame_nodes(ctx);
+        if !fresh.is_empty() || self.nodes.is_empty() {
+            self.nodes = fresh;
+        }
+        // 2. Screenshots requested earlier arrive as input events.
+        let shots: Vec<_> = ctx.input(|i| {
+            i.events
+                .iter()
+                .filter_map(|e| {
+                    if let Event::Screenshot { image, .. } = e {
+                        Some(image.clone())
+                    } else {
+                        None
+                    }
+                })
+                .collect()
+        });
+        for image in shots {
+            if let Some((reply, path)) = self.screenshots.pop() {
+                let _ = reply.send(save_png(&image, &path));
+            }
+        }
+        // 3. Answer every call that arrived.
+        let mut busy = !self.queued.is_empty() || !self.screenshots.is_empty();
+        while let Ok(request) = self.rx.try_recv() {
+            busy = true;
+            self.handle(ctx, shell, request);
+        }
+        // 4. Settled = quiet for two frames with no queued input, jobs or due work.
+        if busy || shell.kernel.pending_jobs() > 0 {
+            self.quiet_frames = 0;
+        } else {
+            self.quiet_frames += 1;
+        }
+        // 5. Keep frames coming while a call may still change something.
+        if self.quiet_frames < 2 {
+            ctx.request_repaint();
+        }
+    }
+
+    fn settled(&self, shell: &ShellApp) -> bool {
+        self.quiet_frames >= 2 && self.queued.is_empty() && shell.kernel.pending_jobs() == 0
+    }
+
+    fn center_of(&self, id: &str) -> Result<Pos2, String> {
+        let node = self
+            .nodes
+            .iter()
+            .find(|n| n.id == id)
+            .ok_or_else(|| format!("no widget with id {id}"))?;
+        if !node.enabled {
+            return Err(format!("widget {id} is disabled"));
+        }
+        Ok(Pos2::new(
+            (node.rect[0] + node.rect[2]) / 2.0,
+            (node.rect[1] + node.rect[3]) / 2.0,
+        ))
+    }
+
+    fn queue_clicks(&mut self, pos: Pos2, button: PointerButton, count: usize) {
+        self.queued.push(Event::PointerMoved(pos));
+        for _ in 0..count {
+            for pressed in [true, false] {
+                self.queued.push(Event::PointerButton {
+                    pos,
+                    button,
+                    pressed,
+                    modifiers: egui::Modifiers::NONE,
+                });
+            }
+        }
+    }
+
+    fn handle(&mut self, ctx: &Context, shell: &mut ShellApp, request: Request) {
+        let Request {
+            method,
+            params,
+            reply,
+        } = request;
+        let str_param = |name: &str| params.get(name).and_then(Value::as_str).map(str::to_owned);
+        let outcome: Result<Value, String> = match method.as_str() {
+            "engine.commands" => Ok(json!(shell
+                .kernel
+                .commands()
+                .into_iter()
+                .map(|(id, _)| id)
+                .collect::<Vec<_>>())),
+            "engine.execute" => match str_param("id") {
+                None => Err("missing id".into()),
+                Some(id) => {
+                    let mut command = CommandRequest::new(id, Origin::Control)
+                        .with_params(params.get("params").cloned().unwrap_or(Value::Null));
+                    if let Some(repo) = params.get("repo").and_then(Value::as_u64) {
+                        command = command.on_repo(gx_kernel::SessionId(repo));
+                    }
+                    shell.kernel.dispatch(command).map_err(|e| format!("{e:?}"))
+                }
+            },
+            "state.inspect" => Ok(
+                json!({ "pendingJobs": shell.kernel.pending_jobs(), "sessions": shell.kernel.sessions().len() }),
+            ),
+            "ui.inspect" => Ok(json!({
+                "frame": self.frame,
+                "settled": self.settled(shell),
+                "nodes": self.nodes.iter().map(|n| json!({ "id": n.id, "label": n.label, "rect": n.rect, "enabled": n.enabled, "focused": n.focused })).collect::<Vec<_>>(),
+            })),
+            "ui.clickId" | "ui.rightClickId" | "ui.dblClickId" => str_param("id")
+                .ok_or_else(|| "missing id".to_owned())
+                .and_then(|id| {
+                    let pos = self.center_of(&id)?;
+                    let (button, count) = match method.as_str() {
+                        "ui.rightClickId" => (PointerButton::Secondary, 1),
+                        "ui.dblClickId" => (PointerButton::Primary, 2),
+                        _ => (PointerButton::Primary, 1),
+                    };
+                    self.queue_clicks(pos, button, count);
+                    Ok(json!(true))
+                }),
+            "ui.text" => str_param("text")
+                .ok_or_else(|| "missing text".to_owned())
+                .map(|text| {
+                    self.queued.push(Event::Text(text));
+                    json!(true)
+                }),
+            "ui.key" => str_param("key")
+                .ok_or_else(|| "missing key".to_owned())
+                .and_then(|name| {
+                    let key = egui::Key::from_name(&name).ok_or_else(|| format!("unknown key {name}"))?;
+                    let flag = |n: &str| params.get(n).and_then(Value::as_bool).unwrap_or(false);
+                    let modifiers = egui::Modifiers {
+                        alt: flag("alt"),
+                        ctrl: flag("ctrl"),
+                        shift: flag("shift"),
+                        mac_cmd: false,
+                        command: flag("ctrl"),
+                    };
+                    for pressed in [true, false] {
+                        self.queued.push(Event::Key {
+                            key,
+                            physical_key: Some(key),
+                            pressed,
+                            repeat: false,
+                            modifiers,
+                        });
+                    }
+                    Ok(json!(true))
+                }),
+            "ui.screenshot" => {
+                let path = str_param("path").ok_or_else(|| "missing path".to_owned());
+                match path {
+                    Ok(path) => {
+                        // The answer comes with a later frame, once the renderer delivered the image.
+                        ctx.send_viewport_cmd(egui::ViewportCommand::Screenshot(egui::UserData::default()));
+                        self.screenshots.push((reply, PathBuf::from(path)));
+                        return;
+                    }
+                    Err(e) => Err(e),
+                }
+            }
+            "ui.windows" => Ok(json!(shell.viewports.entries().len() + 1)),
+            "ui.resize" => {
+                let w = params.get("width").and_then(Value::as_f64).unwrap_or(1280.0) as f32;
+                let h = params.get("height").and_then(Value::as_f64).unwrap_or(800.0) as f32;
+                ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(egui::vec2(w, h)));
+                Ok(json!(true))
+            }
+            "platform.fake.pickFolder" => {
+                str_param("path")
+                    .ok_or_else(|| "missing path".to_owned())
+                    .map(|p| {
+                        self.fake_folders.push_back(p);
+                        json!(true)
+                    })
+            }
+            "app.metrics" => {
+                Ok(json!({ "frames": shell.frames(), "pendingJobs": shell.kernel.pending_jobs() }))
+            }
+            "app.quit" => {
+                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                Ok(json!(true))
+            }
+            other => Err(format!("unknown method {other}")),
+        };
+        let _ = reply.send(outcome);
+    }
+
+    /// Draws the harness widgets (test hooks that only exist in e2e builds).
+    pub fn draw_harness(&mut self, ui: &mut egui::Ui) {
+        use gx_ui_kit::widgets::{
+            a11y::{name, tag},
+            controls,
+        };
+        ui.heading("e2e harness");
+        // Labels are tagged and named with their text so a test can read what the app shows.
+        let text = format!("clicks: {}", self.harness.clicks);
+        let clicks = ui.label(&text);
+        tag(ui.ctx(), &clicks, Some("harness-clicks"));
+        name(ui.ctx(), &clicks, &text);
+        if controls::button(
+            ui,
+            &controls::ButtonSpec {
+                label: Some("Count"),
+                test_id: Some("harness-button"),
+                ..Default::default()
+            },
+        ) {
+            self.harness.clicks += 1;
+        }
+        if let (Some(next), _) = controls::text_box(ui, &self.harness.input, false, Some("harness-input")) {
+            self.harness.input = next;
+        }
+        let text = format!("typed: {}", self.harness.input);
+        let echo = ui.label(&text);
+        tag(ui.ctx(), &echo, Some("harness-typed"));
+        name(ui.ctx(), &echo, &text);
+        if controls::button(
+            ui,
+            &controls::ButtonSpec {
+                label: Some("Pick folder"),
+                test_id: Some("harness-pick"),
+                ..Default::default()
+            },
+        ) {
+            self.harness.picked = self
+                .next_folder_answer()
+                .unwrap_or_else(|| "(cancelled)".to_owned());
+        }
+        let text = format!("picked: {}", self.harness.picked);
+        let picked = ui.label(&text);
+        tag(ui.ctx(), &picked, Some("harness-picked"));
+        name(ui.ctx(), &picked, &text);
+    }
+}
+
+fn save_png(image: &egui::ColorImage, path: &std::path::Path) -> Result<Value, String> {
+    let (w, h) = (image.size[0] as u32, image.size[1] as u32);
+    let mut bytes = Vec::with_capacity(image.pixels.len() * 4);
+    for p in &image.pixels {
+        bytes.extend_from_slice(&[p.r(), p.g(), p.b(), p.a()]);
+    }
+    let buffer = image::RgbaImage::from_raw(w, h, bytes).ok_or("bad screenshot size")?;
+    buffer.save(path).map_err(|e| e.to_string())?;
+    Ok(json!({ "path": path, "width": w, "height": h }))
+}
