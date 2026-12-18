@@ -9,7 +9,7 @@ use gx_test_support::TempRepo;
 fn launch(data: &std::path::Path) -> App {
     launch_app(&LaunchOptions {
         binary: env!("CARGO_BIN_EXE_gitext").into(),
-        env: vec![],
+        env: vec![("GITEXT_INTERFACE_STYLE".into(), "classic".into())],
         args: vec![],
         data_dir: Some(data.to_path_buf()),
     })

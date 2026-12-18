@@ -324,6 +324,8 @@ impl Pump {
         if !self.show_harness {
             return;
         }
+        // 2. A rule sets the harness widgets apart from the screen above them.
+        ui.separator();
         use gx_ui_kit::widgets::{
             a11y::{name, tag},
             controls,

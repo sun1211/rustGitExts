@@ -10,6 +10,8 @@ struct GitExtApp {
     dashboard: gx_screens::dashboard::DashboardState,
     browse: gx_screens::browse::BrowseState,
     exit_after_first_frame: bool,
+    /// The native layout (the default); `GITEXT_INTERFACE_STYLE=classic` keeps the menu strip and flat toolbar.
+    native: bool,
     /// The control channel exists only in e2e builds.
     #[cfg(feature = "e2e")]
     control: Option<(gx_control::ControlServer, gitext::e2e::Pump)>,
@@ -29,23 +31,39 @@ impl eframe::App for GitExtApp {
         self.shell.update(ctx);
         // 2. The central area shows the browse window of the current repository, or the dashboard.
         let mut intents = Vec::new();
-        eframe::egui::CentralPanel::default().show(ctx, |ui| {
-            let view = self.shell.kernel.view();
-            // The classic menu strip sits above both screens.
-            gx_screens::menu::menu_bar(ui, &view, gitext::compose::current_git_platform(), &mut intents);
-            match view.active_session() {
-                Some(session) => {
-                    gx_screens::toolbar::toolbar(ui, &view, session, &mut intents);
-                    gx_screens::browse::browse(ui, &view, session, &mut self.browse, &mut intents);
+        // The native layout draws edge to edge; the classic one keeps egui's panel margin.
+        let frame = if self.native {
+            eframe::egui::Frame::NONE
+        } else {
+            eframe::egui::Frame::central_panel(&ctx.style())
+        };
+        eframe::egui::CentralPanel::default()
+            .frame(frame)
+            .show(ctx, |ui| {
+                let view = self.shell.kernel.view();
+                // The classic menu strip sits above both screens.
+                if !self.native {
+                    gx_screens::menu::menu_bar(
+                        ui,
+                        &view,
+                        gitext::compose::current_git_platform(),
+                        &mut intents,
+                    );
                 }
-                None => gx_screens::dashboard::dashboard(ui, &view, &mut self.dashboard, &mut intents),
-            }
-            #[cfg(feature = "e2e")]
-            if let Some((_, pump)) = self.control.as_mut() {
-                ui.separator();
-                pump.draw_harness(ui);
-            }
-        });
+                match view.active_session() {
+                    Some(session) => {
+                        if !self.native {
+                            gx_screens::toolbar::toolbar(ui, &view, session, &mut intents);
+                        }
+                        gx_screens::browse::browse(ui, &view, session, &mut self.browse, &mut intents);
+                    }
+                    None => gx_screens::dashboard::dashboard(ui, &view, &mut self.dashboard, &mut intents),
+                }
+                #[cfg(feature = "e2e")]
+                if let Some((_, pump)) = self.control.as_mut() {
+                    pump.draw_harness(ui);
+                }
+            });
         // 3. Apply what the screens asked for; folder pickers answer from the fake queue in e2e builds, else cancel.
         #[cfg(feature = "e2e")]
         let mut pick = || {
@@ -120,6 +138,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         dashboard: Default::default(),
                         browse: Default::default(),
                         exit_after_first_frame: smoke_exit,
+                        native: env("GITEXT_INTERFACE_STYLE").as_deref() != Some("classic"),
                         #[cfg(feature = "e2e")]
                         control,
                     }))

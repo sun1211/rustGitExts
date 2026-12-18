@@ -6,6 +6,7 @@ pub mod controls;
 pub mod dialog;
 pub mod list_box;
 pub mod menu;
+pub mod native;
 pub mod popover;
 pub mod segmented;
 pub mod split;

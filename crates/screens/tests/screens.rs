@@ -42,6 +42,25 @@ fn dates_are_formatted_in_utc() {
     );
 }
 
+/// Wraps a screen closure for a test harness. The app installs the kit's fonts and icons before its first frame; the
+/// harness runs a frame inside its constructor, and egui applies new fonts one frame later, so the first frame only
+/// installs them (and asks for another) and the screen draws from the second frame on.
+fn with_kit<'a, S>(
+    mut screen: impl FnMut(&mut egui::Ui, &mut S) + 'a,
+) -> impl FnMut(&mut egui::Ui, &mut S) + 'a {
+    let mut installed = false;
+    move |ui, state| {
+        if !installed {
+            gx_ui_kit::fonts::install(ui.ctx());
+            gx_ui_kit::icons::install(ui.ctx());
+            installed = true;
+            ui.ctx().request_repaint();
+            return;
+        }
+        screen(ui, state);
+    }
+}
+
 fn by_id<'a>(h: &'a Harness<'_, impl Sized>, id: &'a str) -> egui_kittest::kittest::Node<'a> {
     h.get_by(move |n| n.author_id() == Some(id))
 }
@@ -55,16 +74,17 @@ fn empty_dashboard_shows_start_links_and_the_empty_state_and_asks_for_a_folder()
     let kernel = Arc::new(Mutex::new(k));
     let intents: Arc<Mutex<Vec<Intent>>> = Arc::default();
     let mut harness = Harness::new_ui_state(
-        |ui, state: &mut DashboardState| {
+        with_kit(|ui, state: &mut DashboardState| {
             let k = kernel.lock().unwrap();
             let mut out = Vec::new();
             dashboard(ui, &k.kernel.view(), state, &mut out);
             intents.lock().unwrap().extend(out);
-        },
+        }),
         DashboardState::default(),
     );
     harness.run();
-    harness.get_by_label("No repositories yet");
+    // Reference picture 001-dashboard-empty shows the full sentence.
+    harness.get_by_label("No repositories yet. Open or clone one to get started.");
     by_id(&harness, "dashboard");
     by_id(&harness, "dashboard-list");
     by_id(&harness, "dashboard-search");
@@ -124,12 +144,12 @@ fn recent_rows_open_their_repository_and_the_filter_hides_others() {
     let kernel = Arc::new(Mutex::new(k));
     let intents: Arc<Mutex<Vec<Intent>>> = Arc::default();
     let mut harness = Harness::new_ui_state(
-        |ui, state: &mut DashboardState| {
+        with_kit(|ui, state: &mut DashboardState| {
             let k = kernel.lock().unwrap();
             let mut out = Vec::new();
             dashboard(ui, &k.kernel.view(), state, &mut out);
             intents.lock().unwrap().extend(out);
-        },
+        }),
         DashboardState::default(),
     );
     harness.run();
@@ -175,7 +195,7 @@ fn browse_requests_history_once_then_lists_the_subjects_newest_first() {
     let kernel = Arc::new(Mutex::new(k));
     let requested = Arc::new(Mutex::new(0usize));
     let mut harness = Harness::new_ui_state(
-        |ui, state: &mut BrowseState| {
+        with_kit(|ui, state: &mut BrowseState| {
             let mut guard = kernel.lock().unwrap();
             let mut out = Vec::new();
             browse(ui, &guard.kernel.view(), session, state, &mut out);
@@ -198,7 +218,7 @@ fn browse_requests_history_once_then_lists_the_subjects_newest_first() {
                         .unwrap();
                 }
             }
-        },
+        }),
         BrowseState::default(),
     );
     harness.run();

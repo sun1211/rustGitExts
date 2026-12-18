@@ -9,9 +9,11 @@ Run a suite with `cargo xtask e2e --suite <name> [--repeat N]` (builds the `e2e`
 
 | Suite | Test file | Cases | Latest result |
 |---|---|---|---|
-| harness | `tests/e2e_harness.rs` | 10 | **PASS 3/3 runs (10/10 each)**, 2026-12-18, mac-primary (macOS arm64, real window, git 2.47.1); before the settle fix 2 cases failed on macOS (see below). Earlier: PASS 20/20, Linux Xvfb |
-| menu_toolbar | `tests/e2e_menu_toolbar.rs` | 1 (4 steps: Dashboard strip shows Start/Tools/Help only; repo opens → repo menus + toolbar buttons; refresh keeps history; Dashboard button hides repo menus) | **PASS 3/3 runs**, 2026-12-18, mac-primary (macOS arm64). Earlier: Linux Xvfb 3/3 |
-| walking_skeleton | `tests/e2e_walking_skeleton.rs` | 1 (5 steps) | **PASS 3/3 runs**, 2026-12-18, mac-primary (macOS arm64, git 2.47.1). Earlier: PASS 20/20 Linux Xvfb |
+| harness | `tests/e2e_harness.rs` | 10 | **PASS (10/10)**, 2026-12-18, mac-primary (macOS arm64, real window, git 2.47.1), re-run after the native dashboard/theme change; launched with `GITEXT_E2E_HARNESS=1` (the harness widgets are drawn only then). Before the settle fix 2 cases failed on macOS (see below). Earlier: PASS 20/20, Linux Xvfb |
+| menu_toolbar | `tests/e2e_menu_toolbar.rs` | 1 (4 steps: Dashboard strip shows Start/Tools/Help only; repo opens → repo menus + toolbar buttons; refresh keeps history; Dashboard button hides repo menus) | **PASS**, 2026-12-18, mac-primary (macOS arm64), runs with `GITEXT_INTERFACE_STYLE=classic` (the native layout has no menu strip). Earlier: Linux Xvfb 3/3 |
+| walking_skeleton | `tests/e2e_walking_skeleton.rs` | 1 (5 steps) | **PASS 3/3 runs**, 2026-12-18, mac-primary (macOS arm64, git 2.47.1), with the native dashboard; runs with `GITEXT_INTERFACE_STYLE=classic` because step 5 clicks the classic toolbar's `toolbar-dashboard` (UI-S1 moves it to the native control). Earlier: PASS 20/20 Linux Xvfb |
+| layout | `tests/e2e_layout.rs` | 2 (`ui_s5_01` dashboard-open/clone/create/search/list rectangles equal the Electron `001-dashboard-empty.layout.json` rects within 1 px at 1280 x 773; `ui_s5_02` the three start buttons carry the reference labels) | **PASS (2/2)**, 2026-12-18, mac-primary. Red first: `dashboard-open x: Rust 167.4, Electron 1019.0`; break-it (card margin 31→40, start padding 16→30) turned the unit tests and this suite red, restore verified with `diff -q` |
+| parity | `tests/e2e_parity.rs` | 1 (`photograph_the_reference_states`: pictures of states 001-007 into `target/parity/rust/`; a state the screen cannot reach gets no picture) | **PASS**, 2026-12-18, mac-primary. Not a pass/fail oracle: the verdict is `cargo xtask parity` (see `docs/plan/05-rust-migration/parity/STATUS.md`) |
 
 ### walking_skeleton steps
 1. Fresh data folder: dashboard shows no `dashboard-repo` rows.

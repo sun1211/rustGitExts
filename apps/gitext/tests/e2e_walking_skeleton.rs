@@ -9,7 +9,9 @@ use gx_test_support::TempRepo;
 fn launch(data_dir: &std::path::Path) -> App {
     launch_app(&LaunchOptions {
         binary: env!("CARGO_BIN_EXE_gitext").into(),
-        env: vec![],
+        // The way back to the dashboard (step 5) is a classic-toolbar control; UI-S1 builds the native one and moves this
+        // suite to it (parity/STATUS.md, card UI-S1).
+        env: vec![("GITEXT_INTERFACE_STYLE".into(), "classic".into())],
         args: vec![],
         data_dir: Some(data_dir.to_path_buf()),
     })

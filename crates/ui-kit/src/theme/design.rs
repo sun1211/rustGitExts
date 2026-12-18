@@ -54,15 +54,33 @@ pub struct Design {
     pub lane: [Color32; 8],
 }
 
+/// A colour token with straight (non-premultiplied) alpha, exactly as the CSS writes it; `None` when the token is absent
+/// or not a colour. Compositing a translucent layer needs these channels, not the premultiplied `Color32`.
+pub fn token_rgba(dark: bool, name: &str) -> Option<super::Rgba> {
+    let table = if dark { DARK } else { LIGHT };
+    let (_, text) = table.iter().find(|(k, _)| *k == name)?;
+    parse_css_color(text)
+}
+
 /// A token's colour; a missing or non-colour token is transparent so a typo shows up in the tests, not as a crash.
 fn colour(table: &[(&str, &str)], name: &str) -> Color32 {
     // 1. Find the token by name.
     let Some((_, text)) = table.iter().find(|(k, _)| *k == name) else {
         return Color32::TRANSPARENT;
     };
-    // 2. Straight (non-premultiplied) alpha, as CSS writes it.
+    // 2. Premultiply in gamma space: egui's shader blends `src + dst * (1 - a)` on sRGB values, exactly CSS's rule when the
+    //    colour was premultiplied the same way. `Color32::from_rgba_unmultiplied` premultiplies in linear space, which
+    //    overflows to opaque white for light translucent colours on a white backdrop.
     match parse_css_color(text) {
-        Some(c) => Color32::from_rgba_unmultiplied(c.r, c.g, c.b, (c.a * 255.0).round() as u8),
+        Some(c) => {
+            let premultiply = |channel: u8| (f32::from(channel) * c.a).round() as u8;
+            Color32::from_rgba_premultiplied(
+                premultiply(c.r),
+                premultiply(c.g),
+                premultiply(c.b),
+                (c.a * 255.0).round() as u8,
+            )
+        }
         None => Color32::TRANSPARENT,
     }
 }
@@ -200,9 +218,12 @@ mod tests {
         html[at..].split(';').next().expect("a value").trim().to_owned()
     }
 
+    /// The colour the snapshot's CSS text means, written independently of `colour()`: channels scaled by alpha in sRGB
+    /// space (CSS compositing), alpha as a byte.
     fn rgba(text: &str) -> Color32 {
         let c = parse_css_color(text).expect("a colour");
-        Color32::from_rgba_unmultiplied(c.r, c.g, c.b, (c.a * 255.0).round() as u8)
+        let scaled = |channel: u8| (f32::from(channel) * c.a).round() as u8;
+        Color32::from_rgba_premultiplied(scaled(c.r), scaled(c.g), scaled(c.b), (c.a * 255.0).round() as u8)
     }
 
     /// Spec: every colour token of the snapshot, light and dark, equals the field of the same name.
@@ -296,5 +317,27 @@ mod tests {
         let block = &html[from..html[from..].find("\n}").expect("block end") + from];
         let in_snapshot = block.matches("\n  --").count() + 1;
         assert_eq!(LIGHT.len(), in_snapshot);
+    }
+
+    /// Spec (CSS compositing, which the Electron pictures use): a translucent token over an opaque backdrop gives
+    /// `backdrop * (1 - a) + colour * a` per channel. egui blends premultiplied colour as `src + dst * (1 - a)` in gamma
+    /// space, so the token must be premultiplied in gamma space too. `--separator` rgba(209,217,224,.55) over white
+    /// must come out (255 * .45 + 209 * .55, ...) = (230, 234, 238); a linear-space premultiply gives 255 and the 1 px
+    /// divider disappears.
+    #[test]
+    fn a_translucent_token_composites_over_white_like_css() {
+        let d = Design::of(false);
+        let blend = |c: Color32| {
+            let a = f32::from(c.a()) / 255.0;
+            let over = |src: u8| (f32::from(src) + 255.0 * (1.0 - a)).round().min(255.0) as u8;
+            [over(c.r()), over(c.g()), over(c.b())]
+        };
+        assert_eq!(blend(d.separator), [230, 234, 238], "separator over white");
+        // `--control-hover` rgba(31,35,40,.05) over white: 255 - (255 - ink) * .05
+        assert_eq!(
+            blend(d.control_hover),
+            [244, 244, 244],
+            "control-hover over white"
+        );
     }
 }
