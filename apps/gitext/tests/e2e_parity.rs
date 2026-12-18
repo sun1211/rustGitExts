@@ -124,13 +124,13 @@ fn photograph_the_reference_states() {
     // 009..033 are cumulative in the reference: its script clicked each toolbar control in turn without resetting, so from 009 on
     // the left panel stays hidden and from 016 on the Smart toggle is on. They start from the state of 008 (the first row, the
     // stash, selected; the File tree tab open). Steps whose opener is not built yet (the pull/push/commit dialogs of 017-020, the
-    // Fetch menu 018, file explorer 022, filter options 023, settings 024/031) leave no picture and change nothing here.
+    // Fetch menu 018, file explorer 022, filter options 023) leave no picture and change nothing here.
     if app.has_id("tab-tree").unwrap() {
         // 008: a right click on the first commit row selects it (the native menu is drawn by the OS and is not in the picture).
         app.right_click_id_with_label("row-commit", &labels[0]).unwrap();
         app.click_id("tab-tree").unwrap();
         capture(&mut app, "008-context-menu-commit-row");
-        let steps: [(&str, Step); 18] = [
+        let steps: [(&str, Step); 20] = [
             (
                 "009-toolbar-toolbar-toggle-left",
                 Step::Click("toolbar-toggle-left"),
@@ -164,6 +164,10 @@ fn photograph_the_reference_states() {
             ),
             ("021-toolbar-toolbar-refresh", Step::Click("toolbar-refresh")),
             (
+                "024-toolbar-toolbar-settings",
+                Step::Sheet("toolbar-settings", "settings-dialog"),
+            ),
+            (
                 "025-toolbar-toolbar-more",
                 Step::Popover("toolbar-more", "more-menu"),
             ),
@@ -180,6 +184,10 @@ fn photograph_the_reference_states() {
                 Step::Sheet("toolbar-push", "push-dialog"),
             ),
             ("030-toolbar-toolbar-search", Step::Click("toolbar-search")),
+            (
+                "031-toolbar-toolbar-settings",
+                Step::Sheet("toolbar-settings", "settings-dialog"),
+            ),
             (
                 "032-toolbar-toolbar-repo",
                 Step::Popover("toolbar-repo", "repo-popover"),

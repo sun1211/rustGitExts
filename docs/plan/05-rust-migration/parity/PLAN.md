@@ -247,6 +247,25 @@ Numbers are `x,y w×h` from `electron-native/003-…layout.json` (window content
 - **Needs from outside the screen:** the kit's checkbox draws the original check glyph (`check-white`), and the sheet title uses the original clone icon.
 - **Tests first / done when:** the cases of STATUS UI-S13; `cargo xtask parity` has no 039 row (no opener in the capture suite); the evidence picture is looked at.
 
+### UI-S14 · Settings dialog: frame, page tree and the "Git Extensions" checklist (states 024 / 031 / 036)
+- **Evidence:** the toolbar's gear did nothing (`native_intents("toolbar-settings")` is empty); the reference opens a 1000×700 panel (dump/picture `031`, identical in `024` and `036`). Spec:
+  `settings/settings-dialog.tsx` (`SettingsDialog`, `buildTree`, `redirectToFirstChild`, `MAC_PAGE_ICONS`), `settings/custom-pages.tsx` (`ChecklistPage`), `mac.css` (`.settings-*`, `.checklist-*`,
+  `.check-ok/.check-bad`), `skins/mac.css` (`.ui-banner`, `.ui-tree-row*`, `.ui-tree-twisty`), `libs/settings-model` `settings_pages()`; core `settings.loadConfig`.
+- **Expected (dump/picture `031`):** `settings-dialog` 140,37 1000×700 (panel: centred gear icon and "Settings", rules at rows 75 and 679, close ×, the browser's resize grip at the bottom right); left pane 200 px
+  (window colour, 1 px rule on its right, corners 10 px at the left); `settings-search` 149,86 183×24 "Type to find"; `settings-tree` 149,116 183×553: roots 28 px with a twisty, an amber 8 px diamond (2 px corners, turned
+  45°) and a bold label, sub-pages 28 px (a depth-2 label wraps, "Browse repository window" is three lines, the row 52.875 px) with a 17 px icon and 12.5 px labels, the selected row in the selection tint with an accent
+  label; page pane from x 369: title 16 px/600, `settings-instant-note` 369,127 742×39 (accent tint, accent-strong text), `settings-page` 369,176 742×487, `checklist` 369,180 736×172 with five 26 px rows
+  (check or cross 15 px, 13 px label, 12 px detail against the right edge) and the "Check settings at startup" checkbox; footer `settings-ok` 911,692 50×32 (primary), `settings-cancel` 970,692, `settings-apply` 1054,692
+  (disabled).
+- **Behaviour (spec):** the gear opens the dialog on "Git Extensions" and asks the core for the merged config of the open repository and the git version; a row selects its page (a page that only groups others opens its
+  first sub-page); a twisty folds; the search keeps the matches and what leads to them and unfolds everything; the checklist: git found (`git version <v>`), user name and e-mail (`name <email>`), merge tool, diff tool, editor
+  (`not set`, `not set (git will use its default)`), each green with its value or red; OK, Cancel, ×, Escape and Enter close (nothing can be changed on the pages built, so there is nothing to save); Apply is disabled until
+  something changes.
+- **Needs from outside the screen:** core `settings.loadConfig` takes `scope: "effective"` (merged view, read-only: a set or unset is refused) and answers the git version; the kit's panel takes a plain body (no padding, no scrolling)
+  and draws the browser's resize handle exactly (pixel by pixel, in its own two greys, one pixel further left than before); the original icons `settings-gear`, `theme-system`, `external-link`, `key`, `information` and the checklist's
+  check and cross.
+- **Tests first / done when:** the cases of STATUS UI-S14; `cargo xtask parity` has 024 and 031 rows (the capture suite opens them with the gear); the evidence picture is looked at.
+
 ### Later (NOT STARTED in this round): states 008 context menu items (the menu itself is native and not in the picture), 017-020/022-024/027-029/031 other toolbar states, 034 find bar, 035-042 native menu dialogs,
 the dark theme, native macOS menu bar and sheets (P8-04), every dialog of P6/P7.
 

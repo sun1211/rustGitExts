@@ -131,6 +131,31 @@ const ICONS: &[(&str, &str)] = &[
         include_str!("../../../assets/icons/check-white.svg"),
     ),
     (
+        "checklist-ok",
+        include_str!("../../../assets/icons/checklist-ok.svg"),
+    ),
+    (
+        "checklist-bad",
+        include_str!("../../../assets/icons/checklist-bad.svg"),
+    ),
+    (
+        "theme-system",
+        include_str!("../../../assets/icons/theme-system.svg"),
+    ),
+    (
+        "external-link",
+        include_str!("../../../assets/icons/external-link.svg"),
+    ),
+    (
+        "information",
+        include_str!("../../../assets/icons/information.svg"),
+    ),
+    ("key", include_str!("../../../assets/icons/key.svg")),
+    (
+        "settings-gear",
+        include_str!("../../../assets/icons/settings-gear.svg"),
+    ),
+    (
         "key-command",
         include_str!("../../../assets/icons/key-command.svg"),
     ),

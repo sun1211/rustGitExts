@@ -117,6 +117,8 @@ pub struct PanelSpec<'a> {
     pub buttons: &'a [FooterButton<'a>],
     /// Whether Escape and Enter are the panel's: false while something opened from it (a list) owns the keys.
     pub keys: bool,
+    /// The body is the caller's to lay out edge to edge (the Settings dialog's two panes): no padding and no scrolling.
+    pub plain_body: bool,
 }
 
 /// What the user did this frame.
@@ -232,6 +234,12 @@ fn paint_body(ui: &mut Ui, d: &Design, at: &PanelRects, spec: &PanelSpec<'_>, bo
             .max_rect(at.body),
     );
     child.set_clip_rect(at.body.intersect(ui.clip_rect()));
+    // 0. A plain body is drawn as it is: the caller owns every pixel between the rules.
+    if spec.plain_body {
+        child.spacing_mut().item_spacing = Vec2::ZERO;
+        body(&mut child);
+        return;
+    }
     // 1. The scroll area covers the whole body (the wheel works over the gutter too); its bar is drawn below.
     let output = egui::ScrollArea::vertical()
         .id_salt(("panel-scroll", spec.test_id))
@@ -290,22 +298,35 @@ fn paint_footer(ui: &mut Ui, d: &Design, at: &PanelRects, spec: &PanelSpec<'_>, 
         }
         right = rect.min.x - BUTTON_GAP;
     }
-    paint_grip(ui, at.panel, d.label_3);
+    paint_grip(ui, at.panel);
 }
 
-/// The resize corner the browser draws on a `resize: both` box: two short diagonal strokes in the bottom-right corner (picture
-/// `019`: a 7 px one from (967,613) to (961,619) and a 3 px one from (967,617) to (965,619)).
-fn paint_grip(ui: &Ui, panel: Rect, color: Color32) {
-    let corner = Pos2::new(panel.max.x - 2.0, panel.max.y - 9.0);
-    let stroke = Stroke::new(1.0_f32, color);
-    ui.painter().line_segment(
-        [corner + Vec2::new(0.5, 0.5), corner + Vec2::new(-5.5, 6.5)],
-        stroke,
-    );
-    ui.painter().line_segment(
-        [corner + Vec2::new(0.5, 4.5), corner + Vec2::new(-1.5, 6.5)],
-        stroke,
-    );
+/// The browser's own resize handle is not a design token: pictures `019` and `031` show a long stroke in (98, 99, 100) and a short one in
+/// (77, 78, 79), both on pixel centres.
+const GRIP_LONG: Color32 = Color32::from_rgb(98, 99, 100);
+const GRIP_SHORT: Color32 = Color32::from_rgb(77, 78, 79);
+
+/// The resize corner the browser draws on a `resize: both` box: two short diagonals in the bottom-right corner, one pixel per step with
+/// no smoothing: a 7 px one starting 3 px left of the box's right edge and 9 px above its bottom, and a 3 px one starting 4 px below
+/// that (picture `019` has (967,613) to (961,619) and (967,617) to (965,619) in a box ending at (970,622); picture `031` the same
+/// offsets from (1140,737)). Drawn as single pixels, not as lines: a line of width 1 on a diagonal is smoothed over two pixels.
+fn paint_grip(ui: &Ui, panel: Rect) {
+    let corner = Pos2::new(panel.max.x - 3.0, panel.max.y - 9.0);
+    // One pixel is a coloured quad in a mesh of its own: the shape painters smooth the edges of anything this small and draw a one pixel
+    // rectangle or line as nothing at all.
+    let pixel = |at: Pos2, color: Color32| {
+        let mut mesh = egui::Mesh::default();
+        mesh.add_colored_rect(Rect::from_min_size(at, Vec2::splat(1.0)), color);
+        ui.painter().add(egui::Shape::mesh(mesh));
+    };
+    // 1. The long stroke: seven pixels, each one left and one down from the last.
+    for step in 0..7 {
+        pixel(corner + Vec2::new(-(step as f32), step as f32), GRIP_LONG);
+    }
+    // 2. The short stroke, 4 px below the start of the long one: three pixels.
+    for step in 0..3 {
+        pixel(corner + Vec2::new(-(step as f32), 4.0 + step as f32), GRIP_SHORT);
+    }
 }
 
 #[cfg(test)]

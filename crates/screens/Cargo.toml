@@ -26,6 +26,8 @@ gx-feature-refs = { path = "../../features/domain/refs" }
 gx-feature-files = { path = "../../features/domain/files" }
 gx-feature-operations = { path = "../../features/domain/operations" }
 gx-feature-workspace = { path = "../../features/domain/workspace" }
+gx-feature-settings = { path = "../../features/core/settings" }
+gx-settings-model = { path = "../../libs/settings-model" }
 gx-git-parsers = { path = "../../libs/git-parsers" }
 gx-graph = { path = "../../libs/graph" }
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }

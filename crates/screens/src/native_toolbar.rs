@@ -193,6 +193,8 @@ pub struct ToolbarState {
     pub sheet: crate::process_sheet::SheetState,
     /// The Push dialog the Push button opens (UI-S11).
     pub push: crate::push_dialog::PushState,
+    /// The Settings dialog the gear opens (UI-S14).
+    pub settings: crate::settings_dialog::SettingsDialogState,
     /// Set when Refresh was pressed; the window takes it and tells the grid to jump back to HEAD once the reload arrives.
     pub refresh_pressed: bool,
     /// The search field has the focus, or one of the toggles inside it has (`:focus-within`): its border and ring show.
@@ -355,6 +357,15 @@ pub fn native_toolbar(
             crate::push_dialog::open(&mut state.push, view, session);
             continue;
         }
+        // Settings opens its dialog and asks the core for what the checklist shows; no command of the button itself runs.
+        if id == "toolbar-settings" {
+            crate::settings_dialog::open(
+                &mut state.settings,
+                gx_feature_workspace::current_path(view).as_deref(),
+                out,
+            );
+            continue;
+        }
         // Refresh also jumps back to HEAD when its reload arrives; the window passes that on to the grid.
         if id == "toolbar-refresh" {
             state.refresh_pressed = true;
@@ -388,7 +399,9 @@ pub fn native_toolbar(
     );
     // 7. The Push dialog; its Push button hands the operation to the process sheet below.
     crate::push_dialog::show(ui.ctx(), view, session, &mut state.push, &mut state.sheet, out);
-    // 8. The process sheet, over everything (its scrim dims the window and takes the presses).
+    // 8. The Settings dialog.
+    crate::settings_dialog::show(ui.ctx(), view, &mut state.settings);
+    // 9. The process sheet, over everything (its scrim dims the window and takes the presses).
     crate::process_sheet::show(ui.ctx(), view, session, &mut state.sheet, out);
 }
 

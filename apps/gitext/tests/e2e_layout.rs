@@ -1795,6 +1795,10 @@ fn ui_s11_02_push_dialog_pixels() {
         ("disabled URL border", 700, 301),
         ("enabled box border", 800, 378),
         ("scrollbar thumb", 962, 300),
+        ("resize grip start", 967, 613),
+        ("resize grip middle", 964, 616),
+        ("resize grip end", 962, 618),
+        ("resize grip short stroke", 966, 618),
         ("above the thumb", 962, 192),
         ("below the thumb", 962, 533),
         ("Cancel border", 840, 577),
@@ -2935,6 +2939,449 @@ fn ui_s13_04_clone_dialog_clones_a_repository() {
     assert!(
         !work.join("no-such-source").join(".git").exists(),
         "a failed clone left a repository"
+    );
+    assert!(app.quit().unwrap());
+}
+
+/// Opens the demo repository and presses the toolbar's gear; waits for the Settings dialog and for the checklist's answer (the git row
+/// has left "Checking…"). The pointer rests on the gear, under the scrim, so nothing in the dialog is hovered.
+fn open_settings_dialog(app: &mut App, repo: &TempRepo) {
+    open_demo_with_refs(app, repo);
+    app.click_id("toolbar-settings").unwrap();
+    app.wait_for_id("settings-dialog").unwrap();
+    app.wait_for("the checklist has its answer", |n| {
+        n.iter()
+            .find(|x| x.id == "check-git-mark")
+            .is_some_and(|x| x.label.as_deref() != Some("Checking"))
+    })
+    .unwrap();
+    app.wait_idle().unwrap();
+}
+
+/// UI-S14: the gear opens the Settings dialog (state 031): the box, the search box, the tree, the banner, the page, the checklist with its
+/// five lines and the three footer buttons sit where the dump puts them.
+#[test]
+fn ui_s14_01_settings_dialog_rectangles() {
+    let data = temp_dir("layout-settings-dialog").unwrap();
+    let (repo, _remote) = TempRepo::demo().unwrap();
+    let mut app = launch(&data);
+    open_settings_dialog(&mut app, &repo);
+    assert_layout(
+        &mut app,
+        "031-toolbar-toolbar-settings",
+        &[
+            ("settings-dialog", 0),
+            ("settings-search", 0),
+            ("settings-tree", 0),
+            ("settings-instant-note", 0),
+            ("settings-page", 0),
+            ("checklist", 0),
+            ("check-git", 0),
+            ("check-user", 0),
+            ("check-merge", 0),
+            ("check-diff", 0),
+            ("check-editor", 0),
+        ],
+    );
+    assert_layout_following_text(
+        &mut app,
+        "031-toolbar-toolbar-settings",
+        &[("settings-ok", 0), ("settings-cancel", 0), ("settings-apply", 0)],
+        TEXT_WIDTH_TOLERANCE,
+    );
+    assert!(app.quit().unwrap());
+}
+
+/// UI-S14: pixels of the dialog against picture `031`, inside the box only (the window behind it shows another repository state): the
+/// fills of the two panes and the page, the rules, the selected row, the banner, the footer buttons, the search box, the checkbox, and the
+/// ink boxes of every tree row's chevron, marker, icon and label, the title, the banner text, the checklist's marks, labels and details.
+#[test]
+fn ui_s14_02_settings_dialog_pixels() {
+    let data = temp_dir("layout-settings-dialog-pixels").unwrap();
+    let (repo, _remote) = TempRepo::demo().unwrap();
+    let mut app = launch(&data);
+    open_settings_dialog(&mut app, &repo);
+    let shot = window_pixels(&mut app, "layout-settings-dialog");
+    let picture = reference_picture("031-toolbar-toolbar-settings");
+    let reference = |x: u32, y: u32| {
+        let p = picture.get_pixel(x, y);
+        [p[0], p[1], p[2]]
+    };
+    let mut failures: Vec<String> = Vec::new();
+    for (what, x, y) in [
+        ("page fill", 800_u32, 500_u32),
+        ("page fill by the title", 700, 90),
+        ("tree pane fill", 200, 600),
+        ("tree pane fill by the rule", 330, 520),
+        ("tree pane right border", 340, 400),
+        ("title rule", 600, 75),
+        ("footer rule", 600, 679),
+        ("left border", 140, 300),
+        ("right border", 1139, 300),
+        ("top border", 600, 37),
+        ("bottom border", 600, 736),
+        ("selected row fill", 300, 130),
+        ("selected row fill left", 152, 130),
+        ("selected row above", 300, 115),
+        ("selected row below", 300, 144),
+        ("search box fill", 300, 98),
+        ("search box top border", 300, 86),
+        ("search box left border", 149, 98),
+        ("banner fill", 700, 135),
+        ("banner left edge", 369, 146),
+        ("banner outside left", 368, 146),
+        ("banner right edge", 1110, 146),
+        ("banner outside right", 1111, 146),
+        ("banner top row", 700, 127),
+        ("banner above", 700, 126),
+        ("OK fill", 925, 698),
+        ("OK top border", 925, 692),
+        ("Cancel fill", 1010, 698),
+        ("Cancel top border", 1010, 692),
+        ("Apply fill (disabled)", 1060, 698),
+        ("checkbox fill", 372, 340),
+        ("body corner top-left", 141, 76),
+        ("body corner bottom-right", 1138, 678),
+        ("resize grip start", 1137, 728),
+        ("resize grip middle", 1134, 731),
+        ("resize grip end", 1131, 734),
+        ("resize grip short stroke", 1136, 733),
+    ] {
+        if !close(shot(x, y), reference(x, y)) {
+            failures.push(format!(
+                "{what} at ({x},{y}): Rust {:?}, Electron {:?}",
+                shot(x, y),
+                reference(x, y)
+            ));
+        }
+    }
+    #[derive(Clone, Copy, PartialEq)]
+    enum Ink {
+        Shape,
+        TextLeft,
+        /// Text set against the right edge: its free edge is the left one.
+        TextRight,
+        TextCentre,
+    }
+    use Ink::{Shape, TextCentre, TextLeft, TextRight};
+    // The rows of the tree: (what, kind, xs, ys, threshold). A row's band is its own 28 px.
+    type InkCase = (&'static str, Ink, (u32, u32), (u32, u32), u8);
+    let mut inks: Vec<InkCase> = vec![
+        ("title icon", Shape, (600, 622), (44, 68), 200),
+        ("title text", TextLeft, (626, 690), (44, 68), 200),
+        ("search placeholder", TextLeft, (155, 330), (88, 108), 215),
+        ("root Git Extensions chevron", Shape, (152, 168), (118, 142), 230),
+        ("root Git Extensions marker", Shape, (168, 184), (118, 142), 200),
+        ("root Git Extensions label", TextLeft, (185, 320), (118, 142), 200),
+        ("General icon", Shape, (184, 206), (146, 170), 200),
+        ("General label", TextLeft, (208, 320), (146, 170), 200),
+        ("Appearance chevron", Shape, (168, 184), (174, 198), 230),
+        ("Appearance icon", Shape, (184, 206), (174, 198), 200),
+        ("Appearance label", TextLeft, (208, 320), (174, 198), 200),
+        ("Colors label", TextLeft, (222, 320), (202, 226), 200),
+        ("Revision links icon", Shape, (184, 206), (230, 254), 200),
+        ("Revision links label", TextLeft, (208, 320), (230, 254), 200),
+        ("Scripts icon", Shape, (184, 206), (258, 282), 200),
+        ("Scripts label", TextLeft, (208, 320), (258, 282), 200),
+        ("Hotkeys icon", Shape, (184, 206), (286, 310), 200),
+        ("Hotkeys label", TextLeft, (208, 320), (286, 310), 200),
+        ("Advanced chevron", Shape, (168, 184), (314, 338), 230),
+        ("Advanced icon", Shape, (184, 206), (314, 338), 200),
+        ("Advanced label", TextLeft, (208, 320), (314, 338), 200),
+        ("Confirmations icon", Shape, (200, 222), (342, 366), 200),
+        ("Confirmations label", TextLeft, (224, 330), (342, 366), 200),
+        (
+            "Browse repository window label",
+            TextLeft,
+            (224, 330),
+            (370, 419),
+            200,
+        ),
+        ("root Git chevron", Shape, (152, 168), (428, 453), 230),
+        ("root Git marker", Shape, (168, 184), (428, 453), 200),
+        ("root Git label", TextLeft, (185, 320), (428, 453), 200),
+        ("Config icon", Shape, (184, 206), (456, 481), 200),
+        ("Config label", TextLeft, (208, 320), (456, 481), 200),
+        ("Git Advanced label", TextLeft, (208, 320), (484, 509), 200),
+        ("page title", TextLeft, (369, 700), (98, 124), 200),
+        ("banner text", TextLeft, (380, 1108), (130, 163), 200),
+        ("paragraph", TextLeft, (369, 900), (180, 200), 200),
+        ("checkbox", Shape, (366, 387), (331, 351), 150),
+        ("checkbox label", TextLeft, (389, 900), (331, 351), 200),
+        ("OK text", TextCentre, (912, 960), (696, 722), 235),
+        ("Cancel text", TextCentre, (972, 1044), (696, 722), 200),
+        ("Apply text", TextCentre, (1062, 1116), (696, 722), 235),
+    ];
+    for (id, top) in [
+        ("git", 202_u32),
+        ("user", 228),
+        ("merge", 254),
+        ("diff", 280),
+        ("editor", 306),
+    ] {
+        let band = (top, top + 26);
+        let leak: &'static str = Box::leak(format!("check-{id}").into_boxed_str());
+        inks.push((leak, Shape, (366, 388), band, 200));
+        inks.push((
+            Box::leak(format!("check-{id} label").into_boxed_str()),
+            TextLeft,
+            (392, 700),
+            band,
+            200,
+        ));
+        inks.push((
+            Box::leak(format!("check-{id} detail").into_boxed_str()),
+            TextRight,
+            (880, 1108),
+            band,
+            215,
+        ));
+    }
+    for (what, kind, xs, ys, threshold) in inks {
+        let want = ink_box(&reference, xs, ys, threshold);
+        let got = ink_box(&shot, xs, ys, threshold);
+        let (Some(want), Some(got)) = (want, got) else {
+            failures.push(format!("{what}: no ink (Rust {got:?}, Electron {want:?})"));
+            continue;
+        };
+        // A long text's free edge moves with egui's glyph advances (see `ui_s12_02`): 4 % of the reference's width, at least 2 px.
+        let allowance = (f64::from(want.1 - want.0) * 0.04).ceil().max(2.0) as u32;
+        let (left_tolerance, right_tolerance) = match kind {
+            Shape => (1, 1),
+            TextLeft => (1, allowance),
+            TextRight => (allowance, 1),
+            TextCentre => (2, 2),
+        };
+        let same_box = got.0.abs_diff(want.0) <= left_tolerance
+            && got.1.abs_diff(want.1) <= right_tolerance
+            && got.2.abs_diff(want.2) <= 1
+            && got.3.abs_diff(want.3) <= 1;
+        let ratio = f64::from(got.4) / f64::from(want.4);
+        let band = match kind {
+            Shape => 0.75..=1.3,
+            TextLeft | TextRight | TextCentre => 0.8..=1.4,
+        };
+        if matches!(kind, TextLeft | TextRight | TextCentre) {
+            let (got_y, want_y) = (ink_centre_y(&shot, xs, ys), ink_centre_y(&reference, xs, ys));
+            if let (Some(got_y), Some(want_y)) = (got_y, want_y) {
+                if (got_y - want_y).abs() > 0.5 {
+                    failures.push(format!(
+                        "{what} vertical ink centre: Rust {got_y:.2}, Electron {want_y:.2} (diff {:+.2})",
+                        got_y - want_y
+                    ));
+                }
+            }
+        }
+        if !same_box || !band.contains(&ratio) {
+            failures.push(format!(
+                "{what} ink box (x0, x1, y0, y1, ink): Rust {got:?}, Electron {want:?} (ratio {ratio:.2})"
+            ));
+        }
+    }
+    assert!(
+        failures.is_empty(),
+        "{} differences:\n{}",
+        failures.len(),
+        failures.join("\n")
+    );
+    assert!(app.quit().unwrap());
+}
+
+/// UI-S14: the dialog opens on "Git Extensions" with Apply disabled and a close control; it is a modal; a row selects its page (the title
+/// follows, the banner and the checklist belong to the first page only); a twisty folds the pages under it without selecting; a search keeps
+/// the matches with their path and the empty search brings the tree back; the "at startup" checkbox toggles; every way out closes it and
+/// the next opening starts on the first page again.
+#[test]
+fn ui_s14_03_settings_dialog_pages_and_closing() {
+    let data = temp_dir("layout-settings-pages").unwrap();
+    let (repo, _remote) = TempRepo::demo().unwrap();
+    let mut app = launch(&data);
+    open_settings_dialog(&mut app, &repo);
+    // 1. What it shows when it opens.
+    assert_eq!(only_label(&mut app, "settings-page-title"), "Git Extensions");
+    let nodes = app.inspect().unwrap().0;
+    for id in [
+        "settings-instant-note",
+        "checklist",
+        "dialog-close",
+        "settings-page-gitext",
+        "settings-page-general",
+        "settings-page-colors",
+        "settings-page-confirmations",
+        "settings-page-browse",
+        "settings-page-git",
+        "settings-page-gitconfig",
+    ] {
+        assert!(!absent(&nodes, id), "{id} is not on screen");
+    }
+    assert!(
+        absent(&nodes, "settings-page-shell"),
+        "the Windows-only page is listed"
+    );
+    assert!(
+        !is_enabled(&mut app, "settings-apply"),
+        "Apply is enabled with nothing changed"
+    );
+    assert!(
+        is_enabled(&mut app, "settings-ok") && is_enabled(&mut app, "settings-cancel"),
+        "OK or Cancel is disabled"
+    );
+    // 2. The scrim takes a press meant for the toolbar below.
+    app.click_id("toolbar-push").unwrap();
+    app.wait_idle().unwrap();
+    assert!(
+        absent(&app.inspect().unwrap().0, "push-dialog"),
+        "a press on the page below reached it"
+    );
+    // 3. A twisty folds what is under it and unfolds it again; the page stays.
+    app.click_id("settings-twisty-appearance").unwrap();
+    app.wait_for("Colors is hidden", |n| absent(n, "settings-page-colors"))
+        .unwrap();
+    assert!(
+        app.has_id("settings-page-appearance").unwrap(),
+        "folding hid the folded page itself"
+    );
+    assert_eq!(only_label(&mut app, "settings-page-title"), "Git Extensions");
+    app.click_id("settings-twisty-appearance").unwrap();
+    app.wait_for_id("settings-page-colors").unwrap();
+    // 4. A row selects its page: the title follows and the first page's banner and checklist go.
+    app.click_id("settings-page-hotkeys").unwrap();
+    app.wait_for("the title follows the page", |n| {
+        n.iter()
+            .any(|x| x.id == "settings-page-title" && x.label.as_deref() == Some("Hotkeys"))
+    })
+    .unwrap();
+    let nodes = app.inspect().unwrap().0;
+    assert!(
+        absent(&nodes, "settings-instant-note") && absent(&nodes, "checklist"),
+        "the first page's banner or checklist shows on another page"
+    );
+    assert_eq!(only_label(&mut app, "settings-page"), "hotkeys");
+    app.click_id("settings-page-gitext").unwrap();
+    app.wait_for_id("checklist").unwrap();
+    assert!(app.has_id("settings-instant-note").unwrap());
+    // 5. A search keeps the matches and what leads to them; clearing it brings every page back.
+    app.type_into("settings-search", "colors").unwrap();
+    app.wait_for("only the matches stay", |n| absent(n, "settings-page-hotkeys"))
+        .unwrap();
+    let nodes = app.inspect().unwrap().0;
+    for id in [
+        "settings-page-gitext",
+        "settings-page-appearance",
+        "settings-page-colors",
+    ] {
+        assert!(
+            !absent(&nodes, id),
+            "{id} is hidden by a search that matches under it"
+        );
+    }
+    assert!(
+        absent(&nodes, "settings-page-git") && absent(&nodes, "settings-page-general"),
+        "a search left pages that do not match"
+    );
+    // The click selects the whole text; Backspace empties the box.
+    app.click_id("settings-search").unwrap();
+    app.key("Backspace", false, false, false).unwrap();
+    app.wait_for_id("settings-page-hotkeys").unwrap();
+    assert!(app.has_id("settings-page-gitconfig").unwrap());
+    // 6. The checkbox under the checklist toggles (its box is the accent when on, white when off).
+    let box_pixel = |app: &mut App| {
+        let shot = window_pixels(app, "layout-settings-check");
+        shot(372, 340)
+    };
+    let on = box_pixel(&mut app);
+    assert!(on[1] < 160, "the startup checkbox is not on: {on:?}");
+    app.click_id("settings-check-at-startup").unwrap();
+    app.wait_idle().unwrap();
+    let off = box_pixel(&mut app);
+    assert!(off[1] > 230, "clicking did not turn the checkbox off: {off:?}");
+    // 7. Every way out closes it, and the next opening starts on the first page.
+    for how in ["cancel", "ok", "close", "escape", "enter"] {
+        app.click_id("settings-page-hotkeys").unwrap();
+        app.wait_for("the page changed", |n| {
+            n.iter()
+                .any(|x| x.id == "settings-page-title" && x.label.as_deref() == Some("Hotkeys"))
+        })
+        .unwrap();
+        match how {
+            "cancel" => app.click_id("settings-cancel").unwrap(),
+            "ok" => app.click_id("settings-ok").unwrap(),
+            "close" => app.click_id("dialog-close").unwrap(),
+            "escape" => app.key("Escape", false, false, false).unwrap(),
+            _ => app.key("Enter", false, false, false).unwrap(),
+        }
+        app.wait_for(how, |n| absent(n, "settings-dialog")).unwrap();
+        app.click_id("toolbar-settings").unwrap();
+        app.wait_for_id("settings-dialog").unwrap();
+        app.wait_for("the first page again", |n| {
+            n.iter()
+                .any(|x| x.id == "settings-page-title" && x.label.as_deref() == Some("Git Extensions"))
+        })
+        .unwrap();
+    }
+    assert!(app.quit().unwrap());
+}
+
+/// UI-S14: the checklist reads the real merged git config of the open repository and the real git: the demo repository has a user name
+/// and e-mail and nothing else; a merge tool, a diff tool and an editor set in the repository turn their lines green with their value; a
+/// repository without a user name turns that line red.
+#[test]
+fn ui_s14_04_settings_checklist_reads_the_repository_config() {
+    let data = temp_dir("layout-settings-config").unwrap();
+    let (repo, _remote) = TempRepo::demo().unwrap();
+    let mut app = launch(&data);
+    // 1. The demo repository as it is.
+    open_settings_dialog(&mut app, &repo);
+    let state = |app: &mut App, id: &str| only_label(app, &format!("check-{id}-mark"));
+    assert_eq!(state(&mut app, "git"), "OK");
+    let git = only_label(&mut app, "check-git");
+    assert!(
+        git.starts_with("Git is found and its version is supported: git version ")
+            && git.chars().last().is_some_and(|c| c.is_ascii_digit()),
+        "{git}"
+    );
+    assert_eq!(state(&mut app, "user"), "OK");
+    assert_eq!(
+        only_label(&mut app, "check-user"),
+        "User name and e-mail are configured: Demo Dev <dev@example.com>"
+    );
+    for (id, text) in [
+        ("merge", "A merge tool is configured: not set"),
+        ("diff", "A diff tool is configured: not set"),
+        (
+            "editor",
+            "An editor is configured: not set (git will use its default)",
+        ),
+    ] {
+        assert_eq!(state(&mut app, id), "Not OK", "{id}");
+        assert_eq!(only_label(&mut app, &format!("check-{id}")), text);
+    }
+    app.click_id("settings-cancel").unwrap();
+    app.wait_for("closed", |n| absent(n, "settings-dialog")).unwrap();
+    // 2. Tools and an editor set in the repository, and no user name.
+    repo.git(&["config", "merge.tool", "vimdiff"]).unwrap();
+    repo.git(&["config", "diff.tool", "meld"]).unwrap();
+    repo.git(&["config", "core.editor", "vim"]).unwrap();
+    repo.git(&["config", "--unset", "user.name"]).unwrap();
+    app.click_id("toolbar-settings").unwrap();
+    app.wait_for("the new answer", |n| {
+        n.iter().any(|x| {
+            x.id == "check-merge" && x.label.as_deref() == Some("A merge tool is configured: vimdiff")
+        })
+    })
+    .unwrap();
+    for (id, text) in [
+        ("diff", "A diff tool is configured: meld"),
+        ("editor", "An editor is configured: vim"),
+    ] {
+        assert_eq!(state(&mut app, id), "OK", "{id}");
+        assert_eq!(only_label(&mut app, &format!("check-{id}")), text);
+    }
+    assert_eq!(state(&mut app, "merge"), "OK");
+    assert_eq!(
+        state(&mut app, "user"),
+        "Not OK",
+        "a missing user name still counts as configured"
     );
     assert!(app.quit().unwrap());
 }

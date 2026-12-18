@@ -369,6 +369,7 @@ pub fn show(
         height: HEIGHT,
         buttons: &buttons,
         keys: state.list.is_none(),
+        plain_body: false,
     };
     let opening = state.opening;
     let outcome = show_panel(ctx, &spec, |ui| draw_body(ui, state, opening));

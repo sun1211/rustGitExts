@@ -24,6 +24,7 @@ pub mod popovers;
 pub mod process_sheet;
 pub mod push_dialog;
 pub mod revision_grid;
+pub mod settings_dialog;
 pub mod sidebar_model;
 pub mod toolbar;
 
