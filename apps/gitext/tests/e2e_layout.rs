@@ -5402,3 +5402,122 @@ fn ui_s15_22_the_group_menu_regroups_the_list_and_remembers_the_choice() {
     );
     assert!(app.quit().unwrap());
 }
+
+/// Right-clicks the row `label` and waits for the first row of its menu to show.
+fn open_row_menu(app: &mut App, label: &str, first_row: &str) {
+    app.right_click_id_with_label("commit-row", label).unwrap();
+    app.wait_for_id(first_row).unwrap();
+}
+
+/// Right-clicks the row `label`, presses the menu row `id` and waits for the menu to close.
+fn choose_in_row_menu(app: &mut App, label: &str, id: &str) {
+    open_row_menu(app, label, id);
+    app.click_id(id).unwrap();
+    app.wait_for("the menu closed", |n| absent(n, id)).unwrap();
+}
+
+/// UI-S15l: the file rows' context menus. A right click selects an unselected file and opens its list's menu at the pointer; Stage and
+/// Unstage move the file, Reset changes… asks first and throws the changes away, Add to .gitignore appends the name and Assume unchanged
+/// hides the file from git's status. Git is the witness for each.
+#[test]
+fn ui_s15_23_the_row_menus_stage_reset_ignore_and_assume() {
+    let data = temp_dir("layout-commit-context").unwrap();
+    let (repo, _remote) = TempRepo::demo().unwrap();
+    std::fs::write(repo.path().join("README.md"), "# Changed\n").unwrap();
+    std::fs::write(repo.path().join("scratch.log"), "log\n").unwrap();
+    let mut app = launch(&data);
+    open_commit_dialog(&mut app, &repo);
+    app.wait_for("the rows are there", |n| {
+        let rows = commit_rows(n);
+        ["app.ts", "notes.txt", "README.md", "scratch.log"]
+            .iter()
+            .all(|r| rows.iter().any(|x| x == r))
+    })
+    .unwrap();
+    let git = |args: &[&str]| repo.git(args).unwrap();
+    // 1. The unstaged list's menu: its four rows in the original's order; Escape closes only the menu.
+    open_row_menu(&mut app, "notes.txt", "stage");
+    let ids = ["stage", "reset", "ignore", "assume"];
+    assert_eq!(menu_row_ids(&mut app, &ids), ids);
+    app.key("Escape", false, false, false).unwrap();
+    app.wait_for("the menu closed", |n| absent(n, "stage")).unwrap();
+    let (nodes, _, _) = app.inspect().unwrap();
+    assert!(
+        !absent(&nodes, "commit-dialog"),
+        "Escape closed the dialog with the menu"
+    );
+    // 2. Stage: the file goes into the index, as git sees it.
+    choose_in_row_menu(&mut app, "notes.txt", "stage");
+    app.wait_for("notes.txt is staged", |_| {
+        git(&["diff", "--cached", "--name-only"]) == "notes.txt"
+    })
+    .unwrap();
+    // 3. The staged list's menu is Unstage alone, and it takes the file out of the index again.
+    open_row_menu(&mut app, "notes.txt", "unstage");
+    assert_eq!(
+        menu_row_ids(&mut app, &["stage", "reset", "ignore", "assume", "unstage"]),
+        ["unstage"]
+    );
+    app.click_id("unstage").unwrap();
+    app.wait_for("notes.txt is unstaged", |_| {
+        git(&["diff", "--cached", "--name-only"]).is_empty()
+    })
+    .unwrap();
+    // 4. Reset changes…: the question names one file; Cancel keeps the change, the yes throws it away.
+    open_row_menu(&mut app, "README.md", "reset");
+    app.click_id("reset").unwrap();
+    app.wait_for_id("confirm-dialog").unwrap();
+    assert_eq!(
+        only_label(&mut app, "confirm-question"),
+        "Discard changes to 1 file?"
+    );
+    assert_eq!(
+        only_label(&mut app, "confirm-message"),
+        "The changes are thrown away. This cannot be undone."
+    );
+    assert_eq!(
+        std::fs::read_to_string(repo.path().join("README.md")).unwrap(),
+        "# Changed\n"
+    );
+    app.click_id("dialog-cancel").unwrap();
+    app.wait_for("closed by Cancel", |n| absent(n, "confirm-dialog"))
+        .unwrap();
+    assert_eq!(
+        std::fs::read_to_string(repo.path().join("README.md")).unwrap(),
+        "# Changed\n"
+    );
+    choose_in_row_menu(&mut app, "README.md", "reset");
+    app.wait_for_id("confirm-dialog").unwrap();
+    app.click_id("dialog-ok").unwrap();
+    app.wait_for("closed by Discard Changes", |n| absent(n, "confirm-dialog"))
+        .unwrap();
+    app.wait_for("README.md is back", |_| {
+        std::fs::read_to_string(repo.path().join("README.md")).unwrap() == "# Demo\n"
+    })
+    .unwrap();
+    // 5. Add to .gitignore: the name is in the file and git stops listing the file.
+    choose_in_row_menu(&mut app, "scratch.log", "ignore");
+    app.wait_for("scratch.log is ignored", |_| {
+        std::fs::read_to_string(repo.path().join(".gitignore"))
+            .ok()
+            .as_deref()
+            == Some("scratch.log\n")
+    })
+    .unwrap();
+    app.wait_for("the row is gone", |n| {
+        !commit_rows(n).iter().any(|r| r == "scratch.log")
+    })
+    .unwrap();
+    assert!(!git(&["status", "--porcelain"]).contains("scratch.log"));
+    // 6. Assume unchanged: git marks the file and the list no longer shows it.
+    choose_in_row_menu(&mut app, "app.ts", "assume");
+    app.wait_for("app.ts is assumed unchanged", |_| {
+        git(&["ls-files", "-v", "src/app.ts"]).starts_with("h ")
+    })
+    .unwrap();
+    app.wait_for("the row is gone", |n| {
+        !commit_rows(n).iter().any(|r| r == "app.ts")
+    })
+    .unwrap();
+    assert!(app.quit().unwrap());
+}

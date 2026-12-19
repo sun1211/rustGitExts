@@ -425,6 +425,55 @@ fn edits_a_note_from_stdin_and_hostile_input_never_reaches_git() {
 
 // -- files -----------------------------------------------------------------------------------------------------
 
+/// Spec (`commit-dialog.tsx` `appendToGitIgnore`): the names go to the end of `.gitignore`, one per line, ending with a newline; a
+/// newline is put first only when the file has text that does not end in one. No file yet: it is made.
+#[test]
+fn appends_names_to_the_gitignore_as_the_original_does() {
+    let repo = repo();
+    let mut k = kernel();
+    let id = open(&mut k, &repo);
+    let ignore = || std::fs::read_to_string(repo.path().join(".gitignore")).unwrap();
+    let append =
+        |k: &mut TestKernel, names: &[&str]| write(k, id, json!({ "kind": "appendIgnore", "names": names }));
+    // 1. No file yet.
+    append(&mut k, &["a.log", "build/out.txt"]).unwrap();
+    assert_eq!(ignore(), "a.log\nbuild/out.txt\n");
+    // 2. A file that ends in a newline: the names follow it.
+    append(&mut k, &["notes.txt"]).unwrap();
+    assert_eq!(ignore(), "a.log\nbuild/out.txt\nnotes.txt\n");
+    // 3. A file whose last line has no newline: one is put first.
+    std::fs::write(repo.path().join(".gitignore"), "*.log").unwrap();
+    append(&mut k, &["x.txt"]).unwrap();
+    assert_eq!(ignore(), "*.log\nx.txt\n");
+    // 4. An empty file takes no extra blank line.
+    std::fs::write(repo.path().join(".gitignore"), "").unwrap();
+    append(&mut k, &["y.txt"]).unwrap();
+    assert_eq!(ignore(), "y.txt\n");
+    // 5. The ignore really works for git: the name no longer shows as untracked.
+    std::fs::write(repo.path().join("y.txt"), "y\n").unwrap();
+    let status = repo.git(&["status", "--porcelain"]).unwrap();
+    assert!(!status.contains("y.txt"), "git still lists it: {status}");
+}
+
+/// A name that would write more than one line (or none) is refused and nothing is written; so is an empty list.
+#[test]
+fn appending_to_the_gitignore_refuses_names_that_are_not_one_line() {
+    let repo = repo();
+    let mut k = kernel();
+    let id = open(&mut k, &repo);
+    for names in [
+        json!([]),
+        json!(["a\nb"]),
+        json!(["a\rb"]),
+        json!([""]),
+        json!(["a\u{0}b"]),
+    ] {
+        let err = write(&mut k, id, json!({ "kind": "appendIgnore", "names": names }));
+        assert!(err.is_err(), "{names} was accepted");
+    }
+    assert!(!repo.path().join(".gitignore").exists(), "something was written");
+}
+
 #[test]
 fn reads_and_writes_the_three_repository_files() {
     let repo = repo();

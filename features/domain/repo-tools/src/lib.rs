@@ -476,6 +476,11 @@ enum Write {
         path: String,
         content: String,
     },
+    /// Adds names to the end of `.gitignore`, one per line (the Commit dialog's "Add to .gitignore"): read and written in one job, so
+    /// two quick uses cannot overwrite each other with a stale read.
+    AppendIgnore {
+        names: Vec<String>,
+    },
     /// Removes a stale `index.lock` (git says another process is running when none is).
     DeleteIndexLock {
         #[serde(default)]
@@ -509,10 +514,26 @@ impl Command for WriteCmd {
         match &request {
             Write::WorkingFile { path, .. } => check_working_path(path)?,
             Write::DeleteIndexLock { confirmed: false } => return Err(confirm()),
+            Write::AppendIgnore { names } => check_ignore_names(names)?,
             _ => {}
         }
         start_job(ctx, "write", move |env, cwd| write(env, cwd, &request))
     }
+}
+
+/// Names for `.gitignore` are lines: at least one, none empty, none that would make more than one line (or a line the file cannot hold).
+fn check_ignore_names(names: &[String]) -> Result<(), CommandError> {
+    let bad = |what: &str| CommandError::InvalidParams(format!("appendIgnore: {what}"));
+    if names.is_empty() {
+        return Err(bad("no names"));
+    }
+    if names
+        .iter()
+        .any(|n| n.is_empty() || n.contains(['\n', '\r', '\0']))
+    {
+        return Err(bad("a name is empty or is not one line"));
+    }
+    Ok(())
 }
 
 /// A relative path that stays inside the working folder and outside `.git`.
@@ -681,6 +702,22 @@ fn write(env: &gx_kernel::JobEnv<'_>, cwd: &Path, request: &Write) -> Result<Val
             }
             fs.write_file(&full, content.as_bytes())
                 .map_err(|e| e.to_string())?;
+        }
+        Write::AppendIgnore { names } => {
+            let path = repo_file_path(&module, cwd, RepoFile::Gitignore)?;
+            // 1. What is there now, as bytes (a file that is not text is kept as it is); no file is an empty one.
+            let mut content = match fs.read_file(&path) {
+                Ok(bytes) => bytes,
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => Vec::new(),
+                Err(e) => return Err(e.to_string()),
+            };
+            // 2. A line break first when the last line has none, then the names one per line, the last one ended too.
+            if !content.is_empty() && !content.ends_with(b"\n") {
+                content.push(b'\n');
+            }
+            content.extend_from_slice(names.join("\n").as_bytes());
+            content.push(b'\n');
+            fs.write_file(&path, &content).map_err(|e| e.to_string())?;
         }
         Write::DeleteIndexLock { .. } => {
             let lock = git_dir(&module, cwd)?.join("index.lock");

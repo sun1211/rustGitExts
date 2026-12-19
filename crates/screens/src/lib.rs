@@ -6,6 +6,7 @@ use serde_json::Value;
 pub mod browse;
 pub mod browse_filter;
 pub mod clone_dialog;
+pub mod commit_context;
 pub mod commit_dialog;
 pub mod commit_keys;
 pub mod commit_messages;

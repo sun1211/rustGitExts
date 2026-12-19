@@ -26,6 +26,7 @@ use gx_ui_kit::widgets::native::{
 use gx_ui_kit::widgets::panel::{show_panel_with_footer, PanelSpec};
 use gx_ui_kit::widgets::popover_menu;
 
+use crate::commit_context::{self, reset_question, ContextPick, RESET_MESSAGE};
 use crate::commit_keys::{self, CommitKey};
 use crate::commit_messages::{
     self, history_from_pref, history_rows, pick_of, remember, template_rows, templates_from_pref, Pick,
@@ -180,6 +181,8 @@ enum Menu {
     Options,
     /// A list's "Group files" button (0 the unstaged list, 1 the staged one).
     Group(usize),
+    /// A right click on a file row of a list.
+    Context(usize),
 }
 
 /// A soft reset the dialog asked for: it is asked about, then runs, and the dialog follows its end.
@@ -202,6 +205,14 @@ enum Action {
     Commit,
     /// Create the commit and, once it succeeded, push the current branch.
     CommitAndPush,
+    /// A right click on a row: the list's context menu opens at the pointer (again at a new place, never closing).
+    OpenContext(usize, Rect),
+    /// "Reset changes…": throw the working-tree changes of these files away, after asking.
+    ResetFiles(Vec<String>),
+    /// "Add to .gitignore".
+    IgnoreFiles(Vec<String>),
+    /// "Assume unchanged".
+    AssumeFiles(Vec<String>),
     /// The Amend shortcut: commit as an amend whether Amend is ticked or not (`commitNow(false, true)`).
     ForceAmend,
     /// The Amend shortcut's amend, with the last commit's message that was fetched for an empty box.
@@ -416,6 +427,14 @@ pub fn show(
                 },
                 menu_rows(&state.lists[which].grouping),
             ),
+            Menu::Context(which) => (
+                if which == 0 {
+                    "commit-unstaged-context-menu"
+                } else {
+                    "commit-staged-context-menu"
+                },
+                commit_context::rows(which),
+            ),
         };
         let width = menu_width(ctx, &entries);
         // The popover's fill is translucent (the original blurs what is behind it, egui cannot): over the dialog's buttons the words
@@ -439,6 +458,21 @@ pub fn show(
             egui::Order::Debug,
         );
         match menu.chosen {
+            // A row of a file's menu acts on the files selected in its list; the menu closes.
+            Some(id) if matches!(kind, Menu::Context(_)) => {
+                state.menu = None;
+                if let (Menu::Context(which), Some(pick)) = (kind, commit_context::pick_of(&id)) {
+                    let items = if which == 0 { lists.unstaged } else { lists.staged };
+                    let names = selected_names(items, &state.lists[which]);
+                    actions.push(match pick {
+                        ContextPick::Stage => Action::Stage(names),
+                        ContextPick::Reset => Action::ResetFiles(names),
+                        ContextPick::Ignore => Action::IgnoreFiles(names),
+                        ContextPick::Assume => Action::AssumeFiles(names),
+                        ContextPick::Unstage => Action::Unstage(names),
+                    });
+                }
+            }
             // "Edit templates…" opens the dialog of the templates over this one, on a copy of what is stored.
             Some(id) if pick_of(&id) == Some(Pick::EditTemplates) => {
                 state.menu = None;
@@ -514,6 +548,41 @@ fn apply(
             on_repo("commit.unstageFiles", serde_json::json!({ "paths": paths })),
             &paths,
         ),
+        // 1b. The context menu's rows: Reset asks first (the yes is the confirmed discard), the other two send the names.
+        Action::ResetFiles(paths) => {
+            if paths.is_empty() {
+                return None;
+            }
+            return Some(Confirmation {
+                question: reset_question(paths.len()),
+                message: RESET_MESSAGE.to_owned(),
+                ok_label: "Discard Changes".to_owned(),
+                cancel_label: "Cancel".to_owned(),
+                danger: true,
+                asking: Asking::Always,
+                on_ok: vec![on_repo(
+                    "commit.discardChanges",
+                    serde_json::json!({ "paths": paths, "confirmed": true }),
+                )],
+                token: None,
+            });
+        }
+        Action::IgnoreFiles(names) => push_paths(
+            out,
+            on_repo(
+                "repoTools.write",
+                serde_json::json!({ "request": { "kind": "appendIgnore", "names": names } }),
+            ),
+            &names,
+        ),
+        Action::AssumeFiles(paths) => push_paths(
+            out,
+            on_repo(
+                "commit.assumeUnchanged",
+                serde_json::json!({ "paths": paths, "value": true }),
+            ),
+            &paths,
+        ),
         // 2. Commit and Commit & push: a problem the dialog knows is said in the strip, otherwise the commit is asked for.
         //    The box is not touched here: it empties when git says the commit worked (`settle`).
         Action::Commit | Action::CommitAndPush => {
@@ -559,6 +628,8 @@ fn apply(
         }
         // 3. Stash staged changes: only the index goes into the stash, run quietly (the original's `runQuiet`: no sheet).
         Action::StashStaged => out.push(on_repo("stash.save", serde_json::json!({ "stagedOnly": true }))),
+        // 3b1. A right click puts the menu under the pointer, whatever was open.
+        Action::OpenContext(which, anchor) => state.menu = Some((Menu::Context(which), anchor)),
         // 3b2. A menu's button opens it under itself; a second press of the same button closes it, a press of another one opens that.
         Action::OpenMenu(kind, anchor) => {
             state.menu = match state.menu {
@@ -1362,12 +1433,25 @@ fn on_row_pressed(
             if response.clicked() {
                 toggle_folder(&mut state.lists[which], id, *expanded);
             }
+            // A folder cannot be selected: its menu is the menu of what is selected, and there is none without a selection.
+            if let (true, Some(at)) = (response.secondary_clicked(), response.interact_pointer_pos()) {
+                if !state.lists[which].selected.is_empty() {
+                    actions.push(Action::OpenContext(which, Rect::from_min_size(at, Vec2::ZERO)));
+                }
+            }
         }
         Row::File {
             key, name, status, ..
         } => {
             if response.clicked() {
                 select_file(state, which, key, name, *status);
+            }
+            // A right click selects an unselected file first (like the tree does), then opens the menu at the pointer.
+            if let (true, Some(at)) = (response.secondary_clicked(), response.interact_pointer_pos()) {
+                if !state.lists[which].selected.contains(key) {
+                    select_file(state, which, key, name, *status);
+                }
+                actions.push(Action::OpenContext(which, Rect::from_min_size(at, Vec2::ZERO)));
             }
             if response.double_clicked() {
                 actions.push(move_action(which, name));
@@ -2457,6 +2541,143 @@ mod tests {
         assert_eq!(state.sent, "Fix it");
         state.message = "typed while git works".to_owned();
         assert_eq!(state.sent, "Fix it");
+    }
+
+    /// Spec (`unstagedMenu` "Reset changes…"): throwing changes away asks first, in the original's words with the number of files; its yes
+    /// is the confirmed discard of those paths; nothing selected is nothing to ask.
+    #[test]
+    fn resetting_files_asks_before_it_discards() {
+        let mut out = Vec::new();
+        let mut state = CommitDialogState::default();
+        let question = apply(
+            Action::ResetFiles(vec!["a.ts".to_owned(), "b/c.ts".to_owned()]),
+            SessionId(3),
+            &mut state,
+            0,
+            0,
+            &mut out,
+        )
+        .expect("it asks");
+        assert!(out.is_empty(), "nothing is discarded before the yes");
+        assert_eq!(question.question, "Discard changes to 2 files?");
+        assert_eq!(
+            question.message,
+            "The changes are thrown away. This cannot be undone."
+        );
+        assert_eq!(
+            (question.ok_label.as_str(), question.danger),
+            ("Discard Changes", true)
+        );
+        assert_eq!(
+            question.asking,
+            Asking::Always,
+            "no setting turns this question off"
+        );
+        assert_eq!(
+            question.on_ok,
+            vec![Intent::Run {
+                id: "commit.discardChanges".to_owned(),
+                params: serde_json::json!({ "paths": ["a.ts", "b/c.ts"], "confirmed": true }),
+                repo: Some(3),
+            }]
+        );
+        let one = apply(
+            Action::ResetFiles(vec!["a.ts".to_owned()]),
+            SessionId(3),
+            &mut state,
+            0,
+            0,
+            &mut out,
+        )
+        .expect("it asks");
+        assert_eq!(one.question, "Discard changes to 1 file?");
+        assert!(apply(
+            Action::ResetFiles(Vec::new()),
+            SessionId(3),
+            &mut state,
+            0,
+            0,
+            &mut out
+        )
+        .is_none());
+        assert!(out.is_empty());
+    }
+
+    /// Spec ("Add to .gitignore", "Assume unchanged"): the names go to core's append and to `assumeUnchanged` with `true`, in one request.
+    #[test]
+    fn ignoring_and_assuming_unchanged_send_the_names() {
+        let names = vec!["a.log".to_owned(), "src/b.log".to_owned()];
+        let mut out = Vec::new();
+        let mut state = CommitDialogState::default();
+        assert!(apply(
+            Action::IgnoreFiles(names.clone()),
+            SessionId(3),
+            &mut state,
+            0,
+            0,
+            &mut out
+        )
+        .is_none());
+        assert!(apply(
+            Action::AssumeFiles(names),
+            SessionId(3),
+            &mut state,
+            0,
+            0,
+            &mut out
+        )
+        .is_none());
+        assert!(apply(
+            Action::IgnoreFiles(Vec::new()),
+            SessionId(3),
+            &mut state,
+            0,
+            0,
+            &mut out
+        )
+        .is_none());
+        assert_eq!(
+            out,
+            vec![
+                Intent::Run {
+                    id: "repoTools.write".to_owned(),
+                    params: serde_json::json!({ "request": { "kind": "appendIgnore", "names": ["a.log", "src/b.log"] } }),
+                    repo: Some(3),
+                },
+                Intent::Run {
+                    id: "commit.assumeUnchanged".to_owned(),
+                    params: serde_json::json!({ "paths": ["a.log", "src/b.log"], "value": true }),
+                    repo: Some(3),
+                },
+            ]
+        );
+    }
+
+    /// A right click opens the menu of its list under the pointer, and opens it again at the new place (it does not toggle).
+    #[test]
+    fn a_right_click_opens_the_menu_where_the_pointer_is() {
+        let first = Rect::from_min_size(Pos2::new(10.0, 20.0), Vec2::ZERO);
+        let second = Rect::from_min_size(Pos2::new(40.0, 60.0), Vec2::ZERO);
+        let mut state = CommitDialogState::default();
+        let mut out = Vec::new();
+        apply(
+            Action::OpenContext(0, first),
+            SessionId(3),
+            &mut state,
+            0,
+            0,
+            &mut out,
+        );
+        assert_eq!(state.menu, Some((Menu::Context(0), first)));
+        apply(
+            Action::OpenContext(0, second),
+            SessionId(3),
+            &mut state,
+            0,
+            0,
+            &mut out,
+        );
+        assert_eq!(state.menu, Some((Menu::Context(0), second)));
     }
 
     /// Spec (`usePersistedState("<persistKey>.groupBy")`, `("<persistKey>.dense")`): a row of a list's "Group files" menu is stored under
