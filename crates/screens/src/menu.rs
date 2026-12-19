@@ -96,11 +96,6 @@ pub fn command_intents(command: &AppCommand, repo: Option<u64>) -> Vec<Intent> {
                 _ => None,
             })
     };
-    let on_repo = |id: &str| Intent::Run {
-        id: id.to_owned(),
-        params: serde_json::Value::Null,
-        repo,
-    };
     match command.id.as_str() {
         // 1. Leaving the repository goes back to the Dashboard.
         "window.dashboard" | "repo.close" => {
@@ -120,7 +115,12 @@ pub fn command_intents(command: &AppCommand, repo: Option<u64>) -> Vec<Intent> {
                 params: crate::browse::grid_load_params(),
                 repo,
             },
-            on_repo("status.refresh"),
+            // Forced: a refresh the person asked for must not answer with a snapshot read under 30 s ago (`getStatus` is `refresh(true)`).
+            Intent::Run {
+                id: "status.refresh".into(),
+                params: serde_json::json!({ "force": true }),
+                repo,
+            },
         ],
         "app.quit" => vec![Intent::Quit],
         _ => Vec::new(),

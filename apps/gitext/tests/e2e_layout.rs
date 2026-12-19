@@ -3395,6 +3395,16 @@ fn open_commit_dialog(app: &mut App, repo: &TempRepo) {
     app.wait_idle().unwrap();
 }
 
+/// A commit that worked closes the dialog (`closeAfterCommit` is on by default, `commit-dialog.tsx` `commitNow`): waits for that and
+/// opens the dialog again, so what a finished commit leaves in it (the box, the Amend tick, the lists) can be looked at.
+fn reopen_after_commit(app: &mut App) {
+    app.wait_for("closed by the commit", |n| absent(n, "commit-dialog"))
+        .unwrap();
+    app.click_id("toolbar-commit").unwrap();
+    app.wait_for_id("commit-dialog").unwrap();
+    app.wait_idle().unwrap();
+}
+
 /// UI-S15: the toolbar's Commit button opens the Commit dialog (states 020 / 029): the box, both file lists with their toolbars, the
 /// summary, the staging strip, the viewer, the message area with its buttons and the status strip sit where the dump puts them.
 #[test]
@@ -3770,7 +3780,8 @@ fn ui_s15_03_commit_dialog_selecting_and_staging() {
 
 /// UI-S15 behaviour 2/2: the dialog refuses a commit without a message and one without staged files (saying why in the strip and
 /// changing nothing in the repository), shows the subject's length and the caret, makes a real commit with the staged files and the
-/// typed message (checked with `git log`), and closes with Escape and with the × button.
+/// typed message (checked with `git log`), closes itself after that commit (the default option), and closes with Escape and with the ×
+/// button.
 #[test]
 fn ui_s15_04_commit_dialog_message_checks_and_commit() {
     let data = temp_dir("layout-commit-message").unwrap();
@@ -3805,6 +3816,8 @@ fn ui_s15_04_commit_dialog_message_checks_and_commit() {
     app.click_id("toolbar-stage-all").unwrap();
     wait_for_commit_strip(&mut app, "Staged: 2");
     app.click_id("commit-button").unwrap();
+    // A commit that worked closes the dialog (the default of "Close dialog after each commit"); opened again it shows nothing left.
+    reopen_after_commit(&mut app);
     wait_for_commit_rows(&mut app, &[]);
     assert_eq!(commits(&repo), before + 1);
     assert_eq!(repo.git(&["log", "-1", "--format=%s"]).unwrap(), "Add the notes");
@@ -4088,6 +4101,7 @@ fn ui_s15_09_amend_fills_the_box_and_rewrites_the_last_commit_after_asking() {
     app.click_id("dialog-ok").unwrap();
     app.wait_for("closed by Amend", |n| absent(n, "confirm-dialog"))
         .unwrap();
+    reopen_after_commit(&mut app);
     wait_for_commit_rows(&mut app, &["src", "app.ts"]);
     assert_eq!(count(&repo), commits, "an amend adds no commit");
     assert_ne!(head(&repo), old_head, "the last commit was rewritten");
@@ -4188,11 +4202,7 @@ fn ui_s15_10_reset_author_makes_the_amended_commit_yours() {
     app.click_id("dialog-ok").unwrap();
     app.wait_for("closed by Amend", |n| absent(n, "confirm-dialog"))
         .unwrap();
-    app.wait_for("the commit was rewritten", |n| {
-        n.iter()
-            .any(|x| x.id == "commit-message" && x.label.as_deref() == Some(""))
-    })
-    .unwrap();
+    reopen_after_commit(&mut app);
     assert_eq!(author(&repo), "Someone Else", "no tick, no author change");
     // 4. With the tick the author is the configured one.
     app.click_id("commit-amend").unwrap();
@@ -4211,11 +4221,7 @@ fn ui_s15_10_reset_author_makes_the_amended_commit_yours() {
     app.click_id("dialog-ok").unwrap();
     app.wait_for("closed by Amend", |n| absent(n, "confirm-dialog"))
         .unwrap();
-    app.wait_for("the commit was rewritten", |n| {
-        n.iter()
-            .any(|x| x.id == "commit-message" && x.label.as_deref() == Some(""))
-    })
-    .unwrap();
+    reopen_after_commit(&mut app);
     assert_eq!(author(&repo), "Demo Dev", "Reset author takes user.name");
     assert!(repo.git(&["log", "-1", "--format=%B"]).unwrap().ends_with(" two"));
     assert!(app.quit().unwrap());
@@ -4298,5 +4304,260 @@ fn ui_s15_12_a_refused_reset_soft_says_why_and_keeps_the_dialog() {
         "the dialog stays open"
     );
     assert_eq!(head(&repo), old_head, "nothing changed");
+    assert!(app.quit().unwrap());
+}
+
+/// Chooses a row of the Commit dialog's Options menu: opens the menu under its button, presses the row, waits for the menu to close.
+fn choose_option(app: &mut App, row: &str) {
+    app.click_id("toolbar-commit-options").unwrap();
+    app.wait_for_id(row).unwrap();
+    app.click_id(row).unwrap();
+    app.wait_for("the menu closed", |n| absent(n, "commit-options-menu"))
+        .unwrap();
+}
+
+/// Makes `.git/hooks/<name>` an executable shell script with this body.
+fn write_hook(repo: &TempRepo, name: &str, body: &str) {
+    use std::os::unix::fs::PermissionsExt;
+    let hook = repo.path().join(".git/hooks").join(name);
+    std::fs::write(&hook, format!("#!/bin/sh\n{body}\n")).unwrap();
+    std::fs::set_permissions(&hook, std::fs::Permissions::from_mode(0o755)).unwrap();
+}
+
+/// UI-S15g: the Options button opens a menu under itself with the original's nine rows in order; Escape closes the menu and not the
+/// dialog; a press outside closes the menu; pressing the button again closes it.
+#[test]
+fn ui_s15_13_the_options_menu_lists_its_rows_and_closes() {
+    let data = temp_dir("layout-commit-options-menu").unwrap();
+    let (repo, _remote) = TempRepo::demo().unwrap();
+    let mut app = launch(&data);
+    open_commit_dialog(&mut app, &repo);
+    assert!(
+        absent(&app.inspect().unwrap().0, "commit-options-menu"),
+        "closed until asked"
+    );
+    // 1. The rows, top to bottom, as `buildCommitToolbar` lists them (the two that ask for text come with the Prompt dialog).
+    app.click_id("toolbar-commit-options").unwrap();
+    app.wait_for_id("commit-options-menu").unwrap();
+    let rows = [
+        ("commit-options-close-each", "Close dialog after each commit"),
+        (
+            "commit-options-close-all",
+            "Close dialog when all changes are committed",
+        ),
+        ("commit-options-signoff", "Sign-off commit"),
+        ("commit-options-no-verify", "No verify"),
+        ("commit-options-gpg-default", "Git default GPG signing"),
+        ("commit-options-gpg-none", "Do not sign commit"),
+        ("commit-options-gpg-sign", "Sign with default GPG"),
+    ];
+    let nodes = app.inspect().unwrap().0;
+    let mut last_y = 0.0;
+    for (id, label) in rows {
+        let node = nodes
+            .iter()
+            .find(|n| n.id == id)
+            .unwrap_or_else(|| panic!("no row {id}"));
+        assert_eq!(node.label.as_deref(), Some(label), "{id}");
+        assert!(node.rect[1] > last_y, "{id} is not below the row before it");
+        last_y = node.rect[1];
+    }
+    // 2. The menu hangs under the button, inside the window.
+    let menu = rect_in(&nodes, "commit-options-menu");
+    let button = rect_in(&nodes, "toolbar-commit-options");
+    assert!(
+        menu[1] >= button[1] + button[3],
+        "the menu starts under the button: {menu:?} / {button:?}"
+    );
+    assert!(
+        (menu[0] - button[0]).abs() <= 1.0,
+        "the menu's left edge is the button's"
+    );
+    // 3. Escape closes the menu and leaves the dialog.
+    app.key("Escape", false, false, false).unwrap();
+    app.wait_for("closed by Escape", |n| absent(n, "commit-options-menu"))
+        .unwrap();
+    assert!(
+        !absent(&app.inspect().unwrap().0, "commit-dialog"),
+        "Escape closed the dialog too"
+    );
+    // 4. The button again closes it (and a press elsewhere does).
+    app.click_id("toolbar-commit-options").unwrap();
+    app.wait_for_id("commit-options-menu").unwrap();
+    app.click_id("toolbar-commit-options").unwrap();
+    app.wait_for("closed by the button", |n| absent(n, "commit-options-menu"))
+        .unwrap();
+    app.click_id("toolbar-commit-options").unwrap();
+    app.wait_for_id("commit-options-menu").unwrap();
+    app.click_id("commit-message").unwrap();
+    app.wait_for("closed by a press outside", |n| absent(n, "commit-options-menu"))
+        .unwrap();
+    assert!(!absent(&app.inspect().unwrap().0, "commit-dialog"));
+    assert!(app.quit().unwrap());
+}
+
+/// UI-S15g: "No verify" and "Sign-off commit" reach git and are remembered after a restart. A `pre-commit` hook refuses every commit:
+/// with No verify chosen the commit goes through and carries `Signed-off-by`; after the app is closed and started again on the same
+/// data folder the choices are still there (a second commit, with nothing chosen again, goes through the same way).
+#[test]
+fn ui_s15_14_sign_off_and_no_verify_reach_git_and_are_remembered() {
+    let data = temp_dir("layout-commit-options-flags").unwrap();
+    let (repo, _remote) = TempRepo::demo().unwrap();
+    write_hook(&repo, "pre-commit", "echo 'hook says no' >&2\nexit 1");
+    let mut app = launch(&data);
+    open_commit_dialog(&mut app, &repo);
+    app.click_id("toolbar-stage-all").unwrap();
+    wait_for_commit_strip(&mut app, "Staged: 2");
+    app.type_into("commit-message", "Add the notes").unwrap();
+    // 1. Nothing chosen: the hook refuses, as it did before there was a menu.
+    app.click_id("commit-button").unwrap();
+    app.wait_for("the hook's words", |n| {
+        n.iter()
+            .any(|x| x.id == "commit-error" && x.label.as_deref().is_some_and(|l| l.contains("hook says no")))
+    })
+    .unwrap();
+    let before = repo.git(&["rev-list", "--count", "HEAD"]).unwrap();
+    // 2. No verify and Sign-off chosen: the commit goes through and carries the trailer.
+    choose_option(&mut app, "commit-options-no-verify");
+    choose_option(&mut app, "commit-options-signoff");
+    app.click_id("commit-button").unwrap();
+    app.wait_for("the dialog closed after the commit", |n| {
+        absent(n, "commit-dialog")
+    })
+    .unwrap();
+    assert_eq!(
+        repo.git(&["rev-list", "--count", "HEAD"])
+            .unwrap()
+            .parse::<u32>()
+            .unwrap(),
+        before.parse::<u32>().unwrap() + 1
+    );
+    let body = repo.git(&["log", "-1", "--format=%B"]).unwrap();
+    assert!(
+        body.contains("Signed-off-by: Demo Dev <dev@example.com>"),
+        "{body}"
+    );
+    assert!(app.quit().unwrap());
+    // 3. Started again on the same data folder: both choices are still on.
+    std::fs::write(repo.path().join("later.txt"), "later\n").unwrap();
+    let mut app = launch(&data);
+    open_demo(&mut app, &repo);
+    app.click_id("toolbar-commit").unwrap();
+    app.wait_for_id("commit-dialog").unwrap();
+    wait_for_commit_rows(&mut app, &["later.txt"]);
+    app.click_id_with_label("commit-row", "later.txt").unwrap();
+    app.click_id("toolbar-stage").unwrap();
+    wait_for_commit_strip(&mut app, "Staged: 1");
+    app.type_into("commit-message", "Add later").unwrap();
+    app.click_id("commit-button").unwrap();
+    app.wait_for("the dialog closed after the commit", |n| {
+        absent(n, "commit-dialog")
+    })
+    .unwrap();
+    assert_eq!(repo.git(&["log", "-1", "--format=%s"]).unwrap(), "Add later");
+    let body = repo.git(&["log", "-1", "--format=%B"]).unwrap();
+    assert!(
+        body.contains("Signed-off-by: Demo Dev <dev@example.com>"),
+        "{body}"
+    );
+    assert!(app.quit().unwrap());
+}
+
+/// UI-S15g: the two closing options. By default a commit that worked closes the dialog (checked by the tests above); with "Close dialog
+/// after each commit" off it stays open with an empty box and the lists updated; with "Close dialog when all changes are committed"
+/// on, the commit that leaves nothing to commit closes it though the first option is off.
+#[test]
+fn ui_s15_15_the_closing_options() {
+    let data = temp_dir("layout-commit-options-close").unwrap();
+    let (repo, _remote) = TempRepo::demo().unwrap();
+    let mut app = launch(&data);
+    open_commit_dialog(&mut app, &repo);
+    wait_for_commit_rows(&mut app, &["src", "app.ts", "notes.txt"]);
+    // 1. After each commit off: the dialog stays, the box is empty, notes.txt is left.
+    choose_option(&mut app, "commit-options-close-each");
+    app.click_id_with_label("commit-row", "app.ts").unwrap();
+    app.click_id("toolbar-stage").unwrap();
+    wait_for_commit_strip(&mut app, "Staged: 1");
+    app.type_into("commit-message", "Change app").unwrap();
+    app.click_id("commit-button").unwrap();
+    wait_for_commit_rows(&mut app, &["notes.txt"]);
+    assert_eq!(repo.git(&["log", "-1", "--format=%s"]).unwrap(), "Change app");
+    assert_eq!(only_label(&mut app, "commit-message"), "");
+    assert!(
+        !absent(&app.inspect().unwrap().0, "commit-dialog"),
+        "the dialog closed though that option is off"
+    );
+    // 2. When all changes are committed on: the commit that leaves nothing closes the dialog.
+    choose_option(&mut app, "commit-options-close-all");
+    app.click_id("toolbar-stage-all").unwrap();
+    wait_for_commit_strip(&mut app, "Staged: 1");
+    app.type_into("commit-message", "Add notes").unwrap();
+    app.click_id("commit-button").unwrap();
+    app.wait_for("closed when nothing is left", |n| absent(n, "commit-dialog"))
+        .unwrap();
+    assert_eq!(repo.git(&["log", "-1", "--format=%s"]).unwrap(), "Add notes");
+    assert!(app.quit().unwrap());
+}
+
+/// UI-S15g: the signing rows reach git. A repository that signs every commit with a program that fails refuses an ordinary commit;
+/// "Do not sign commit" makes it go through (git reports no signature); "Sign with default GPG" is refused again.
+#[test]
+fn ui_s15_16_the_signing_choice_reaches_git() {
+    let data = temp_dir("layout-commit-options-gpg").unwrap();
+    let (repo, _remote) = TempRepo::demo().unwrap();
+    // A signing program that always fails, and a repository that signs every commit.
+    let program = repo.path().join(".git/fake-gpg");
+    std::fs::write(&program, "#!/bin/sh\necho 'fake gpg refuses' >&2\nexit 1\n").unwrap();
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    repo.git(&["config", "gpg.program", program.to_str().unwrap()])
+        .unwrap();
+    repo.git(&["config", "commit.gpgsign", "true"]).unwrap();
+    let mut app = launch(&data);
+    open_commit_dialog(&mut app, &repo);
+    app.click_id("toolbar-stage-all").unwrap();
+    wait_for_commit_strip(&mut app, "Staged: 2");
+    app.type_into("commit-message", "Add the notes").unwrap();
+    let refused = |n: &[Node]| {
+        n.iter().any(|x| {
+            x.id == "commit-error"
+                && x.label
+                    .as_deref()
+                    .is_some_and(|l| l.contains("gpg failed to sign"))
+        })
+    };
+    let before = repo.git(&["rev-list", "--count", "HEAD"]).unwrap();
+    // 1. Git's default (sign): refused.
+    app.click_id("commit-button").unwrap();
+    app.wait_for("the refusal", refused).unwrap();
+    // 2. Do not sign: it goes through, and git says the commit has no signature.
+    choose_option(&mut app, "commit-options-gpg-none");
+    app.click_id("commit-button").unwrap();
+    app.wait_for("closed after the commit", |n| absent(n, "commit-dialog"))
+        .unwrap();
+    assert_eq!(
+        repo.git(&["rev-list", "--count", "HEAD"])
+            .unwrap()
+            .parse::<u32>()
+            .unwrap(),
+        before.parse::<u32>().unwrap() + 1
+    );
+    assert_eq!(repo.git(&["log", "-1", "--format=%G?"]).unwrap(), "N");
+    // 3. Sign with default GPG: refused again, nothing committed.
+    std::fs::write(repo.path().join("more.txt"), "more\n").unwrap();
+    // The new file is picked up by the toolbar's Refresh (the person's own way of saying "look again").
+    app.click_id("toolbar-refresh").unwrap();
+    app.click_id("toolbar-commit").unwrap();
+    app.wait_for_id("commit-dialog").unwrap();
+    wait_for_commit_rows(&mut app, &["more.txt"]);
+    choose_option(&mut app, "commit-options-gpg-sign");
+    app.click_id("toolbar-stage-all").unwrap();
+    wait_for_commit_strip(&mut app, "Staged: 1");
+    app.type_into("commit-message", "Add more").unwrap();
+    app.click_id("commit-button").unwrap();
+    app.wait_for("the refusal again", refused).unwrap();
+    assert_eq!(repo.git(&["log", "-1", "--format=%s"]).unwrap(), "Add the notes");
     assert!(app.quit().unwrap());
 }

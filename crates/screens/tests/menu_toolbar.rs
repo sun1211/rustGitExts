@@ -59,6 +59,14 @@ fn dashboard_close_quit_and_refresh_map_to_their_intents() {
     assert_eq!(refresh.len(), 2);
     assert!(matches!(&refresh[0], Intent::Run { id, repo: Some(7), .. } if id == "revisions.load"));
     assert!(matches!(&refresh[1], Intent::Run { id, repo: Some(7), .. } if id == "status.refresh"));
+    // Spec (`getStatus` in `service-map.ts`: `status.refresh(true)`): a refresh the person asked for is forced, so a file that appeared
+    // less than 30 s after the last read is not hidden by the cached snapshot. The classic toolbar's button is the same.
+    let forced = serde_json::json!({ "force": true });
+    assert!(matches!(&refresh[1], Intent::Run { params, .. } if *params == forced));
+    let button = button_intents("toolbar-refresh", SessionId(3), Some("main"));
+    assert!(
+        matches!(&button[1], Intent::Run { id, params, .. } if id == "status.refresh" && *params == forced)
+    );
 }
 
 #[test]

@@ -13,6 +13,7 @@ use gx_feature_files::{FilesState, Output, Request};
 use gx_feature_operations::{Finished, OperationsState, Outcome};
 use gx_feature_settings::{ConfigView, SettingsState};
 use gx_feature_status::StatusState;
+use gx_feature_ui_prefs::UiPrefsState;
 use gx_kernel::{ReadView, SessionId};
 use gx_ui_kit::fonts::{designed_width, weight_family};
 use gx_ui_kit::theme::design::Design;
@@ -22,11 +23,13 @@ use gx_ui_kit::widgets::native::{
     button_auto_width, native_button_at, paint_icon_at, NativeButton, Tone, DIALOG_LABEL_DY, TEXT_NUDGE_Y,
 };
 use gx_ui_kit::widgets::panel::{show_panel_with_footer, PanelSpec};
+use gx_ui_kit::widgets::popover_menu;
 
 use crate::commit_model::{
     amend_problem, caret_position, commit_problem, counter, heading, patch_summary, path_tree, split,
     summary, wrap_row, Item, Place, Row,
 };
+use crate::commit_options::{self, choice_of, CommitOptions};
 use crate::confirm_dialog::{self, Answer, Asking, ConfirmState, Confirmation};
 use crate::diff_model::FileStatus;
 use crate::diff_tab::{
@@ -142,6 +145,10 @@ pub struct CommitDialogState {
     reset_author: bool,
     /// The soft reset in flight, if any.
     reset: Option<PendingReset>,
+    /// What the Options menu holds, read from the remembered preferences at the start of every frame.
+    options: CommitOptions,
+    /// The Options menu, open under this button rectangle.
+    menu: Option<Rect>,
 }
 
 /// A soft reset the dialog asked for: it is asked about, then runs, and the dialog follows its end.
@@ -174,6 +181,10 @@ enum Action {
     ToggleResetAuthor,
     /// Undo the last commit and keep its changes staged (`git reset --soft HEAD~1`), after asking.
     ResetSoft,
+    /// Open (or close) the Options menu under the button with this rectangle.
+    OpenOptions(Rect),
+    /// A row of the Options menu was chosen (the row's id).
+    ChooseOption(String),
 }
 
 /// Opens the dialog: everything starts empty, the first filter has the keyboard, and the merged config is asked for (the strip shows
@@ -239,6 +250,11 @@ pub fn show(
     if !state.open {
         return;
     }
+    // 0a. What the Options menu holds comes from the remembered preferences, every frame (nothing remembered: the defaults).
+    state.options = CommitOptions::from_pref(
+        view.slice::<UiPrefsState>()
+            .and_then(|prefs| prefs.get(commit_options::PREF_KEY)),
+    );
     // 0. The last commit's message arrived for Amend; a commit that ended since the last frame empties the box, or git's words go to
     //    the strip; Commit & push goes on to the push.
     fill_from_head(
@@ -257,6 +273,14 @@ pub fn show(
         .and_then(|s| s.snapshot())
         .map(|s| s.files.clone())
         .unwrap_or_default();
+    // `closeWhenAllCommitted`: once the status is known and nothing is left to commit the dialog closes (also when it opens that way).
+    if state.options.close_when_all_committed
+        && status.and_then(|s| s.snapshot()).is_some()
+        && files.is_empty()
+    {
+        state.open = false;
+        return;
+    }
     let (unstaged, staged) = split(&files);
     let branch = status
         .and_then(|s| s.branch().map(str::to_owned))
@@ -298,10 +322,47 @@ pub fn show(
         |ui| draw_body(ui, view, session, state, &lists, &mut actions, out),
         |ui, rect| draw_strip(ui, rect, &strip),
     );
+    // 3b. The Options menu, above the dialog: it takes Escape and a press outside before the dialog does.
+    if let Some(anchor) = state.menu {
+        let entries = commit_options::rows(&state.options);
+        let width = menu_width(ctx, &entries);
+        // The popover's fill is translucent (the original blurs what is behind it, egui cannot): over the dialog's buttons the words
+        // would be read through it, so the menu gets an opaque backing of the dialog's own colour first, on its own layer, below it.
+        let size = popover_menu::popover_size(width, &entries);
+        let origin = popover_menu::popover_origin(anchor, size, ctx.screen_rect().size());
+        let backing = egui::LayerId::new(
+            egui::Order::Debug,
+            egui::Id::new(("popover-menu", "commit-options-menu")),
+        );
+        ctx.layer_painter(backing).rect_filled(
+            Rect::from_min_size(origin, size),
+            CornerRadius::same(popover_menu::RADIUS as u8),
+            Design::of(ctx.style().visuals.dark_mode).content,
+        );
+        let menu = popover_menu::show_ordered(
+            ctx,
+            "commit-options-menu",
+            anchor,
+            width,
+            &entries,
+            &mut [],
+            false,
+            egui::Order::Debug,
+        );
+        match menu.chosen {
+            Some(id) => actions.push(Action::ChooseOption(id)),
+            None if menu.close => state.menu = None,
+            None => {}
+        }
+    }
     // 4. Escape and the close control close it; Enter belongs to the message box. While a question is open the keys were taken by it.
     let escape = ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape));
     if outcome.close || escape {
         state.open = false;
+    }
+    // A menu does not outlive its dialog.
+    if !state.open {
+        state.menu = None;
     }
     // 5. What was asked: each action becomes its command. A commit remembers which operations existed, so it knows its own end.
     let newest = newest_operation(view, session);
@@ -370,6 +431,10 @@ fn apply(
                 return None;
             }
             let mut params = serde_json::json!({ "message": state.message });
+            // The options travel with every commit: sign-off, no-verify, the author and the signing choice.
+            for (name, value) in state.options.flags() {
+                params[name] = value;
+            }
             if state.amend {
                 params["amend"] = serde_json::Value::Bool(true);
                 // `...(amending && resetAuthor ? { resetAuthor: true } : {})`: only an amend can take the author over.
@@ -409,6 +474,25 @@ fn apply(
         }
         // 3. Stash staged changes: only the index goes into the stash, run quietly (the original's `runQuiet`: no sheet).
         Action::StashStaged => out.push(on_repo("stash.save", serde_json::json!({ "stagedOnly": true }))),
+        // 3b2. The Options button opens its menu under itself; a second press closes it.
+        Action::OpenOptions(anchor) => {
+            state.menu = if state.menu.is_some() { None } else { Some(anchor) };
+        }
+        // 3b3. A row of the menu: the changed options are remembered (`uiPrefs.set`) and shown at once; the menu closes.
+        Action::ChooseOption(id) => {
+            state.menu = None;
+            if let Some(choice) = choice_of(&id) {
+                state.options.apply(choice);
+                out.push(Intent::Run {
+                    id: "uiPrefs.set".to_owned(),
+                    params: serde_json::json!({
+                        "key": commit_options::PREF_KEY,
+                        "value": state.options.to_pref(),
+                    }),
+                    repo: None,
+                });
+            }
+        }
         // 3c. Reset author: only a tick.
         Action::ToggleResetAuthor => state.reset_author = !state.reset_author,
         // 3d. Reset soft: always asked (no setting), not a danger one: its changes stay staged. A yes is `reset("soft", HEAD~1)`; the
@@ -508,6 +592,34 @@ fn end_soft_reset(state: &mut CommitDialogState, ended: &Finished) {
     }
     state.error = Some(failure_text_or(ended, "The reset did not complete."));
 }
+
+/// The popover's width for its widest row: the 12.5 px label after the 15 px lead and an 8 px gap, 8 px of padding on each side of the row,
+/// inside the box's border and padding, plus 2 px: the row cuts a label that does not fit with an ellipsis and measures it at its
+/// designed width, so a room that is exactly that wide can tip over by a rounding error and cut the longest label.
+fn menu_width(ctx: &Context, entries: &[popover_menu::Entry]) -> f32 {
+    // Read outside `ctx.fonts`: the context's lock is not re-entrant, and asking it again from inside the closure hangs the frame.
+    let scale = ctx.pixels_per_point();
+    let widest = entries
+        .iter()
+        .filter_map(|entry| match entry {
+            popover_menu::Entry::Row(row) => Some(ctx.fonts(|fonts| {
+                let galley = fonts.layout_no_wrap(
+                    row.label.clone(),
+                    FontId::new(12.5, weight_family(400)),
+                    Color32::PLACEHOLDER,
+                );
+                designed_width(galley.size().x, 12.5, scale)
+            })),
+            _ => None,
+        })
+        .fold(0.0_f32, f32::max);
+    2.0 + widest
+        + popover_menu::LEAD_WIDTH
+        + popover_menu::ROW_GAP
+        + 2.0 * popover_menu::ROW_PAD
+        + 2.0 * (popover_menu::BORDER + popover_menu::PADDING)
+}
+
 /// The last commit's message arrived (`answer`): it fills the box when Amend is still ticked and waiting for it; a repository without a
 /// commit (`Some(None)`) leaves the box alone; an answer after unticking is ignored.
 fn fill_from_head(state: &mut CommitDialogState, answer: Option<Option<&str>>) {
@@ -608,7 +720,11 @@ fn settle(
     // 4. Succeeded: the box empties and the amend tick is gone (`setMessage(""); setAmend(false)`).
     state.message.clear();
     state.amend = false;
+    // `if (options.closeAfterCommit) props.onClose()`: a commit that worked closes the dialog unless the person turned that off.
     if !pending.push {
+        if state.options.close_after_commit {
+            state.open = false;
+        }
         return;
     }
     // 5. Commit & push: the dialog closes and the sheet follows a push of the current branch to its default remote.
@@ -1187,7 +1303,7 @@ fn draw_message_area(
     actions: &mut Vec<Action>,
 ) {
     let left = area.min.x + 16.0;
-    // 1. The menus' row: a pencil, a clipboard and a plain one, each with a chevron (their menus are a later card).
+    // 1. The menus' row: a pencil, a clipboard and a plain one, each with a chevron (Options opens its menu; the other two are a later card).
     let menus_top = area.min.y + 12.0;
     let mut x = left;
     for (test_id, icon, label) in [
@@ -1209,7 +1325,11 @@ fn draw_message_area(
         };
         let width = button_auto_width(ui, &spec);
         let rect = Rect::from_min_size(Pos2::new(x, menus_top), Vec2::new(width, 32.0));
-        native_button_at(ui, rect, &spec);
+        let pressed = native_button_at(ui, rect, &spec).clicked();
+        // Only Options has a menu so far; the other two open nothing yet.
+        if pressed && test_id == "toolbar-commit-options" {
+            actions.push(Action::OpenOptions(rect));
+        }
         x = rect.max.x + 6.0;
     }
     // 2. The box: 665 x 67, a mono font, 8 px / 10 px padding, 8 px corners.
@@ -1466,6 +1586,7 @@ fn put_error(ui: &mut Ui, d: &Design, rect: Rect, limit: f32, text: &str, font: 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::commit_options::GpgMode;
     use gx_feature_settings::ConfigEntryView;
 
     fn entry(key: &str, value: &str) -> ConfigEntryView {
@@ -1805,6 +1926,78 @@ mod tests {
         };
         end_soft_reset(&mut state, &done(Outcome::Failed, ""));
         assert_eq!(state.error.as_deref(), Some("The reset did not complete."));
+    }
+
+    /// Spec (`openDropdown`, `onSelect`): the Options button opens the menu under it (a second press closes it); choosing a row stores the
+    /// changed options under `commit.options` and closes the menu; a row that is not one of the menu's changes nothing.
+    #[test]
+    fn the_options_menu_opens_and_choosing_a_row_stores_the_new_options() {
+        let session = SessionId(3);
+        let anchor = Rect::from_min_size(Pos2::new(10.0, 20.0), Vec2::new(80.0, 32.0));
+        let mut state = CommitDialogState::default();
+        let mut out = Vec::new();
+        apply(Action::OpenOptions(anchor), session, &mut state, 0, 0, &mut out);
+        assert_eq!(state.menu, Some(anchor));
+        apply(Action::OpenOptions(anchor), session, &mut state, 0, 0, &mut out);
+        assert_eq!(state.menu, None, "a second press closes it");
+        apply(Action::OpenOptions(anchor), session, &mut state, 0, 0, &mut out);
+        apply(
+            Action::ChooseOption("signoff".to_owned()),
+            session,
+            &mut state,
+            0,
+            0,
+            &mut out,
+        );
+        assert_eq!(state.menu, None);
+        assert!(state.options.sign_off);
+        assert_eq!(
+            out,
+            vec![Intent::Run {
+                id: "uiPrefs.set".to_owned(),
+                params: serde_json::json!({ "key": "commit.options", "value": state.options.to_pref() }),
+                repo: None,
+            }]
+        );
+        out.clear();
+        apply(
+            Action::ChooseOption("nothing".to_owned()),
+            session,
+            &mut state,
+            0,
+            0,
+            &mut out,
+        );
+        assert!(out.is_empty());
+    }
+
+    /// Spec (`commitNow`): the options travel with the commit: `signOff`, `noVerify`, the author and the signing choice.
+    #[test]
+    fn a_commit_carries_the_options() {
+        let session = SessionId(3);
+        let mut state = CommitDialogState {
+            message: "Fix it".to_owned(),
+            options: CommitOptions {
+                sign_off: true,
+                no_verify: true,
+                author: "A <a@x.org>".to_owned(),
+                gpg: GpgMode::None,
+                ..CommitOptions::default()
+            },
+            ..CommitDialogState::default()
+        };
+        let mut out = Vec::new();
+        apply(Action::Commit, session, &mut state, 1, 0, &mut out);
+        assert_eq!(
+            out,
+            vec![Intent::Run {
+                id: "commit.create".to_owned(),
+                params: serde_json::json!({
+                    "message": "Fix it", "signOff": true, "noVerify": true, "author": "A <a@x.org>", "gpgSign": false
+                }),
+                repo: Some(3),
+            }]
+        );
     }
 
     /// Spec (`resetAll`): Reset all changes runs nothing by itself; it asks "Discard all uncommitted changes?" in the original's words,

@@ -134,9 +134,10 @@ pub fn native_intents(
                 params: crate::browse_filter::load_params(filter),
                 repo: Some(session.0),
             },
+            // Forced: a refresh the person asked for must not answer with a snapshot read under 30 s ago (`getStatus` is `refresh(true)`).
             Intent::Run {
                 id: "status.refresh".to_owned(),
-                params: serde_json::json!({}),
+                params: serde_json::json!({ "force": true }),
                 repo: Some(session.0),
             },
         ],
@@ -781,7 +782,8 @@ mod tests {
             native_intents("toolbar-refresh", session, None, &BrowseFilter::default()),
             vec![
                 on_repo("revisions.load", crate::browse::grid_load_params()),
-                on_repo("status.refresh", serde_json::json!({})),
+                // The person asked to look again: `getStatus` of the original is `status.refresh(true)`, never the cached snapshot.
+                on_repo("status.refresh", serde_json::json!({ "force": true })),
             ]
         );
         // Refresh reloads under the filter the branch popover set.
