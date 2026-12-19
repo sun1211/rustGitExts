@@ -41,6 +41,8 @@ const BODY_WIDTH: f32 = WIDTH - 42.0;
 pub enum Asking {
     /// "Reset all changes" (`confirmations.resetHard`).
     ResetHard,
+    /// "Amend last commit" (`confirmations.amend`).
+    Amend,
 }
 
 impl Asking {
@@ -48,6 +50,7 @@ impl Asking {
     pub fn is_on(self, confirmations: &Confirmations) -> bool {
         match self {
             Self::ResetHard => confirmations.reset_hard,
+            Self::Amend => confirmations.amend,
         }
     }
 }
@@ -65,6 +68,9 @@ pub struct Confirmation {
     pub asking: Asking,
     /// What OK runs.
     pub on_ok: Vec<Intent>,
+    /// Names the asker when it wants to be told how the question ended (`ConfirmState::take_answer`), for state of its own that
+    /// depends on the answer; the intents of OK run either way.
+    pub token: Option<&'static str>,
 }
 
 /// UI-only state: the question being asked, if any.
@@ -73,6 +79,8 @@ pub struct ConfirmState {
     asked: Option<Confirmation>,
     /// The text box under the sheet gave up the keyboard (once per question).
     released: bool,
+    /// How the last question with a token ended, until its asker takes it.
+    answered: Option<(&'static str, Answer)>,
 }
 
 impl ConfirmState {
@@ -85,6 +93,17 @@ impl ConfirmState {
     /// Whether a question is open.
     pub fn is_open(&self) -> bool {
         self.asked.is_some()
+    }
+
+    /// How the question of `token` ended, once; `None` while it is open or when it ended in a way someone else already took.
+    pub fn take_answer(&mut self, token: &'static str) -> Option<Answer> {
+        match self.answered {
+            Some((answered, answer)) if answered == token => {
+                self.answered = None;
+                Some(answer)
+            }
+            _ => None,
+        }
     }
 }
 
@@ -197,14 +216,15 @@ pub fn show(ctx: &Context, state: &mut ConfirmState, keys: Keys, out: &mut Vec<I
         escape: keys.escape || outcome.escape,
         enter: keys.enter || outcome.enter,
     };
-    match decide(asked.danger, keys, outcome.pressed.as_deref()) {
-        Some(Answer::Yes) => {
-            out.extend(asked.on_ok);
-            state.asked = None;
-        }
-        Some(Answer::No) => state.asked = None,
-        None => {}
+    let Some(answer) = decide(asked.danger, keys, outcome.pressed.as_deref()) else {
+        return;
+    };
+    // The answer is remembered for an asker that named itself; a yes sends what OK runs.
+    state.answered = asked.token.map(|token| (token, answer));
+    if answer == Answer::Yes {
+        out.extend(asked.on_ok);
     }
+    state.asked = None;
 }
 
 /// The text laid out at `width`.

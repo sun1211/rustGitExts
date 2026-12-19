@@ -8,6 +8,7 @@
 use std::collections::BTreeSet;
 
 use egui::{Color32, Context, CornerRadius, FontId, Pos2, Rect, Sense, Stroke, Ui, UiBuilder, Vec2};
+use gx_feature_commit::CommitState;
 use gx_feature_files::{FilesState, Output, Request};
 use gx_feature_operations::{Finished, OperationsState, Outcome};
 use gx_feature_settings::{ConfigView, SettingsState};
@@ -23,9 +24,10 @@ use gx_ui_kit::widgets::native::{
 use gx_ui_kit::widgets::panel::{show_panel_with_footer, PanelSpec};
 
 use crate::commit_model::{
-    caret_position, commit_problem, counter, heading, patch_summary, path_tree, split, summary, Item, Row,
+    amend_problem, caret_position, commit_problem, counter, heading, patch_summary, path_tree, split,
+    summary, Item, Row,
 };
-use crate::confirm_dialog::{self, Asking, ConfirmState, Confirmation};
+use crate::confirm_dialog::{self, Answer, Asking, ConfirmState, Confirmation};
 use crate::diff_model::FileStatus;
 use crate::diff_tab::{
     list_head, patch_view, pill_letter, put, viewer_toolbar, DiffState, HINT_SIZE, TOOLBAR_HEIGHT,
@@ -107,6 +109,8 @@ struct PendingCommit {
     after: u64,
     /// Push the current branch once the commit succeeded (Commit & push).
     push: bool,
+    /// An amend waits for the answer to "Amend the last commit?" before git is asked for anything.
+    confirming: bool,
 }
 
 /// UI-only state of the Commit dialog.
@@ -130,6 +134,10 @@ pub struct CommitDialogState {
     diff_asked: Option<String>,
     /// The commit in flight, if any: a second press while it runs is ignored.
     pending: Option<PendingCommit>,
+    /// Amend commit is ticked: Commit rewrites the last commit.
+    amend: bool,
+    /// The last commit's message was asked for and has not arrived (ticked and waiting).
+    head_asked: bool,
 }
 
 /// What a frame of the dialog asks for.
@@ -147,6 +155,8 @@ enum Action {
     StashStaged,
     /// Throw away every uncommitted change (`git reset --hard`), after asking.
     ResetAll,
+    /// Tick or untick Amend commit.
+    ToggleAmend,
 }
 
 /// Opens the dialog: everything starts empty, the first filter has the keyboard, and the merged config is asked for (the strip shows
@@ -212,8 +222,14 @@ pub fn show(
     if !state.open {
         return;
     }
-    // 0. A commit that ended since the last frame: the box empties, or git's words go to the strip; Commit & push goes on to the push.
-    settle(view, session, state, sheet, out);
+    // 0. The last commit's message arrived for Amend; a commit that ended since the last frame empties the box, or git's words go to
+    //    the strip; Commit & push goes on to the push.
+    fill_from_head(
+        state,
+        view.session::<CommitState>(session)
+            .and_then(|c| c.head_message()),
+    );
+    settle(view, session, state, sheet, confirm, out);
     if !state.open {
         return;
     }
@@ -277,7 +293,11 @@ pub fn show(
             if confirm_dialog::is_asked(view, question.asking) {
                 confirm.ask(question);
             } else {
+                // The person turned the question off: its yes is given.
                 out.extend(question.on_ok);
+                if let Some(pending) = state.pending.as_mut() {
+                    pending.confirming = false;
+                }
             }
         }
     }
@@ -321,16 +341,48 @@ fn apply(
             if state.pending.is_some() {
                 return None;
             }
-            state.error = commit_problem(&state.message, staged_count).map(str::to_owned);
-            if state.error.is_none() {
-                state.pending = Some(PendingCommit {
-                    after: newest_operation,
-                    push: action == Action::CommitAndPush,
+            // An amend needs a message only; a commit needs staged files too.
+            state.error = if state.amend {
+                amend_problem(&state.message)
+            } else {
+                commit_problem(&state.message, staged_count)
+            }
+            .map(str::to_owned);
+            if state.error.is_some() {
+                return None;
+            }
+            let mut params = serde_json::json!({ "message": state.message });
+            if state.amend {
+                params["amend"] = serde_json::Value::Bool(true);
+            }
+            let create = on_repo("commit.create", params);
+            state.pending = Some(PendingCommit {
+                after: newest_operation,
+                push: action == Action::CommitAndPush,
+                confirming: state.amend,
+            });
+            // Rewriting the last commit asks first (`confirmations.amend`); the yes sends the commit.
+            if state.amend {
+                return Some(Confirmation {
+                    question: "Amend the last commit?".to_owned(),
+                    message: "This rewrites the last commit. If it was already pushed, pushing it again will require a force push."
+                        .to_owned(),
+                    ok_label: "Amend".to_owned(),
+                    cancel_label: "Cancel".to_owned(),
+                    danger: true,
+                    asking: Asking::Amend,
+                    on_ok: vec![create],
+                    token: Some(AMEND_TOKEN),
                 });
-                out.push(on_repo(
-                    "commit.create",
-                    serde_json::json!({ "message": state.message }),
-                ));
+            }
+            out.push(create);
+        }
+        // 3b. Amend commit: ticking asks for the last commit's message (it fills the box when it arrives); unticking forgets the ask.
+        Action::ToggleAmend => {
+            state.amend = !state.amend;
+            state.head_asked = state.amend;
+            if state.amend {
+                out.push(on_repo("commit.readHeadMessage", serde_json::Value::Null));
             }
         }
         // 3. Stash staged changes: only the index goes into the stash, run quietly (the original's `runQuiet`: no sheet).
@@ -350,10 +402,29 @@ fn apply(
                     "resetClean.reset",
                     serde_json::json!({ "mode": "hard", "confirmed": true }),
                 )],
+                token: None,
             });
         }
     }
     None
+}
+
+/// Names the question "Amend the last commit?" for its asker.
+const AMEND_TOKEN: &str = "commit-amend";
+
+/// The last commit's message arrived (`answer`): it fills the box when Amend is still ticked and waiting for it; a repository without a
+/// commit (`Some(None)`) leaves the box alone; an answer after unticking is ignored.
+fn fill_from_head(state: &mut CommitDialogState, answer: Option<Option<&str>>) {
+    if !(state.amend && state.head_asked) {
+        return;
+    }
+    let Some(answer) = answer else {
+        return;
+    };
+    state.head_asked = false;
+    if let Some(text) = answer {
+        state.message = text.to_owned();
+    }
 }
 
 /// `op-<n>` as `n`.
@@ -397,12 +468,25 @@ fn settle(
     session: SessionId,
     state: &mut CommitDialogState,
     sheet: &mut SheetState,
+    confirm: &mut ConfirmState,
     out: &mut Vec<Intent>,
 ) {
     // 1. Nothing in flight, nothing to look for.
-    let Some(pending) = state.pending else {
+    let Some(mut pending) = state.pending else {
         return;
     };
+    // 1b. An amend that is still being asked: a no ends it (the box and the tick stay), a yes starts looking for its end.
+    if pending.confirming {
+        match confirm.take_answer(AMEND_TOKEN) {
+            Some(Answer::No) => state.pending = None,
+            Some(Answer::Yes) => {
+                pending.confirming = false;
+                state.pending = Some(pending);
+            }
+            None => {}
+        }
+        return;
+    }
     // 2. The commit is the first ended "Commit" operation newer than the ones that existed when it was asked for.
     let ended = view.session::<OperationsState>(session).and_then(|operations| {
         operations
@@ -420,8 +504,9 @@ fn settle(
         state.error = Some(failure_text(&ended));
         return;
     }
-    // 4. Succeeded: the box empties.
+    // 4. Succeeded: the box empties and the amend tick is gone (`setMessage(""); setAmend(false)`).
     state.message.clear();
+    state.amend = false;
     if !pending.push {
         return;
     }
@@ -1035,14 +1120,17 @@ fn draw_message_area(
     // 3. The Amend row, 8 px under the box: the checkbox, the counter, Stash and Reset.
     let row_top = boxed.max.y + 8.0;
     let amend_top_left = Pos2::new(left, row_top + 8.0);
-    choice(
+    let amend_field = choice(
         ui,
         amend_top_left,
         "Amend commit",
-        false,
+        state.amend,
         false,
         "commit-amend-field",
     );
+    if amend_field.clicked() {
+        actions.push(Action::ToggleAmend);
+    }
     // The test id `commit-amend` names the checkbox itself (15 x 15), not its label.
     let amend_box = ui.interact(
         Rect::from_min_size(amend_top_left, Vec2::splat(AMEND_BOX)),
@@ -1319,7 +1407,8 @@ mod tests {
             state.pending,
             Some(PendingCommit {
                 after: 7,
-                push: false
+                push: false,
+                confirming: false
             })
         );
         apply(Action::CommitAndPush, session, &mut state, 2, 9, &mut out);
@@ -1328,9 +1417,109 @@ mod tests {
             state.pending,
             Some(PendingCommit {
                 after: 7,
-                push: false
+                push: false,
+                confirming: false
             })
         );
+    }
+
+    /// Spec (`useEffect [amend]`, `loadHeadMessage`): ticking Amend asks for the last commit's message once; unticking forgets the ask.
+    #[test]
+    fn ticking_amend_asks_for_the_last_message_and_unticking_forgets_it() {
+        let session = SessionId(3);
+        let mut state = CommitDialogState::default();
+        let mut out = Vec::new();
+        apply(Action::ToggleAmend, session, &mut state, 0, 0, &mut out);
+        assert!(state.amend && state.head_asked);
+        assert_eq!(
+            out,
+            vec![Intent::Run {
+                id: "commit.readHeadMessage".to_owned(),
+                params: serde_json::Value::Null,
+                repo: Some(3),
+            }]
+        );
+        apply(Action::ToggleAmend, session, &mut state, 0, 0, &mut out);
+        assert!(!state.amend && !state.head_asked);
+        assert_eq!(out.len(), 1, "unticking asks nothing");
+    }
+
+    /// Spec (the effect's `cancelled` flag): the answer fills the box only while Amend is ticked and the answer is awaited; a commit
+    /// without a message leaves the box as it is; no answer yet keeps waiting.
+    #[test]
+    fn the_last_message_fills_the_box_only_while_amend_waits_for_it() {
+        let waiting = || CommitDialogState {
+            amend: true,
+            head_asked: true,
+            message: "typed".to_owned(),
+            ..CommitDialogState::default()
+        };
+        let mut state = waiting();
+        fill_from_head(&mut state, None);
+        assert_eq!((state.message.as_str(), state.head_asked), ("typed", true));
+        fill_from_head(&mut state, Some(Some("Old message\n\nBody")));
+        assert_eq!(
+            (state.message.as_str(), state.head_asked),
+            ("Old message\n\nBody", false)
+        );
+        let mut state = waiting();
+        fill_from_head(&mut state, Some(None));
+        assert_eq!((state.message.as_str(), state.head_asked), ("typed", false));
+        let mut unticked = CommitDialogState {
+            head_asked: false,
+            ..waiting()
+        };
+        unticked.amend = false;
+        fill_from_head(&mut unticked, Some(Some("late")));
+        assert_eq!(unticked.message, "typed", "an answer after unticking is ignored");
+    }
+
+    /// Spec (`commitNow`): with Amend ticked Commit asks "Amend the last commit?" first (`confirmations.amend`), and only a yes sends the
+    /// commit, with `amend: true`; nothing staged is fine, an empty message is not.
+    #[test]
+    fn an_amend_asks_before_it_rewrites() {
+        let session = SessionId(3);
+        let mut state = CommitDialogState {
+            amend: true,
+            message: "Reworded".to_owned(),
+            ..CommitDialogState::default()
+        };
+        let mut out = Vec::new();
+        let asked = apply(Action::Commit, session, &mut state, 0, 5, &mut out).expect("an amend asks");
+        assert_eq!(state.error, None, "nothing staged is allowed when amending");
+        assert!(out.is_empty(), "nothing is sent before the answer");
+        assert_eq!(asked.question, "Amend the last commit?");
+        assert_eq!(
+            asked.message,
+            "This rewrites the last commit. If it was already pushed, pushing it again will require a force push."
+        );
+        assert_eq!(
+            (asked.ok_label.as_str(), asked.danger, asked.asking),
+            ("Amend", true, Asking::Amend)
+        );
+        assert_eq!(
+            asked.on_ok,
+            vec![Intent::Run {
+                id: "commit.create".to_owned(),
+                params: serde_json::json!({ "message": "Reworded", "amend": true }),
+                repo: Some(3),
+            }]
+        );
+        assert_eq!(
+            state.pending,
+            Some(PendingCommit {
+                after: 5,
+                push: false,
+                confirming: true
+            })
+        );
+        // An empty message is refused before any question.
+        let mut empty = CommitDialogState {
+            amend: true,
+            ..CommitDialogState::default()
+        };
+        assert!(apply(Action::Commit, session, &mut empty, 0, 0, &mut out).is_none());
+        assert_eq!(empty.error.as_deref(), Some("Please enter a commit message."));
     }
 
     /// Spec (`resetAll`): Reset all changes runs nothing by itself; it asks "Discard all uncommitted changes?" in the original's words,
@@ -1381,7 +1570,14 @@ mod tests {
                 repo: Some(3),
             }]
         );
-        assert_eq!(state.pending, Some(PendingCommit { after: 4, push: true }));
+        assert_eq!(
+            state.pending,
+            Some(PendingCommit {
+                after: 4,
+                push: true,
+                confirming: false
+            })
+        );
     }
 
     /// Spec (`stagePaths`): Stage and Unstage send their paths to the repository's session; with none selected they send nothing.

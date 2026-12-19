@@ -24,6 +24,7 @@ gx-feature-status = { path = "../../features/domain/status" }
 gx-feature-revisions = { path = "../../features/domain/revisions" }
 gx-feature-refs = { path = "../../features/domain/refs" }
 gx-feature-files = { path = "../../features/domain/files" }
+gx-feature-commit = { path = "../../features/domain/commit" }
 gx-feature-operations = { path = "../../features/domain/operations" }
 gx-feature-workspace = { path = "../../features/domain/workspace" }
 gx-feature-settings = { path = "../../features/core/settings" }

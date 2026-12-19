@@ -596,3 +596,60 @@ fn without_a_file_system_service_there_is_no_template_and_no_error() {
     on(&mut k, id, "commit.readTemplate", json!(null)).unwrap();
     assert_eq!(template(&k, id), None);
 }
+
+/// What the last `commit.readHeadMessage` found: `None` before any answer, `Some(None)` when there is no commit to read.
+fn head_message(k: &TestKernel, id: SessionId) -> Option<Option<String>> {
+    k.kernel
+        .view()
+        .session::<CommitState>(id)
+        .unwrap()
+        .head_message()
+        .map(|message| message.map(str::to_owned))
+}
+
+/// Spec (`loadHeadMessage`, the Amend box): the full message of the last commit, subject and body, is what the box is filled with.
+/// Nothing is there until it was asked for, a newer commit gives a newer answer, and the question itself changes nothing.
+#[test]
+fn reads_the_full_message_of_the_last_commit_for_amending() {
+    let repo = repo();
+    repo.write("b.txt", "x").unwrap();
+    repo.git(&["add", "b.txt"]).unwrap();
+    repo.git(&[
+        "commit",
+        "-q",
+        "-m",
+        "Second: café ☕",
+        "-m",
+        "Body line one\nBody line two",
+    ])
+    .unwrap();
+    let mut k = kernel();
+    let id = open(&mut k, &repo);
+    assert_eq!(head_message(&k, id), None, "nothing before it was asked for");
+    let head = repo.git(&["rev-parse", "HEAD"]).unwrap();
+    on(&mut k, id, "commit.readHeadMessage", json!(null)).unwrap();
+    assert_eq!(
+        head_message(&k, id),
+        Some(Some("Second: café ☕\n\nBody line one\nBody line two".to_owned()))
+    );
+    assert_eq!(
+        repo.git(&["rev-parse", "HEAD"]).unwrap(),
+        head,
+        "reading changes nothing"
+    );
+    // A single-line message has no body, and the subject is the message.
+    repo.git(&["commit", "-q", "--allow-empty", "-m", "Third"])
+        .unwrap();
+    on(&mut k, id, "commit.readHeadMessage", json!(null)).unwrap();
+    assert_eq!(head_message(&k, id), Some(Some("Third".to_owned())));
+}
+
+/// Spec (`loadHeadMessage` returns `undefined` without a commit): an empty repository answers, with no text, so the box stays as it is.
+#[test]
+fn a_repository_without_a_commit_has_no_message_to_amend() {
+    let repo = TempRepo::new().unwrap();
+    let mut k = kernel();
+    let id = open(&mut k, &repo);
+    on(&mut k, id, "commit.readHeadMessage", json!(null)).unwrap();
+    assert_eq!(head_message(&k, id), Some(None));
+}

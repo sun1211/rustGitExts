@@ -2320,6 +2320,7 @@ dependencies = [
  "egui",
  "egui_kittest",
  "gx-contracts",
+ "gx-feature-commit",
  "gx-feature-files",
  "gx-feature-hotkeys",
  "gx-feature-operations",

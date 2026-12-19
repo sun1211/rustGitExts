@@ -8,7 +8,8 @@
 //!
 //! DEVIATIONS (for review): (1) the message and a patch reach git on stdin (`commit -F -`, `apply -`), so no temp
 //! file is written ($SRC wrote one in the caller); (2) `readCommitTemplate` is the command `commit.readTemplate`,
-//! its answer is in the session slice (`CommitState::template`); (3) `--no-verify` is only passed when the caller says so.
+//! its answer is in the session slice (`CommitState::template`); (3) `--no-verify` is only passed when the caller says so;
+//! (4) the Amend box's `loadHeadMessage` is the command `commit.readHeadMessage`, its answer is `CommitState::head_message`.
 
 use gx_contracts::Origin;
 use gx_contracts::RepoSessionInfo;
@@ -17,6 +18,7 @@ use gx_git_commands::commands::local::{
     skip_worktree_files, stage_files, stop_tracking_file, unstage_files, ApplyPatchOptions, CommitOptions,
     FixupKind,
 };
+use gx_git_commands::commands::read::LogOptions;
 use gx_git_commands::operation::{Guard, Hooks, OperationSpec, Step};
 use gx_git_engine::GitModule;
 use gx_kernel::{
@@ -34,6 +36,8 @@ use std::sync::Arc;
 pub struct CommitState {
     seq: u64,
     template: Option<String>,
+    /// The last answer of `commit.readHeadMessage`: `None` until it arrived, `Some(None)` when there is no commit to read.
+    head: Option<Option<String>>,
 }
 
 impl Slice for CommitState {}
@@ -42,6 +46,12 @@ impl CommitState {
     /// The text of the configured `commit.template`, when there is one that can be read.
     pub fn template(&self) -> Option<&str> {
         self.template.as_deref()
+    }
+
+    /// The full message of the last commit (what Amend fills the box with): `None` before the answer arrived (asking again clears
+    /// the old one), `Some(None)` when the repository has no commit.
+    pub fn head_message(&self) -> Option<Option<&str>> {
+        self.head.as_ref().map(Option::as_deref)
     }
 }
 
@@ -68,6 +78,8 @@ impl Feature for CommitFeature {
         installer.session_slice::<CommitState>()?;
         installer.command::<ReadTemplate>()?;
         installer.command::<TemplateRead>()?;
+        installer.command::<ReadHeadMessage>()?;
+        installer.command::<HeadMessageRead>()?;
         installer.strings(&[
             ("commit.create", "Commit"),
             ("commit.emptyMessage", "The commit message is empty"),
@@ -405,6 +417,93 @@ impl Command for Lines {
                 ..OperationSpec::default()
             },
         )
+    }
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// the last commit's message (Amend)
+// ---------------------------------------------------------------------------------------------------------------
+
+/// `commit.readHeadMessage` (`loadHeadMessage`): reads the full message of the last commit, for the Amend box. Asking again clears the
+/// old answer at once, so a screen never fills the box with the answer to an earlier question.
+struct ReadHeadMessage;
+
+impl Command for ReadHeadMessage {
+    const ID: &'static str = "commit.readHeadMessage";
+    type Params = ();
+    type Output = ();
+    fn metadata() -> CommandMeta {
+        CommandMeta {
+            repo_scoped: true,
+            ..CommandMeta::basic("commit.readHeadMessage")
+        }
+    }
+    fn run(ctx: &mut Ctx<'_>, _p: ()) -> Result<(), CommandError> {
+        let id = ctx
+            .repo()
+            .ok_or_else(|| CommandError::Internal("repo-scoped command without a session".into()))?;
+        let cwd = PathBuf::from(&ctx.session::<RepoSessionInfo>(id)?.working_dir);
+        // 1. A new question: the old answer is gone and an older job's answer will be ignored.
+        let state = ctx.session_mut::<CommitState>(id)?;
+        state.seq += 1;
+        state.head = None;
+        let seq = state.seq;
+        ctx.spawn(JobSpec {
+            pool: Pool::Io,
+            key: Some(gx_kernel::JobKey::new(format!("commit/head-message/{}", id.0))),
+            name: "commit-head-message",
+            run: Box::new(move |env| {
+                // 2. `git log -1 HEAD`: a repository without a commit, or a failure, has no message to give.
+                let options = LogOptions {
+                    extra_args: vec!["HEAD".to_owned()],
+                    max_count: Some(1),
+                    ..LogOptions::default()
+                };
+                let text = GitModule::new(Arc::clone(env.git), cwd)
+                    .get_revisions(&options)
+                    .ok()
+                    .and_then(|revisions| revisions.into_iter().next())
+                    // 3. The body is the whole message when it has several lines; a one-line message has the subject only.
+                    .map(|revision| revision.body.unwrap_or(revision.subject));
+                CommandRequest::new(HeadMessageRead::ID, Origin::Job)
+                    .on_repo(id)
+                    .with_params(json!({ "seq": seq, "text": text }))
+            }),
+        });
+        Ok(())
+    }
+}
+
+#[derive(Debug, Deserialize)]
+struct HeadMessageParams {
+    seq: u64,
+    text: Option<String>,
+}
+
+/// `commit.headMessageRead`: the job's answer (only a job sends it).
+struct HeadMessageRead;
+
+impl Command for HeadMessageRead {
+    const ID: &'static str = "commit.headMessageRead";
+    type Params = HeadMessageParams;
+    type Output = ();
+    fn metadata() -> CommandMeta {
+        CommandMeta {
+            origins: &[Origin::Job],
+            repo_scoped: true,
+            ..CommandMeta::basic("commit.headMessageRead")
+        }
+    }
+    fn run(ctx: &mut Ctx<'_>, p: HeadMessageParams) -> Result<(), CommandError> {
+        let id: SessionId = ctx
+            .repo()
+            .ok_or_else(|| CommandError::Internal("repo-scoped command without a session".into()))?;
+        let state = ctx.session_mut::<CommitState>(id)?;
+        // A newer question is on its way: this answer is old.
+        if p.seq == state.seq {
+            state.head = Some(p.text);
+        }
+        Ok(())
     }
 }
 

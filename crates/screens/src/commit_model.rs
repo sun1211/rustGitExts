@@ -201,11 +201,19 @@ pub fn caret_position(message: &str, char_index: usize) -> (usize, usize) {
 
 /// Why a commit cannot start (`commitNow`): the sentence for the status strip.
 pub fn commit_problem(message: &str, staged: usize) -> Option<&'static str> {
-    if message.trim().is_empty() {
-        return Some("Please enter a commit message.");
+    if let Some(problem) = amend_problem(message) {
+        return Some(problem);
     }
     if staged == 0 {
         return Some("There are no staged changes to commit.");
+    }
+    None
+}
+
+/// Why an amend cannot start: only the message can be missing, what is staged is optional (the last commit can be reworded alone).
+pub fn amend_problem(message: &str) -> Option<&'static str> {
+    if message.trim().is_empty() {
+        return Some("Please enter a commit message.");
     }
     None
 }
@@ -372,6 +380,14 @@ mod tests {
             Some("There are no staged changes to commit.")
         );
         assert_eq!(commit_problem("msg", 2), None);
+    }
+
+    /// Spec (`commitNow`): an amend needs a message but no staged change (`staged.length === 0 && !amending`): the last commit can be
+    /// reworded on its own.
+    #[test]
+    fn an_amend_needs_a_message_and_nothing_staged() {
+        assert_eq!(amend_problem("  \n"), Some("Please enter a commit message."));
+        assert_eq!(amend_problem("msg"), None);
     }
 
     /// Spec (`cursorOf`): the caret as a line and a column, both counted from 1; the column counts the characters since the line began.

@@ -4024,3 +4024,84 @@ fn ui_s15_08_reset_all_changes_asks_first_and_discards_on_yes() {
     assert_eq!(repo.git(&["status", "--porcelain"]).unwrap(), "?? notes.txt");
     assert!(app.quit().unwrap());
 }
+
+/// Whether the Amend box is ticked, read from the window: a ticked box is filled with the accent colour, an unticked one is white.
+fn amend_ticked(app: &mut App) -> bool {
+    let nodes = app.inspect().unwrap().0;
+    let rect = nodes.iter().find(|n| n.id == "commit-amend").unwrap().rect;
+    let pixels = window_pixels(app, "layout-amend-tick");
+    close(
+        pixels((rect[0] + 2.0) as u32, (rect[1] + 7.0) as u32),
+        [9, 105, 218],
+    )
+}
+
+/// UI-S15e: ticking "Amend commit" fills the box with the last commit's whole message; Commit then asks "Amend the last commit?"
+/// (Cancel changes nothing and keeps the box and the tick), and Amend rewrites the last commit: the same number of commits, the new
+/// message, and what was staged goes into it. Afterwards the tick is gone and the box is empty. Checked with git before and after.
+#[test]
+fn ui_s15_09_amend_fills_the_box_and_rewrites_the_last_commit_after_asking() {
+    let data = temp_dir("layout-commit-amend").unwrap();
+    let (repo, _remote) = TempRepo::demo().unwrap();
+    let mut app = launch(&data);
+    open_commit_dialog(&mut app, &repo);
+    wait_for_commit_rows(&mut app, &["src", "app.ts", "notes.txt"]);
+    let count = |repo: &TempRepo| repo.git(&["rev-list", "--count", "HEAD"]).unwrap();
+    let head = |repo: &TempRepo| repo.git(&["rev-parse", "HEAD"]).unwrap();
+    let (commits, old_head) = (count(&repo), head(&repo));
+    let old_message = repo.git(&["log", "-1", "--format=%B"]).unwrap();
+    // 1. Ticking Amend fills the box with the last commit's message (as git has it).
+    app.click_id("commit-amend").unwrap();
+    app.wait_for("the box holds the last message", |n| {
+        n.iter()
+            .any(|x| x.id == "commit-message" && x.label.as_deref() == Some(old_message.as_str()))
+    })
+    .unwrap();
+    assert!(amend_ticked(&mut app), "the box did not tick");
+    // 2. Stage notes.txt and add a line to the message, then Commit: the question comes first and git is untouched.
+    app.click_id_with_label("commit-row", "notes.txt").unwrap();
+    app.click_id("toolbar-stage").unwrap();
+    wait_for_commit_strip(&mut app, "Staged: 1");
+    app.type_into("commit-message", &format!("{old_message} amended"))
+        .unwrap();
+    app.click_id("commit-button").unwrap();
+    app.wait_for_id("confirm-dialog").unwrap();
+    assert_eq!(only_label(&mut app, "confirm-question"), "Amend the last commit?");
+    assert_eq!(
+        only_label(&mut app, "confirm-message"),
+        "This rewrites the last commit. If it was already pushed, pushing it again will require a force push."
+    );
+    assert_eq!(head(&repo), old_head, "nothing is rewritten before the answer");
+    // 3. Cancel: git as it was, the box keeps its text, Amend stays ticked (a second Commit asks again).
+    app.click_id("dialog-cancel").unwrap();
+    app.wait_for("closed by Cancel", |n| absent(n, "confirm-dialog"))
+        .unwrap();
+    assert_eq!(head(&repo), old_head);
+    assert_eq!(
+        only_label(&mut app, "commit-message"),
+        format!("{old_message} amended")
+    );
+    assert!(amend_ticked(&mut app), "Cancel cleared the tick");
+    // 4. Amend: git has the same number of commits, a new head with the new message and notes.txt in it.
+    app.click_id("commit-button").unwrap();
+    app.wait_for_id("confirm-dialog").unwrap();
+    app.click_id("dialog-ok").unwrap();
+    app.wait_for("closed by Amend", |n| absent(n, "confirm-dialog"))
+        .unwrap();
+    wait_for_commit_rows(&mut app, &["src", "app.ts"]);
+    assert_eq!(count(&repo), commits, "an amend adds no commit");
+    assert_ne!(head(&repo), old_head, "the last commit was rewritten");
+    assert_eq!(
+        repo.git(&["log", "-1", "--format=%B"]).unwrap(),
+        format!("{old_message} amended")
+    );
+    let files = repo.git(&["show", "--name-only", "--format=", "HEAD"]).unwrap();
+    assert!(
+        files.contains("notes.txt"),
+        "the staged file went into the amended commit: {files}"
+    );
+    // 5. The tick is gone and the box is empty again.
+    assert_eq!(only_label(&mut app, "commit-message"), "");
+    assert!(!amend_ticked(&mut app), "Amend is still ticked");
+    assert!(app.quit().unwrap());
+}
