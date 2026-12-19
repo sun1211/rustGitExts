@@ -368,3 +368,48 @@ fn describe_sees_lightweight_tags_too() {
         Some("light")
     );
 }
+
+/// P6-04c (`findUnmerged` in `branch-dialogs.tsx`): the names among those asked whose tip HEAD does not reach, read by git, answered in
+/// the state with the names that were asked (so the dialog knows the answer is for its own list).
+#[test]
+fn check_merged_names_the_branches_head_does_not_reach() {
+    let repo = repo_with_refs();
+    repo.git(&["checkout", "-q", "-b", "topic"]).unwrap();
+    repo.commit_file("t.txt", "t", "only on topic").unwrap();
+    repo.git(&["checkout", "-q", "main"]).unwrap();
+    let mut k = kernel();
+    let id = open(&mut k, &repo);
+    on(
+        &mut k,
+        id,
+        "refs.checkMerged",
+        json!({ "names": ["feature/x", "topic", "main"] }),
+    )
+    .unwrap();
+    let check = state(&k, id).merge_check().cloned().expect("an answer");
+    assert_eq!(check.names, ["feature/x", "topic", "main"]);
+    assert_eq!(
+        check.unmerged,
+        ["topic"],
+        "feature/x and main are reached by HEAD"
+    );
+    assert_eq!(check.error, None);
+    let first = check.seq;
+    // A second question replaces the first, and an unknown name is simply not unmerged.
+    on(
+        &mut k,
+        id,
+        "refs.checkMerged",
+        json!({ "names": ["no-such-branch"] }),
+    )
+    .unwrap();
+    let check = state(&k, id).merge_check().cloned().unwrap();
+    assert!(
+        check.seq > first,
+        "each answer carries a higher number than the one before"
+    );
+    assert_eq!(
+        (check.names, check.unmerged),
+        (vec!["no-such-branch".to_owned()], Vec::<String>::new())
+    );
+}

@@ -174,6 +174,21 @@ pub struct LeftPanelState {
     pub sidebar: SidebarState,
     /// The selected node id (`branch:main`); one row at a time.
     pub selected: Option<String>,
+    /// The open context menu: the node it belongs to and where it opened (the pointer).
+    pub menu: Option<(String, Rect)>,
+    /// What a row of a menu asked of the window; the window takes them.
+    pub asks: Vec<LeftAsk>,
+}
+
+/// What the panel cannot do itself: the dialogs and the filter belong to the toolbar.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum LeftAsk {
+    /// Open this branch dialog.
+    Dialog(crate::branch_dialogs::Request),
+    /// Open the Push dialog.
+    Push,
+    /// "Filtered branches" with this ref as the filter.
+    Filter(String),
 }
 
 /// Roots and folders open and close; they are not selected (`selectable: false` in the original). Empty-section rows are not
@@ -252,6 +267,82 @@ pub fn left_panel(
     draw_tabs(ui, view, session, &layout, state, out);
     draw_tree(ui, view, session, &layout, state, out);
     draw_footer(ui, &layout, state);
+    show_menu(ui.ctx(), view, session, state, out);
+}
+
+/// The open context menu, above everything: a row acts and closes it; Escape or a press elsewhere closes it too.
+fn show_menu(
+    ctx: &egui::Context,
+    view: &ReadView<'_>,
+    session: SessionId,
+    state: &mut LeftPanelState,
+    out: &mut Vec<Intent>,
+) {
+    let Some((node, anchor)) = state.menu.clone() else {
+        return;
+    };
+    let current = view
+        .session::<RefsState>(session)
+        .and_then(RefsState::overview)
+        .and_then(|o| o.current_branch.clone());
+    let entries = crate::left_menu::entries(&node, current.as_deref());
+    // A node without rows has no menu.
+    if entries.is_empty() {
+        state.menu = None;
+        return;
+    }
+    let width = crate::commit_dialog::menu_width(ctx, &entries);
+    let outcome = gx_ui_kit::widgets::popover_menu::show_ordered(
+        ctx,
+        "left-panel-menu",
+        anchor,
+        width,
+        &entries,
+        &mut [],
+        false,
+        egui::Order::Foreground,
+    );
+    if let Some(row) = outcome.chosen {
+        state.menu = None;
+        if let Some(pick) = crate::left_menu::pick(&node, &row) {
+            apply_pick(ctx, session, state, pick, out);
+        }
+    } else if outcome.close {
+        state.menu = None;
+    }
+}
+
+/// What a picked row does: a command, a dialog or the filter.
+fn apply_pick(
+    ctx: &egui::Context,
+    session: SessionId,
+    state: &mut LeftPanelState,
+    pick: crate::left_menu::Pick,
+    out: &mut Vec<Intent>,
+) {
+    use crate::branch_dialogs::Request;
+    use crate::left_menu::Pick;
+    match pick {
+        Pick::Checkout(name) => out.extend(activation_intents(&format!("branch:{name}"), session)),
+        Pick::CreateBranch(start) => state.asks.push(LeftAsk::Dialog(Request::Create {
+            start: if start.is_empty() {
+                "HEAD".to_owned()
+            } else {
+                start
+            },
+        })),
+        Pick::Rename(branch) => state.asks.push(LeftAsk::Dialog(Request::Rename { branch })),
+        Pick::Delete(selected) => state.asks.push(LeftAsk::Dialog(Request::Delete { selected })),
+        Pick::Push => state.asks.push(LeftAsk::Push),
+        Pick::Filter(name) => state.asks.push(LeftAsk::Filter(name)),
+        Pick::Copy(text) => ctx.copy_text(text),
+        Pick::FetchCheckout(branch) => state.asks.push(LeftAsk::Dialog(Request::Checkout(
+            crate::checkout_dialog::Opening {
+                branch,
+                source: crate::checkout_dialog::Source::Remote,
+            },
+        ))),
+    }
 }
 
 /// The repository tab, the dashed chip and the filter field.
@@ -320,6 +411,7 @@ fn draw_tree(
     let mut toggled: Vec<String> = Vec::new();
     let mut selected: Option<String> = None;
     let mut activated: Vec<String> = Vec::new();
+    let mut menu: Option<(String, Rect)> = None;
     let mut scope = ui.new_child(
         egui::UiBuilder::new()
             .id_salt("left-panel-tree")
@@ -337,7 +429,18 @@ fn draw_tree(
             );
             ui.allocate_space(Vec2::new(layout.tree.width(), flow.content_height));
             for (row, band) in visible.iter().zip(&flow.bands) {
-                draw_row(ui, row, *band, state, &mut toggled, &mut selected, &mut activated);
+                draw_row(
+                    ui,
+                    row,
+                    *band,
+                    state,
+                    &mut RowReport {
+                        toggled: &mut toggled,
+                        selected: &mut selected,
+                        activated: &mut activated,
+                        menu: &mut menu,
+                    },
+                );
             }
         });
     // Apply what the rows reported.
@@ -347,21 +450,31 @@ fn draw_tree(
     if selected.is_some() {
         state.selected = selected;
     }
+    // A right click opens the menu of that row, under the pointer (whatever menu was open).
+    if menu.is_some() {
+        state.menu = menu;
+    }
     for id in activated {
         out.extend(activation_intents(&id, session));
     }
 }
 
+/// What the rows of one frame report back.
+struct RowReport<'a> {
+    toggled: &'a mut Vec<String>,
+    selected: &'a mut Option<String>,
+    activated: &'a mut Vec<String>,
+    menu: &'a mut Option<(String, Rect)>,
+}
+
 /// One row: a tree row, or the message and button of an empty section.
-fn draw_row(
-    ui: &mut Ui,
-    row: &Row,
-    band: Rect,
-    state: &LeftPanelState,
-    toggled: &mut Vec<String>,
-    selected: &mut Option<String>,
-    activated: &mut Vec<String>,
-) {
+fn draw_row(ui: &mut Ui, row: &Row, band: Rect, state: &LeftPanelState, report: &mut RowReport<'_>) {
+    let RowReport {
+        toggled,
+        selected,
+        activated,
+        menu,
+    } = report;
     if let RowKind::Empty(root) = row.kind {
         draw_empty_row(ui, row, root, band);
         return;
@@ -390,7 +503,14 @@ fn draw_row(
     if response.twisty.as_ref().is_some_and(|t| t.clicked()) {
         toggled.push(row.id.clone());
     } else if response.row.clicked() && is_selectable(&row.kind) {
-        *selected = Some(row.id.clone());
+        **selected = Some(row.id.clone());
+    }
+    // A right click asks for the row's menu at the pointer (a header's too: its rows create and delete).
+    if let (true, Some(at)) = (
+        response.row.secondary_clicked(),
+        response.row.interact_pointer_pos(),
+    ) {
+        **menu = Some((row.id.clone(), Rect::from_min_size(at, Vec2::ZERO)));
     }
     if response.row.double_clicked() {
         // A double click opens or closes a node with children, then activates it.

@@ -43,6 +43,8 @@ pub enum Asking {
     ResetHard,
     /// "Amend last commit" (`confirmations.amend`).
     Amend,
+    /// Deleting branches HEAD does not reach (`confirmations.deleteUnmergedBranch`).
+    DeleteUnmergedBranch,
     /// A question no setting turns off ("Undo the last commit?").
     Always,
 }
@@ -53,6 +55,7 @@ impl Asking {
         match self {
             Self::ResetHard => confirmations.reset_hard,
             Self::Amend => confirmations.amend,
+            Self::DeleteUnmergedBranch => confirmations.delete_unmerged_branch,
             Self::Always => true,
         }
     }

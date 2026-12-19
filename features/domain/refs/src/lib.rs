@@ -65,6 +65,19 @@ pub struct CommitDetails {
 // The split lives in `gx-git-model` (the revisions feature's commit summary needs it too).
 pub use gx_git_model::split_containing;
 
+/// The answer of the last `refs.checkMerged`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MergeCheck {
+    /// The number of the question (rises with each `refs.checkMerged`), so an asker can tell a fresh answer from an old one.
+    pub seq: u64,
+    /// The branches that were asked about.
+    pub names: Vec<String>,
+    /// Those among them whose tip HEAD does not reach (deleting them loses commits).
+    pub unmerged: Vec<String>,
+    /// Why git could not tell; `names` and `unmerged` are then empty answers.
+    pub error: Option<String>,
+}
+
 /// Per-session refs state.
 #[derive(Clone, Default)]
 pub struct RefsState {
@@ -75,6 +88,8 @@ pub struct RefsState {
     error: Option<String>,
     details_seq: u64,
     details: Option<CommitDetails>,
+    merge_seq: u64,
+    merge_check: Option<MergeCheck>,
 }
 
 impl Slice for RefsState {}
@@ -111,6 +126,10 @@ impl RefsState {
     pub fn details(&self) -> Option<&CommitDetails> {
         self.details.as_ref()
     }
+    /// The answer of the last merged check.
+    pub fn merge_check(&self) -> Option<&MergeCheck> {
+        self.merge_check.as_ref()
+    }
 }
 
 /// The feature.
@@ -129,6 +148,8 @@ impl Feature for RefsFeature {
         installer.command::<Loaded>()?;
         installer.command::<CommitDetailsCmd>()?;
         installer.command::<DetailsLoaded>()?;
+        installer.command::<CheckMerged>()?;
+        installer.command::<MergeChecked>()?;
         installer.subscribe(
             "RepoChanged",
             Arc::new(|view, event| {
@@ -376,6 +397,94 @@ impl Command for DetailsLoaded {
             return Ok(());
         }
         state.details = p.details;
+        Ok(())
+    }
+}
+
+#[derive(Debug, Deserialize)]
+struct CheckMergedParams {
+    names: Vec<String>,
+}
+
+/// `refs.checkMerged`: which of the given local branches HEAD does not reach (`findUnmerged`). One `git branch --no-merged HEAD`
+/// answers for all of them; the names are only compared with its output, never passed to git. Latest request wins.
+struct CheckMerged;
+
+impl Command for CheckMerged {
+    const ID: &'static str = "refs.checkMerged";
+    type Params = CheckMergedParams;
+    type Output = ();
+    fn metadata() -> CommandMeta {
+        scoped("refs.checkMerged")
+    }
+    fn run(ctx: &mut Ctx<'_>, p: CheckMergedParams) -> Result<(), CommandError> {
+        let id = session(ctx)?;
+        let cwd = working_dir(ctx, id)?;
+        let state = ctx.session_mut::<RefsState>(id)?;
+        state.merge_seq += 1;
+        let seq = state.merge_seq;
+        ctx.spawn(JobSpec {
+            pool: Pool::Io,
+            key: Some(JobKey::new(format!("refs/merged/{}", id.0))),
+            name: "refs-merged",
+            run: Box::new(move |env| {
+                let module = GitModule::new(Arc::clone(env.git), cwd);
+                let command = gx_git_commands::read_command(
+                    ["branch", "--no-merged", "HEAD", "--format=%(refname:short)"]
+                        .map(String::from)
+                        .to_vec(),
+                );
+                // 1. git lists every local branch HEAD does not reach; the ones asked about are picked from that list.
+                let params = match module.execute(&command, &gx_git_engine::ExecuteOptions::default()) {
+                    Ok(done) if done.exit_code == 0 => {
+                        let text = done.stdout_text();
+                        let listed: Vec<&str> = text.lines().map(str::trim).collect();
+                        let unmerged: Vec<&String> = p.names.iter().filter(|n| listed.contains(&n.as_str())).collect();
+                        json!({ "seq": seq, "names": p.names, "unmerged": unmerged, "error": null })
+                    }
+                    Ok(done) => json!({ "seq": seq, "names": p.names, "unmerged": [], "error": done.stderr_text().trim() }),
+                    Err(error) => json!({ "seq": seq, "names": p.names, "unmerged": [], "error": error.to_string() }),
+                };
+                CommandRequest::new(MergeChecked::ID, Origin::Job)
+                    .with_params(params)
+                    .on_repo(id)
+            }),
+        });
+        Ok(())
+    }
+}
+
+#[derive(Debug, Deserialize)]
+struct MergeCheckedParams {
+    seq: u64,
+    names: Vec<String>,
+    unmerged: Vec<String>,
+    error: Option<String>,
+}
+
+/// `refs.mergeChecked`: the merged check finished.
+struct MergeChecked;
+
+impl Command for MergeChecked {
+    const ID: &'static str = "refs.mergeChecked";
+    type Params = MergeCheckedParams;
+    type Output = ();
+    fn metadata() -> CommandMeta {
+        job_only("refs.mergeChecked")
+    }
+    fn run(ctx: &mut Ctx<'_>, p: MergeCheckedParams) -> Result<(), CommandError> {
+        let id = session(ctx)?;
+        let state = ctx.session_mut::<RefsState>(id)?;
+        // A newer question was asked meanwhile: this answer is stale.
+        if p.seq != state.merge_seq {
+            return Ok(());
+        }
+        state.merge_check = Some(MergeCheck {
+            seq: p.seq,
+            names: p.names,
+            unmerged: p.unmerged,
+            error: p.error.filter(|e| !e.is_empty()),
+        });
         Ok(())
     }
 }

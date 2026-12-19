@@ -991,7 +991,7 @@ fn end_soft_reset(state: &mut CommitDialogState, ended: &Finished) {
 /// The popover's width for its widest row: the 12.5 px label after the 15 px lead and an 8 px gap, 8 px of padding on each side of the row,
 /// inside the box's border and padding, plus 2 px: the row cuts a label that does not fit with an ellipsis and measures it at its
 /// designed width, so a room that is exactly that wide can tip over by a rounding error and cut the longest label.
-fn menu_width(ctx: &Context, entries: &[popover_menu::Entry]) -> f32 {
+pub(crate) fn menu_width(ctx: &Context, entries: &[popover_menu::Entry]) -> f32 {
     // Read outside `ctx.fonts`: the context's lock is not re-entrant, and asking it again from inside the closure hangs the frame.
     let scale = ctx.pixels_per_point();
     let widest = entries

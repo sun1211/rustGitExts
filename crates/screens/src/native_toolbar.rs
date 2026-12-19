@@ -428,7 +428,14 @@ pub fn native_toolbar(
     // 7. The Push dialog; its Push button hands the operation to the process sheet below.
     crate::push_dialog::show(ui.ctx(), view, session, &mut state.push, &mut state.sheet, out);
     // 7b. The branch dialogs.
-    crate::branch_dialogs::show(ui.ctx(), view, session, &mut state.branch_dialogs, out);
+    crate::branch_dialogs::show(
+        ui.ctx(),
+        view,
+        session,
+        &mut state.branch_dialogs,
+        &mut state.confirm,
+        out,
+    );
     // 8. The Settings dialog.
     crate::settings_dialog::show(ui.ctx(), view, &mut state.settings);
     // 9. The Commit dialog.

@@ -181,6 +181,10 @@ pub fn radio(ui: &mut Ui, top_left: Pos2, label: &str, checked: bool, test_id: &
         true,
         test_id,
     );
+    // The sheet's footer was drawn before this press: one more frame shows what the choice changed there.
+    if response.clicked() {
+        ui.ctx().request_repaint();
+    }
     (response.clicked(), response.rect.width())
 }
 

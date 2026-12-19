@@ -51,6 +51,28 @@ pub fn body_rect(window: Rect) -> Rect {
     Rect::from_min_max(egui::pos2(window.min.x, window.min.y + BAR_HEIGHT), window.max)
 }
 
+/// What the left panel's menu asked of the window: dialogs open in the toolbar's host, the filter is the toolbar's.
+fn take_left_asks(state: &mut BrowseState, view: &ReadView<'_>, session: SessionId, out: &mut Vec<Intent>) {
+    for ask in std::mem::take(&mut state.left.asks) {
+        match ask {
+            crate::left_panel::LeftAsk::Dialog(request) => state.toolbar.branch_dialogs.open(request),
+            crate::left_panel::LeftAsk::Push => {
+                crate::push_dialog::open(&mut state.toolbar.push, view, session)
+            }
+            crate::left_panel::LeftAsk::Filter(name) => {
+                // "Filter for selected": the grid shows the history of that ref only.
+                state.toolbar.filter.branches = crate::browse_filter::Branches::Filtered;
+                state.toolbar.filter.branch_filter = name;
+                out.push(Intent::Run {
+                    id: "revisions.load".to_owned(),
+                    params: crate::browse_filter::load_params(&state.toolbar.filter),
+                    repo: Some(session.0),
+                });
+            }
+        }
+    }
+}
+
 /// Draws the toolbar, the left panel and the content of `session`.
 pub fn native_window(
     ui: &mut Ui,
@@ -73,6 +95,7 @@ pub fn native_window(
     tag(ui.ctx(), &container, Some("browse-split-left"));
     if let (Some(left), Some(divider)) = (split.left, split.divider) {
         left_panel(ui, view, session, left, &mut state.left, out);
+        take_left_asks(state, view, session, out);
         let d = Design::of(ui.visuals().dark_mode);
         ui.painter().vline(
             divider.center().x,

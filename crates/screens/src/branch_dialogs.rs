@@ -128,6 +128,10 @@ pub enum Request {
     Create { start: String },
     /// The Checkout branch sheet.
     Checkout(crate::checkout_dialog::Opening),
+    /// The Rename branch sheet for this branch.
+    Rename { branch: String },
+    /// The Delete branch sheet with these branches ticked.
+    Delete { selected: Vec<String> },
 }
 
 /// The Create branch sheet's fields and what is going on.
@@ -153,12 +157,20 @@ struct CreateState {
 pub struct BranchDialogs {
     create: Option<CreateState>,
     checkout: Option<crate::checkout_dialog::CheckoutState>,
+    rename: Option<crate::rename_dialog::RenameState>,
+    delete: Option<crate::delete_branch_dialog::DeleteState>,
 }
 
 impl BranchDialogs {
     /// Opens the dialog `request` names; its fields start as the original's do.
     pub fn open(&mut self, request: Request) {
         match request {
+            Request::Rename { branch } => {
+                self.rename = Some(crate::rename_dialog::RenameState::new(branch));
+            }
+            Request::Delete { selected } => {
+                self.delete = Some(crate::delete_branch_dialog::DeleteState::new(selected));
+            }
             Request::Checkout(opening) => {
                 self.checkout = Some(crate::checkout_dialog::CheckoutState::new(opening));
             }
@@ -180,7 +192,7 @@ impl BranchDialogs {
 
     /// Whether a dialog of this file is open.
     pub fn is_open(&self) -> bool {
-        self.create.is_some() || self.checkout.is_some()
+        self.create.is_some() || self.checkout.is_some() || self.rename.is_some() || self.delete.is_some()
     }
 }
 
@@ -190,9 +202,12 @@ pub fn show(
     view: &ReadView<'_>,
     session: SessionId,
     state: &mut BranchDialogs,
+    confirm: &mut crate::confirm_dialog::ConfirmState,
     out: &mut Vec<Intent>,
 ) {
     crate::checkout_dialog::show(ctx, view, session, &mut state.checkout, out);
+    crate::rename_dialog::show(ctx, view, session, &mut state.rename, out);
+    crate::delete_branch_dialog::show(ctx, view, session, &mut state.delete, confirm, out);
     let Some(mut create) = state.create.take() else {
         return;
     };

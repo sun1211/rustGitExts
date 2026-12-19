@@ -6991,3 +6991,302 @@ fn p6_04_02_checkout_branch_dialog() {
         .unwrap();
     app.quit().unwrap();
 }
+
+/// Opens the context menu of the left panel's node `id` and waits for it.
+fn open_left_menu(app: &mut App, id: &str) {
+    app.right_click_id(id).unwrap();
+    app.wait_for_id("left-panel-menu").unwrap();
+}
+
+/// Picks `row` of the open left-panel menu.
+fn pick_left_menu(app: &mut App, row: &str) {
+    app.click_id(&format!("left-menu-{row}")).unwrap();
+    app.wait_for("the menu closed", |n| absent(n, "left-panel-menu"))
+        .unwrap();
+}
+
+/// P6-04c (left panel menus, Rename branch, Delete branch; spec `repo-objects-tree.tsx` `buildNodeMenu`, `branch-dialogs.tsx`
+/// `RenameBranchDialog` / `DeleteBranchDialog` / `findUnmerged`): a right click on a branch opens its menu (no Checkout and no Delete for
+/// the current one); Rename… opens a sheet that starts with the old name, refuses a name that cannot be valid with the original's
+/// sentence, shows git's words when git refuses and renames when git agrees; Delete… lists the local branches with "merged" /
+/// "unmerged" badges read by git, refuses the current branch, asks before deleting an unmerged one (No keeps it, Yes deletes it) and deletes
+/// a merged one at once; Create branch… starts at that branch; Checkout switches; Filter for selected narrows the grid to that branch.
+#[test]
+fn p6_04_03_branch_menus_rename_and_delete() {
+    let data = temp_dir("layout-branch-menus").unwrap();
+    let (repo, _remote) = TempRepo::demo().unwrap();
+    // 1. `done` is merged into main; `topic` has a commit main does not reach; HEAD is on main.
+    repo.git(&["branch", "done"]).unwrap();
+    repo.git(&["checkout", "-q", "-b", "topic"]).unwrap();
+    repo.commit_file("topic.txt", "t\n", "Only on topic").unwrap();
+    repo.git(&["checkout", "-q", "main"]).unwrap();
+    repo.git(&["branch", "side"]).unwrap();
+    repo.git(&["checkout", "-q", "-b", "topic2"]).unwrap();
+    repo.commit_file("topic2.txt", "t\n", "Only on topic2").unwrap();
+    repo.git(&["checkout", "-q", "main"]).unwrap();
+    let topic_id = repo.git(&["rev-parse", "topic"]).unwrap();
+    let mut app = launch(&data);
+    open_demo_with_refs(&mut app, &repo);
+    app.wait_for_id("branch:topic").unwrap();
+    let exists = |repo: &TempRepo, name: &str| {
+        repo.git(&["rev-parse", "--verify", "-q", &format!("refs/heads/{name}")])
+            .is_ok()
+    };
+    // 2. The menus: a branch offers all its rows, the current one neither Checkout nor Delete.
+    open_left_menu(&mut app, "branch:topic");
+    for row in ["checkout", "create", "rename", "delete", "push", "filter", "copy"] {
+        assert!(
+            !absent(&app.inspect().unwrap().0, &format!("left-menu-{row}")),
+            "{row}"
+        );
+    }
+    app.key("Escape", false, false, false).unwrap();
+    app.wait_for("closed by Escape", |n| absent(n, "left-panel-menu"))
+        .unwrap();
+    open_left_menu(&mut app, "branch:main");
+    let (nodes, _, _) = app.inspect().unwrap();
+    assert!(
+        absent(&nodes, "left-menu-checkout") && absent(&nodes, "left-menu-delete"),
+        "the current branch"
+    );
+    assert!(!absent(&nodes, "left-menu-rename"));
+    app.key("Escape", false, false, false).unwrap();
+    app.wait_for("closed", |n| absent(n, "left-panel-menu")).unwrap();
+    // 3. Rename: the sheet starts with the old name; the button waits for a change; a name that cannot be valid shows the sentence.
+    open_left_menu(&mut app, "branch:topic");
+    pick_left_menu(&mut app, "rename");
+    app.wait_for_id("rename-branch-dialog").unwrap();
+    assert_eq!(
+        only_label(&mut app, "rename-branch-name"),
+        "topic",
+        "starts with the old name"
+    );
+    let (nodes, _, _) = app.inspect().unwrap();
+    let sheet = rect_in(&nodes, "rename-branch-dialog");
+    assert!(
+        (sheet[2] - 460.0).abs() < 1.5,
+        "the sheet is 460 px wide: {sheet:?}"
+    );
+    assert!(
+        nodes.iter().any(|n| n.id == "rename-branch-name" && n.focused),
+        "the box has the keyboard"
+    );
+    let ok = nodes.iter().find(|n| n.id == "dialog-ok").unwrap();
+    assert_eq!(
+        (ok.label.as_deref(), ok.enabled),
+        (Some("Rename"), false),
+        "unchanged"
+    );
+    retype(&mut app, "rename-branch-name", "///");
+    app.wait_for("the sentence", |n| !absent(n, "dialog-error"))
+        .unwrap();
+    assert_eq!(
+        only_label(&mut app, "dialog-error"),
+        "\"///\" is not a valid branch name."
+    );
+    assert!(
+        !app.inspect()
+            .unwrap()
+            .0
+            .iter()
+            .find(|n| n.id == "dialog-ok")
+            .unwrap()
+            .enabled
+    );
+    // git refuses an existing name: its words are shown, the sheet and the name stay.
+    let said = git_words(&repo, &["branch", "-m", "topic", "done"]);
+    retype(&mut app, "rename-branch-name", "done");
+    app.click_id("dialog-ok").unwrap();
+    app.wait_for("git's refusal", |n| {
+        n.iter()
+            .any(|x| x.id == "dialog-error" && x.label.as_deref() == Some(said.as_str()))
+    })
+    .unwrap();
+    assert_eq!(only_label(&mut app, "rename-branch-name"), "done");
+    assert!(exists(&repo, "topic"));
+    // a good name with a space is renamed with `_`
+    retype(&mut app, "rename-branch-name", "renamed topic");
+    app.click_id("dialog-ok").unwrap();
+    app.wait_for("closed", |n| absent(n, "rename-branch-dialog"))
+        .unwrap();
+    app.wait_idle().unwrap();
+    assert!(!exists(&repo, "topic") && exists(&repo, "renamed_topic"));
+    assert_eq!(
+        repo.git(&["rev-parse", "renamed_topic"]).unwrap(),
+        topic_id,
+        "the same commit"
+    );
+    // 4. Delete the unmerged branch: the badges come from git; Delete asks; No keeps the branch and the sheet; Yes deletes it.
+    app.wait_for_id("branch:renamed_topic").unwrap();
+    open_left_menu(&mut app, "branch:renamed_topic");
+    pick_left_menu(&mut app, "delete");
+    app.wait_for_id("delete-branch-dialog").unwrap();
+    app.wait_for("the badges", |n| n.iter().any(|x| x.id == "multi-branch-badge"))
+        .unwrap();
+    let mut badges = app.labels_of_all("multi-branch-badge").unwrap();
+    badges.sort();
+    assert_eq!(
+        badges,
+        [
+            "done: merged",
+            "feature/login: merged",
+            "main: merged",
+            "renamed_topic: unmerged",
+            "side: merged",
+            "topic2: unmerged"
+        ],
+        "merged and unmerged as git says"
+    );
+    let (nodes, _, _) = app.inspect().unwrap();
+    assert!(
+        nodes.iter().find(|n| n.id == "dialog-ok").unwrap().enabled,
+        "the opened-on branch is ticked"
+    );
+    let sheet = rect_in(&nodes, "delete-branch-dialog");
+    assert!(
+        (sheet[2] - 460.0).abs() < 1.5 && (sheet[3] - 360.0).abs() < 1.5,
+        "460 x 360 as the original: {sheet:?}"
+    );
+    app.click_id("dialog-ok").unwrap();
+    app.wait_for_id("confirm-dialog").unwrap();
+    assert_eq!(
+        only_label(&mut app, "confirm-question"),
+        "Delete branch \"renamed_topic\"?"
+    );
+    assert!(only_label(&mut app, "confirm-message").starts_with("renamed_topic\n\nNot merged into HEAD"));
+    app.key("Escape", false, false, false).unwrap();
+    app.wait_for("the question closed", |n| absent(n, "confirm-dialog"))
+        .unwrap();
+    app.wait_idle().unwrap();
+    assert!(exists(&repo, "renamed_topic"), "No deletes nothing");
+    assert!(
+        !absent(&app.inspect().unwrap().0, "delete-branch-dialog"),
+        "the sheet stays"
+    );
+    assert!(
+        app.inspect()
+            .unwrap()
+            .0
+            .iter()
+            .find(|n| n.id == "dialog-ok")
+            .unwrap()
+            .enabled,
+        "and can be pressed again"
+    );
+    // The branch becomes merged while the sheet is open (git moves it onto main): the next press asks git again, finds nothing to
+    // lose and deletes it without a question (an old answer would ask again).
+    repo.git(&["branch", "-f", "renamed_topic", "main"]).unwrap();
+    app.click_id("dialog-ok").unwrap();
+    app.wait_for("the sheet closed", |n| absent(n, "delete-branch-dialog"))
+        .unwrap();
+    app.wait_idle().unwrap();
+    assert!(
+        absent(&app.inspect().unwrap().0, "confirm-dialog"),
+        "no question: git says it is merged now"
+    );
+    assert!(!exists(&repo, "renamed_topic"), "deleted");
+    // Yes: another unmerged branch is deleted after the question, with git's force.
+    open_left_menu(&mut app, "branch:topic2");
+    pick_left_menu(&mut app, "delete");
+    app.wait_for_id("delete-branch-dialog").unwrap();
+    app.click_id("dialog-ok").unwrap();
+    app.wait_for_id("confirm-dialog").unwrap();
+    assert_eq!(
+        only_label(&mut app, "confirm-question"),
+        "Delete branch \"topic2\"?"
+    );
+    app.click_id_with_label("dialog-ok", "Delete Branch").unwrap();
+    app.wait_for("the sheet closed", |n| {
+        absent(n, "delete-branch-dialog") && absent(n, "confirm-dialog")
+    })
+    .unwrap();
+    app.wait_idle().unwrap();
+    assert!(!exists(&repo, "topic2"), "Yes deleted it");
+    // 5. A merged branch is deleted at once, without a question.
+    open_left_menu(&mut app, "branch:done");
+    pick_left_menu(&mut app, "delete");
+    app.wait_for_id("delete-branch-dialog").unwrap();
+    app.click_id("dialog-ok").unwrap();
+    app.wait_for("the sheet closed", |n| absent(n, "delete-branch-dialog"))
+        .unwrap();
+    app.wait_idle().unwrap();
+    assert!(!exists(&repo, "done"));
+    assert!(
+        absent(&app.inspect().unwrap().0, "confirm-dialog"),
+        "no question for a merged branch"
+    );
+    // 6. The header's "Delete branches…" starts with nothing ticked; the current branch is refused before git is asked.
+    open_left_menu(&mut app, "root:branches");
+    pick_left_menu(&mut app, "delete");
+    app.wait_for_id("delete-branch-dialog").unwrap();
+    assert!(
+        !app.inspect()
+            .unwrap()
+            .0
+            .iter()
+            .find(|n| n.id == "dialog-ok")
+            .unwrap()
+            .enabled,
+        "nothing ticked"
+    );
+    app.click_id("multi-branch-choice:main").unwrap();
+    app.click_id("dialog-ok").unwrap();
+    app.wait_for("the sentence", |n| !absent(n, "dialog-error"))
+        .unwrap();
+    assert_eq!(
+        only_label(&mut app, "dialog-error"),
+        "Cannot delete the branch \"main\" which you are currently on."
+    );
+    assert!(exists(&repo, "main"));
+    app.key("Escape", false, false, false).unwrap();
+    app.wait_for("closed", |n| absent(n, "delete-branch-dialog"))
+        .unwrap();
+    // 7. Create branch… from a branch's menu starts at it; Checkout switches to it.
+    open_left_menu(&mut app, "branch:side");
+    pick_left_menu(&mut app, "create");
+    app.wait_for_id("create-branch-dialog").unwrap();
+    assert_eq!(only_label(&mut app, "branch-start-point"), "side");
+    app.key("Escape", false, false, false).unwrap();
+    app.wait_for("closed", |n| absent(n, "create-branch-dialog"))
+        .unwrap();
+    open_left_menu(&mut app, "branch:side");
+    pick_left_menu(&mut app, "checkout");
+    app.wait_for("the pill reads side", |n| {
+        n.iter()
+            .any(|x| x.id == "toolbar-branch" && x.label.as_deref() == Some("side"))
+    })
+    .unwrap();
+    assert_eq!(repo.git(&["symbolic-ref", "--short", "HEAD"]).unwrap(), "side");
+    // 8. Filter for selected: the grid shows the commits of that branch only.
+    let all_rows = app.labels_of_all("row-commit").unwrap().len();
+    open_left_menu(&mut app, "branch:main");
+    pick_left_menu(&mut app, "filter");
+    let reach = repo
+        .git(&["rev-list", "--count", "main"])
+        .unwrap()
+        .parse::<usize>()
+        .unwrap();
+    app.wait_for("the grid shows main's commits only", |n| {
+        n.iter().filter(|x| x.id == "row-commit").count() == reach
+    })
+    .unwrap();
+    assert!(
+        reach < all_rows,
+        "the filter narrowed the list ({reach} of {all_rows})"
+    );
+    // 9. A remote branch: "Fetch & checkout…" opens the Checkout sheet on the remote branches with the name typed.
+    app.click_id("twisty:remote:origin").unwrap();
+    app.wait_for_id("remote-branch:origin/main").unwrap();
+    open_left_menu(&mut app, "remote-branch:origin/main");
+    pick_left_menu(&mut app, "fetch-checkout");
+    app.wait_for_id("checkout-branch-dialog").unwrap();
+    assert_eq!(only_label(&mut app, "branch-selector-input"), "origin/main");
+    assert!(
+        !absent(&app.inspect().unwrap().0, "checkout-remote-group"),
+        "the remote way is shown"
+    );
+    app.key("Escape", false, false, false).unwrap();
+    app.wait_for("closed", |n| absent(n, "checkout-branch-dialog"))
+        .unwrap();
+    app.quit().unwrap();
+}
