@@ -231,7 +231,7 @@ pub fn show(ctx: &Context, state: &mut ConfirmState, keys: Keys, out: &mut Vec<I
 }
 
 /// The text laid out at `width`.
-fn lay_out(
+pub(crate) fn lay_out(
     ui: &Ui,
     text: &str,
     font: FontId,

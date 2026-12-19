@@ -29,13 +29,14 @@ use crate::commit_model::{
     amend_problem, caret_position, commit_problem, counter, heading, patch_summary, path_tree, split,
     summary, wrap_row, Item, Place, Row,
 };
-use crate::commit_options::{self, choice_of, CommitOptions};
+use crate::commit_options::{self, choice_of, Choice, CommitOptions};
 use crate::confirm_dialog::{self, Answer, Asking, ConfirmState, Confirmation};
 use crate::diff_model::FileStatus;
 use crate::diff_tab::{
     list_head, patch_view, pill_letter, put, viewer_toolbar, DiffState, HINT_SIZE, TOOLBAR_HEIGHT,
 };
 use crate::process_sheet::{self, SheetState};
+use crate::prompt_dialog::{Prompt, PromptState};
 use crate::push_dialog::{PushForm, PushInputs};
 use crate::Intent;
 
@@ -237,6 +238,12 @@ struct Lists<'a> {
     staged: &'a [Item],
 }
 
+/// What the dialog asks of the person besides its own buttons: a question to answer yes or no, a text to give.
+pub struct Questions<'a> {
+    pub confirm: &'a mut ConfirmState,
+    pub prompt: &'a mut PromptState,
+}
+
 /// Draws the dialog when it is open and applies what the user did.
 pub fn show(
     ctx: &Context,
@@ -244,9 +251,10 @@ pub fn show(
     session: SessionId,
     state: &mut CommitDialogState,
     sheet: &mut SheetState,
-    confirm: &mut ConfirmState,
+    questions: Questions<'_>,
     out: &mut Vec<Intent>,
 ) {
+    let Questions { confirm, prompt } = questions;
     if !state.open {
         return;
     }
@@ -255,6 +263,8 @@ pub fn show(
         view.slice::<UiPrefsState>()
             .and_then(|prefs| prefs.get(commit_options::PREF_KEY)),
     );
+    // 0b. What a prompt of the Options menu answered since the last frame (the key, the author).
+    take_option_answers(state, prompt, out);
     // 0. The last commit's message arrived for Amend; a commit that ended since the last frame empties the box, or git's words go to
     //    the strip; Commit & push goes on to the push.
     fill_from_head(
@@ -350,7 +360,14 @@ pub fn show(
             egui::Order::Debug,
         );
         match menu.chosen {
-            Some(id) => actions.push(Action::ChooseOption(id)),
+            // The two rows that end in "…" ask for text first; the menu closes and the prompt opens over the dialog.
+            Some(id) => match choice_of(&id) {
+                Some(asking @ (Choice::AskGpgKey | Choice::AskAuthor)) => {
+                    state.menu = None;
+                    ask_option(asking, &state.options, prompt);
+                }
+                _ => actions.push(Action::ChooseOption(id)),
+            },
             None if menu.close => state.menu = None,
             None => {}
         }
@@ -481,16 +498,12 @@ fn apply(
         // 3b3. A row of the menu: the changed options are remembered (`uiPrefs.set`) and shown at once; the menu closes.
         Action::ChooseOption(id) => {
             state.menu = None;
+            // A row that asks for text changes nothing by itself: its answer does (`take_option_answers`).
             if let Some(choice) = choice_of(&id) {
-                state.options.apply(choice);
-                out.push(Intent::Run {
-                    id: "uiPrefs.set".to_owned(),
-                    params: serde_json::json!({
-                        "key": commit_options::PREF_KEY,
-                        "value": state.options.to_pref(),
-                    }),
-                    repo: None,
-                });
+                if !matches!(choice, Choice::AskGpgKey | Choice::AskAuthor) {
+                    state.options.apply(choice);
+                    remember_options(&state.options, out);
+                }
             }
         }
         // 3c. Reset author: only a tick.
@@ -542,6 +555,50 @@ fn apply(
 }
 
 /// Names the question "Amend the last commit?" for its asker.
+/// Which asker a prompt of the Options menu belongs to.
+const GPG_KEY_TOKEN: &str = "commit-gpg-key";
+const AUTHOR_TOKEN: &str = "commit-author";
+
+/// Stores the options (`uiPrefs.set`), so the next run starts from them.
+fn remember_options(options: &CommitOptions, out: &mut Vec<Intent>) {
+    out.push(Intent::Run {
+        id: "uiPrefs.set".to_owned(),
+        params: serde_json::json!({
+            "key": commit_options::PREF_KEY,
+            "value": options.to_pref(),
+        }),
+        repo: None,
+    });
+}
+
+/// Opens the prompt of a row that asks for text (`promptGpgKey`, `promptAuthor`): the box holds what is stored now.
+fn ask_option(choice: Choice, options: &CommitOptions, prompt: &mut PromptState) {
+    match choice {
+        Choice::AskGpgKey => prompt.ask(Prompt::new(GPG_KEY_TOKEN, "GPG key", "Key id", &options.gpg_key)),
+        Choice::AskAuthor => prompt.ask(Prompt::new(
+            AUTHOR_TOKEN,
+            "Author",
+            "Author (format: \"name <mail>\"), empty to use the configured identity",
+            &options.author,
+        )),
+        // The other rows do not ask.
+        _ => {}
+    }
+}
+
+/// Takes what the prompts of the Options menu answered: OK keeps the text (the key also makes the signing "specific") and stores the
+/// options; a cancel changes nothing.
+fn take_option_answers(state: &mut CommitDialogState, prompt: &mut PromptState, out: &mut Vec<Intent>) {
+    if let Some(Some(key)) = prompt.take_answer(GPG_KEY_TOKEN) {
+        state.options.set_gpg_key(key);
+        remember_options(&state.options, out);
+    }
+    if let Some(Some(author)) = prompt.take_answer(AUTHOR_TOKEN) {
+        state.options.set_author(author);
+        remember_options(&state.options, out);
+    }
+}
+
 const AMEND_TOKEN: &str = "commit-amend";
 
 /// Names the question "Undo the last commit?" for its asker.
@@ -1587,6 +1644,7 @@ fn put_error(ui: &mut Ui, d: &Design, rect: Rect, limit: f32, text: &str, font: 
 mod tests {
     use super::*;
     use crate::commit_options::GpgMode;
+    use crate::prompt_dialog::Ended;
     use gx_feature_settings::ConfigEntryView;
 
     fn entry(key: &str, value: &str) -> ConfigEntryView {
@@ -1968,6 +2026,82 @@ mod tests {
             0,
             &mut out,
         );
+        assert!(out.is_empty());
+    }
+
+    /// Spec (`promptGpgKey`, `promptAuthor`): "Sign with specific GPG…" asks "GPG key" / "Key id" holding the stored key, "Set author…"
+    /// asks "Author" with the long label holding the stored author; OK stores the answer (the key also switches the signing to
+    /// "specific"), Cancel changes nothing and stores nothing. By itself the row's choice changes no option.
+    #[test]
+    fn the_rows_that_ask_for_text_open_a_prompt_and_its_answer_is_stored() {
+        let session = SessionId(3);
+        let mut state = CommitDialogState::default();
+        state.options.gpg_key = "OLD".to_owned();
+        state.options.author = "Ann <ann@x.org>".to_owned();
+        let mut prompt = PromptState::default();
+        let mut out = Vec::new();
+        // 1. The first row: its title, label and what the box holds.
+        ask_option(Choice::AskGpgKey, &state.options, &mut prompt);
+        assert!(prompt.is_open());
+        assert_eq!(prompt.value(), Some("OLD"));
+        let asked = prompt
+            .asking()
+            .map(|p| (p.title.as_str(), p.label.as_str(), p.ok_label.as_str()));
+        assert_eq!(asked, Some(("GPG key", "Key id", "OK")));
+        // Typed and confirmed: the mode is "specific" with that key, and the options are stored.
+        prompt.set_value("ABCD");
+        prompt.finish(Ended::Ok);
+        take_option_answers(&mut state, &mut prompt, &mut out);
+        assert_eq!(
+            (state.options.gpg, state.options.gpg_key.as_str()),
+            (GpgMode::Key, "ABCD")
+        );
+        assert_eq!(
+            out,
+            vec![Intent::Run {
+                id: "uiPrefs.set".to_owned(),
+                params: serde_json::json!({ "key": "commit.options", "value": state.options.to_pref() }),
+                repo: None,
+            }]
+        );
+        // 2. The second row: the author, as stored; a cancel keeps the old one and stores nothing.
+        out.clear();
+        ask_option(Choice::AskAuthor, &state.options, &mut prompt);
+        assert_eq!(prompt.value(), Some("Ann <ann@x.org>"));
+        let asked = prompt.asking().map(|p| (p.title.as_str(), p.label.as_str()));
+        assert_eq!(
+            asked,
+            Some((
+                "Author",
+                "Author (format: \"name <mail>\"), empty to use the configured identity"
+            ))
+        );
+        prompt.set_value("Bob <bob@x.org>");
+        prompt.finish(Ended::Cancel);
+        take_option_answers(&mut state, &mut prompt, &mut out);
+        assert_eq!(state.options.author, "Ann <ann@x.org>");
+        assert!(out.is_empty());
+        // Confirmed: kept, and stored.
+        ask_option(Choice::AskAuthor, &state.options, &mut prompt);
+        prompt.set_value("Bob <bob@x.org>");
+        prompt.finish(Ended::Ok);
+        take_option_answers(&mut state, &mut prompt, &mut out);
+        assert_eq!(state.options.author, "Bob <bob@x.org>");
+        assert_eq!(out.len(), 1);
+        // 3. Chosen by `apply` (which has no prompt to open) the two rows change and store nothing.
+        out.clear();
+        let before = state.options.clone();
+        for id in ["gpg-key", "author"] {
+            apply(
+                Action::ChooseOption(id.to_owned()),
+                session,
+                &mut state,
+                0,
+                0,
+                &mut out,
+            );
+        }
+        assert_eq!(state.options, before);
         assert!(out.is_empty());
     }
 

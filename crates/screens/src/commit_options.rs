@@ -153,7 +153,20 @@ impl CommitOptions {
             Choice::SignOff => self.sign_off = !self.sign_off,
             Choice::NoVerify => self.no_verify = !self.no_verify,
             Choice::Gpg(mode) => self.gpg = mode,
+            // These two ask for text first; their answers arrive through `set_gpg_key` and `set_author`.
+            Choice::AskGpgKey | Choice::AskAuthor => {}
         }
+    }
+
+    /// The answer of "Sign with specific GPG…" (`set({ gpg: "key", gpgKey: key })`): the mode becomes "specific" with that key.
+    pub fn set_gpg_key(&mut self, key: String) {
+        self.gpg = GpgMode::Key;
+        self.gpg_key = key;
+    }
+
+    /// The answer of "Set author…" (`set({ author })`): kept as typed; the flags trim it and leave an empty one out.
+    pub fn set_author(&mut self, author: String) {
+        self.author = author;
     }
 }
 
@@ -165,6 +178,10 @@ pub enum Choice {
     SignOff,
     NoVerify,
     Gpg(GpgMode),
+    /// "Sign with specific GPG…": asks for the key id.
+    AskGpgKey,
+    /// "Set author…": asks for the author.
+    AskAuthor,
 }
 
 /// The row ids of the original (`close-each`, `signoff`, ...) with their action.
@@ -177,6 +194,8 @@ pub fn choice_of(id: &str) -> Option<Choice> {
         "gpg-default" => Choice::Gpg(GpgMode::Default),
         "gpg-none" => Choice::Gpg(GpgMode::None),
         "gpg-sign" => Choice::Gpg(GpgMode::Sign),
+        "gpg-key" => Choice::AskGpgKey,
+        "author" => Choice::AskAuthor,
         _ => return None,
     })
 }
@@ -227,6 +246,15 @@ pub fn rows(o: &CommitOptions) -> Vec<Entry> {
             "Sign with default GPG",
             o.gpg == GpgMode::Sign,
         ),
+        row(
+            "gpg-key",
+            "commit-options-gpg-key",
+            "Sign with specific GPG…",
+            o.gpg == GpgMode::Key,
+        ),
+        Entry::Rule,
+        // "Set author…" has no `checked` in the original: its slot stays empty.
+        row("author", "commit-options-author", "Set author…", false),
     ]
 }
 
@@ -315,6 +343,9 @@ mod tests {
                 "[x] Git default GPG signing",
                 "[ ] Do not sign commit",
                 "[ ] Sign with default GPG",
+                "[ ] Sign with specific GPG…",
+                "---",
+                "[ ] Set author…",
             ]
         );
         let all = CommitOptions {
@@ -340,6 +371,39 @@ mod tests {
                 "[x] Sign with default GPG"
             )
         );
+        // The specific-key row is ticked while that mode is on; "Set author…" has a tick slot but is never ticked.
+        let keyed = CommitOptions {
+            gpg: GpgMode::Key,
+            gpg_key: "ABCD".to_owned(),
+            author: "A <a@x.org>".to_owned(),
+            ..CommitOptions::default()
+        };
+        let shown = labels(&rows(&keyed));
+        assert_eq!(shown[9], "[x] Sign with specific GPG…");
+        assert_eq!(shown[11], "[ ] Set author…");
+    }
+
+    /// Spec (`promptGpgKey`, `promptAuthor`): the two rows that end in "…" ask for text instead of changing an option at once;
+    /// the answer of the first sets the mode to "specific" and the key, the answer of the second only the author.
+    #[test]
+    fn the_two_rows_that_ask_for_text_and_what_their_answers_set() {
+        assert_eq!(choice_of("gpg-key"), Some(Choice::AskGpgKey));
+        assert_eq!(choice_of("author"), Some(Choice::AskAuthor));
+        let mut o = CommitOptions::default();
+        o.set_gpg_key("ABCD".to_owned());
+        assert_eq!((o.gpg, o.gpg_key.as_str()), (GpgMode::Key, "ABCD"));
+        assert_eq!(
+            Value::Object(o.flags()),
+            json!({ "gpgSign": true, "gpgKeyId": "ABCD" })
+        );
+        o.set_author("Ann <ann@x.org>".to_owned());
+        assert_eq!(o.author, "Ann <ann@x.org>");
+        assert_eq!(o.flags()["author"], json!("Ann <ann@x.org>"));
+        // An empty author answer is "use the configured identity": no flag at all.
+        o.set_author(String::new());
+        assert!(!o.flags().contains_key("author"));
+        // The answers survive a restart.
+        assert_eq!(CommitOptions::from_pref(Some(&o.to_pref())), o);
     }
 
     /// Spec (`onSelect`): a toggle row flips its option; a GPG row sets exactly that mode.

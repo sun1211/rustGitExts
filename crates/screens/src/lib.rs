@@ -26,6 +26,7 @@ pub mod native_toolbar;
 pub mod native_window;
 pub mod popovers;
 pub mod process_sheet;
+pub mod prompt_dialog;
 pub mod push_dialog;
 pub mod revision_grid;
 pub mod settings_dialog;

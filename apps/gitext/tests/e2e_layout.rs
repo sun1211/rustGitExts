@@ -4365,9 +4365,24 @@ fn ui_s15_13_the_options_menu_lists_its_rows_and_closes() {
     // 2. The menu hangs under the button, inside the window.
     let menu = rect_in(&nodes, "commit-options-menu");
     let button = rect_in(&nodes, "toolbar-commit-options");
+    // The popover rule of the original (`placePopover`): 4 px under the button when the whole menu and an 8 px margin fit under it
+    // in the window, else above it at `bottom - height - 40` (never nearer the top than the margin). Nine rows are 267 px high, which
+    // does not fit under this button in the 773 px window, so the menu opens above it.
+    let window = rect_in(&nodes, "browse-window");
+    let bottom = button[1] + button[3];
+    let fits_below = bottom + 4.0 + menu[3] + 8.0 <= window[1] + window[3];
+    let expected_top = if fits_below {
+        bottom + 4.0
+    } else {
+        (bottom - menu[3] - 40.0).max(8.0)
+    };
     assert!(
-        menu[1] >= button[1] + button[3],
-        "the menu starts under the button: {menu:?} / {button:?}"
+        (menu[1] - expected_top).abs() <= 1.0,
+        "the menu is where the popover rule puts it (below: {fits_below}): {menu:?} / {button:?} in {window:?}"
+    );
+    assert!(
+        menu[1] >= window[1] && menu[1] + menu[3] <= window[1] + window[3],
+        "the menu is inside the window"
     );
     assert!(
         (menu[0] - button[0]).abs() <= 1.0,
@@ -4560,4 +4575,196 @@ fn ui_s15_16_the_signing_choice_reaches_git() {
     app.wait_for("the refusal again", refused).unwrap();
     assert_eq!(repo.git(&["log", "-1", "--format=%s"]).unwrap(), "Add the notes");
     assert!(app.quit().unwrap());
+}
+
+/// UI-S17 / UI-S15g: the two Options rows that end in "…" ask for text in the Prompt dialog. "Set author…" asks with the original's long
+/// label over an empty box, keeps what was typed (the next commit's author is that text, the committer stays the configured one), shows
+/// it again the next time it is opened, and a cancel (button or Escape) changes nothing; Escape closes only the prompt, not the Commit
+/// dialog under it.
+#[test]
+fn ui_s17_01_set_author_asks_for_text_and_keeps_the_answer() {
+    let data = temp_dir("layout-prompt-author").unwrap();
+    let (repo, _remote) = TempRepo::demo().unwrap();
+    let mut app = launch(&data);
+    open_commit_dialog(&mut app, &repo);
+    assert!(
+        absent(&app.inspect().unwrap().0, "prompt-dialog"),
+        "no prompt before a row asks"
+    );
+    // 1. The two rows are in the menu, "Set author…" under a separator below "Sign with specific GPG…".
+    app.click_id("toolbar-commit-options").unwrap();
+    app.wait_for_id("commit-options-author").unwrap();
+    let nodes = app.inspect().unwrap().0;
+    let (gpg_sign, gpg_key, author) = (
+        rect_in(&nodes, "commit-options-gpg-sign"),
+        rect_in(&nodes, "commit-options-gpg-key"),
+        rect_in(&nodes, "commit-options-author"),
+    );
+    let step = gpg_key[1] - gpg_sign[1];
+    assert!(
+        gpg_key[1] > gpg_sign[1] && step > 0.0,
+        "the specific-key row follows the default-key row"
+    );
+    assert!(
+        author[1] - gpg_key[1] > step + 3.0,
+        "a separator sits between the key row and the author row: {gpg_key:?} / {author:?}"
+    );
+    // 2. Choosing it closes the menu and opens the prompt with the original's label over an empty box.
+    app.click_id("commit-options-author").unwrap();
+    app.wait_for_id("prompt-dialog").unwrap();
+    assert!(
+        absent(&app.inspect().unwrap().0, "commit-options-menu"),
+        "the menu closed"
+    );
+    assert_eq!(
+        only_label(&mut app, "prompt-label"),
+        "Author (format: \"name <mail>\"), empty to use the configured identity"
+    );
+    assert_eq!(only_label(&mut app, "prompt-input"), "");
+    // The label is one line and the box sits 4 px under it, inside the sheet.
+    let nodes = app.inspect().unwrap().0;
+    let (label, input, sheet) = (
+        rect_in(&nodes, "prompt-label"),
+        rect_in(&nodes, "prompt-input"),
+        rect_in(&nodes, "prompt-dialog"),
+    );
+    assert!((label[3] - 14.0).abs() < 0.6, "one 14 px line: {label:?}");
+    assert!(
+        (input[1] - (label[1] + label[3]) - 4.0).abs() < 0.6,
+        "the box is 4 px under the label: {label:?} / {input:?}"
+    );
+    assert!((input[3] - 24.0).abs() < 0.6, "a 24 px box: {input:?}");
+    assert!(
+        (sheet[2] - 420.0).abs() < 1.5,
+        "the sheet is 420 px wide: {sheet:?}"
+    );
+    assert!(
+        input[0] >= sheet[0] && input[0] + input[2] <= sheet[0] + sheet[2],
+        "the box is inside the sheet"
+    );
+    // 3. Escape closes only the prompt.
+    app.key("Escape", false, false, false).unwrap();
+    app.wait_for("the prompt closed", |n| absent(n, "prompt-dialog"))
+        .unwrap();
+    assert!(
+        !absent(&app.inspect().unwrap().0, "commit-dialog"),
+        "Escape closed the Commit dialog too"
+    );
+    // 4. Typed and cancelled with the button: nothing is kept (the box is empty the next time).
+    ask_in_prompt(&mut app, "commit-options-author");
+    app.type_into("prompt-input", "Bob Typed <bob@example.org>")
+        .unwrap();
+    app.click_id("dialog-cancel").unwrap();
+    app.wait_for("the prompt closed", |n| absent(n, "prompt-dialog"))
+        .unwrap();
+    ask_in_prompt(&mut app, "commit-options-author");
+    assert_eq!(
+        only_label(&mut app, "prompt-input"),
+        "",
+        "a cancel kept the typed text"
+    );
+    // 5. Typed and confirmed with Enter: kept, and shown again the next time.
+    app.type_into("prompt-input", "Ann Author <ann@example.org>")
+        .unwrap();
+    app.key("Enter", false, false, false).unwrap();
+    app.wait_for("the prompt closed", |n| absent(n, "prompt-dialog"))
+        .unwrap();
+    assert!(
+        !absent(&app.inspect().unwrap().0, "commit-dialog"),
+        "Enter closed the Commit dialog too"
+    );
+    ask_in_prompt(&mut app, "commit-options-author");
+    assert_eq!(
+        only_label(&mut app, "prompt-input"),
+        "Ann Author <ann@example.org>"
+    );
+    app.click_id("dialog-cancel").unwrap();
+    app.wait_for("the prompt closed", |n| absent(n, "prompt-dialog"))
+        .unwrap();
+    // 6. The next commit carries it: the author is the typed one, the committer is still the configured identity.
+    app.click_id("toolbar-stage-all").unwrap();
+    wait_for_commit_strip(&mut app, "Staged: 2");
+    app.type_into("commit-message", "Add the notes").unwrap();
+    app.click_id("commit-button").unwrap();
+    app.wait_for("the dialog closed after the commit", |n| {
+        absent(n, "commit-dialog")
+    })
+    .unwrap();
+    assert_eq!(
+        repo.git(&["log", "-1", "--format=%an <%ae>"]).unwrap(),
+        "Ann Author <ann@example.org>"
+    );
+    assert_eq!(repo.git(&["log", "-1", "--format=%cn"]).unwrap(), "Demo Dev");
+    assert!(app.quit().unwrap());
+}
+
+/// UI-S17 / UI-S15g: "Sign with specific GPG…" asks "Key id" holding what is stored; confirmed, the next commit asks git to sign with
+/// that key (a signing program that fails and logs its arguments proves it), and the key is shown again the next time.
+#[test]
+fn ui_s17_02_the_specific_gpg_key_reaches_git() {
+    let data = temp_dir("layout-prompt-gpg").unwrap();
+    let (repo, _remote) = TempRepo::demo().unwrap();
+    // A signing program that logs the arguments git gave it and then fails, so no commit is made.
+    let program = repo.path().join(".git/fake-gpg");
+    let log = repo.path().join(".git/fake-gpg.log");
+    std::fs::write(
+        &program,
+        format!(
+            "#!/bin/sh\necho \"$@\" >> '{}'\necho 'fake gpg refuses' >&2\nexit 1\n",
+            log.display()
+        ),
+    )
+    .unwrap();
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    repo.git(&["config", "gpg.program", program.to_str().unwrap()])
+        .unwrap();
+    let mut app = launch(&data);
+    open_commit_dialog(&mut app, &repo);
+    // 1. The prompt: the box is empty at first; the key is typed and confirmed with the OK button.
+    ask_in_prompt(&mut app, "commit-options-gpg-key");
+    assert_eq!(only_label(&mut app, "prompt-label"), "Key id");
+    assert_eq!(only_label(&mut app, "prompt-input"), "");
+    app.type_into("prompt-input", "ABCD1234").unwrap();
+    app.click_id("dialog-ok").unwrap();
+    app.wait_for("the prompt closed", |n| absent(n, "prompt-dialog"))
+        .unwrap();
+    // 2. The key is shown again the next time.
+    ask_in_prompt(&mut app, "commit-options-gpg-key");
+    assert_eq!(only_label(&mut app, "prompt-input"), "ABCD1234");
+    app.click_id("dialog-cancel").unwrap();
+    app.wait_for("the prompt closed", |n| absent(n, "prompt-dialog"))
+        .unwrap();
+    // 3. A commit asks git to sign with that key: the program was called with it, and git's refusal is in the strip.
+    app.click_id("toolbar-stage-all").unwrap();
+    wait_for_commit_strip(&mut app, "Staged: 2");
+    app.type_into("commit-message", "Add the notes").unwrap();
+    let before = repo.git(&["rev-list", "--count", "HEAD"]).unwrap();
+    app.click_id("commit-button").unwrap();
+    app.wait_for("git's refusal", |n| {
+        n.iter().any(|x| {
+            x.id == "commit-error"
+                && x.label
+                    .as_deref()
+                    .is_some_and(|l| l.contains("gpg failed to sign"))
+        })
+    })
+    .unwrap();
+    assert_eq!(repo.git(&["rev-list", "--count", "HEAD"]).unwrap(), before);
+    let called = std::fs::read_to_string(&log).unwrap();
+    assert!(
+        called.contains("ABCD1234"),
+        "git did not ask for the key: {called}"
+    );
+    assert!(app.quit().unwrap());
+}
+
+/// Opens the Options menu, chooses a row that asks for text and waits for the prompt.
+fn ask_in_prompt(app: &mut App, row: &str) {
+    app.click_id("toolbar-commit-options").unwrap();
+    app.wait_for_id(row).unwrap();
+    app.click_id(row).unwrap();
+    app.wait_for_id("prompt-dialog").unwrap();
 }
