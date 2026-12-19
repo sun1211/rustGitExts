@@ -211,6 +211,9 @@ pub fn show(ctx: &Context, state: &mut CloneState, out: &mut Vec<Intent>) {
         leading: None,
         buttons: &buttons,
         footer_label_dy: FOOTER_LABEL_DY,
+        titleless: false,
+        danger_ok: false,
+        above_dialogs: false,
     };
     let outcome = show_sheet(ctx, &spec, |ui| draw_body(ui, state));
     // 1. Cancel and Escape close.

@@ -50,6 +50,41 @@ pub fn sheet_height(body: f32) -> f32 {
         + FOOTER_BOTTOM
 }
 
+/// The body's padding in a sheet without a title bar (`.ui-dialog-titleless .ui-dialog-body`).
+pub const TITLELESS_TOP: f32 = 20.0;
+pub const TITLELESS_BOTTOM: f32 = 6.0;
+
+/// The height of a sheet without a title bar around a body of `body` points.
+pub fn titleless_sheet_height(body: f32) -> f32 {
+    2.0 * BORDER + TITLELESS_TOP + body + TITLELESS_BOTTOM + FOOTER_TOP + BUTTON_HEIGHT + FOOTER_BOTTOM
+}
+
+/// The rectangles of a sheet without a title bar (the confirmation): the body starts 20 px under the border, the footer 6 + 14 px
+/// under the body; the icon, title and close rectangles are empty.
+pub fn titleless_sheet_rects(window: Rect, width: f32, body_height: f32) -> SheetRects {
+    let size = Vec2::new(width, titleless_sheet_height(body_height));
+    let sheet = Rect::from_center_size(window.center(), size);
+    let left = sheet.min.x + BORDER + SIDE;
+    let inner_width = width - 2.0 * (BORDER + SIDE);
+    let body = Rect::from_min_size(
+        Pos2::new(left, sheet.min.y + BORDER + TITLELESS_TOP),
+        Vec2::new(inner_width, body_height),
+    );
+    let footer = Rect::from_min_size(
+        Pos2::new(left, body.max.y + TITLELESS_BOTTOM + FOOTER_TOP),
+        Vec2::new(inner_width, BUTTON_HEIGHT),
+    );
+    // The browser paints each edge on a whole pixel, as for the titled sheet.
+    SheetRects {
+        sheet: snap(sheet),
+        icon: Rect::NOTHING,
+        title: Rect::NOTHING,
+        close: Rect::NOTHING,
+        body: snap(body),
+        footer: snap(footer),
+    }
+}
+
 /// Where everything of a sheet sits.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct SheetRects {
@@ -154,6 +189,13 @@ pub struct SheetSpec<'a> {
     /// Added to the footer labels' standard shift ([`DIALOG_LABEL_DY`]). The browser rounds a label from the footer's fractional
     /// position: a box whose layout is not on a whole pixel (picture `037`: buttons at y 549.25) has its labels one pixel lower.
     pub footer_label_dy: f32,
+    /// A sheet without a title bar (the confirmation): the body starts 20 px under the border and no icon, title or close control is
+    /// drawn (`.ui-dialog-titleless`).
+    pub titleless: bool,
+    /// The default (rightmost) button is the destructive action: drawn in the danger colour instead of the accent.
+    pub danger_ok: bool,
+    /// The sheet is a question over a dialog, not over the page: its scrim and box sit one layer above the dialogs'.
+    pub above_dialogs: bool,
 }
 
 /// What the user did this frame.
@@ -202,18 +244,39 @@ pub fn show_sheet(ctx: &Context, spec: &SheetSpec<'_>, body: impl FnOnce(&mut Ui
         ctx.request_repaint();
         return outcome;
     };
-    let at = sheet_rects(window, spec.width, body_height);
+    let at = if spec.titleless {
+        titleless_sheet_rects(window, spec.width, body_height)
+    } else {
+        sheet_rects(window, spec.width, body_height)
+    };
     // 3. The scrim covers the window and takes the presses meant for the page below.
-    show_scrim(ctx, Id::new(("sheet-scrim", spec.test_id)), window, d.overlay);
+    // A sheet over the page: the scrim on `Foreground`, the box on `Tooltip`. A question over a dialog (which is itself on `Tooltip`)
+    // goes one layer up each, so its scrim dims and blocks that dialog and its box stays above its own scrim: two areas on one layer
+    // would swap places when the scrim is pressed (egui raises the pressed area) and bury the box.
+    let (scrim_order, box_order) = if spec.above_dialogs {
+        (Order::Tooltip, Order::Debug)
+    } else {
+        (Order::Foreground, Order::Tooltip)
+    };
+    show_scrim(
+        ctx,
+        Id::new(("sheet-scrim", spec.test_id)),
+        window,
+        d.overlay,
+        scrim_order,
+    );
     // 4. The box above the scrim.
     egui::Area::new(Id::new(("sheet-box", spec.test_id)))
-        .order(Order::Tooltip)
+        .order(box_order)
         .fixed_pos(at.sheet.min)
         .show(ctx, |ui| {
             paint_box(ui, &d, at.sheet);
             let node = ui.interact(at.sheet, ui.id().with("box"), Sense::hover());
             tag(ui.ctx(), &node, Some(spec.test_id));
-            paint_title_bar(ui, &d, &at, spec, &mut outcome);
+            // Without a title bar there is nothing to draw above the body.
+            if !spec.titleless {
+                paint_title_bar(ui, &d, &at, spec, &mut outcome);
+            }
             // 5. The body: a child at its rectangle; how tall it came out sizes the next frame.
             let mut child = ui.new_child(
                 egui::UiBuilder::new()
@@ -237,9 +300,9 @@ pub fn show_sheet(ctx: &Context, spec: &SheetSpec<'_>, body: impl FnOnce(&mut Ui
 
 /// The dimmed layer over the whole window. Its layer is the top one under the pointer, so presses stop there and nothing below
 /// reacts (checked: without this area a press on the toolbar reaches it; `interactable(false)` does not change that).
-pub(crate) fn show_scrim(ctx: &Context, id: Id, window: Rect, overlay: Color32) {
+pub(crate) fn show_scrim(ctx: &Context, id: Id, window: Rect, overlay: Color32, order: Order) {
     egui::Area::new(id)
-        .order(Order::Foreground)
+        .order(order)
         .fixed_pos(window.min)
         .show(ctx, |ui| {
             ui.set_min_size(window.size());
@@ -346,10 +409,10 @@ fn paint_footer(ui: &mut Ui, d: &Design, at: &SheetRects, spec: &SheetSpec<'_>, 
     for button in spec.buttons.iter().rev() {
         let draw = NativeButton {
             label: Some(button.label),
-            tone: if button.primary {
-                Tone::Primary
-            } else {
-                Tone::Default
+            tone: match (button.primary, spec.danger_ok) {
+                (true, true) => Tone::Danger,
+                (true, false) => Tone::Primary,
+                (false, _) => Tone::Default,
             },
             height: BUTTON_HEIGHT,
             // `.ui-button`: 14 px label, `padding: 0 14px` plus the 1 px border.
@@ -433,6 +496,27 @@ mod tests {
     fn the_height_is_the_parts_around_the_body() {
         assert_eq!(sheet_height(39.0), 171.0);
         assert_eq!(sheet_height(0.0), 132.0);
+    }
+
+    /// `mac.css` `.ui-dialog-sheet.ui-dialog-titleless .ui-dialog-body { padding-top: 20px; padding-bottom: 6px }`: no title bar, so
+    /// the box is 2 border + 20 + body + 6 + footer (14 + 32 + 18). A 50 px body gives 142.
+    #[test]
+    fn a_titleless_sheet_has_no_title_bar_and_its_own_body_padding() {
+        assert_eq!(titleless_sheet_height(50.0), 142.0);
+        assert_eq!(titleless_sheet_height(0.0), 92.0);
+        let at = titleless_sheet_rects(window(), 400.0, 50.0);
+        // Centred in the 1280 x 773 window: x 440, and (773 - 142) / 2 = 315.5 rounds up to 316.
+        assert_eq!(at.sheet.size(), vec2(400.0, 142.0));
+        assert_eq!(at.sheet.min.x, 440.0);
+        // The body starts a border and 20 px inside, 20 px from the sides, and is 358 wide (400 - 2 - 2 x 20).
+        assert_eq!(at.body.min.x, at.sheet.min.x + 1.0 + 20.0);
+        assert_eq!(at.body.min.y, at.sheet.min.y + 1.0 + 20.0);
+        assert_eq!(at.body.width(), 358.0);
+        assert_eq!(at.body.height(), 50.0);
+        // The footer's buttons sit 6 + 14 px under the body and 18 + 1 px above the box's bottom edge.
+        assert_eq!(at.footer.min.y, at.body.max.y + 6.0 + 14.0);
+        assert_eq!(at.footer.height(), 32.0);
+        assert_eq!(at.footer.max.y + 18.0 + 1.0, at.sheet.max.y);
     }
 
     /// Dump `017`: `process-dialog` 430,301 420×171, centred in the 1280×773 window.

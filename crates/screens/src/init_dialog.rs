@@ -227,6 +227,9 @@ pub fn show(ctx: &Context, view: &ReadView<'_>, state: &mut InitState, out: &mut
         leading: None,
         buttons: &buttons,
         footer_label_dy: FOOTER_LABEL_DY,
+        titleless: false,
+        danger_ok: false,
+        above_dialogs: false,
     };
     let outcome = show_sheet(ctx, &spec, |ui| draw_body(ui, state));
     // 2. Cancel and Escape close; nothing already started is undone.

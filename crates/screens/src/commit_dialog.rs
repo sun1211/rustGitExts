@@ -25,6 +25,7 @@ use gx_ui_kit::widgets::panel::{show_panel_with_footer, PanelSpec};
 use crate::commit_model::{
     caret_position, commit_problem, counter, heading, patch_summary, path_tree, split, summary, Item, Row,
 };
+use crate::confirm_dialog::{self, Asking, ConfirmState, Confirmation};
 use crate::diff_model::FileStatus;
 use crate::diff_tab::{
     list_head, patch_view, pill_letter, put, viewer_toolbar, DiffState, HINT_SIZE, TOOLBAR_HEIGHT,
@@ -144,6 +145,8 @@ enum Action {
     CommitAndPush,
     /// Stash what is staged and nothing else (`git stash push -S`).
     StashStaged,
+    /// Throw away every uncommitted change (`git reset --hard`), after asking.
+    ResetAll,
 }
 
 /// Opens the dialog: everything starts empty, the first filter has the keyboard, and the merged config is asked for (the strip shows
@@ -203,6 +206,7 @@ pub fn show(
     session: SessionId,
     state: &mut CommitDialogState,
     sheet: &mut SheetState,
+    confirm: &mut ConfirmState,
     out: &mut Vec<Intent>,
 ) {
     if !state.open {
@@ -260,7 +264,7 @@ pub fn show(
         |ui| draw_body(ui, view, session, state, &lists, &mut actions, out),
         |ui, rect| draw_strip(ui, rect, &strip),
     );
-    // 4. Escape and the close control close it; Enter belongs to the message box.
+    // 4. Escape and the close control close it; Enter belongs to the message box. While a question is open the keys were taken by it.
     let escape = ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape));
     if outcome.close || escape {
         state.open = false;
@@ -268,7 +272,14 @@ pub fn show(
     // 5. What was asked: each action becomes its command. A commit remembers which operations existed, so it knows its own end.
     let newest = newest_operation(view, session);
     for action in actions {
-        apply(action, session, state, staged.len(), newest, out);
+        // An action that discards work comes back as a question: asked unless the person turned that question off.
+        if let Some(question) = apply(action, session, state, staged.len(), newest, out) {
+            if confirm_dialog::is_asked(view, question.asking) {
+                confirm.ask(question);
+            } else {
+                out.extend(question.on_ok);
+            }
+        }
     }
 }
 
@@ -285,7 +296,7 @@ fn apply(
     staged_count: usize,
     newest_operation: u64,
     out: &mut Vec<Intent>,
-) {
+) -> Option<Confirmation> {
     let on_repo = |id: &str, params: serde_json::Value| Intent::Run {
         id: id.to_owned(),
         params,
@@ -308,7 +319,7 @@ fn apply(
         Action::Commit | Action::CommitAndPush => {
             // A commit is already on its way: a second press (a double click) must not make a second one.
             if state.pending.is_some() {
-                return;
+                return None;
             }
             state.error = commit_problem(&state.message, staged_count).map(str::to_owned);
             if state.error.is_none() {
@@ -324,7 +335,25 @@ fn apply(
         }
         // 3. Stash staged changes: only the index goes into the stash, run quietly (the original's `runQuiet`: no sheet).
         Action::StashStaged => out.push(on_repo("stash.save", serde_json::json!({ "stagedOnly": true }))),
+        // 4. Reset all changes: a question first, in the original's words; its yes is the confirmed hard reset (core refuses it unconfirmed).
+        Action::ResetAll => {
+            return Some(Confirmation {
+                question: "Discard all uncommitted changes?".to_owned(),
+                message:
+                    "Every change in the working tree, staged or not, is thrown away. This cannot be undone."
+                        .to_owned(),
+                ok_label: "Discard Changes".to_owned(),
+                cancel_label: "Cancel".to_owned(),
+                danger: true,
+                asking: Asking::ResetHard,
+                on_ok: vec![on_repo(
+                    "resetClean.reset",
+                    serde_json::json!({ "mode": "hard", "confirmed": true }),
+                )],
+            });
+        }
     }
+    None
 }
 
 /// `op-<n>` as `n`.
@@ -1027,7 +1056,7 @@ fn draw_message_area(
     let counter_text = counter(&state.message);
     let counter_rect = put_counter(ui, d, counter_x, row_top + 16.0, &counter_text);
     let mut x = counter_rect.max.x + 12.0;
-    // Each button names what it asks for; the one with no action yet is drawn and does nothing (UI-S15 leftovers in the status board).
+    // Each button names what it asks for.
     for (test_id, icon, label, action) in [
         (
             "commit-stash",
@@ -1035,7 +1064,12 @@ fn draw_message_area(
             "Stash staged changes",
             Some(Action::StashStaged),
         ),
-        ("commit-reset-all", "rotate-ccw", "Reset all changes", None),
+        (
+            "commit-reset-all",
+            "rotate-ccw",
+            "Reset all changes",
+            Some(Action::ResetAll),
+        ),
     ] {
         let spec = NativeButton {
             label: Some(label),
@@ -1296,6 +1330,37 @@ mod tests {
                 after: 7,
                 push: false
             })
+        );
+    }
+
+    /// Spec (`resetAll`): Reset all changes runs nothing by itself; it asks "Discard all uncommitted changes?" in the original's words,
+    /// and only a yes sends the hard reset, confirmed (core refuses an unconfirmed hard reset). The destructive wording and the
+    /// "Discard Changes" button come with it.
+    #[test]
+    fn reset_all_asks_before_it_discards() {
+        let mut state = CommitDialogState::default();
+        let mut out = Vec::new();
+        let asked = apply(Action::ResetAll, SessionId(3), &mut state, 0, 0, &mut out)
+            .expect("Reset all asks a question");
+        assert!(out.is_empty(), "nothing runs before the answer");
+        assert_eq!(asked.question, "Discard all uncommitted changes?");
+        assert_eq!(
+            asked.message,
+            "Every change in the working tree, staged or not, is thrown away. This cannot be undone."
+        );
+        assert_eq!(
+            (asked.ok_label.as_str(), asked.cancel_label.as_str()),
+            ("Discard Changes", "Cancel")
+        );
+        assert!(asked.danger);
+        assert_eq!(asked.asking, Asking::ResetHard);
+        assert_eq!(
+            asked.on_ok,
+            vec![Intent::Run {
+                id: "resetClean.reset".to_owned(),
+                params: serde_json::json!({ "mode": "hard", "confirmed": true }),
+                repo: Some(3),
+            }]
         );
     }
 

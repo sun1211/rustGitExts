@@ -19,6 +19,8 @@ pub enum Tone {
     Primary,
     /// No fill and no border until hovered (the toolbar's repository and branch pills).
     Ghost,
+    /// Danger fill (`.ui-button-danger`): the confirm button of a destructive action.
+    Danger,
 }
 
 /// The three colours a button is drawn with.
@@ -62,6 +64,12 @@ fn disabled_primary(d: &Design) -> ButtonColors {
     }
 }
 
+/// `color-mix(in srgb, <color> <percent>%, black)`: each channel scaled, rounded to the nearest level.
+fn mix_with_black(color: Color32, percent: u16) -> Color32 {
+    let scale = |c: u8| ((u16::from(c) * percent + 50) / 100) as u8;
+    Color32::from_rgb(scale(color.r()), scale(color.g()), scale(color.b()))
+}
+
 /// The colours of a button in its current state.
 pub fn button_colors(
     d: &Design,
@@ -76,11 +84,17 @@ pub fn button_colors(
         Tone::Default => (d.control, d.separator_strong, d.label),
         Tone::Primary => (d.accent, d.accent, d.on_accent),
         Tone::Ghost => (Color32::TRANSPARENT, Color32::TRANSPARENT, d.label),
+        Tone::Danger => (d.danger, d.danger, Color32::WHITE),
     };
     // 2. Hover and pressed: the primary darkens; the others get the translucent control layers over their fill.
     if tone == Tone::Primary {
         if hovered || pressed {
             fill = d.accent_strong;
+        }
+    } else if tone == Tone::Danger {
+        // `.ui-button-danger:hover`: the danger colour mixed 92 % with black, border too.
+        if hovered || pressed {
+            fill = mix_with_black(d.danger, 92);
         }
     } else if pressed || hovered {
         // The translucent layer lies over the button's own fill, or over the window colour where the button has none
@@ -104,6 +118,8 @@ pub fn button_colors(
         return disabled_primary(d);
     }
     let text = if enabled { text } else { d.label_3 };
+    // The danger button's border follows its fill on hover.
+    let stroke = if tone == Tone::Danger { fill } else { stroke };
     ButtonColors { fill, stroke, text }
 }
 
@@ -130,7 +146,8 @@ pub fn held_colors(d: &Design) -> ButtonColors {
 /// primary one 2 px above and 4 px below.
 pub fn button_shadow(d: &Design, tone: Tone) -> Option<egui::Shadow> {
     match tone {
-        Tone::Default => Some(egui::Shadow {
+        // `.ui-button-danger` carries the same `--shadow-1` as the white buttons.
+        Tone::Default | Tone::Danger => Some(egui::Shadow {
             offset: [0, 1],
             blur: 2,
             spread: 0,
@@ -823,6 +840,24 @@ mod tests {
 
     fn light() -> Design {
         Design::of(false)
+    }
+
+    /// `skins/mac.css` `.ui-button-danger`: white ink on the danger colour with a border of the same colour; hovered or pressed, both
+    /// become `color-mix(in srgb, var(--c-danger) 92%, black)`, each channel 92 % of itself; the shadow is the white buttons'.
+    #[test]
+    fn a_danger_button_is_red_and_darkens_on_hover() {
+        let d = light();
+        let rest = button_colors(&d, false, Tone::Danger, false, false, true);
+        assert_eq!(
+            (rest.fill, rest.stroke, rest.text),
+            (d.danger, d.danger, Color32::WHITE)
+        );
+        let hover = button_colors(&d, false, Tone::Danger, true, false, true);
+        let darker = |c: u8| (f32::from(c) * 0.92).round() as u8;
+        let want = Color32::from_rgb(darker(d.danger.r()), darker(d.danger.g()), darker(d.danger.b()));
+        assert_eq!((hover.fill, hover.stroke), (want, want));
+        assert_ne!(want, d.danger);
+        assert_eq!(button_shadow(&d, Tone::Danger), button_shadow(&d, Tone::Default));
     }
 
     /// `styles.css` `.ui-search-toggle-on`: an on chip has a 1 px accent border (picture `016`: (9,105,218) on all four edges of

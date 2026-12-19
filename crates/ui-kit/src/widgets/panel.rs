@@ -172,7 +172,13 @@ pub fn show_panel_with_footer(
         outcome.enter = ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Enter));
     }
     // 2. The scrim, then the box above it.
-    show_scrim(ctx, Id::new(("panel-scrim", spec.test_id)), window, d.overlay);
+    show_scrim(
+        ctx,
+        Id::new(("panel-scrim", spec.test_id)),
+        window,
+        d.overlay,
+        Order::Foreground,
+    );
     egui::Area::new(Id::new(("panel-box", spec.test_id)))
         .order(Order::Tooltip)
         .fixed_pos(at.panel.min)

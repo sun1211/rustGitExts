@@ -8,6 +8,7 @@ pub mod browse_filter;
 pub mod clone_dialog;
 pub mod commit_dialog;
 pub mod commit_model;
+pub mod confirm_dialog;
 pub mod dashboard;
 pub mod diff_model;
 pub mod diff_tab;

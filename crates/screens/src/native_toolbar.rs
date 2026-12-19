@@ -197,6 +197,8 @@ pub struct ToolbarState {
     pub settings: crate::settings_dialog::SettingsDialogState,
     /// The Commit dialog the Commit button opens (UI-S15).
     pub commit_dialog: crate::commit_dialog::CommitDialogState,
+    /// The question a destructive action asks before it runs.
+    pub confirm: crate::confirm_dialog::ConfirmState,
     /// Set when Refresh was pressed; the window takes it and tells the grid to jump back to HEAD once the reload arrives.
     pub refresh_pressed: bool,
     /// The search field has the focus, or one of the toggles inside it has (`:focus-within`): its border and ring show.
@@ -217,6 +219,8 @@ pub fn native_toolbar(
     out: &mut Vec<Intent>,
 ) {
     let d = Design::of(ui.visuals().dark_mode);
+    // 0. A question that is open owns Escape and Enter: they are taken before any dialog under it draws or handles them.
+    let confirm_keys = crate::confirm_dialog::take_keys(ui.ctx(), &mut state.confirm);
     // 1. The window root node, then the strip's own rectangle.
     let window = ui.max_rect();
     let root = ui.interact(window, ui.id().with("browse-window"), Sense::hover());
@@ -419,9 +423,12 @@ pub fn native_toolbar(
         session,
         &mut state.commit_dialog,
         &mut state.sheet,
+        &mut state.confirm,
         out,
     );
-    // 10. The process sheet, over everything (its scrim dims the window and takes the presses).
+    // 10. The confirmation, above every dialog (its keys were taken at the top).
+    crate::confirm_dialog::show(ui.ctx(), &mut state.confirm, confirm_keys, out);
+    // 11. The process sheet, over everything (its scrim dims the window and takes the presses).
     crate::process_sheet::show(ui.ctx(), view, session, &mut state.sheet, out);
 }
 

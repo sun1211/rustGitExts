@@ -3947,3 +3947,80 @@ fn ui_s15_07_commit_and_push() {
     assert_git_state(&repo, &[], &[], &[]);
     assert!(app.quit().unwrap());
 }
+
+/// UI-S15d: "Reset all changes" asks first, in the original's words, and nothing is thrown away until the person says yes. Enter (the
+/// destructive question starts with Cancel focused), Escape and Cancel each close the question and leave git as it was; "Discard
+/// Changes" runs the hard reset: the staged change is gone and the file is back at HEAD, while the untracked file is not touched
+/// (`git reset --hard` leaves it). Every step is checked against git itself.
+#[test]
+fn ui_s15_08_reset_all_changes_asks_first_and_discards_on_yes() {
+    let data = temp_dir("layout-commit-reset-all").unwrap();
+    let (repo, _remote) = TempRepo::demo().unwrap();
+    let mut app = launch(&data);
+    open_commit_dialog(&mut app, &repo);
+    wait_for_commit_rows(&mut app, &["src", "app.ts", "notes.txt"]);
+    // 1. Stage app.ts so the discard covers a staged change as well.
+    app.click_id_with_label("commit-row", "app.ts").unwrap();
+    app.click_id("toolbar-stage").unwrap();
+    wait_for_commit_strip(&mut app, "Staged: 1");
+    assert_git_state(&repo, &[], &["src/app.ts"], &["notes.txt"]);
+    // 2. The question: its words, and git untouched.
+    app.click_id("commit-reset-all").unwrap();
+    app.wait_for_id("confirm-dialog").unwrap();
+    assert_eq!(
+        only_label(&mut app, "confirm-question"),
+        "Discard all uncommitted changes?"
+    );
+    assert_eq!(
+        only_label(&mut app, "confirm-message"),
+        "Every change in the working tree, staged or not, is thrown away. This cannot be undone."
+    );
+    assert_git_state(&repo, &[], &["src/app.ts"], &["notes.txt"]);
+    // 2b. The question is modal: a press on a button of the dialog under it reaches nothing (no stash is made).
+    let stashes = |repo: &TempRepo| repo.git(&["stash", "list"]).unwrap().lines().count();
+    let before = stashes(&repo);
+    app.click_id("commit-stash").unwrap();
+    app.wait_idle().unwrap();
+    std::thread::sleep(std::time::Duration::from_millis(500));
+    assert_eq!(
+        stashes(&repo),
+        before,
+        "a press went through the question to the dialog under it"
+    );
+    assert_git_state(&repo, &[], &["src/app.ts"], &["notes.txt"]);
+    // 3. Enter cancels a destructive question; so do Escape and the Cancel button. Nothing changes in git, the Commit dialog stays.
+    app.key("Enter", false, false, false).unwrap();
+    app.wait_for("closed by Enter", |n| absent(n, "confirm-dialog"))
+        .unwrap();
+    assert_git_state(&repo, &[], &["src/app.ts"], &["notes.txt"]);
+    assert!(
+        !absent(&app.inspect().unwrap().0, "commit-dialog"),
+        "the Commit dialog closed too"
+    );
+    app.click_id("commit-reset-all").unwrap();
+    app.wait_for_id("confirm-dialog").unwrap();
+    app.key("Escape", false, false, false).unwrap();
+    app.wait_for("closed by Escape", |n| absent(n, "confirm-dialog"))
+        .unwrap();
+    assert_git_state(&repo, &[], &["src/app.ts"], &["notes.txt"]);
+    assert!(
+        !absent(&app.inspect().unwrap().0, "commit-dialog"),
+        "Escape closed the Commit dialog too"
+    );
+    app.click_id("commit-reset-all").unwrap();
+    app.wait_for_id("confirm-dialog").unwrap();
+    app.click_id("dialog-cancel").unwrap();
+    app.wait_for("closed by Cancel", |n| absent(n, "confirm-dialog"))
+        .unwrap();
+    assert_git_state(&repo, &[], &["src/app.ts"], &["notes.txt"]);
+    // 4. Yes: the hard reset runs; git has no tracked change left and the untracked file is still there.
+    app.click_id("commit-reset-all").unwrap();
+    app.wait_for_id("confirm-dialog").unwrap();
+    app.click_id("dialog-ok").unwrap();
+    app.wait_for("closed by Discard Changes", |n| absent(n, "confirm-dialog"))
+        .unwrap();
+    wait_for_commit_rows(&mut app, &["notes.txt"]);
+    assert_git_state(&repo, &[], &[], &["notes.txt"]);
+    assert_eq!(repo.git(&["status", "--porcelain"]).unwrap(), "?? notes.txt");
+    assert!(app.quit().unwrap());
+}

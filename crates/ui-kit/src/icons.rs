@@ -151,6 +151,7 @@ const ICONS: &[(&str, &str)] = &[
         include_str!("../../../assets/icons/information.svg"),
     ),
     ("key", include_str!("../../../assets/icons/key.svg")),
+    ("warning", include_str!("../../../assets/icons/warning.svg")),
     (
         "circle-plus",
         include_str!("../../../assets/icons/circle-plus.svg"),

@@ -270,6 +270,9 @@ pub fn show(
         }),
         buttons: if running_now { &stop } else { &close },
         footer_label_dy: 0.0,
+        titleless: false,
+        danger_ok: false,
+        above_dialogs: false,
     };
     let dark = ctx.style().visuals.dark_mode;
     let details = state.details;
