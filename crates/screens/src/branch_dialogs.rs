@@ -132,6 +132,8 @@ pub enum Request {
     Rename { branch: String },
     /// The Delete branch sheet with these branches ticked.
     Delete { selected: Vec<String> },
+    /// The Stash dialog (`more` popover's "Stash…").
+    Stash,
 }
 
 /// The Create branch sheet's fields and what is going on.
@@ -159,12 +161,16 @@ pub struct BranchDialogs {
     checkout: Option<crate::checkout_dialog::CheckoutState>,
     rename: Option<crate::rename_dialog::RenameState>,
     delete: Option<crate::delete_branch_dialog::DeleteState>,
+    stash: Option<crate::stash_dialog::StashDialogState>,
 }
 
 impl BranchDialogs {
     /// Opens the dialog `request` names; its fields start as the original's do.
     pub fn open(&mut self, request: Request) {
         match request {
+            Request::Stash => {
+                self.stash = Some(crate::stash_dialog::StashDialogState::new());
+            }
             Request::Rename { branch } => {
                 self.rename = Some(crate::rename_dialog::RenameState::new(branch));
             }
@@ -192,7 +198,11 @@ impl BranchDialogs {
 
     /// Whether a dialog of this file is open.
     pub fn is_open(&self) -> bool {
-        self.create.is_some() || self.checkout.is_some() || self.rename.is_some() || self.delete.is_some()
+        self.create.is_some()
+            || self.checkout.is_some()
+            || self.rename.is_some()
+            || self.delete.is_some()
+            || self.stash.is_some()
     }
 }
 
@@ -208,6 +218,7 @@ pub fn show(
     crate::checkout_dialog::show(ctx, view, session, &mut state.checkout, out);
     crate::rename_dialog::show(ctx, view, session, &mut state.rename, out);
     crate::delete_branch_dialog::show(ctx, view, session, &mut state.delete, confirm, out);
+    crate::stash_dialog::show(ctx, view, session, &mut state.stash, confirm, out);
     let Some(mut create) = state.create.take() else {
         return;
     };

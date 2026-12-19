@@ -189,6 +189,8 @@ pub enum LeftAsk {
     Push,
     /// "Filtered branches" with this ref as the filter.
     Filter(String),
+    /// "Drop stash…": the window asks first (it owns the question) and then drops this stash.
+    DropStash(String),
 }
 
 /// Roots and folders open and close; they are not selected (`selectable: false` in the original). Empty-section rows are not
@@ -336,12 +338,44 @@ fn apply_pick(
         Pick::Push => state.asks.push(LeftAsk::Push),
         Pick::Filter(name) => state.asks.push(LeftAsk::Filter(name)),
         Pick::Copy(text) => ctx.copy_text(text),
+        Pick::StashApply(name) => out.push(stash_intent(
+            session,
+            "stash.apply",
+            serde_json::json!({ "name": name }),
+        )),
+        Pick::StashPop(name) => out.push(stash_intent(
+            session,
+            "stash.pop",
+            serde_json::json!({ "name": name }),
+        )),
+        Pick::StashDrop(name) => state.asks.push(LeftAsk::DropStash(name)),
+        // `stashSave({ untracked: true })` and `stashSave({ stagedOnly: true })`.
+        Pick::StashChanges => out.push(stash_intent(
+            session,
+            "stash.save",
+            serde_json::json!({ "untracked": true }),
+        )),
+        Pick::StashStaged => out.push(stash_intent(
+            session,
+            "stash.save",
+            serde_json::json!({ "stagedOnly": true }),
+        )),
+        Pick::StashManage => state.asks.push(LeftAsk::Dialog(Request::Stash)),
         Pick::FetchCheckout(branch) => state.asks.push(LeftAsk::Dialog(Request::Checkout(
             crate::checkout_dialog::Opening {
                 branch,
                 source: crate::checkout_dialog::Source::Remote,
             },
         ))),
+    }
+}
+
+/// A stash command on the open repository.
+fn stash_intent(session: SessionId, id: &str, params: serde_json::Value) -> Intent {
+    Intent::Run {
+        id: id.to_owned(),
+        params,
+        repo: Some(session.0),
     }
 }
 

@@ -26,6 +26,7 @@ gx-hotkeys-model = { path = "../../libs/hotkeys-model" }
 gx-feature-status = { path = "../../features/domain/status" }
 gx-feature-revisions = { path = "../../features/domain/revisions" }
 gx-feature-refs = { path = "../../features/domain/refs" }
+gx-feature-stash = { path = "../../features/domain/stash" }
 gx-feature-files = { path = "../../features/domain/files" }
 gx-feature-commit = { path = "../../features/domain/commit" }
 gx-feature-ui-prefs = { path = "../../features/core/ui-prefs" }

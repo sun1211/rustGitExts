@@ -45,6 +45,8 @@ pub enum Asking {
     Amend,
     /// Deleting branches HEAD does not reach (`confirmations.deleteUnmergedBranch`).
     DeleteUnmergedBranch,
+    /// Dropping a stash (`confirmations.dropStash`).
+    DropStash,
     /// A question no setting turns off ("Undo the last commit?").
     Always,
 }
@@ -56,6 +58,7 @@ impl Asking {
             Self::ResetHard => confirmations.reset_hard,
             Self::Amend => confirmations.amend,
             Self::DeleteUnmergedBranch => confirmations.delete_unmerged_branch,
+            Self::DropStash => confirmations.drop_stash,
             Self::Always => true,
         }
     }

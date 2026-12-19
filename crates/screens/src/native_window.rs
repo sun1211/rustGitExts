@@ -59,6 +59,29 @@ fn take_left_asks(state: &mut BrowseState, view: &ReadView<'_>, session: Session
             crate::left_panel::LeftAsk::Push => {
                 crate::push_dialog::open(&mut state.toolbar.push, view, session)
             }
+            crate::left_panel::LeftAsk::DropStash(name) => {
+                // `stashDrop`: asks unless the setting is off, then drops (core refuses a drop that was not confirmed).
+                let (question, message) = crate::stash_dialog::drop_question(&name);
+                let drop = Intent::Run {
+                    id: "stash.drop".to_owned(),
+                    params: crate::stash_dialog::name_params(&name, true),
+                    repo: Some(session.0),
+                };
+                if crate::confirm_dialog::is_asked(view, crate::confirm_dialog::Asking::DropStash) {
+                    state.toolbar.confirm.ask(crate::confirm_dialog::Confirmation {
+                        question,
+                        message,
+                        ok_label: "Drop Stash".to_owned(),
+                        cancel_label: "Cancel".to_owned(),
+                        danger: true,
+                        asking: crate::confirm_dialog::Asking::Always,
+                        on_ok: vec![drop],
+                        token: None,
+                    });
+                } else {
+                    out.push(drop);
+                }
+            }
             crate::left_panel::LeftAsk::Filter(name) => {
                 // "Filter for selected": the grid shows the history of that ref only.
                 state.toolbar.filter.branches = crate::browse_filter::Branches::Filtered;

@@ -1,11 +1,12 @@
 //! The left panel's context menus (spec: `browse/left-panel/repo-objects-tree.tsx` `buildNodeMenu`, `buildRootMenu`): a right click on a
 //! node opens a menu for its kind. A local branch offers Checkout (not for the current one), Create branch…, Rename…, Delete… (not for
 //! the current one), Push…, Filter for selected and Copy to clipboard; a remote branch Fetch & checkout…, Filter and Copy; the
-//! "Branches" header Create branch… and Delete branches….
+//! "Branches" header Create branch… and Delete branches…; a stash Apply stash, Pop stash and Drop stash… (which asks); the "Stashes"
+//! header Stash changes, Stash staged changes and Manage stashes… (the Stash dialog).
 //!
 //! Left out because what they open is not built yet (they are listed in `parity/STATUS.md`): Merge into current branch…, Rebase current
 //! branch on…, Reset current branch to here… (P7), "Delete remote branch…", the tag menu's Checkout (detached HEAD)… and Delete tag…,
-//! and the menus of stashes, remotes, worktrees and submodules.
+//! and the menus of remotes, worktrees and submodules.
 
 use gx_ui_kit::widgets::popover_menu::{Entry, Lead, Row};
 
@@ -25,9 +26,18 @@ pub enum Pick {
     Copy(String),
     /// The Checkout sheet on the remote branches with this one typed.
     FetchCheckout(String),
+    /// `stash.apply` / `stash.pop` of the stash; Drop asks first.
+    StashApply(String),
+    StashPop(String),
+    StashDrop(String),
+    /// "Stash changes" (untracked files too) and "Stash staged changes".
+    StashChanges,
+    StashStaged,
+    /// "Manage stashes…": the Stash dialog.
+    StashManage,
 }
 
-/// The rows of the menu of node `id` (`branch:main`, `remote-branch:origin/main`, `tag:v1`, `root:branches`), in the original's order;
+/// The rows of the menu of node `id` (`branch:main`, `remote-branch:origin/main`, `stash:stash@{0}`, `root:branches`), in the original's order;
 /// `current` is the checked-out branch.
 pub fn entries(id: &str, current: Option<&str>) -> Vec<Entry> {
     let name = id.split_once(':').map_or("", |(_, name)| name);
@@ -66,6 +76,15 @@ pub fn entries(id: &str, current: Option<&str>) -> Vec<Entry> {
     } else if id == "root:branches" {
         rows.push(row("create", "Create branch…", Lead::Icon("branch-create")));
         rows.push(row("delete", "Delete branches…", Lead::Check(false)));
+    } else if id.starts_with("stash:") {
+        rows.push(row("apply", "Apply stash", Lead::Check(false)));
+        rows.push(row("pop", "Pop stash", Lead::Check(false)));
+        // The original's "BranchDelete" glyph is not in the icon set: the slot stays empty.
+        rows.push(row("drop", "Drop stash…", Lead::Check(false)));
+    } else if id == "root:stashes" {
+        rows.push(row("stash", "Stash changes", Lead::Icon("stash")));
+        rows.push(row("stash-staged", "Stash staged changes", Lead::Check(false)));
+        rows.push(row("manage", "Manage stashes…", Lead::Check(false)));
     }
     rows
 }
@@ -74,6 +93,8 @@ pub fn entries(id: &str, current: Option<&str>) -> Vec<Entry> {
 pub fn pick(node: &str, row: &str) -> Option<Pick> {
     let on_branch = node.starts_with("branch:");
     let on_header = node == "root:branches";
+    let on_stash = node.starts_with("stash:");
+    let on_stashes = node == "root:stashes";
     // A header names no ref ("branches" is its title, not a branch).
     let name = if on_header {
         String::new()
@@ -90,6 +111,12 @@ pub fn pick(node: &str, row: &str) -> Option<Pick> {
         "filter" if on_branch || node.starts_with("remote-branch:") => Some(Pick::Filter(name)),
         "copy" if on_branch || node.starts_with("remote-branch:") => Some(Pick::Copy(name)),
         "fetch-checkout" if node.starts_with("remote-branch:") => Some(Pick::FetchCheckout(name)),
+        "apply" if on_stash => Some(Pick::StashApply(name)),
+        "pop" if on_stash => Some(Pick::StashPop(name)),
+        "drop" if on_stash => Some(Pick::StashDrop(name)),
+        "stash" if on_stashes => Some(Pick::StashChanges),
+        "stash-staged" if on_stashes => Some(Pick::StashStaged),
+        "manage" if on_stashes => Some(Pick::StashManage),
         _ => None,
     }
 }
@@ -175,6 +202,35 @@ mod tests {
             "no menu for what is not built"
         );
         assert!(entries("folder:feature", None).is_empty());
+    }
+
+    /// `buildNodeMenu` for a stash: Apply, Pop and Drop (which asks); the header's menu stashes, stashes what is staged, or manages.
+    #[test]
+    fn a_stash_menu_applies_pops_and_drops_and_the_header_stashes_or_manages() {
+        assert_eq!(
+            labels(&entries("stash:stash@{1}", None)),
+            ["Apply stash", "Pop stash", "Drop stash…"]
+        );
+        assert_eq!(
+            labels(&entries("root:stashes", None)),
+            ["Stash changes", "Stash staged changes", "Manage stashes…"]
+        );
+        assert_eq!(
+            pick("stash:stash@{1}", "apply"),
+            Some(Pick::StashApply("stash@{1}".into()))
+        );
+        assert_eq!(
+            pick("stash:stash@{1}", "pop"),
+            Some(Pick::StashPop("stash@{1}".into()))
+        );
+        assert_eq!(
+            pick("stash:stash@{1}", "drop"),
+            Some(Pick::StashDrop("stash@{1}".into()))
+        );
+        assert_eq!(pick("root:stashes", "stash"), Some(Pick::StashChanges));
+        assert_eq!(pick("root:stashes", "stash-staged"), Some(Pick::StashStaged));
+        assert_eq!(pick("root:stashes", "manage"), Some(Pick::StashManage));
+        assert_eq!(pick("stash:stash@{1}", "manage"), None, "a row of the other menu");
     }
 
     #[test]

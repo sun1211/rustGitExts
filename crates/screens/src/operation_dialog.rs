@@ -195,17 +195,7 @@ pub fn error_box(ui: &mut Ui, top_left: Pos2, width: f32, message: Option<&str>)
         return 0.0;
     };
     let d = Design::of(ui.ctx().style().visuals.dark_mode);
-    let text_width = width - 2.0 * ERROR_PAD.x - 2.0;
-    let galley = lay_out(
-        ui,
-        message,
-        FontId::new(ERROR_FONT, weight_family(400)),
-        d.danger,
-        0.0,
-        ERROR_LINE,
-        text_width,
-    );
-    let height = (galley.size().y + 2.0 * ERROR_PAD.y + 2.0).min(ERROR_MAX_HEIGHT);
+    let (galley, height) = error_layout(ui, width, message);
     let rect = Rect::from_min_size(
         Pos2::new(top_left.x, top_left.y + ERROR_MARGIN),
         Vec2::new(width, height),
@@ -229,6 +219,27 @@ pub fn error_box(ui: &mut Ui, top_left: Pos2, width: f32, message: Option<&str>)
     tag(ui.ctx(), &node, Some("dialog-error"));
     name(ui.ctx(), &node, message);
     ERROR_MARGIN + height
+}
+
+/// How the words lay out in the box and how high the box is (its margin not counted).
+fn error_layout(ui: &Ui, width: f32, message: &str) -> (std::sync::Arc<egui::Galley>, f32) {
+    let d = Design::of(ui.ctx().style().visuals.dark_mode);
+    let galley = lay_out(
+        ui,
+        message,
+        FontId::new(ERROR_FONT, weight_family(400)),
+        d.danger,
+        0.0,
+        ERROR_LINE,
+        width - 2.0 * ERROR_PAD.x - 2.0,
+    );
+    let height = (galley.size().y + 2.0 * ERROR_PAD.y + 2.0).min(ERROR_MAX_HEIGHT);
+    (galley, height)
+}
+
+/// What [`error_box`] takes (its margin included) for `message`, 0 when there is none: a dialog that must keep its own size reserves it.
+pub fn error_height(ui: &Ui, width: f32, message: Option<&str>) -> f32 {
+    message.map_or(0.0, |m| ERROR_MARGIN + error_layout(ui, width, m).1)
 }
 
 /// `colour` over the window at `alpha`: the tint behind a message (`--gitext-danger-subtle` is the danger colour at a low strength).

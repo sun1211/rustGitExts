@@ -24,7 +24,7 @@ use crate::Intent;
 pub const LIST_WIDTH: f32 = 280.0;
 /// The viewer's toolbar: 8 px padding around 32 px buttons, a 1 px rule under it.
 pub(crate) const TOOLBAR_HEIGHT: f32 = 48.0;
-const TOOLBAR_PAD: f32 = 8.0;
+pub(crate) const TOOLBAR_PAD: f32 = 8.0;
 /// A changed-files list's filter: the hint's ink starts 29 px in (pictures 005 and 020), two pixels before the left panel's field.
 const FILTER_EDIT: EditBox = EditBox {
     left: 28.0,
@@ -70,10 +70,29 @@ impl Default for DiffState {
 }
 
 /// One row of the file list.
-struct Entry {
-    name: String,
-    status: FileStatus,
+pub(crate) struct Entry {
+    pub(crate) name: String,
+    pub(crate) status: FileStatus,
 }
+
+/// The test ids (and the egui salt) of one changed-files list: the Diff tab's and the Stash dialog's lists are the same component, and a
+/// test must be able to tell them apart while the dialog is open over the tab.
+pub(crate) struct ListIds {
+    pub(crate) list: &'static str,
+    pub(crate) tree: &'static str,
+    pub(crate) filter: &'static str,
+    pub(crate) row: &'static str,
+    pub(crate) salt: &'static str,
+}
+
+/// The Diff tab's list.
+const DIFF_LIST: ListIds = ListIds {
+    list: "diff-file-list",
+    tree: "diff-file-list-tree",
+    filter: "diff-file-filter",
+    row: "diff-file-row",
+    salt: "diff-filter",
+};
 
 /// The changed files of the selection and the commit (or `None`) their diffs are read from.
 fn changed_files(view: &ReadView<'_>, session: SessionId, primary: &Primary) -> (Vec<Entry>, Option<String>) {
@@ -143,7 +162,7 @@ pub fn diff_tab(
         }
     }
     // 2. The list on the left, the viewer on the right.
-    file_list(ui, &d, list, &entries, state);
+    file_list(ui, &d, list, &entries, "No file changes.", state, &DIFF_LIST);
     file_viewer(ui, view, session, &d, viewer, commit.as_deref(), state, out);
 }
 
@@ -157,27 +176,28 @@ fn read_request(session: SessionId, request: serde_json::Value) -> Intent {
 }
 
 /// The list: group-by button, filter field, and the rows (or "No file changes.").
-fn file_list(ui: &mut Ui, d: &Design, list: Rect, entries: &[Entry], state: &mut DiffState) {
-    let node = ui.interact(list, ui.id().with("diff-file-list"), Sense::hover());
-    tag(ui.ctx(), &node, Some("diff-file-list"));
+pub(crate) fn file_list(
+    ui: &mut Ui,
+    d: &Design,
+    list: Rect,
+    entries: &[Entry],
+    empty: &str,
+    state: &mut DiffState,
+    ids: &ListIds,
+) {
+    let node = ui.interact(list, ui.id().with(ids.list), Sense::hover());
+    tag(ui.ctx(), &node, Some(ids.list));
     // 1. The group-by button and the filter field.
-    let (filter_bottom, _group_by) = list_head(
-        ui,
-        list,
-        &mut state.filter,
-        "diff-filter",
-        "diff-file-filter",
-        false,
-    );
+    let (filter_bottom, _group_by) = list_head(ui, list, &mut state.filter, ids.salt, ids.filter, false);
     // 2. The tree area under the filter, 8 px below it.
     let area = Rect::from_min_max(Pos2::new(list.min.x, filter_bottom + 8.0), list.max);
-    let tree = ui.interact(area, ui.id().with("diff-file-list-tree"), Sense::hover());
-    tag(ui.ctx(), &tree, Some("diff-file-list-tree"));
+    let tree = ui.interact(area, ui.id().with(ids.tree), Sense::hover());
+    tag(ui.ctx(), &tree, Some(ids.tree));
     let names: Vec<&str> = entries.iter().map(|e| e.name.as_str()).collect();
     let shown = filter_names(&names, &state.filter);
     if shown.is_empty() {
         let text = if entries.is_empty() {
-            "No file changes."
+            empty
         } else {
             "No files match the filter."
         };
@@ -201,7 +221,7 @@ fn file_list(ui: &mut Ui, d: &Design, list: Rect, entries: &[Entry], state: &mut
         shown.len(),
         |ui, range| {
             for position in range {
-                file_row(ui, d, area, &entries[shown[position]], position, state);
+                file_row(ui, d, area, &entries[shown[position]], position, state, ids.row);
             }
         },
     );
@@ -267,7 +287,15 @@ pub(crate) fn list_head(
 }
 
 /// One file row: status icon, name, folder, letter pill; a click selects the file.
-fn file_row(ui: &mut Ui, d: &Design, area: Rect, entry: &Entry, position: usize, state: &mut DiffState) {
+fn file_row(
+    ui: &mut Ui,
+    d: &Design,
+    area: Rect,
+    entry: &Entry,
+    position: usize,
+    state: &mut DiffState,
+    row_id: &str,
+) {
     let (rect, response) = ui.allocate_exact_size(Vec2::new(area.width(), ROW_HEIGHT), Sense::click());
     let selected = state.selected.as_deref() == Some(entry.name.as_str());
     // 1. Selection or hover background, inset by the list's 8 px padding.
@@ -299,7 +327,7 @@ fn file_row(ui: &mut Ui, d: &Design, area: Rect, entry: &Entry, position: usize,
     // 3. The status letter in a 16 px pill on the right.
     pill_letter(ui, d, Pos2::new(inset.max.x - 8.0, cy), entry.status);
     name(ui.ctx(), &response, &entry.name);
-    tag(ui.ctx(), &response, Some("diff-file-row"));
+    tag(ui.ctx(), &response, Some(row_id));
     let _ = position;
     if response.clicked() {
         state.selected = Some(entry.name.clone());

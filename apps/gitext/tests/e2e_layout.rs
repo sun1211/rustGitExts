@@ -7290,3 +7290,472 @@ fn p6_04_03_branch_menus_rename_and_delete() {
         .unwrap();
     app.quit().unwrap();
 }
+
+/// Opens the Stash dialog from the toolbar's "more" menu and waits until its sheet drew.
+fn open_stash(app: &mut App) {
+    app.click_id("toolbar-more").unwrap();
+    app.wait_for_id("more-menu").unwrap();
+    app.click_id("more-menu-stash").unwrap();
+    app.wait_for_id("stash-dialog").unwrap();
+    app.wait_for("the sheet's tabs drew", |n| {
+        !absent(n, "stash-tab-stashes") && !absent(n, "stash-tab-new")
+    })
+    .unwrap();
+}
+
+/// The numbers of `git stash list` as lines.
+fn stash_list(repo: &TempRepo) -> Vec<String> {
+    repo.git(&["stash", "list"])
+        .unwrap()
+        .lines()
+        .map(str::to_owned)
+        .collect()
+}
+
+/// P6-05 (spec `stash-patch-dialogs.tsx` `StashDialog`, e2e `revision-dialogs` "Stash dialog"): the dialog opens from "Stash…" in the
+/// more menu as a 960 x 620 sheet; the "Stashes" tab lists the stashes (the newest is chosen), the files of the chosen one as git says
+/// them and the patch of the file pressed; Apply keeps the stash, Pop removes it, Drop asks first (No keeps it, Yes drops it).
+#[test]
+fn p6_05_01_stashes_are_listed_previewed_applied_popped_and_dropped() {
+    let data = temp_dir("layout-stash-list").unwrap();
+    let (repo, _remote) = TempRepo::demo().unwrap();
+    // 1. The demo's own changes go into a second stash, so the tree is clean and two stashes exist: `stash@{0}` "to apply" holds
+    //    `src/app.ts` (and `notes.txt`, untracked, in its third parent), `stash@{1}` is the demo's "WIP on app".
+    //    The file gets one more line first, so this stash's patch differs from the demo stash's (the two are told apart by it below).
+    //    A second tracked file changes too, so the list of this stash's files is longer than the demo stash's.
+    repo.write("src/app.ts", "export const a = 3;\nexport const b = 4;\n")
+        .unwrap();
+    let tracked = repo.git(&["ls-files"]).unwrap();
+    let other = tracked.lines().find(|f| *f != "src/app.ts").unwrap().to_owned();
+    repo.write(&other, "changed for the stash\n").unwrap();
+    repo.git(&["stash", "push", "-u", "-m", "to apply"]).unwrap();
+    assert_eq!(repo.git(&["status", "--porcelain"]).unwrap(), "", "a clean tree");
+    let before = stash_list(&repo);
+    assert_eq!(before.len(), 2, "{before:?}");
+    let mut app = launch(&data);
+    open_demo_with_refs(&mut app, &repo);
+    open_stash(&mut app);
+    // 2. The sheet is 960 x 620 and lists both stashes as "stash@{n}: message".
+    let (nodes, _, _) = app.inspect().unwrap();
+    let sheet = rect_in(&nodes, "stash-dialog");
+    assert!(
+        (sheet[2] - 960.0).abs() < 1.5 && (sheet[3] - 620.0).abs() < 1.5,
+        "960 x 620: {sheet:?}"
+    );
+    app.wait_for("both stashes listed", |n| {
+        n.iter().filter(|x| x.id.starts_with("stash-item:")).count() == 2
+    })
+    .unwrap();
+    let mut items: Vec<String> = app
+        .inspect()
+        .unwrap()
+        .0
+        .iter()
+        .filter(|x| x.id.starts_with("stash-item:"))
+        .filter_map(|x| x.label.clone())
+        .collect();
+    items.sort();
+    assert_eq!(
+        items,
+        ["stash@{0}: On main: to apply", "stash@{1}: On main: WIP on app"]
+    );
+    // 3. The newest stash's files, as git lists them; a press on one shows its patch with git's own counts.
+    let want_files = repo.git(&["stash", "show", "--name-only", "stash@{0}"]).unwrap();
+    let want_files: Vec<&str> = want_files.lines().collect();
+    app.wait_for("the files of stash@{0}", |n| {
+        n.iter().filter(|x| x.id == "stash-file-row").count() == want_files.len()
+    })
+    .unwrap();
+    let mut shown = app.labels_of_all("stash-file-row").unwrap();
+    shown.sort();
+    assert_eq!(shown, want_files, "the files of the newest stash");
+    assert!(
+        absent(&app.inspect().unwrap().0, "stash-patch"),
+        "no patch before a file is pressed"
+    );
+    let path = want_files[0];
+    let numstat = repo
+        .git(&["diff", "--numstat", "stash@{0}^", "stash@{0}", "--", path])
+        .unwrap();
+    let mut counts = numstat.split_whitespace();
+    let (added, removed) = (counts.next().unwrap(), counts.next().unwrap());
+    let want = format!("Changes of {path}: +{added} -{removed}");
+    app.click_id_with_label("stash-file-row", path).unwrap();
+    app.wait_for("the patch", |n| {
+        n.iter()
+            .any(|x| x.id == "stash-patch" && x.label.as_deref() == Some(want.as_str()))
+    })
+    .unwrap();
+    // 4. Choosing the other stash shows its files, not the first one's.
+    let older = repo.git(&["stash", "show", "--name-only", "stash@{1}"]).unwrap();
+    let older: Vec<&str> = older.lines().collect();
+    app.click_id_with_label("stash-item:stash@{1}", "stash@{1}: On main: WIP on app")
+        .unwrap();
+    app.wait_for("the files of stash@{1}", |n| {
+        let rows: Vec<_> = n
+            .iter()
+            .filter(|x| x.id == "stash-file-row")
+            .filter_map(|x| x.label.clone())
+            .collect();
+        rows.len() == older.len() && older.iter().all(|f| rows.iter().any(|r| r == f))
+    })
+    .unwrap();
+    assert!(
+        absent(&app.inspect().unwrap().0, "stash-patch"),
+        "the file chosen before is not chosen in the other stash"
+    );
+    // 5. Apply stash@{0}: the changes are back in the tree and the stash stays.
+    app.click_id_with_label("stash-item:stash@{0}", "stash@{0}: On main: to apply")
+        .unwrap();
+    app.click_id("stash-apply").unwrap();
+    wait_for_git(&repo, &["status", "--porcelain"], |out| {
+        out.contains("src/app.ts")
+    });
+    assert_eq!(stash_list(&repo), before, "Apply keeps the stash");
+    // 6. Pop the same stash after cleaning the tree again: it applies and goes.
+    repo.git(&["checkout", "-q", "--", "."]).unwrap();
+    repo.git(&["clean", "-fdq"]).unwrap();
+    app.click_id("stash-pop").unwrap();
+    wait_for_git(&repo, &["stash", "list"], |out| out.lines().count() == 1);
+    assert!(
+        repo.git(&["status", "--porcelain"])
+            .unwrap()
+            .contains("src/app.ts"),
+        "Pop applied it"
+    );
+    assert_eq!(
+        stash_list(&repo)[0],
+        "stash@{0}: On main: WIP on app",
+        "only the demo's stash is left"
+    );
+    // 6b. The demo's stash is now `stash@{0}`, the name the popped one had: the files and the patch shown are its own, not the old ones.
+    let rest = repo
+        .git(&["diff", "--numstat", "stash@{0}^", "stash@{0}"])
+        .unwrap();
+    let rest: Vec<&str> = rest.lines().collect();
+    let (rest_path, rest_counts) = {
+        let mut cells = rest[0].split_whitespace();
+        let (a, r, p) = (
+            cells.next().unwrap(),
+            cells.next().unwrap(),
+            cells.next().unwrap(),
+        );
+        (p.to_owned(), format!("Changes of {p}: +{a} -{r}"))
+    };
+    assert_ne!(
+        rest_counts, want,
+        "the two stashes must differ for this check to tell them apart"
+    );
+    app.wait_for("the demo stash's files", |n| {
+        n.iter().filter(|x| x.id == "stash-file-row").count() == rest.len()
+    })
+    .unwrap();
+    app.click_id_with_label("stash-file-row", &rest_path).unwrap();
+    app.wait_for("its patch", |n| {
+        n.iter()
+            .any(|x| x.id == "stash-patch" && x.label.as_deref() == Some(rest_counts.as_str()))
+    })
+    .unwrap();
+    // 7. Drop asks first: No keeps it; Yes drops it for good.
+    app.wait_for("one stash listed", |n| {
+        n.iter().filter(|x| x.id.starts_with("stash-item:")).count() == 1
+    })
+    .unwrap();
+    app.click_id("stash-drop").unwrap();
+    app.wait_for_id("confirm-dialog").unwrap();
+    assert_eq!(only_label(&mut app, "confirm-question"), "Drop stash@{0}?");
+    assert_eq!(
+        only_label(&mut app, "confirm-message"),
+        "The stashed changes will be lost. This cannot be undone."
+    );
+    app.key("Escape", false, false, false).unwrap();
+    app.wait_for("the question closed", |n| absent(n, "confirm-dialog"))
+        .unwrap();
+    app.wait_idle().unwrap();
+    assert_eq!(stash_list(&repo).len(), 1, "No drops nothing");
+    assert!(
+        !absent(&app.inspect().unwrap().0, "stash-dialog"),
+        "the dialog stays"
+    );
+    app.click_id("stash-drop").unwrap();
+    app.wait_for_id("confirm-dialog").unwrap();
+    app.click_id_with_label("dialog-ok", "Drop Stash").unwrap();
+    wait_for_git(&repo, &["stash", "list"], |out| out.is_empty());
+    app.wait_for("the list is empty", |n| absent(n, "stash-item:stash@{0}"))
+        .unwrap();
+    assert!(app.quit().unwrap());
+}
+
+/// Waits (up to 15 s) until the output of `git <args>` satisfies `ok`.
+fn wait_for_git(repo: &TempRepo, args: &[&str], ok: impl Fn(&str) -> bool) {
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(15);
+    loop {
+        let out = repo.git(args).unwrap();
+        if ok(&out) {
+            return;
+        }
+        assert!(
+            std::time::Instant::now() < until,
+            "git {args:?} stayed at {out:?}"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+}
+
+/// P6-05 (spec `StashDialog` `stashAll`, e2e `revision-dialogs` "Stash dialog"): the "Stash changes" tab lists the working tree's files;
+/// "Stash all changes" with a message and "Include untracked files" (on by default) saves everything, the untracked file in the stash's
+/// third parent, clears the message and shows the stashes; "Stash selected changes" saves only the ticked files and with none ticked
+/// says "Select the files to stash first." and saves nothing; "Keep index" leaves the staged change staged.
+#[test]
+fn p6_05_02_changes_are_stashed_all_or_ticked_with_a_message_and_the_index_kept() {
+    let data = temp_dir("layout-stash-save").unwrap();
+    let (repo, _remote) = TempRepo::demo().unwrap();
+    // The demo's own stash is the one stash at the start; its dirty tree is `src/app.ts` (unstaged) and `notes.txt` (untracked).
+    let mut app = launch(&data);
+    open_demo_with_refs(&mut app, &repo);
+    open_stash(&mut app);
+    app.click_id("stash-tab-new").unwrap();
+    app.wait_for("the changed files", |n| {
+        !absent(n, "stash-changed-choice:src/app.ts") && !absent(n, "stash-changed-choice:notes.txt")
+    })
+    .unwrap();
+    // 1. All changes with a message: both files go, the untracked one into the third parent; the tab goes back to the stashes.
+    app.type_into("stash-new-message", "  my stash message ").unwrap();
+    app.click_id("stash-all").unwrap();
+    wait_for_git(&repo, &["stash", "list"], |out| out.contains("my stash message"));
+    assert_eq!(
+        repo.git(&["status", "--porcelain"]).unwrap(),
+        "",
+        "everything was stashed, the untracked file too"
+    );
+    assert_eq!(
+        stash_list(&repo)[0],
+        "stash@{0}: On main: my stash message",
+        "the message was trimmed"
+    );
+    assert!(
+        repo.git(&["show", "--name-only", "--format=", "stash@{0}^3"])
+            .unwrap()
+            .contains("notes.txt"),
+        "the untracked file lives in the third parent"
+    );
+    app.wait_for("back on the stashes with the new one first", |n| {
+        n.iter().any(|x| {
+            x.id == "stash-item:stash@{0}"
+                && x.label.as_deref() == Some("stash@{0}: On main: my stash message")
+        })
+    })
+    .unwrap();
+    // 2. The message was cleared (the box is empty again).
+    app.click_id("stash-tab-new").unwrap();
+    app.wait_for("the box is empty", |n| {
+        n.iter()
+            .any(|x| x.id == "stash-new-message" && x.label.as_deref().unwrap_or("").is_empty())
+    })
+    .unwrap();
+    // 3. Two new staged files, made outside the app: the dialog reads the tree when it opens, so it is closed and opened again. Only
+    //    the ticked one is stashed, the other stays staged.
+    app.click_id("dialog-ok").unwrap();
+    app.wait_for("closed", |n| absent(n, "stash-dialog")).unwrap();
+    repo.write("sel-a.txt", "a\n").unwrap();
+    repo.write("sel-b.txt", "b\n").unwrap();
+    repo.git(&["add", "sel-a.txt", "sel-b.txt"]).unwrap();
+    open_stash(&mut app);
+    app.click_id("stash-tab-new").unwrap();
+    app.wait_for("the new files listed", |n| {
+        !absent(n, "stash-changed-choice:sel-a.txt") && !absent(n, "stash-changed-choice:sel-b.txt")
+    })
+    .unwrap();
+    let count = stash_list(&repo).len();
+    // 3a. Nothing ticked: the sentence, and no new stash.
+    app.click_id("stash-selected").unwrap();
+    app.wait_for("the sentence", |n| !absent(n, "dialog-error"))
+        .unwrap();
+    assert_eq!(
+        only_label(&mut app, "dialog-error"),
+        "Select the files to stash first."
+    );
+    assert_eq!(stash_list(&repo).len(), count, "nothing was stashed");
+    // 3b. One ticked: it is stashed alone; the sentence goes.
+    app.click_id("stash-changed-choice:sel-a.txt").unwrap();
+    app.click_id("stash-selected").unwrap();
+    wait_for_git(&repo, &["stash", "list"], |out| out.lines().count() == count + 1);
+    assert_eq!(
+        repo.git(&["status", "--porcelain"]).unwrap(),
+        "A  sel-b.txt",
+        "sel-a.txt was stashed, sel-b.txt stays staged"
+    );
+    app.wait_for("the sentence is gone", |n| absent(n, "dialog-error"))
+        .unwrap();
+    // 4. Keep index: the staged file is stashed and stays staged.
+    app.click_id("stash-tab-new").unwrap_or(());
+    app.wait_for("the new tab", |n| !absent(n, "stash-keep-index"))
+        .unwrap();
+    app.click_id("stash-keep-index").unwrap();
+    app.click_id("stash-all").unwrap();
+    wait_for_git(&repo, &["stash", "list"], |out| out.lines().count() == count + 2);
+    wait_for_git(&repo, &["diff", "--cached", "--name-only"], |out| {
+        out == "sel-b.txt"
+    });
+    assert!(app.quit().unwrap());
+}
+
+/// P6-05 (spec `usePersistedState("stash.listWidth", 260)`, `("stash.keepIndex", false)`, `("stash.includeUntracked", true)`, the
+/// `SplitContainer minFirst={180} minSecond={260}`): the splitter between the stash list and the viewer drags and moves with the arrow
+/// keys within its limits, and the width and the two boxes are remembered: after a restart on the same data folder the list has the
+/// width it was left with and the boxes act as they were left (shown by what git stashes).
+#[test]
+fn p6_05_03_the_split_and_the_two_boxes_are_remembered() {
+    let data = temp_dir("layout-stash-memory").unwrap();
+    let (repo, _remote) = TempRepo::demo().unwrap();
+    let list_width = |app: &mut App| rect_in(&app.inspect().unwrap().0, "stash-list")[2];
+    let mut app = launch(&data);
+    open_demo_with_refs(&mut app, &repo);
+    open_stash(&mut app);
+    // 1. Before anything was remembered the list column is 260 px (4 px padding on each side of the list).
+    assert_eq!(list_width(&mut app), 260.0 - 8.0);
+    // 2. The pointer: the line is 260.5 px in; +100 puts the middle of the 5 px splitter at 360.5, the width is 358.
+    app.drag_id("stash-split", 100.0, 0.0).unwrap();
+    assert_eq!(list_width(&mut app), 358.0 - 8.0);
+    // 3. The limits: the list keeps 180 px, the viewer 260 px and the splitter 5.
+    app.drag_id("stash-split", -1000.0, 0.0).unwrap();
+    assert_eq!(list_width(&mut app), 180.0 - 8.0);
+    app.drag_id("stash-split", 3000.0, 0.0).unwrap();
+    assert_eq!(list_width(&mut app), (918.0 - 260.0 - 5.0) - 8.0);
+    app.drag_id("stash-split", -295.0, 0.0).unwrap();
+    let dragged = list_width(&mut app);
+    // 4. The keyboard: Tab reaches the splitter, each arrow key moves it 16 px (Right grows the list).
+    let mut tabs = 0;
+    while !app
+        .inspect()
+        .unwrap()
+        .0
+        .iter()
+        .any(|n| n.id == "stash-split" && n.focused)
+    {
+        assert!(tabs < 80, "Tab never reached the splitter");
+        app.key("Tab", false, false, false).unwrap();
+        tabs += 1;
+    }
+    app.key("ArrowRight", false, false, false).unwrap();
+    assert_eq!(list_width(&mut app), dragged + 16.0);
+    app.key("ArrowLeft", false, false, false).unwrap();
+    app.key("ArrowLeft", false, false, false).unwrap();
+    let width = list_width(&mut app);
+    assert_eq!(width, dragged - 16.0);
+    // 5. The boxes: "Keep index" on, "Include untracked files" off.
+    app.click_id("stash-tab-new").unwrap();
+    app.wait_for("the boxes", |n| {
+        !absent(n, "stash-keep-index") && !absent(n, "stash-untracked")
+    })
+    .unwrap();
+    app.click_id("stash-keep-index").unwrap();
+    app.click_id("stash-untracked").unwrap();
+    app.wait_idle().unwrap();
+    assert!(app.quit().unwrap());
+    // 6. Started again on the same data folder, with `src/app.ts` staged: the list has the width it was left with, and "Stash all
+    //    changes" keeps the index and leaves the untracked file: git is the witness for both boxes.
+    repo.git(&["add", "src/app.ts"]).unwrap();
+    let mut app = launch(&data);
+    open_demo_with_refs(&mut app, &repo);
+    open_stash(&mut app);
+    assert_eq!(list_width(&mut app), width, "the remembered width");
+    app.click_id("stash-tab-new").unwrap();
+    app.wait_for("the changed files", |n| {
+        !absent(n, "stash-changed-choice:src/app.ts")
+    })
+    .unwrap();
+    let count = stash_list(&repo).len();
+    app.click_id("stash-all").unwrap();
+    wait_for_git(&repo, &["stash", "list"], |out| out.lines().count() == count + 1);
+    wait_for_git(&repo, &["status", "--porcelain"], |out| {
+        out.contains("M  src/app.ts")
+    });
+    let status = repo.git(&["status", "--porcelain"]).unwrap();
+    assert!(
+        status.contains("?? notes.txt"),
+        "the untracked file was not stashed: {status}"
+    );
+    assert!(app.quit().unwrap());
+}
+
+/// P6-05 (spec `repo-objects-tree.tsx` `buildNodeMenu` / `buildRootMenu`, `commands.tsx` `stashApply`, `stashPop`, `stashDrop`,
+/// `stashChanges`, `stashStaged`): a right click on a stash in the left panel offers Apply stash, Pop stash and Drop stash… (which
+/// asks); the Stashes header offers Stash changes (untracked files too), Stash staged changes and Manage stashes… (the Stash dialog).
+/// Git is the witness for every row.
+#[test]
+fn p6_05_04_the_left_panel_stash_menus_apply_pop_drop_and_stash() {
+    let data = temp_dir("layout-stash-menus").unwrap();
+    let (repo, _remote) = TempRepo::demo().unwrap();
+    // 1. The demo's changes go into a second stash: a clean tree, `stash@{0}` "extra" and `stash@{1}` the demo's.
+    repo.git(&["stash", "push", "-u", "-m", "extra"]).unwrap();
+    let mut app = launch(&data);
+    open_demo_with_refs(&mut app, &repo);
+    app.wait_for_id("stash:stash@{0}").unwrap();
+    // 2. The stash's menu: three rows.
+    open_left_menu(&mut app, "stash:stash@{0}");
+    let (nodes, _, _) = app.inspect().unwrap();
+    for row in ["apply", "pop", "drop"] {
+        assert!(!absent(&nodes, &format!("left-menu-{row}")), "{row}");
+    }
+    assert!(absent(&nodes, "left-menu-manage"), "a row of the header's menu");
+    // 3. Apply: the changes are back and the stash stays.
+    pick_left_menu(&mut app, "apply");
+    wait_for_git(&repo, &["status", "--porcelain"], |out| {
+        out.contains("src/app.ts")
+    });
+    assert_eq!(stash_list(&repo).len(), 2, "Apply keeps the stash");
+    // 4. Pop (after cleaning the tree again): it applies and goes.
+    repo.git(&["checkout", "-q", "--", "."]).unwrap();
+    repo.git(&["clean", "-fdq"]).unwrap();
+    open_left_menu(&mut app, "stash:stash@{0}");
+    pick_left_menu(&mut app, "pop");
+    wait_for_git(&repo, &["stash", "list"], |out| out.lines().count() == 1);
+    assert!(repo
+        .git(&["status", "--porcelain"])
+        .unwrap()
+        .contains("src/app.ts"));
+    // 5. Drop asks first: No keeps the stash, Yes drops it.
+    open_left_menu(&mut app, "stash:stash@{0}");
+    pick_left_menu(&mut app, "drop");
+    app.wait_for_id("confirm-dialog").unwrap();
+    assert_eq!(only_label(&mut app, "confirm-question"), "Drop stash@{0}?");
+    app.key("Escape", false, false, false).unwrap();
+    app.wait_for("the question closed", |n| absent(n, "confirm-dialog"))
+        .unwrap();
+    app.wait_idle().unwrap();
+    assert_eq!(stash_list(&repo).len(), 1, "No drops nothing");
+    open_left_menu(&mut app, "stash:stash@{0}");
+    pick_left_menu(&mut app, "drop");
+    app.wait_for_id("confirm-dialog").unwrap();
+    app.click_id_with_label("dialog-ok", "Drop Stash").unwrap();
+    wait_for_git(&repo, &["stash", "list"], |out| out.is_empty());
+    // 6. The header: Stash staged changes takes only what is staged; Stash changes takes the rest, untracked files too.
+    //    The tree has `src/app.ts` (changed) and `notes.txt` (untracked): stage the first.
+    repo.git(&["add", "src/app.ts"]).unwrap();
+    open_left_menu(&mut app, "root:stashes");
+    let (nodes, _, _) = app.inspect().unwrap();
+    for row in ["stash", "stash-staged", "manage"] {
+        assert!(!absent(&nodes, &format!("left-menu-{row}")), "{row}");
+    }
+    pick_left_menu(&mut app, "stash-staged");
+    wait_for_git(&repo, &["stash", "list"], |out| out.lines().count() == 1);
+    assert_eq!(
+        repo.git(&["status", "--porcelain"]).unwrap(),
+        "?? notes.txt",
+        "only the staged file was stashed"
+    );
+    open_left_menu(&mut app, "root:stashes");
+    pick_left_menu(&mut app, "stash");
+    wait_for_git(&repo, &["stash", "list"], |out| out.lines().count() == 2);
+    assert_eq!(
+        repo.git(&["status", "--porcelain"]).unwrap(),
+        "",
+        "the untracked file was stashed too"
+    );
+    // 7. Manage stashes… opens the dialog.
+    open_left_menu(&mut app, "root:stashes");
+    pick_left_menu(&mut app, "manage");
+    app.wait_for_id("stash-dialog").unwrap();
+    assert!(app.quit().unwrap());
+}

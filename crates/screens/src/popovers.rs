@@ -95,7 +95,9 @@ pub enum Action {
     NewBranch,
     /// "Checkout…": the Checkout branch sheet opens, asked for through [`PopoverState::request`].
     CheckoutDialog,
-    /// Opens a dialog of a later card (checkout, stash, command log) or a program (terminal).
+    /// "Stash…": the Stash dialog opens, asked for through [`PopoverState::request`].
+    StashDialog,
+    /// Opens a dialog of a later card (command log) or a program (terminal).
     NotYet,
 }
 
@@ -300,6 +302,7 @@ pub fn action_of(id: &str) -> Action {
         "first-parent" => Action::ToggleFirstParent,
         "new-branch" => Action::NewBranch,
         "checkout" => Action::CheckoutDialog,
+        "more:stash" => Action::StashDialog,
         _ => Action::NotYet,
     }
 }
@@ -369,7 +372,7 @@ pub fn apply(
             }
         }
         // The dialog is opened by the caller (it owns the dialogs' state); the popover only closes.
-        Action::NotYet | Action::NewBranch | Action::CheckoutDialog => Applied {
+        Action::NotYet | Action::NewBranch | Action::CheckoutDialog | Action::StashDialog => Applied {
             intents: Vec::new(),
             close: true,
         },
@@ -482,6 +485,10 @@ pub fn show_open(
                     source: crate::checkout_dialog::Source::Local,
                 },
             ));
+        }
+        // "Stash…" asks for the Stash dialog.
+        if action == Action::StashDialog {
+            popover.request = Some(crate::branch_dialogs::Request::Stash);
         }
         let applied = apply(&action, session.0, current_branch.as_deref(), filter);
         out.extend(applied.intents);
