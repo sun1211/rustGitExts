@@ -1788,6 +1788,7 @@ dependencies = [
  "gx-feature-settings",
  "gx-feature-stash",
  "gx-feature-status",
+ "gx-feature-ui-prefs",
  "gx-feature-updates",
  "gx-feature-workspace",
  "gx-hotkeys-model",
@@ -2130,6 +2131,19 @@ dependencies = [
  "gx-kernel",
  "gx-platform",
  "gx-repo-model",
+ "gx-test-support",
+ "serde",
+ "serde_json",
+ "tempfile",
+]
+
+[[package]]
+name = "gx-feature-ui-prefs"
+version = "0.0.0"
+dependencies = [
+ "gx-contracts",
+ "gx-kernel",
+ "gx-platform",
  "gx-test-support",
  "serde",
  "serde_json",

@@ -130,6 +130,7 @@ pub fn compose(options: &ComposeOptions) -> Result<Composed, ComposeError> {
         hotkeys: store(paths.hotkeys_file()),
         recent: store(paths.repositories_file()),
         scripts: store(paths.scripts_file()),
+        ui: store(paths.ui_file()),
         platform: current_platform_name(),
         style_override: None,
         updates: options.updates.clone(),

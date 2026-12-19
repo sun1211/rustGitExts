@@ -14,6 +14,7 @@ gx-platform = { path = "../../crates/platform" }
 gx-hotkeys-model = { path = "../../libs/hotkeys-model" }
 gx-settings-model = { path = "../../libs/settings-model" }
 gx-feature-appearance = { path = "../core/appearance" }
+gx-feature-ui-prefs = { path = "../core/ui-prefs" }
 gx-feature-command-log = { path = "../core/command-log" }
 gx-feature-hotkeys = { path = "../core/hotkeys" }
 gx-feature-recent = { path = "../core/recent" }

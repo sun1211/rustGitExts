@@ -19,6 +19,8 @@ pub struct CatalogDeps {
     pub recent: Arc<dyn KeyValueStore>,
     /// `scripts.json`.
     pub scripts: Arc<dyn KeyValueStore>,
+    /// `ui.json`: what the screens remember between runs.
+    pub ui: Arc<dyn KeyValueStore>,
     /// Running OS.
     pub platform: PlatformName,
     /// `GITEXT_INTERFACE_STYLE` override.
@@ -29,7 +31,7 @@ pub struct CatalogDeps {
 
 /// Installs every feature in dependency-free order (core first, then domain by area).
 pub fn install_all(kernel: &mut Kernel, deps: &CatalogDeps) -> Result<(), InstallError> {
-    // 1. Core: settings and look first, then keys, recent repositories, scripts, command log.
+    // 1. Core: settings and look first, then keys, recent repositories, scripts, screen preferences, command log.
     kernel.install(&gx_feature_settings::SettingsFeature::new(deps.settings.clone()))?;
     kernel.install(&gx_feature_appearance::AppearanceFeature::new(
         deps.settings.clone(),
@@ -47,6 +49,7 @@ pub fn install_all(kernel: &mut Kernel, deps: &CatalogDeps) -> Result<(), Instal
     ))?;
     kernel.install(&gx_feature_recent::RecentFeature::new(deps.recent.clone()))?;
     kernel.install(&gx_feature_scripts::ScriptsFeature::new(deps.scripts.clone()))?;
+    kernel.install(&gx_feature_ui_prefs::UiPrefsFeature::new(deps.ui.clone()))?;
     kernel.install(&gx_feature_command_log::CommandLogFeature)?;
     // 2. Domain: workspace owns sessions, so it goes before everything that reads a repository.
     kernel.install(&gx_feature_workspace::WorkspaceFeature)?;

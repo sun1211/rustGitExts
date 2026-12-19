@@ -16,6 +16,8 @@ pub const REPOSITORIES_FILE: &str = "repositories.json";
 pub const SCRIPTS_FILE: &str = "scripts.json";
 /// Hotkey overrides.
 pub const HOTKEYS_FILE: &str = "hotkeys.json";
+/// What the screens remember between runs (ticked options, histories): new in the native app, the original keeps it in `localStorage`.
+pub const UI_FILE: &str = "ui.json";
 /// Window bounds.
 pub const WINDOW_STATE_FILE: &str = "window-state.json";
 /// The JSON-lines application log.
@@ -63,6 +65,11 @@ impl Paths {
     /// `hotkeys.json`.
     pub fn hotkeys_file(&self) -> PathBuf {
         self.data_dir.join(HOTKEYS_FILE)
+    }
+
+    /// `ui.json`.
+    pub fn ui_file(&self) -> PathBuf {
+        self.data_dir.join(UI_FILE)
     }
 
     /// `window-state.json`.

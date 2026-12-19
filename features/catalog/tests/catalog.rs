@@ -34,6 +34,7 @@ fn deps() -> CatalogDeps {
         hotkeys: store(),
         recent: store(),
         scripts: store(),
+        ui: store(),
         platform: PlatformName::Linux,
         style_override: None,
         updates: None,
@@ -60,6 +61,7 @@ fn every_feature_installs_and_the_core_commands_exist() {
         "updates.check",
         "integration.cli",
         "settings.update",
+        "uiPrefs.set",
     ] {
         assert!(
             ids.iter().any(|i| i == expected),

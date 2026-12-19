@@ -408,6 +408,7 @@ fn paths_use_the_app_folder_and_the_v1_2_file_names() {
         Path::new("/cfg/GitExt/repositories.json")
     );
     assert_eq!(paths.scripts_file(), Path::new("/cfg/GitExt/scripts.json"));
+    assert_eq!(paths.ui_file(), Path::new("/cfg/GitExt/ui.json"));
     assert_eq!(paths.hotkeys_file(), Path::new("/cfg/GitExt/hotkeys.json"));
     assert_eq!(
         paths.window_state_file(),

@@ -1,0 +1,20 @@
+[package]
+name = "gx-feature-ui-prefs"
+version = "0.0.0"
+edition = "2021"
+publish = false
+description = "L3 core feature ui-prefs"
+
+[lints]
+workspace = true
+
+[dependencies]
+gx-contracts = { path = "../../../crates/contracts" }
+gx-kernel = { path = "../../../crates/kernel" }
+gx-platform = { path = "../../../crates/platform" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[dev-dependencies]
+gx-test-support = { path = "../../../crates/test-support" }
+tempfile = "3"
