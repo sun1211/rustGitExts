@@ -9,6 +9,7 @@ use std::collections::BTreeSet;
 
 use egui::{Color32, Context, CornerRadius, FontId, Pos2, Rect, Sense, Stroke, Ui, UiBuilder, Vec2};
 use gx_feature_files::{FilesState, Output, Request};
+use gx_feature_operations::{Finished, OperationsState, Outcome};
 use gx_feature_settings::{ConfigView, SettingsState};
 use gx_feature_status::StatusState;
 use gx_kernel::{ReadView, SessionId};
@@ -28,6 +29,8 @@ use crate::diff_model::FileStatus;
 use crate::diff_tab::{
     list_head, patch_view, pill_letter, put, viewer_toolbar, DiffState, HINT_SIZE, TOOLBAR_HEIGHT,
 };
+use crate::process_sheet::{self, SheetState};
+use crate::push_dialog::{PushForm, PushInputs};
 use crate::Intent;
 
 /// The panel's size.
@@ -96,6 +99,15 @@ struct Viewed {
     untracked: bool,
 }
 
+/// A commit that was asked for and has not ended yet. The box keeps its text until git says the commit worked.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct PendingCommit {
+    /// The number of the newest operation that existed when it was asked for (`op-<n>`): the commit is a later one.
+    after: u64,
+    /// Push the current branch once the commit succeeded (Commit & push).
+    push: bool,
+}
+
 /// UI-only state of the Commit dialog.
 #[derive(Clone, Debug, Default)]
 pub struct CommitDialogState {
@@ -115,6 +127,8 @@ pub struct CommitDialogState {
     cursor: (usize, usize),
     /// Which file diff was asked for last, so each is asked for once.
     diff_asked: Option<String>,
+    /// The commit in flight, if any: a second press while it runs is ignored.
+    pending: Option<PendingCommit>,
 }
 
 /// What a frame of the dialog asks for.
@@ -126,6 +140,8 @@ enum Action {
     Unstage(Vec<String>),
     /// Create the commit.
     Commit,
+    /// Create the commit and, once it succeeded, push the current branch.
+    CommitAndPush,
     /// Stash what is staged and nothing else (`git stash push -S`).
     StashStaged,
 }
@@ -186,8 +202,14 @@ pub fn show(
     view: &ReadView<'_>,
     session: SessionId,
     state: &mut CommitDialogState,
+    sheet: &mut SheetState,
     out: &mut Vec<Intent>,
 ) {
+    if !state.open {
+        return;
+    }
+    // 0. A commit that ended since the last frame: the box empties, or git's words go to the strip; Commit & push goes on to the push.
+    settle(view, session, state, sheet, out);
     if !state.open {
         return;
     }
@@ -243,9 +265,10 @@ pub fn show(
     if outcome.close || escape {
         state.open = false;
     }
-    // 5. What was asked: each action becomes its command.
+    // 5. What was asked: each action becomes its command. A commit remembers which operations existed, so it knows its own end.
+    let newest = newest_operation(view, session);
     for action in actions {
-        apply(action, session, state, staged.len(), out);
+        apply(action, session, state, staged.len(), newest, out);
     }
 }
 
@@ -260,6 +283,7 @@ fn apply(
     session: SessionId,
     state: &mut CommitDialogState,
     staged_count: usize,
+    newest_operation: u64,
     out: &mut Vec<Intent>,
 ) {
     let on_repo = |id: &str, params: serde_json::Value| Intent::Run {
@@ -279,19 +303,115 @@ fn apply(
             on_repo("commit.unstageFiles", serde_json::json!({ "paths": paths })),
             &paths,
         ),
-        // 2. Commit: a problem the dialog knows is said in the strip, otherwise the message is committed and the box empties.
-        Action::Commit => {
+        // 2. Commit and Commit & push: a problem the dialog knows is said in the strip, otherwise the commit is asked for.
+        //    The box is not touched here: it empties when git says the commit worked (`settle`).
+        Action::Commit | Action::CommitAndPush => {
+            // A commit is already on its way: a second press (a double click) must not make a second one.
+            if state.pending.is_some() {
+                return;
+            }
             state.error = commit_problem(&state.message, staged_count).map(str::to_owned);
             if state.error.is_none() {
+                state.pending = Some(PendingCommit {
+                    after: newest_operation,
+                    push: action == Action::CommitAndPush,
+                });
                 out.push(on_repo(
                     "commit.create",
                     serde_json::json!({ "message": state.message }),
                 ));
-                state.message.clear();
             }
         }
         // 3. Stash staged changes: only the index goes into the stash, run quietly (the original's `runQuiet`: no sheet).
         Action::StashStaged => out.push(on_repo("stash.save", serde_json::json!({ "stagedOnly": true }))),
+    }
+}
+
+/// `op-<n>` as `n`.
+fn operation_number(id: &str) -> Option<u64> {
+    id.strip_prefix("op-")?.parse().ok()
+}
+
+/// The number of the newest operation of the session, running or ended (0 when there is none).
+fn newest_operation(view: &ReadView<'_>, session: SessionId) -> u64 {
+    let Some(operations) = view.session::<OperationsState>(session) else {
+        return 0;
+    };
+    let running = operations.running().iter().map(|r| r.id.as_str());
+    let ended = operations.finished().iter().map(|f| f.id.as_str());
+    running
+        .chain(ended)
+        .filter_map(operation_number)
+        .max()
+        .unwrap_or(0)
+}
+
+/// What the strip says about a commit that did not succeed: git's stderr, else its stdout, trimmed (the original's
+/// `(stderr.length > 0 ? stderr : stdout).trim()`); when git said nothing (the commit was stopped before it ran) a short sentence.
+fn failure_text(finished: &Finished) -> String {
+    let said = if finished.stderr.trim().is_empty() {
+        finished.stdout.trim()
+    } else {
+        finished.stderr.trim()
+    };
+    if said.is_empty() {
+        "The commit did not complete.".to_owned()
+    } else {
+        said.to_owned()
+    }
+}
+
+/// Looks for the end of the commit in flight. Success empties the box (and, for Commit & push, closes the dialog and pushes the current
+/// branch); a failure keeps the box and puts git's words in the strip.
+fn settle(
+    view: &ReadView<'_>,
+    session: SessionId,
+    state: &mut CommitDialogState,
+    sheet: &mut SheetState,
+    out: &mut Vec<Intent>,
+) {
+    // 1. Nothing in flight, nothing to look for.
+    let Some(pending) = state.pending else {
+        return;
+    };
+    // 2. The commit is the first ended "Commit" operation newer than the ones that existed when it was asked for.
+    let ended = view.session::<OperationsState>(session).and_then(|operations| {
+        operations
+            .finished()
+            .iter()
+            .find(|f| f.label == "Commit" && operation_number(&f.id).is_some_and(|n| n > pending.after))
+            .cloned()
+    });
+    let Some(ended) = ended else {
+        return;
+    };
+    state.pending = None;
+    // 3. Not succeeded: the message stays, git's words go to the strip, nothing is pushed.
+    if ended.outcome != Outcome::Succeeded {
+        state.error = Some(failure_text(&ended));
+        return;
+    }
+    // 4. Succeeded: the box empties.
+    state.message.clear();
+    if !pending.push {
+        return;
+    }
+    // 5. Commit & push: the dialog closes and the sheet follows a push of the current branch to its default remote.
+    state.open = false;
+    let inputs = PushInputs::read(view, session);
+    let mut form = PushForm::initial(&inputs);
+    // A detached HEAD has no branch name: HEAD itself is pushed, to the same name.
+    if inputs.current_branch.is_none() {
+        form.local_branch = "HEAD".to_owned();
+        form.remote_branch.clear();
+    }
+    if let Ok(go) = form.submit() {
+        process_sheet::begin(sheet, view, session, &go.label);
+        out.push(Intent::Run {
+            id: "remote.push".to_owned(),
+            params: go.params,
+            repo: Some(session.0),
+        });
     }
 }
 
@@ -939,15 +1059,15 @@ fn draw_message_area(
     // 4. The Commit buttons on the next line, at the right edge: Commit and, primary, Commit & push.
     let buttons_top = row_top + 32.0 + 8.0;
     let mut right = area.max.x - 16.0;
-    for (test_id, icon, label, tone, commits) in [
+    for (test_id, icon, label, tone, action) in [
         (
             "commit-push-button",
             "push",
             "Commit & push",
             Tone::Primary,
-            false,
+            Action::CommitAndPush,
         ),
-        ("commit-button", "check", "Commit", Tone::Default, true),
+        ("commit-button", "check", "Commit", Tone::Default, Action::Commit),
     ] {
         let spec = NativeButton {
             label: Some(label),
@@ -958,8 +1078,8 @@ fn draw_message_area(
         };
         let width = button_auto_width(ui, &spec);
         let rect = Rect::from_min_size(Pos2::new(right - width, buttons_top), Vec2::new(width, 32.0));
-        if native_button_at(ui, rect, &spec).clicked() && commits {
-            actions.push(Action::Commit);
+        if native_button_at(ui, rect, &spec).clicked() {
+            actions.push(action);
         }
         right = rect.min.x - 8.0;
     }
@@ -1070,6 +1190,36 @@ mod tests {
         }
     }
 
+    fn ended(stdout: &str, stderr: &str) -> Finished {
+        Finished {
+            id: "op-3".to_owned(),
+            label: "Commit".to_owned(),
+            outcome: Outcome::Failed,
+            exit_code: 1,
+            stdout: stdout.to_owned(),
+            stderr: stderr.to_owned(),
+        }
+    }
+
+    /// Spec (`commitNow`): a failed commit shows `(result.stderr.length > 0 ? result.stderr : result.stdout).trim()`; with nothing from
+    /// git (stopped before it ran) the strip still says something, so a refusal is never silent.
+    #[test]
+    fn a_failed_commit_shows_stderr_then_stdout_trimmed() {
+        assert_eq!(failure_text(&ended("out\n", "  hook says no\n")), "hook says no");
+        assert_eq!(failure_text(&ended("only out\n", "")), "only out");
+        assert_eq!(failure_text(&ended("only out\n", " \n")), "only out");
+        assert_eq!(failure_text(&ended("", "")), "The commit did not complete.");
+    }
+
+    /// An operation's id is `op-<n>`; anything else has no number, so it can never be taken for a newer operation.
+    #[test]
+    fn an_operation_number_is_what_follows_op() {
+        assert_eq!(operation_number("op-12"), Some(12));
+        assert_eq!(operation_number("op-"), None);
+        assert_eq!(operation_number("12"), None);
+        assert_eq!(operation_number("op-x"), None);
+    }
+
     /// Spec (`readIdentity`, `renderStatusStrip`): the strip names the author as `name <email>` from the merged config, the last value of
     /// a key winning; before the merged view has arrived it has nothing to say.
     #[test]
@@ -1099,7 +1249,7 @@ mod tests {
     }
 
     /// Spec (`commitNow`): a commit the dialog can refuse itself says why in the strip and sends nothing; a good one sends the message
-    /// and empties the box.
+    /// and keeps it in the box until git says the commit worked.
     #[test]
     fn a_commit_is_checked_before_it_is_sent() {
         let session = SessionId(3);
@@ -1108,17 +1258,17 @@ mod tests {
             ..CommitDialogState::default()
         };
         let mut out = Vec::new();
-        apply(Action::Commit, session, &mut state, 1, &mut out);
+        apply(Action::Commit, session, &mut state, 1, 0, &mut out);
         assert_eq!(state.error.as_deref(), Some("Please enter a commit message."));
         assert!(out.is_empty());
         state.message = "Fix it".to_owned();
-        apply(Action::Commit, session, &mut state, 0, &mut out);
+        apply(Action::Commit, session, &mut state, 0, 0, &mut out);
         assert_eq!(
             state.error.as_deref(),
             Some("There are no staged changes to commit.")
         );
         assert!(out.is_empty());
-        apply(Action::Commit, session, &mut state, 2, &mut out);
+        apply(Action::Commit, session, &mut state, 2, 7, &mut out);
         assert_eq!(state.error, None);
         assert_eq!(
             out,
@@ -1128,7 +1278,45 @@ mod tests {
                 repo: Some(3),
             }]
         );
-        assert!(state.message.is_empty());
+        // The box keeps its text until git says the commit worked (`setMessage("")` follows `result.kind === "succeeded"`); the commit in
+        // flight remembers which operations existed, and a second press while it runs sends nothing.
+        assert_eq!(state.message, "Fix it");
+        assert_eq!(
+            state.pending,
+            Some(PendingCommit {
+                after: 7,
+                push: false
+            })
+        );
+        apply(Action::CommitAndPush, session, &mut state, 2, 9, &mut out);
+        assert_eq!(out.len(), 1, "a second press while a commit runs sends nothing");
+        assert_eq!(
+            state.pending,
+            Some(PendingCommit {
+                after: 7,
+                push: false
+            })
+        );
+    }
+
+    /// Spec (`commit(andPush)`): Commit & push is the same commit with the push to follow.
+    #[test]
+    fn commit_and_push_asks_for_the_same_commit_and_remembers_the_push() {
+        let mut state = CommitDialogState {
+            message: "Fix it".to_owned(),
+            ..CommitDialogState::default()
+        };
+        let mut out = Vec::new();
+        apply(Action::CommitAndPush, SessionId(3), &mut state, 1, 4, &mut out);
+        assert_eq!(
+            out,
+            vec![Intent::Run {
+                id: "commit.create".to_owned(),
+                params: serde_json::json!({ "message": "Fix it" }),
+                repo: Some(3),
+            }]
+        );
+        assert_eq!(state.pending, Some(PendingCommit { after: 4, push: true }));
     }
 
     /// Spec (`stagePaths`): Stage and Unstage send their paths to the repository's session; with none selected they send nothing.
@@ -1137,12 +1325,13 @@ mod tests {
         let session = SessionId(3);
         let mut state = CommitDialogState::default();
         let mut out = Vec::new();
-        apply(Action::Stage(vec![]), session, &mut state, 0, &mut out);
+        apply(Action::Stage(vec![]), session, &mut state, 0, 0, &mut out);
         assert!(out.is_empty());
         apply(
             Action::Stage(vec!["a".to_owned(), "b/c".to_owned()]),
             session,
             &mut state,
+            0,
             0,
             &mut out,
         );
@@ -1150,6 +1339,7 @@ mod tests {
             Action::Unstage(vec!["a".to_owned()]),
             session,
             &mut state,
+            0,
             0,
             &mut out,
         );

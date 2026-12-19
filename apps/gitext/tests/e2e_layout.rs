@@ -3865,3 +3865,85 @@ fn ui_s15_05_commit_dialog_stash_staged() {
     assert_eq!(only_label(&mut app, "commit-error"), "");
     assert!(app.quit().unwrap());
 }
+
+/// UI-S15c, failure side: a commit that git refuses (a `pre-commit` hook that exits 1) leaves the repository as it was, keeps what the
+/// person typed in the box, and says git's own words in the strip. The original shows `stderr` in the strip and clears the box only
+/// after git succeeded; a message lost to a failed commit would be lost work.
+#[test]
+fn ui_s15_06_a_refused_commit_keeps_the_message_and_says_why() {
+    use std::os::unix::fs::PermissionsExt;
+    let data = temp_dir("layout-commit-refused").unwrap();
+    let (repo, _remote) = TempRepo::demo().unwrap();
+    // A hook that refuses every commit and says so on stderr.
+    let hook = repo.path().join(".git/hooks/pre-commit");
+    std::fs::write(&hook, "#!/bin/sh\necho 'hook says no' >&2\nexit 1\n").unwrap();
+    std::fs::set_permissions(&hook, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let mut app = launch(&data);
+    open_commit_dialog(&mut app, &repo);
+    let before = repo.git(&["rev-list", "--count", "HEAD"]).unwrap();
+    // 1. Stage everything, type a message, press Commit.
+    app.click_id("toolbar-stage-all").unwrap();
+    wait_for_commit_strip(&mut app, "Staged: 2");
+    app.type_into("commit-message", "Add the notes").unwrap();
+    app.click_id("commit-button").unwrap();
+    // 2. Git's words reach the strip.
+    app.wait_for("git's refusal in the strip", |n| {
+        n.iter()
+            .any(|x| x.id == "commit-error" && x.label.as_deref().is_some_and(|l| l.contains("hook says no")))
+    })
+    .unwrap();
+    // 3. Nothing was committed, the files are still staged, and the box still holds the message.
+    assert_eq!(repo.git(&["rev-list", "--count", "HEAD"]).unwrap(), before);
+    assert_git_state(&repo, &[], &["notes.txt", "src/app.ts"], &[]);
+    assert_eq!(only_label(&mut app, "commit-subject-counter"), "13/72");
+    assert_eq!(only_label(&mut app, "commit-message"), "Add the notes");
+    assert!(app.quit().unwrap());
+}
+
+/// UI-S15c: "Commit & push" makes the commit and then pushes the current branch to its remote; the dialog closes and the push's sheet
+/// shows Done. Checked against git on both sides: the new commit is on `main` in the bare remote too. Pressed with nothing typed, it
+/// refuses like Commit does and pushes nothing.
+#[test]
+fn ui_s15_07_commit_and_push() {
+    let data = temp_dir("layout-commit-push").unwrap();
+    let (repo, remote) = TempRepo::demo().unwrap();
+    let remote_dir = remote.path().to_string_lossy().into_owned();
+    let remote_subject = |repo: &TempRepo| -> String {
+        repo.git(&["--git-dir", &remote_dir, "log", "-1", "--format=%s", "main"])
+            .unwrap()
+    };
+    let mut app = launch(&data);
+    open_commit_dialog(&mut app, &repo);
+    let remote_before = remote_subject(&repo);
+    // 1. Nothing typed: the same refusal as Commit, nothing is pushed, the dialog stays.
+    app.click_id("commit-push-button").unwrap();
+    assert_eq!(
+        only_label(&mut app, "commit-error"),
+        "Please enter a commit message."
+    );
+    assert_eq!(remote_subject(&repo), remote_before);
+    // 2. Stage everything, type, press Commit & push.
+    app.click_id("toolbar-stage-all").unwrap();
+    wait_for_commit_strip(&mut app, "Staged: 2");
+    app.type_into("commit-message", "Add the notes").unwrap();
+    app.click_id("commit-push-button").unwrap();
+    // 3. The dialog closes and the Push sheet reports Done.
+    app.wait_for("the dialog closed", |n| absent(n, "commit-dialog"))
+        .unwrap();
+    app.wait_for_id("process-dialog").unwrap();
+    app.wait_for("the push sheet says Done", |n| {
+        n.iter()
+            .any(|x| x.id == "process-status" && x.label.as_deref() == Some("Done"))
+    })
+    .unwrap();
+    // 4. Git agrees on both sides: the commit exists here and the bare remote's main has it.
+    assert_eq!(repo.git(&["log", "-1", "--format=%s"]).unwrap(), "Add the notes");
+    assert_eq!(remote_subject(&repo), "Add the notes");
+    assert_eq!(
+        repo.git(&["rev-parse", "HEAD"]).unwrap(),
+        repo.git(&["--git-dir", &remote_dir, "rev-parse", "main"])
+            .unwrap()
+    );
+    assert_git_state(&repo, &[], &[], &[]);
+    assert!(app.quit().unwrap());
+}

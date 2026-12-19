@@ -413,7 +413,14 @@ pub fn native_toolbar(
     // 8. The Settings dialog.
     crate::settings_dialog::show(ui.ctx(), view, &mut state.settings);
     // 9. The Commit dialog.
-    crate::commit_dialog::show(ui.ctx(), view, session, &mut state.commit_dialog, out);
+    crate::commit_dialog::show(
+        ui.ctx(),
+        view,
+        session,
+        &mut state.commit_dialog,
+        &mut state.sheet,
+        out,
+    );
     // 10. The process sheet, over everything (its scrim dims the window and takes the presses).
     crate::process_sheet::show(ui.ctx(), view, session, &mut state.sheet, out);
 }
