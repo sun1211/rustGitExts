@@ -39,9 +39,14 @@ fn expected_rect(dump: &[Value], test_id: &str, nth: usize) -> [f64; 4] {
 }
 
 fn launch(data_dir: &std::path::Path) -> App {
+    launch_with_env(data_dir, vec![])
+}
+
+/// [`launch`] with more environment for the app and the git it runs.
+fn launch_with_env(data_dir: &std::path::Path, env: Vec<(String, String)>) -> App {
     let mut app = launch_app(&LaunchOptions {
         binary: env!("CARGO_BIN_EXE_gitext").into(),
-        env: vec![],
+        env,
         args: vec![],
         data_dir: Some(data_dir.to_path_buf()),
     })
@@ -486,6 +491,13 @@ fn close(a: [u8; 3], b: [u8; 3]) -> bool {
     a.iter()
         .zip(b.iter())
         .all(|(x, y)| (i32::from(*x) - i32::from(*y)).abs() <= 2)
+}
+
+/// True when two colours differ by at most `tolerance` levels per channel.
+fn close_to(a: [u8; 3], b: [u8; 3], tolerance: i32) -> bool {
+    a.iter()
+        .zip(b.iter())
+        .all(|(x, y)| (i32::from(*x) - i32::from(*y)).abs() <= tolerance)
 }
 
 /// Asserts that the nine rows' tint (probed in the empty part of the message cell) equals the reference picture's, within 2 levels
@@ -6080,5 +6092,397 @@ fn p6_01_01_a_refused_open_is_told_in_an_alert() {
         !absent(&app.inspect().unwrap().0, "toolbar-commit"),
         "the repository stays open under the alert"
     );
+    app.quit().unwrap();
+}
+
+/// Lets a few frames pass while git waits for an answer: the app is never "settled" then (its fetch job is still running), so
+/// `wait_idle` would time out.
+fn waiting_for_git(_app: &mut App) {
+    std::thread::sleep(std::time::Duration::from_millis(400));
+}
+
+/// Waits for the process sheet to end and returns its status line (`Done`, `Failed (exit code N)`).
+fn process_ends(app: &mut App) -> String {
+    app.wait_for("the process ended", |n| {
+        !absent(n, "dialog-ok") && absent(n, "credential-prompt-dialog")
+    })
+    .unwrap();
+    only_label(app, "process-status")
+}
+
+/// Every label in the window: where a typed secret would show up if it leaked into a node.
+fn all_labels(app: &mut App) -> Vec<String> {
+    app.inspect()
+        .unwrap()
+        .0
+        .iter()
+        .filter_map(|n| n.label.clone())
+        .collect()
+}
+
+/// P6-02 (credential prompt; spec `credential-prompt-modal.tsx`, `credential-prompt-title.ts`, `mac.css` `.credential-prompt-text`): Fetch
+/// from an HTTP remote that wants a user name and a password opens git's questions one after the other in a 360 px sheet titled
+/// "Sign in to <host:port>" with git's own text, a box that has the keyboard, "Remember", Cancel and "Sign In". Escape and Cancel give up
+/// (git fails, nothing is fetched), a wrong password fails at the server, the right one fetches (the remote-tracking branch appears,
+/// the server counts an authenticated request), what is typed is in no node, and a remembered answer is not asked again. The system git
+/// config (`osxkeychain` here) is left out, so nothing reaches the person's keychain.
+#[test]
+fn p6_02_01_a_credential_question_is_answered_in_the_dialog() {
+    let data = temp_dir("layout-credential").unwrap();
+    let served = temp_dir("layout-credential-served").unwrap();
+    let (repo, _remote) = TempRepo::demo().unwrap();
+    // 1. An HTTP remote with a user and a password, seeded with this repository's branch; the remote-tracking branch is deleted so a
+    // fetch that works brings it back.
+    let branch = repo
+        .git(&["symbolic-ref", "--short", "HEAD"])
+        .unwrap()
+        .trim()
+        .to_owned();
+    let bare = served.join("r.git");
+    let bare_text = bare.to_string_lossy().into_owned();
+    repo.git(&["init", "-q", "--bare", &bare_text]).unwrap();
+    repo.git(&["push", "-q", &bare_text, &format!("HEAD:refs/heads/{branch}")])
+        .unwrap();
+    let server = gx_test_support::GitHttpServer::start(&served, "alice", "s3cret").unwrap();
+    repo.git(&["remote", "set-url", "origin", &format!("{}/r.git", server.url())])
+        .unwrap();
+    let tracking = format!("refs/remotes/origin/{branch}");
+    let _ = repo.git(&["update-ref", "-d", &tracking]);
+    assert!(
+        repo.git(&["rev-parse", "--verify", "-q", &tracking]).is_err(),
+        "the tracking branch is gone before the fetch"
+    );
+    let host = server.url().trim_start_matches("http://").to_owned();
+    // The system git config would add `credential.helper = osxkeychain` and store the test login in the person's keychain.
+    let mut app = launch_with_env(&data, vec![("GIT_CONFIG_NOSYSTEM".to_owned(), "1".to_owned())]);
+    open_demo(&mut app, &repo);
+    assert!(
+        absent(&app.inspect().unwrap().0, "credential-prompt-dialog"),
+        "no question before git asks"
+    );
+    // 2. The first question: the user name. Escape gives up; git fails and nothing is fetched.
+    app.click_id("toolbar-pull").unwrap();
+    app.wait_for_id("credential-prompt-dialog").unwrap();
+    waiting_for_git(&mut app);
+    assert_eq!(
+        only_label(&mut app, "credential-prompt-dialog"),
+        format!("Sign in to {host}")
+    );
+    assert_eq!(
+        only_label(&mut app, "credential-text"),
+        format!("Username for 'http://{host}': ")
+    );
+    let nodes = app.inspect().unwrap().0;
+    let (sheet, text, input, remember) = (
+        rect_in(&nodes, "credential-prompt-dialog"),
+        rect_in(&nodes, "credential-text"),
+        rect_in(&nodes, "credential-input"),
+        rect_in(&nodes, "credential-remember"),
+    );
+    assert!(
+        (sheet[2] - 360.0).abs() < 1.5,
+        "the sheet is 360 px wide: {sheet:?}"
+    );
+    assert!((input[3] - 24.0).abs() < 0.6, "a 24 px box: {input:?}");
+    assert!(
+        (input[1] - (text[1] + text[3]) - 12.0).abs() < 1.5,
+        "the box is 12 px under the paragraph (4 + one 18 px line + 4 px margins = 26): {text:?} / {input:?}"
+    );
+    assert!(
+        (remember[1] - (input[1] + input[3]) - 12.0).abs() < 1.5,
+        "Remember is 12 px under the box: {input:?} / {remember:?}"
+    );
+    assert!(
+        input[0] >= sheet[0] && input[0] + input[2] <= sheet[0] + sheet[2],
+        "the box is inside the sheet"
+    );
+    assert!(
+        nodes.iter().find(|n| n.id == "credential-input").unwrap().focused,
+        "the box has the keyboard when the question opens"
+    );
+    assert_eq!(
+        only_label(&mut app, "credential-input"),
+        "Credential",
+        "the box is named, not by what it holds"
+    );
+    assert_eq!(only_label(&mut app, "credential-remember"), "Remember");
+    assert_eq!(only_label(&mut app, "dialog-ok"), "Sign In");
+    assert_eq!(only_label(&mut app, "dialog-cancel"), "Cancel");
+    app.key("Escape", false, false, false).unwrap();
+    assert!(
+        process_ends(&mut app).starts_with("Failed"),
+        "git fails when the user name is refused"
+    );
+    assert!(
+        repo.git(&["rev-parse", "--verify", "-q", &tracking]).is_err(),
+        "nothing was fetched"
+    );
+    assert_eq!(server.served(), 0, "the server saw no login");
+    app.click_id("dialog-ok").unwrap();
+    app.wait_for("the process sheet closed", |n| absent(n, "process-dialog"))
+        .unwrap();
+    // 3. The user name is given, the password question comes with its own text and the same host; Cancel gives up there.
+    app.click_id("toolbar-pull").unwrap();
+    app.wait_for_id("credential-prompt-dialog").unwrap();
+    app.type_into("credential-input", "alice").unwrap();
+    app.click_id("dialog-ok").unwrap();
+    app.wait_for("the password question", |n| {
+        n.iter().any(|x| {
+            x.id == "credential-text" && x.label.as_deref().is_some_and(|l| l.starts_with("Password for"))
+        })
+    })
+    .unwrap();
+    assert_eq!(
+        only_label(&mut app, "credential-text"),
+        format!("Password for 'http://alice@{host}': ")
+    );
+    assert_eq!(
+        only_label(&mut app, "credential-prompt-dialog"),
+        format!("Sign in to {host}")
+    );
+    assert_eq!(only_label(&mut app, "credential-input"), "Credential");
+    // The second question starts from an empty box that has the keyboard.
+    assert!(
+        app.inspect()
+            .unwrap()
+            .0
+            .iter()
+            .find(|n| n.id == "credential-input")
+            .unwrap()
+            .focused,
+        "the next question's box has the keyboard"
+    );
+    app.click_id("dialog-cancel").unwrap();
+    assert!(process_ends(&mut app).starts_with("Failed"));
+    assert_eq!(server.served(), 0);
+    app.click_id("dialog-ok").unwrap();
+    app.wait_for("the process sheet closed", |n| absent(n, "process-dialog"))
+        .unwrap();
+    // 4. A wrong password: git sends it, the server refuses, the fetch fails; the typed text is in no node.
+    app.click_id("toolbar-pull").unwrap();
+    app.wait_for_id("credential-prompt-dialog").unwrap();
+    app.type_into("credential-input", "alice").unwrap();
+    app.key("Enter", false, false, false).unwrap();
+    app.wait_for("the password question", |n| {
+        n.iter().any(|x| {
+            x.id == "credential-text" && x.label.as_deref().is_some_and(|l| l.starts_with("Password for"))
+        })
+    })
+    .unwrap();
+    app.type_into("credential-input", "wrong-password").unwrap();
+    waiting_for_git(&mut app);
+    assert!(
+        !all_labels(&mut app).iter().any(|l| l.contains("wrong-password")),
+        "the typed password is in a node"
+    );
+    let refused_before = server.unauthorized();
+    app.key("Enter", false, false, false).unwrap();
+    assert!(
+        process_ends(&mut app).starts_with("Failed"),
+        "the server refused the password"
+    );
+    assert!(
+        server.unauthorized() > refused_before,
+        "the server saw the wrong login"
+    );
+    assert_eq!(server.served(), 0);
+    app.click_id("dialog-ok").unwrap();
+    app.wait_for("the process sheet closed", |n| absent(n, "process-dialog"))
+        .unwrap();
+    // 5. The right login, remembered at both questions: the fetch works and the remote-tracking branch is back.
+    app.click_id("toolbar-pull").unwrap();
+    app.wait_for_id("credential-prompt-dialog").unwrap();
+    app.type_into("credential-input", "alice").unwrap();
+    // "Remember" starts unticked (a white box) and a press fills it with the accent colour.
+    let remember_box = |app: &mut App, name: &str| {
+        let nodes = app.inspect().unwrap().0;
+        let r = rect_in(&nodes, "credential-remember");
+        window_pixels(app, name)(r[0] as u32 + 7, r[1] as u32 + 3)
+    };
+    let unticked = remember_box(&mut app, "layout-credential-unticked");
+    assert!(
+        unticked.iter().all(|c| *c >= 240),
+        "the box starts unticked (white): {unticked:?}"
+    );
+    app.click_id("credential-remember").unwrap();
+    let ticked = remember_box(&mut app, "layout-credential-ticked");
+    assert!(
+        close_to(ticked, [9, 105, 218], 8),
+        "a ticked box is the accent colour: {ticked:?}"
+    );
+    app.key("Enter", false, false, false).unwrap();
+    app.wait_for("the password question", |n| {
+        n.iter().any(|x| {
+            x.id == "credential-text" && x.label.as_deref().is_some_and(|l| l.starts_with("Password for"))
+        })
+    })
+    .unwrap();
+    app.type_into("credential-input", "s3cret").unwrap();
+    app.click_id("credential-remember").unwrap();
+    app.click_id("dialog-ok").unwrap();
+    assert_eq!(process_ends(&mut app), "Done", "the right login fetches");
+    assert!(server.served() > 0, "the server accepted the login");
+    let head = repo.git(&["rev-parse", "HEAD"]).unwrap();
+    assert_eq!(
+        repo.git(&["rev-parse", &tracking]).unwrap().trim(),
+        head.trim(),
+        "the fetch brought the branch back"
+    );
+    app.click_id("dialog-ok").unwrap();
+    app.wait_for("the process sheet closed", |n| absent(n, "process-dialog"))
+        .unwrap();
+    // 6. Both answers were remembered: the next fetch asks nothing.
+    let served_before = server.served();
+    app.click_id("toolbar-pull").unwrap();
+    assert_eq!(
+        process_ends(&mut app),
+        "Done",
+        "a remembered login is not asked again"
+    );
+    assert!(server.served() > served_before, "and the server accepted it");
+    app.click_id("dialog-ok").unwrap();
+    app.quit().unwrap();
+}
+
+/// Answers git's two questions (user name, then password) in the credential dialog and waits for the second to show.
+fn answer_login(app: &mut App, user: &str, password: &str) {
+    app.wait_for_id("credential-prompt-dialog").unwrap();
+    app.type_into("credential-input", user).unwrap();
+    app.key("Enter", false, false, false).unwrap();
+    app.wait_for("the password question", |n| {
+        n.iter().any(|x| {
+            x.id == "credential-text" && x.label.as_deref().is_some_and(|l| l.starts_with("Password for"))
+        })
+    })
+    .unwrap();
+    app.type_into("credential-input", password).unwrap();
+    app.key("Enter", false, false, false).unwrap();
+}
+
+/// P6-02 (port of the original's `credential-helper.test.ts`, cases 1 to 3): with a scripted git credential helper configured for the
+/// repository, git asks the helper first; with nothing stored it asks the person in the dialog and the helper stores what the server
+/// accepted; the next fetch asks nothing; a stored login the server rejects is erased by git and the next fetch asks again. The helper
+/// script records every call, so each claim is read from what git did, not from what the screen shows. (Case 4, "never lets the secret
+/// reach the command log", waits for the command log, P7-11.)
+#[test]
+fn p6_02_02_a_credential_helper_stores_erases_and_is_asked_again() {
+    const SECRET: &str = "s3cret-pass";
+    let data = temp_dir("layout-credential-helper").unwrap();
+    let served = temp_dir("layout-credential-helper-served").unwrap();
+    let bin = temp_dir("layout-credential-helper-bin").unwrap();
+    let (repo, _remote) = TempRepo::demo().unwrap();
+    // 1. The HTTP remote, a second working copy that pushes "upstream" commits to it, and the scripted helper (it remembers what git
+    // stores, forgets on erase, and records every call).
+    let bare = served.join("repo.git");
+    let bare_text = bare.to_string_lossy().into_owned();
+    repo.git(&["init", "-q", "--bare", &bare_text]).unwrap();
+    let server = gx_test_support::GitHttpServer::start(&served, "alice", SECRET).unwrap();
+    repo.git(&[
+        "remote",
+        "set-url",
+        "origin",
+        &format!("{}/repo.git", server.url()),
+    ])
+    .unwrap();
+    let other = TempRepo::new().unwrap();
+    let upstream = |n: u32| {
+        other
+            .commit_file(&format!("up{n}.txt"), "x\n", &format!("Upstream {n}"))
+            .unwrap();
+        other
+            .git(&["push", "-q", &bare_text, &format!("HEAD:refs/heads/up{n}")])
+            .unwrap();
+        other.git(&["rev-parse", "HEAD"]).unwrap().trim().to_owned()
+    };
+    let (store, calls, script) = (bin.join("stored"), bin.join("calls"), bin.join("helper.sh"));
+    std::fs::write(
+        &script,
+        format!(
+            "#!/bin/sh\necho \"$1\" >> \"{calls}\"\ncase \"$1\" in\n  get) if [ -f \"{store}\" ]; then cat \"{store}\"; fi ;;\n  store) grep -E '^(username|password)=' > \"{store}\" ;;\n  erase) rm -f \"{store}\"; cat > /dev/null ;;\nesac\n",
+            calls = calls.display(),
+            store = store.display(),
+        ),
+    )
+    .unwrap();
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    repo.git(&["config", "credential.helper", &script.to_string_lossy()])
+        .unwrap();
+    let helper_calls = || -> Vec<String> {
+        std::fs::read_to_string(&calls)
+            .unwrap_or_default()
+            .lines()
+            .map(str::to_owned)
+            .collect()
+    };
+    let tracking = |n: u32| format!("refs/remotes/origin/up{n}");
+    let mut app = launch_with_env(&data, vec![("GIT_CONFIG_NOSYSTEM".to_owned(), "1".to_owned())]);
+    open_demo(&mut app, &repo);
+    // 2. Nothing stored: the dialog asks, and the helper stores the login git accepted.
+    let first = upstream(1);
+    app.click_id("toolbar-pull").unwrap();
+    answer_login(&mut app, "alice", SECRET);
+    assert_eq!(process_ends(&mut app), "Done");
+    assert!(
+        helper_calls().contains(&"get".to_owned()),
+        "git asked the helper: {:?}",
+        helper_calls()
+    );
+    assert!(
+        helper_calls().contains(&"store".to_owned()),
+        "git stored the login: {:?}",
+        helper_calls()
+    );
+    assert!(
+        std::fs::read_to_string(&store)
+            .unwrap()
+            .contains(&format!("password={SECRET}")),
+        "the helper holds the password"
+    );
+    assert_eq!(repo.git(&["rev-parse", &tracking(1)]).unwrap().trim(), first);
+    app.click_id("dialog-ok").unwrap();
+    app.wait_for("the process sheet closed", |n| absent(n, "process-dialog"))
+        .unwrap();
+    // 3. The helper has the login: the next fetch asks nothing.
+    let second = upstream(2);
+    app.click_id("toolbar-pull").unwrap();
+    assert_eq!(
+        process_ends(&mut app),
+        "Done",
+        "no question when the helper has the login"
+    );
+    assert_eq!(repo.git(&["rev-parse", &tracking(2)]).unwrap().trim(), second);
+    app.click_id("dialog-ok").unwrap();
+    app.wait_for("the process sheet closed", |n| absent(n, "process-dialog"))
+        .unwrap();
+    // 4. A stored login the server rejects: git sends it, fails, tells the helper to erase it; nothing is asked meanwhile.
+    std::fs::write(&store, "username=alice\npassword=wrong-password\n").unwrap();
+    let third = upstream(3);
+    app.click_id("toolbar-pull").unwrap();
+    assert!(
+        process_ends(&mut app).starts_with("Failed"),
+        "the server refused the stale password"
+    );
+    assert!(
+        helper_calls().contains(&"erase".to_owned()),
+        "git told the helper to forget it: {:?}",
+        helper_calls()
+    );
+    assert!(!store.exists(), "the helper forgot it");
+    assert!(
+        repo.git(&["rev-parse", "--verify", "-q", &tracking(3)]).is_err(),
+        "nothing was fetched"
+    );
+    app.click_id("dialog-ok").unwrap();
+    app.wait_for("the process sheet closed", |n| absent(n, "process-dialog"))
+        .unwrap();
+    // 5. Nothing is stored any more: the next fetch asks again, and this time it works.
+    app.click_id("toolbar-pull").unwrap();
+    answer_login(&mut app, "alice", SECRET);
+    assert_eq!(process_ends(&mut app), "Done");
+    assert_eq!(repo.git(&["rev-parse", &tracking(3)]).unwrap().trim(), third);
+    app.click_id("dialog-ok").unwrap();
     app.quit().unwrap();
 }

@@ -131,6 +131,33 @@ pub fn text_box_hinted(
     test_id: Option<&str>,
     hint: &str,
 ) -> Response {
+    edit_box(ui, rect, text, enabled, test_id, hint, None)
+}
+
+/// A text box for a secret (a password, a passphrase): the same field, but its node is named `label` and never holds the text, so
+/// neither a screen reader nor the control channel can read what was typed; `masked` shows bullets instead of the characters (the
+/// original's `TextBox password`).
+pub fn secret_box(
+    ui: &mut Ui,
+    rect: Rect,
+    text: &mut String,
+    test_id: &str,
+    label: &str,
+    masked: bool,
+) -> Response {
+    edit_box(ui, rect, text, true, Some(test_id), "", Some((label, masked)))
+}
+
+/// The field behind [`text_box_hinted`] and [`secret_box`]; `secret` is the node's name and whether to mask.
+fn edit_box(
+    ui: &mut Ui,
+    rect: Rect,
+    text: &mut String,
+    enabled: bool,
+    test_id: Option<&str>,
+    hint: &str,
+    secret: Option<(&str, bool)>,
+) -> Response {
     let d = Design::of(ui.visuals().dark_mode);
     paint_field(ui, rect, &d, enabled);
     // 1. The borderless edit covers the whole box, so a press anywhere in it focuses it and the test id's rectangle is the field's;
@@ -141,14 +168,20 @@ pub fn text_box_hinted(
         .font(FontId::new(FIELD_FONT, weight_family(400)))
         .text_color(ink(&d, d.label, enabled))
         .hint_text(egui::RichText::new(hint).color(d.label_3))
+        .password(secret.is_some_and(|(_, masked)| masked))
         .margin(egui::Margin::symmetric((1.0 + FIELD_PAD) as i8, 3))
         .vertical_align(egui::Align::Center);
     let mut child = ui.new_child(egui::UiBuilder::new().max_rect(rect));
     let response = child.add_sized(rect.size(), edit);
-    // egui's response leaves the margin out; the test id names the whole field. The field's text is its node's label, as a select's.
+    // egui's response leaves the margin out; the test id names the whole field. The field's text is its node's label, as a select's;
+    // a secret's node carries its fixed name instead, so the typed text is in no node.
     tag_in(ui.ctx(), &response, rect, test_id);
     if test_id.is_some() {
-        name(ui.ctx(), &response, text);
+        name(
+            ui.ctx(),
+            &response,
+            secret.map_or(text.as_str(), |(label, _)| label),
+        );
     }
     // 2. The keyboard is in it: accent border and ring.
     if response.has_focus() {

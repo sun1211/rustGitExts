@@ -15,6 +15,7 @@ pub mod commit_model;
 pub mod commit_options;
 pub mod commit_patch;
 pub mod confirm_dialog;
+pub mod credential_dialog;
 pub mod dashboard;
 pub mod diff_model;
 pub mod diff_tab;

@@ -160,7 +160,7 @@ The UI cards (`UI-*`) are on `../parity/STATUS.md` and the resource cards (`RES-
 | P5-05 | Refresh: auto refresh, focus refresh, head jump | mac | P5-02 | TODO |
 | P5-06 | Dashboard, open/init, recent + favourites, pick repos, session restore | mac | P5-01 | TODO |
 | P6-01 | Dialog base: alert, confirm, prompt, operation dialog, dialog rules | mac | P5-01 | PARTIAL: Alert (e2e `p6_01_01`), Confirm (`ui_s16`) and Prompt (`ui_s17`) built to the original's CSS; missing: "don't ask again" suppression, OperationDialog, the `app-dialogs` rules suite; pixels NOT VERIFIED (no pictures). Detail: `parity/STATUS.md` "P6-01 detail" |
-| P6-02 | Process dialog + credential prompt | mac | P6-01 | TODO |
+| P6-02 | Process dialog + credential prompt | mac | P6-01 | PARTIAL: credential prompt built and proven on real git over HTTP (e2e `p6_02_01`, `p6_02_02`); process sheet built as UI-S9, not re-verified; missing: clone's question (P6-06), error line, busy indicator, command-log case (P7-11); pixels NOT VERIFIED. Detail: `parity/STATUS.md` "P6-02 detail" |
 | P6-03 | Commit dialog, templates, staging by file/hunk/line | mac | P6-01, P5-04 | TODO |
 | P6-04 | Branch and tag dialogs | mac | P6-01, P5-03 | TODO |
 | P6-05 | Stash dialog | mac | P6-01, P5-04 | TODO |

@@ -11,6 +11,8 @@ struct GitExtApp {
     browse: gx_screens::browse::BrowseState,
     /// The alert that tells the person an open was refused; it belongs to the window, not to a screen (the Dashboard has no toolbar).
     alert: gx_screens::alert_dialog::AlertState,
+    /// The question git asks while an operation waits for a password; also the window's, whatever screen shows.
+    credential: gx_screens::credential_dialog::CredentialState,
     exit_after_first_frame: bool,
     /// The native layout (the default); `GITEXT_INTERFACE_STYLE=classic` keeps the menu strip and flat toolbar.
     native: bool,
@@ -37,6 +39,9 @@ impl eframe::App for GitExtApp {
         self.shell.update(ctx);
         // 2. An alert takes Escape and Enter before any screen below it can; a new refusal of the workspace opens one.
         gx_screens::alert_dialog::watch(&self.shell.kernel.view(), &mut self.alert);
+        // A credential question comes first: git waits for it, and it sits above the process sheet that is open under it.
+        let credential_keys =
+            gx_screens::credential_dialog::take_keys(ctx, &self.shell.kernel.view(), &mut self.credential);
         let alert_keys = gx_screens::alert_dialog::take_keys(ctx, &mut self.alert);
         // 3. The central area shows the browse window of the current repository, or the dashboard.
         let mut intents = Vec::new();
@@ -85,7 +90,8 @@ impl eframe::App for GitExtApp {
                     pump.draw_harness(ui);
                 }
             });
-        // 4. The alert is drawn above the screens.
+        // 4. The credential question and the alert are drawn above the screens; an answer is applied with the screens' intents.
+        gx_screens::credential_dialog::show(ctx, &mut self.credential, credential_keys, &mut intents);
         gx_screens::alert_dialog::show(ctx, &mut self.alert, alert_keys);
         // 5. Apply what the screens asked for; folder pickers answer from the fake queue in e2e builds, else cancel.
         #[cfg(feature = "e2e")]
@@ -161,6 +167,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         dashboard: Default::default(),
                         browse: Default::default(),
                         alert: Default::default(),
+                        credential: Default::default(),
                         exit_after_first_frame: smoke_exit,
                         native: env("GITEXT_INTERFACE_STYLE").as_deref() != Some("classic"),
                         #[cfg(feature = "e2e")]

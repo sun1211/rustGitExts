@@ -2360,6 +2360,7 @@ dependencies = [
  "gx-ui-kit",
  "regex",
  "serde_json",
+ "url",
 ]
 
 [[package]]

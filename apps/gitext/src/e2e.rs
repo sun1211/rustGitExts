@@ -168,7 +168,7 @@ impl Pump {
             self.handle(ctx, shell, request);
         }
         // 4. Settled = quiet for two frames with no queued input, jobs or due work.
-        if busy || shell.kernel.pending_jobs() > 0 {
+        if busy || jobs_running(shell) {
             self.quiet_frames = 0;
         } else {
             self.quiet_frames += 1;
@@ -180,10 +180,7 @@ impl Pump {
     }
 
     fn settled(&self, shell: &ShellApp) -> bool {
-        self.quiet_frames >= 2
-            && self.queued.is_empty()
-            && self.script.is_empty()
-            && shell.kernel.pending_jobs() == 0
+        self.quiet_frames >= 2 && self.queued.is_empty() && self.script.is_empty() && !jobs_running(shell)
     }
 
     /// Centre of the widget `id`; with `label`, the first one carrying exactly that label (lists repeat ids).
@@ -408,6 +405,12 @@ impl Pump {
         tag(ui.ctx(), &picked, Some("harness-picked"));
         name(ui.ctx(), &picked, &text);
     }
+}
+
+/// Whether jobs still run that the app can finish by itself. A job that waits for the person's answer (git asked for a password)
+/// does not count: nothing moves until the window is used, so a test must be able to look at the window and answer.
+fn jobs_running(shell: &ShellApp) -> bool {
+    shell.kernel.pending_jobs() > 0 && gx_screens::credential_dialog::pending(&shell.kernel.view()).is_none()
 }
 
 /// Saves a screenshot; the reply carries the display scale (physical pixels per logical point) so a picture is never
