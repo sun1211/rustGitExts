@@ -310,6 +310,12 @@ impl App {
         self.wait_settled()
     }
 
+    /// Presses a key chord with the Command key (the Mac's Cmd; `shift` too when asked).
+    pub fn key_cmd(&mut self, key: &str, shift: bool) -> Result<(), String> {
+        self.call("ui.key", json!({ "key": key, "cmd": true, "shift": shift }))?;
+        self.wait_settled()
+    }
+
     /// Text of a label widget as the app shows it (the node's label is not enough; this reads `state` via inspect).
     pub fn label_of(&mut self, id: &str) -> Result<Option<String>, String> {
         Ok(self

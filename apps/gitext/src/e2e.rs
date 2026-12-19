@@ -261,12 +261,14 @@ impl Pump {
                 .and_then(|name| {
                     let key = egui::Key::from_name(&name).ok_or_else(|| format!("unknown key {name}"))?;
                     let flag = |n: &str| params.get(n).and_then(Value::as_bool).unwrap_or(false);
+                    // `ctrl` is the command chord of the platform for editing keys; `cmd` is a real Command key of a Mac (the shortcuts
+                    // read `modifiers.mac_cmd` there).
                     let modifiers = egui::Modifiers {
                         alt: flag("alt"),
                         ctrl: flag("ctrl"),
                         shift: flag("shift"),
-                        mac_cmd: false,
-                        command: flag("ctrl"),
+                        mac_cmd: flag("cmd"),
+                        command: flag("ctrl") || flag("cmd"),
                     };
                     for pressed in [true, false] {
                         self.queued.push(Event::Key {

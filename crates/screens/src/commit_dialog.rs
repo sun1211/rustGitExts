@@ -10,6 +10,7 @@ use std::collections::BTreeSet;
 use egui::{Color32, Context, CornerRadius, FontId, Pos2, Rect, Sense, Stroke, Ui, UiBuilder, Vec2};
 use gx_feature_commit::CommitState;
 use gx_feature_files::{FilesState, Output, Request};
+use gx_feature_hotkeys::HotkeyState;
 use gx_feature_operations::{Finished, OperationsState, Outcome};
 use gx_feature_settings::{ConfigView, SettingsState};
 use gx_feature_status::StatusState;
@@ -25,6 +26,7 @@ use gx_ui_kit::widgets::native::{
 use gx_ui_kit::widgets::panel::{show_panel_with_footer, PanelSpec};
 use gx_ui_kit::widgets::popover_menu;
 
+use crate::commit_keys::{self, CommitKey};
 use crate::commit_messages::{
     self, history_from_pref, history_rows, pick_of, remember, template_rows, templates_from_pref, Pick,
     Template,
@@ -160,6 +162,8 @@ pub struct CommitDialogState {
     templates: Vec<Template>,
     /// The message that the commit in flight was asked with: it is what the history remembers when git says it worked.
     sent: String,
+    /// The Amend shortcut was pressed with an empty box: the last commit's message was asked for and its answer starts the amend.
+    forcing: bool,
 }
 
 /// The three menus of the message area's row.
@@ -193,6 +197,10 @@ enum Action {
     Commit,
     /// Create the commit and, once it succeeded, push the current branch.
     CommitAndPush,
+    /// The Amend shortcut: commit as an amend whether Amend is ticked or not (`commitNow(false, true)`).
+    ForceAmend,
+    /// The Amend shortcut's amend, with the last commit's message that was fetched for an empty box.
+    ForceAmendWith(String),
     /// Stash what is staged and nothing else (`git stash push -S`).
     StashStaged,
     /// Throw away every uncommitted change (`git reset --hard`), after asking.
@@ -299,11 +307,12 @@ pub fn show(
     take_option_answers(state, prompt, out);
     // 0. The last commit's message arrived for Amend; a commit that ended since the last frame empties the box, or git's words go to
     //    the strip; Commit & push goes on to the push.
-    fill_from_head(
-        state,
-        view.session::<CommitState>(session)
-            .and_then(|c| c.head_message()),
-    );
+    let head = view
+        .session::<CommitState>(session)
+        .and_then(|c| c.head_message());
+    fill_from_head(state, head);
+    // 0c. The last commit's message arrived for an amend that the Amend shortcut started with an empty box.
+    let forced = take_forced_head(state, head);
     settle(view, session, state, sheet, confirm, out);
     settle_reset(view, session, state, confirm);
     if !state.open {
@@ -358,6 +367,23 @@ pub fn show(
         staged: &staged,
     };
     let mut actions: Vec<Action> = Vec::new();
+    // 2b. What the keyboard asks: the shortcuts act while the message box has the keyboard, and are taken before it can read them (no
+    //     line break); an amend that waited for the last message goes on now.
+    if let Some(text) = forced {
+        actions.push(Action::ForceAmendWith(text));
+    }
+    if ctx.memory(|m| m.has_focus(message_box_id())) {
+        let platform = commit_keys::platform();
+        let keymap = view.slice::<HotkeyState>().map_or_else(
+            || gx_hotkeys_model::default_hotkeys_for(platform).to_vec(),
+            HotkeyState::keymap,
+        );
+        match commit_keys::take_commit_key(ctx, &keymap, platform) {
+            Some(CommitKey::Commit) => actions.push(Action::Commit),
+            Some(CommitKey::Amend) => actions.push(Action::ForceAmend),
+            None => {}
+        }
+    }
     let outcome = show_panel_with_footer(
         ctx,
         &spec,
@@ -471,55 +497,37 @@ fn apply(
         // 2. Commit and Commit & push: a problem the dialog knows is said in the strip, otherwise the commit is asked for.
         //    The box is not touched here: it empties when git says the commit worked (`settle`).
         Action::Commit | Action::CommitAndPush => {
-            // A commit or a reset is already on its way: a second press (a double click) must not make a second one.
+            let ask = Ask {
+                push: action == Action::CommitAndPush,
+                force_amend: false,
+                text: state.message.clone(),
+            };
+            return start_commit(state, session, ask, staged_count, newest_operation, out);
+        }
+        // 2b. The Amend shortcut: with a message in the box (or Amend ticked) it is a commit as an amend; with an empty box and no tick
+        //     the last commit's message is asked for first and `ForceAmendWith` follows when it arrives.
+        Action::ForceAmend => {
             if state.pending.is_some() || state.reset.is_some() {
                 return None;
             }
-            // An amend needs a message only; a commit needs staged files too.
-            state.error = if state.amend {
-                amend_problem(&state.message)
-            } else {
-                commit_problem(&state.message, staged_count)
+            if state.amend || !state.message.trim().is_empty() {
+                let ask = Ask {
+                    push: false,
+                    force_amend: true,
+                    text: state.message.clone(),
+                };
+                return start_commit(state, session, ask, staged_count, newest_operation, out);
             }
-            .map(str::to_owned);
-            if state.error.is_some() {
-                return None;
-            }
-            let mut params = serde_json::json!({ "message": state.message });
-            // The options travel with every commit: sign-off, no-verify, the author and the signing choice.
-            for (name, value) in state.options.flags() {
-                params[name] = value;
-            }
-            if state.amend {
-                params["amend"] = serde_json::Value::Bool(true);
-                // `...(amending && resetAuthor ? { resetAuthor: true } : {})`: only an amend can take the author over.
-                if state.reset_author {
-                    params["resetAuthor"] = serde_json::Value::Bool(true);
-                }
-            }
-            let create = on_repo("commit.create", params);
-            // The text that goes to git is what the history keeps if it worked, whatever is typed meanwhile.
-            state.sent = state.message.clone();
-            state.pending = Some(PendingCommit {
-                after: newest_operation,
-                push: action == Action::CommitAndPush,
-                confirming: state.amend,
-            });
-            // Rewriting the last commit asks first (`confirmations.amend`); the yes sends the commit.
-            if state.amend {
-                return Some(Confirmation {
-                    question: "Amend the last commit?".to_owned(),
-                    message: "This rewrites the last commit. If it was already pushed, pushing it again will require a force push."
-                        .to_owned(),
-                    ok_label: "Amend".to_owned(),
-                    cancel_label: "Cancel".to_owned(),
-                    danger: true,
-                    asking: Asking::Amend,
-                    on_ok: vec![create],
-                    token: Some(AMEND_TOKEN),
-                });
-            }
-            out.push(create);
+            state.forcing = true;
+            out.push(on_repo("commit.readHeadMessage", serde_json::Value::Null));
+        }
+        Action::ForceAmendWith(text) => {
+            let ask = Ask {
+                push: false,
+                force_amend: true,
+                text,
+            };
+            return start_commit(state, session, ask, staged_count, newest_operation, out);
         }
         // 3b. Amend commit: ticking asks for the last commit's message (it fills the box when it arrives); unticking forgets the ask.
         Action::ToggleAmend => {
@@ -613,7 +621,93 @@ fn apply(
     None
 }
 
-/// Names the question "Amend the last commit?" for its asker.
+/// What a commit is asked with.
+struct Ask {
+    /// Push the current branch once it worked (Commit & push).
+    push: bool,
+    /// Amend even when the box is not ticked (the Amend shortcut).
+    force_amend: bool,
+    /// The message to send.
+    text: String,
+}
+
+/// Starts a commit (`commitNow`): a problem the dialog knows is said in the strip, otherwise the commit is asked for; an amend asks
+/// "Amend the last commit?" first and the commit is the yes.
+fn start_commit(
+    state: &mut CommitDialogState,
+    session: SessionId,
+    ask: Ask,
+    staged_count: usize,
+    newest_operation: u64,
+    out: &mut Vec<Intent>,
+) -> Option<Confirmation> {
+    // A commit or a reset is already on its way: a second press (a double click) must not make a second one.
+    if state.pending.is_some() || state.reset.is_some() {
+        return None;
+    }
+    // 1. An amend needs a message only; a commit needs staged files too.
+    let amending = state.amend || ask.force_amend;
+    state.error = if amending {
+        amend_problem(&ask.text)
+    } else {
+        commit_problem(&ask.text, staged_count)
+    }
+    .map(str::to_owned);
+    if state.error.is_some() {
+        return None;
+    }
+    // 2. The message and the options travel with every commit: sign-off, no-verify, the author and the signing choice.
+    let mut params = serde_json::json!({ "message": ask.text });
+    for (name, value) in state.options.flags() {
+        params[name] = value;
+    }
+    if amending {
+        params["amend"] = serde_json::Value::Bool(true);
+        // `...(amending && resetAuthor ? { resetAuthor: true } : {})`: only an amend can take the author over.
+        if state.reset_author {
+            params["resetAuthor"] = serde_json::Value::Bool(true);
+        }
+    }
+    let create = Intent::Run {
+        id: "commit.create".to_owned(),
+        params,
+        repo: Some(session.0),
+    };
+    // 3. The text that goes to git is what the history keeps if it worked, whatever is typed meanwhile.
+    state.sent = ask.text;
+    state.pending = Some(PendingCommit {
+        after: newest_operation,
+        push: ask.push,
+        confirming: amending,
+    });
+    // 4. Rewriting the last commit asks first (`confirmations.amend`); the yes sends the commit.
+    if amending {
+        return Some(Confirmation {
+            question: "Amend the last commit?".to_owned(),
+            message: "This rewrites the last commit. If it was already pushed, pushing it again will require a force push."
+                .to_owned(),
+            ok_label: "Amend".to_owned(),
+            cancel_label: "Cancel".to_owned(),
+            danger: true,
+            asking: Asking::Amend,
+            on_ok: vec![create],
+            token: Some(AMEND_TOKEN),
+        });
+    }
+    out.push(create);
+    None
+}
+
+/// The last commit's message arrived for an amend the shortcut asked it for: its text (empty when there is no commit), once.
+fn take_forced_head(state: &mut CommitDialogState, answer: Option<Option<&str>>) -> Option<String> {
+    if !state.forcing {
+        return None;
+    }
+    let answer = answer?;
+    state.forcing = false;
+    Some(answer.unwrap_or("").to_owned())
+}
+
 /// Which asker a prompt of the Options menu belongs to.
 const GPG_KEY_TOKEN: &str = "commit-gpg-key";
 const AUTHOR_TOKEN: &str = "commit-author";
@@ -1626,6 +1720,11 @@ fn draw_message_area(
     }
 }
 
+/// The message box's id: the shortcuts act only while it has the keyboard.
+fn message_box_id() -> egui::Id {
+    egui::Id::new("commit-message-edit")
+}
+
 /// The message box: a multi-line edit with the placeholder "Commit message"; it keeps the caret for the strip.
 fn draw_message_box(ui: &mut Ui, d: &Design, boxed: Rect, state: &mut CommitDialogState) {
     // 1. The field: content fill, 1 px strong border, 8 px corners.
@@ -1639,6 +1738,7 @@ fn draw_message_box(ui: &mut Ui, d: &Design, boxed: Rect, state: &mut CommitDial
     // 2. The edit covers the whole field (a press anywhere in it focuses it); its margin is the field's padding, and its node is the field.
     let mut child = ui.new_child(UiBuilder::new().id_salt("commit-message").max_rect(boxed));
     let output = egui::TextEdit::multiline(&mut state.message)
+        .id(message_box_id())
         .frame(false)
         .desired_width(boxed.width())
         .font(FontId::new(12.5, egui::FontFamily::Monospace))
@@ -2275,6 +2375,132 @@ mod tests {
         assert_eq!(state.sent, "Fix it");
         state.message = "typed while git works".to_owned();
         assert_eq!(state.sent, "Fix it");
+    }
+
+    /// Spec (`commitNow(false, true)`, the Amend shortcut): it amends although Amend is not ticked. With a message typed, that message is
+    /// sent as an amend after the question "Amend the last commit?"; the box and the tick stay as they were.
+    #[test]
+    fn the_amend_shortcut_amends_with_the_typed_message() {
+        let session = SessionId(3);
+        let mut state = CommitDialogState {
+            message: "Better words".to_owned(),
+            ..CommitDialogState::default()
+        };
+        let mut out = Vec::new();
+        let question =
+            apply(Action::ForceAmend, session, &mut state, 0, 0, &mut out).expect("an amend asks first");
+        assert!(out.is_empty(), "nothing goes to git before the yes");
+        assert_eq!(question.asking, Asking::Amend);
+        assert_eq!(
+            question.on_ok,
+            vec![Intent::Run {
+                id: "commit.create".to_owned(),
+                params: serde_json::json!({ "message": "Better words", "amend": true }),
+                repo: Some(3),
+            }]
+        );
+        assert!(!state.amend, "the tick is not changed");
+        assert_eq!(state.message, "Better words");
+        // While Amend is ticked the shortcut is the Commit button.
+        let mut ticked = CommitDialogState {
+            message: "Words".to_owned(),
+            amend: true,
+            reset_author: true,
+            ..CommitDialogState::default()
+        };
+        let question =
+            apply(Action::ForceAmend, session, &mut ticked, 0, 0, &mut out).expect("an amend asks first");
+        assert_eq!(
+            question.on_ok,
+            vec![Intent::Run {
+                id: "commit.create".to_owned(),
+                params: serde_json::json!({ "message": "Words", "amend": true, "resetAuthor": true }),
+                repo: Some(3),
+            }]
+        );
+    }
+
+    /// Spec (`if (forceAmend && !amend && text.trim().length === 0) text = await loadHeadMessage()`): with an empty box and no tick the
+    /// shortcut first fetches the last commit's message; that text (not the box, which stays empty) is what the amend sends; a
+    /// repository without a commit leaves nothing to send and the strip says so.
+    #[test]
+    fn the_amend_shortcut_with_an_empty_box_amends_with_the_last_message() {
+        let session = SessionId(3);
+        let mut state = CommitDialogState::default();
+        let mut out = Vec::new();
+        assert!(apply(Action::ForceAmend, session, &mut state, 0, 0, &mut out).is_none());
+        assert_eq!(
+            out,
+            vec![Intent::Run {
+                id: "commit.readHeadMessage".to_owned(),
+                params: serde_json::Value::Null,
+                repo: Some(3),
+            }]
+        );
+        assert!(state.pending.is_none(), "no commit before the answer");
+        // Not arrived: it keeps waiting; arrived: the text is handed over once.
+        assert_eq!(take_forced_head(&mut state, None), None);
+        assert_eq!(
+            take_forced_head(&mut state, Some(Some("Old message"))),
+            Some("Old message".to_owned())
+        );
+        assert_eq!(
+            take_forced_head(&mut state, Some(Some("Old message"))),
+            None,
+            "only once"
+        );
+        out.clear();
+        let question = apply(
+            Action::ForceAmendWith("Old message".to_owned()),
+            session,
+            &mut state,
+            0,
+            0,
+            &mut out,
+        )
+        .expect("an amend asks first");
+        assert_eq!(
+            question.on_ok,
+            vec![Intent::Run {
+                id: "commit.create".to_owned(),
+                params: serde_json::json!({ "message": "Old message", "amend": true }),
+                repo: Some(3),
+            }]
+        );
+        assert_eq!(state.message, "", "the box was never filled");
+        // No commit to read: nothing to send.
+        let mut bare = CommitDialogState::default();
+        out.clear();
+        assert!(apply(
+            Action::ForceAmendWith(String::new()),
+            session,
+            &mut bare,
+            0,
+            0,
+            &mut out
+        )
+        .is_none());
+        assert_eq!(bare.error.as_deref(), Some("Please enter a commit message."));
+        assert!(out.is_empty());
+    }
+
+    /// A commit or a reset that is already on its way blocks the shortcut as it blocks the button.
+    #[test]
+    fn the_amend_shortcut_waits_for_a_commit_that_is_running() {
+        let session = SessionId(3);
+        let mut state = CommitDialogState {
+            message: "Words".to_owned(),
+            pending: Some(PendingCommit {
+                after: 0,
+                push: false,
+                confirming: false,
+            }),
+            ..CommitDialogState::default()
+        };
+        let mut out = Vec::new();
+        assert!(apply(Action::ForceAmend, session, &mut state, 0, 0, &mut out).is_none());
+        assert!(out.is_empty());
+        assert!(!state.forcing);
     }
 
     /// Spec (`promptGpgKey`, `promptAuthor`): "Sign with specific GPG…" asks "GPG key" / "Key id" holding the stored key, "Set author…"

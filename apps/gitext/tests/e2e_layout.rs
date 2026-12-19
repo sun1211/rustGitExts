@@ -5024,3 +5024,115 @@ fn ui_s15_18_the_templates_dialog_edits_and_keeps_the_templates() {
     );
     assert!(app.quit().unwrap());
 }
+
+/// UI-S15i: the Commit scope's shortcuts act while the message box has the keyboard: Cmd+Enter commits (with nothing typed the strip
+/// says so and the key is no line break), Cmd+Shift+Enter amends the last commit with the box unticked, asking first; with an empty
+/// box it amends with the last commit's own message and leaves the box empty.
+#[test]
+fn ui_s15_19_the_commit_shortcuts_commit_and_amend_from_the_message_box() {
+    let data = temp_dir("layout-commit-keys").unwrap();
+    let (repo, _remote) = TempRepo::demo().unwrap();
+    let mut app = launch(&data);
+    open_commit_dialog(&mut app, &repo);
+    wait_for_commit_rows(&mut app, &["src", "app.ts", "notes.txt"]);
+    let count = |repo: &TempRepo| repo.git(&["rev-list", "--count", "HEAD"]).unwrap();
+    let subject = |repo: &TempRepo| repo.git(&["log", "-1", "--format=%s"]).unwrap();
+    let commits = count(&repo);
+    // 0. With the keyboard in a filter field the shortcut is not the dialog's (it is a key of the message box): nothing happens.
+    app.click_id_with_label("commit-row", "app.ts").unwrap();
+    app.click_id("toolbar-stage").unwrap();
+    wait_for_commit_strip(&mut app, "Staged: 1");
+    app.click_id("commit-staged-filter").unwrap();
+    app.key_cmd("Enter", false).unwrap();
+    app.key_cmd("Enter", true).unwrap();
+    let (nodes, _, _) = app.inspect().unwrap();
+    assert!(
+        absent(&nodes, "confirm-dialog"),
+        "the amend shortcut acted outside the box"
+    );
+    assert_eq!(
+        only_label(&mut app, "commit-error"),
+        "",
+        "the commit shortcut acted outside the box"
+    );
+    assert_eq!(count(&repo), commits);
+    // 1. With the keyboard in the box and nothing typed: the shortcut is refused in the strip and is no line break.
+    app.click_id("commit-message").unwrap();
+    app.key_cmd("Enter", false).unwrap();
+    app.wait_for("the strip refuses", |n| {
+        n.iter()
+            .any(|x| x.id == "commit-error" && x.label.as_deref() == Some("Please enter a commit message."))
+    })
+    .unwrap();
+    assert_eq!(
+        only_label(&mut app, "commit-message"),
+        "",
+        "the key was not typed"
+    );
+    assert_eq!(count(&repo), commits, "nothing was committed");
+    // 2. A message typed: the same key commits it (the dialog closes after a good commit).
+    app.type_into("commit-message", "Via shortcut").unwrap();
+    app.key_cmd("Enter", false).unwrap();
+    reopen_after_commit(&mut app);
+    assert_eq!(subject(&repo), "Via shortcut");
+    assert_eq!(
+        count(&repo).parse::<u32>().unwrap(),
+        commits.parse::<u32>().unwrap() + 1,
+        "one commit was added"
+    );
+    // 3. Amend shortcut with a message typed and the box unticked: it asks, Cancel leaves git alone, the yes rewrites the commit.
+    let after_first = count(&repo);
+    let first_head = repo.git(&["rev-parse", "HEAD"]).unwrap();
+    wait_for_commit_rows(&mut app, &["notes.txt"]);
+    app.click_id_with_label("commit-row", "notes.txt").unwrap();
+    app.click_id("toolbar-stage").unwrap();
+    wait_for_commit_strip(&mut app, "Staged: 1");
+    app.type_into("commit-message", "Reworded").unwrap();
+    app.key_cmd("Enter", true).unwrap();
+    app.wait_for_id("confirm-dialog").unwrap();
+    assert_eq!(only_label(&mut app, "confirm-question"), "Amend the last commit?");
+    assert_eq!(
+        repo.git(&["rev-parse", "HEAD"]).unwrap(),
+        first_head,
+        "nothing before the answer"
+    );
+    app.click_id("dialog-cancel").unwrap();
+    app.wait_for("closed by Cancel", |n| absent(n, "confirm-dialog"))
+        .unwrap();
+    assert!(!amend_ticked(&mut app), "the shortcut did not tick the box");
+    // The shortcut is a key of the message box (`handleMessageKey`): the keyboard has to be back in it after the dialog.
+    app.click_id("commit-message").unwrap();
+    app.key_cmd("Enter", true).unwrap();
+    app.wait_for_id("confirm-dialog").unwrap();
+    // A new file for step 4, there before the dialog is opened again.
+    std::fs::write(repo.path().join("third.txt"), "three\n").unwrap();
+    app.click_id("dialog-ok").unwrap();
+    reopen_after_commit(&mut app);
+    assert_eq!(subject(&repo), "Reworded");
+    assert_eq!(count(&repo), after_first, "an amend adds no commit");
+    assert_ne!(repo.git(&["rev-parse", "HEAD"]).unwrap(), first_head);
+    // 4. Amend shortcut with an empty box: the last commit's own message is sent, the box stays empty.
+    let second_head = repo.git(&["rev-parse", "HEAD"]).unwrap();
+    wait_for_commit_rows(&mut app, &["third.txt"]);
+    app.click_id_with_label("commit-row", "third.txt").unwrap();
+    app.click_id("toolbar-stage").unwrap();
+    wait_for_commit_strip(&mut app, "Staged: 1");
+    app.click_id("commit-message").unwrap();
+    app.key_cmd("Enter", true).unwrap();
+    app.wait_for_id("confirm-dialog").unwrap();
+    assert_eq!(
+        only_label(&mut app, "commit-message"),
+        "",
+        "the box was not filled"
+    );
+    app.click_id("dialog-ok").unwrap();
+    reopen_after_commit(&mut app);
+    assert_eq!(subject(&repo), "Reworded", "the last message was kept");
+    assert_eq!(count(&repo), after_first);
+    assert_ne!(
+        repo.git(&["rev-parse", "HEAD"]).unwrap(),
+        second_head,
+        "the commit was rewritten"
+    );
+    assert!(app.quit().unwrap());
+}
