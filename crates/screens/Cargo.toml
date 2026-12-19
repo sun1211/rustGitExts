@@ -15,6 +15,7 @@ gx-ui-kit = { path = "../ui-kit" }
 regex = { version = "1", default-features = false, features = ["std", "perf", "unicode"] }
 gx-kernel = { path = "../kernel" }
 gx-git-model = { path = "../../libs/git-model" }
+gx-diff-model = { path = "../../libs/diff-model" }
 gx-repo-model = { path = "../../libs/repo-model" }
 gx-menu-model = { path = "../../libs/menu-model" }
 gx-feature-recent = { path = "../../features/core/recent" }

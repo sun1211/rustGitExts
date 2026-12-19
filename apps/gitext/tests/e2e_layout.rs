@@ -5695,3 +5695,257 @@ fn ui_s15_25_a_merge_with_conflicts_puts_the_solve_button_above_the_viewer() {
     assert_eq!(rect_in(&nodes, "file-viewer"), viewer);
     assert!(app.quit().unwrap());
 }
+
+/// UI-S15o: lines and hunks go to the index from the Commit dialog's viewer (`file-viewer.tsx` checkboxes, "Stage hunk", the
+/// "N selected lines" bar; `commit-dialog.tsx` `applyLines`). Git is the witness for each step: one ticked line, one hunk, the rest, one
+/// line of the staged side given back, and a patch that no longer fits is refused without touching the index.
+#[test]
+fn ui_s15_26_single_lines_and_hunks_are_staged_and_unstaged() {
+    let data = temp_dir("layout-commit-lines").unwrap();
+    let repo = TempRepo::new().unwrap();
+    let lines = |edit: &dyn Fn(usize) -> Vec<String>| -> String {
+        (1..=30).flat_map(edit).map(|l| format!("{l}\n")).collect()
+    };
+    repo.commit_file("f.txt", &lines(&|n| vec![format!("l{n}")]), "base")
+        .unwrap();
+    // Two hunks far apart: l2 changes and two lines come in after l3; l28 changes.
+    let edited = lines(&|n| match n {
+        2 => vec!["L2 changed".to_owned()],
+        3 => vec!["l3".to_owned(), "extra A".to_owned(), "extra B".to_owned()],
+        28 => vec!["L28 changed".to_owned()],
+        _ => vec![format!("l{n}")],
+    });
+    repo.write("f.txt", &edited).unwrap();
+    let mut app = launch(&data);
+    open_demo(&mut app, &repo);
+    app.click_id("toolbar-commit").unwrap();
+    app.wait_for_id("commit-dialog").unwrap();
+    wait_for_commit_rows(&mut app, &["f.txt"]);
+    // What the patch node must say: the counts of `git diff --numstat` for the side shown.
+    let patch_says = |repo: &TempRepo, cached: bool| {
+        let args: &[&str] = if cached {
+            &["diff", "--cached", "--numstat", "--", "f.txt"]
+        } else {
+            &["diff", "--numstat", "--", "f.txt"]
+        };
+        let numstat = repo.git(args).unwrap();
+        let mut counts = numstat.split_whitespace();
+        format!(
+            "Changes of f.txt: +{} -{}",
+            counts.next().unwrap(),
+            counts.next().unwrap()
+        )
+    };
+    let wait_patch = |app: &mut App, want: String| {
+        app.wait_for(&format!("the patch says {want}"), |n| {
+            n.iter()
+                .any(|x| x.id == "commit-patch" && x.label.as_deref() == Some(want.as_str()))
+        })
+        .unwrap();
+    };
+    // A click within 0.3 s of the one before is a double click for egui, and a double click on a row stages the file: the pause keeps
+    // each press on the row a single click.
+    let select_file = |app: &mut App| {
+        std::thread::sleep(std::time::Duration::from_millis(700));
+        app.click_id_with_label("commit-row", "f.txt").unwrap();
+    };
+    // 1. A file with two hunks: each has its header button, "Stage hunk", and the changed lines their checkboxes.
+    select_file(&mut app);
+    wait_patch(&mut app, patch_says(&repo, false));
+    let nodes = app.inspect().unwrap().0;
+    assert_eq!(
+        node_in(&nodes, "diff-hunk-apply-0").label.as_deref(),
+        Some("Stage hunk")
+    );
+    assert!(!absent(&nodes, "diff-hunk-apply-1") && absent(&nodes, "diff-hunk-apply-2"));
+    // Hunk 0's lines: l1, -l2, +L2 changed, l3, +extra A, +extra B, l4, l5, l6: the checkboxes are on lines 1, 2, 4 and 5, not on 0 or 3.
+    for line in [1, 2, 4, 5] {
+        assert!(
+            !absent(&nodes, &format!("diff-line-checkbox-0-{line}")),
+            "line {line}"
+        );
+    }
+    for line in [0, 3, 6] {
+        assert!(
+            absent(&nodes, &format!("diff-line-checkbox-0-{line}")),
+            "line {line}"
+        );
+    }
+    assert!(
+        absent(&nodes, "diff-apply-bar"),
+        "the bar is not there before a line is ticked"
+    );
+    // 2. The design's colours, read from the window: the hunk header's tint, an added line's tint.
+    let pixels = window_pixels(&mut app, "layout-commit-lines-before");
+    let header = rect_in(&nodes, "diff-hunk-apply-0");
+    assert!(
+        close(
+            pixels((header[0] - 120.0) as u32, (header[1] + 9.0) as u32),
+            [0xdd, 0xf4, 0xff]
+        ),
+        "header tint"
+    );
+    let tick = rect_in(&nodes, "diff-line-checkbox-0-5");
+    assert!(
+        close(
+            pixels((tick[0] + 300.0) as u32, (tick[1] + 7.0) as u32),
+            [0xda, 0xfb, 0xe1]
+        ),
+        "added line tint"
+    );
+    // 3. One ticked line: the bar says so and its button is "Stage"; the line goes to the index and nothing else does.
+    app.click_id("diff-line-checkbox-0-5").unwrap();
+    let nodes = app.wait_for("the bar", |n| !absent(n, "diff-apply-bar")).unwrap();
+    assert_eq!(
+        node_in(&nodes, "diff-apply-bar").label.as_deref(),
+        Some("1 selected line")
+    );
+    assert_eq!(
+        node_in(&nodes, "diff-apply-lines").label.as_deref(),
+        Some("Stage")
+    );
+    let pixels = window_pixels(&mut app, "layout-commit-lines-bar");
+    let bar = rect_in(&nodes, "diff-apply-bar");
+    assert!(
+        close(
+            pixels((bar[0] + 5.0) as u32, (bar[1] + 19.0) as u32),
+            [0x09, 0x69, 0xda]
+        ),
+        "the bar is the accent"
+    );
+    app.click_id("diff-apply-lines").unwrap();
+    wait_patch(&mut app, patch_says(&repo, false));
+    let staged = repo.git(&["diff", "--cached"]).unwrap();
+    assert!(staged.contains("+extra B"), "{staged}");
+    assert!(
+        !staged.contains("extra A") && !staged.contains("L2 changed") && !staged.contains("L28"),
+        "{staged}"
+    );
+    let rest = repo.git(&["diff"]).unwrap();
+    assert!(
+        rest.contains("+extra A") && rest.contains("+L2 changed") && rest.contains("+L28 changed"),
+        "{rest}"
+    );
+    assert!(
+        !rest.contains("+extra B"),
+        "the staged line is not in the working diff any more"
+    );
+    assert!(
+        absent(&app.inspect().unwrap().0, "diff-apply-bar"),
+        "an applied selection is cleared"
+    );
+    // 4. A hunk: the second one goes in with its button, and the first one stays.
+    app.click_id("diff-hunk-apply-1").unwrap();
+    wait_patch(&mut app, patch_says(&repo, false));
+    let staged = repo.git(&["diff", "--cached"]).unwrap();
+    assert!(
+        staged.contains("+L28 changed") && staged.contains("-l28"),
+        "{staged}"
+    );
+    assert!(
+        !staged.contains("L2 changed") && !staged.contains("extra A"),
+        "{staged}"
+    );
+    assert!(!repo.git(&["diff"]).unwrap().contains("L28"));
+    // 5. The first hunk goes in too: the unstaged list is empty and the whole file is staged.
+    app.click_id("diff-hunk-apply-0").unwrap();
+    app.wait_for("everything staged", |n| {
+        repo.git(&["diff", "--name-only"]).unwrap().is_empty() && commit_rows(n) == ["f.txt"]
+    })
+    .unwrap();
+    assert_eq!(
+        repo.git(&["diff", "--cached", "--numstat"])
+            .unwrap()
+            .split_whitespace()
+            .take(2)
+            .collect::<Vec<_>>(),
+        ["4", "2"]
+    );
+    //    (Four lines come in - L2 changed, extra A, extra B, L28 changed - and two go: l2 and l28.)
+    // 6. The staged side: the file's own row shows its staged diff and the buttons say "Unstage". The second hunk goes back with its
+    //    button, then the four changed lines of the first with their checkboxes and the bar's "Unstage".
+    select_file(&mut app);
+    wait_patch(&mut app, patch_says(&repo, true));
+    let nodes = app.inspect().unwrap().0;
+    assert_eq!(
+        node_in(&nodes, "diff-hunk-apply-0").label.as_deref(),
+        Some("Unstage hunk")
+    );
+    app.click_id("diff-hunk-apply-1").unwrap();
+    wait_patch(&mut app, patch_says(&repo, true));
+    let staged = repo.git(&["diff", "--cached"]).unwrap();
+    assert!(
+        !staged.contains("L28") && staged.contains("+extra A") && staged.contains("+L2 changed"),
+        "{staged}"
+    );
+    assert!(repo.git(&["diff"]).unwrap().contains("+L28 changed"));
+    for line in [1, 2, 4, 5] {
+        app.click_id(&format!("diff-line-checkbox-0-{line}")).unwrap();
+    }
+    let nodes = app
+        .wait_for("four ticked", |n| {
+            n.iter()
+                .any(|x| x.id == "diff-apply-bar" && x.label.as_deref() == Some("4 selected lines"))
+        })
+        .unwrap();
+    assert_eq!(
+        node_in(&nodes, "diff-apply-lines").label.as_deref(),
+        Some("Unstage")
+    );
+    app.click_id("diff-apply-lines").unwrap();
+    app.wait_for("the index empty again", |_| {
+        repo.git(&["diff", "--cached"]).unwrap().is_empty()
+    })
+    .unwrap();
+    assert_eq!(
+        repo.git(&["diff", "--numstat"])
+            .unwrap()
+            .split_whitespace()
+            .take(2)
+            .collect::<Vec<_>>(),
+        ["4", "2"]
+    );
+    assert_eq!(
+        std::fs::read_to_string(repo.path().join("f.txt")).unwrap(),
+        edited,
+        "the file itself is never touched"
+    );
+    // 7. A patch that no longer fits is refused: a line of the working diff is ticked, then the index changes under the dialog (another
+    //    program stages a change to l1), so the patch's context does not match any more. Git's words reach the strip, and neither the
+    //    index nor the file is touched by the refused apply.
+    wait_for_commit_rows(&mut app, &["f.txt"]);
+    select_file(&mut app);
+    wait_patch(&mut app, patch_says(&repo, false));
+    app.click_id("diff-line-checkbox-0-2").unwrap();
+    app.wait_for("the bar", |n| !absent(n, "diff-apply-bar")).unwrap();
+    let outside = edited.replacen("l1\n", "l1 outside\n", 1);
+    repo.write("f.txt", &outside).unwrap();
+    repo.git(&["add", "f.txt"]).unwrap();
+    repo.write("f.txt", &edited).unwrap();
+    let index_before = repo.git(&["diff", "--cached"]).unwrap();
+    app.click_id("diff-apply-lines").unwrap();
+    let nodes = app
+        .wait_for("git's refusal in the strip", |n| {
+            n.iter()
+                .any(|x| x.id == "commit-error" && x.label.as_deref().is_some_and(|l| !l.is_empty()))
+        })
+        .unwrap();
+    assert!(
+        node_in(&nodes, "commit-error")
+            .label
+            .as_deref()
+            .unwrap()
+            .contains("patch"),
+        "git's own words"
+    );
+    assert_eq!(
+        repo.git(&["diff", "--cached"]).unwrap(),
+        index_before,
+        "the refused apply left the index alone"
+    );
+    assert_eq!(
+        std::fs::read_to_string(repo.path().join("f.txt")).unwrap(),
+        edited
+    );
+    assert!(app.quit().unwrap());
+}

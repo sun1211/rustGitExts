@@ -37,18 +37,21 @@ use crate::commit_model::{
     rows, split, summary, wrap_row, Item, Place, Row,
 };
 use crate::commit_options::{self, choice_of, Choice, CommitOptions};
+use crate::commit_patch;
 use crate::confirm_dialog::{self, Answer, Asking, ConfirmState, Confirmation};
 use crate::diff_model::FileStatus;
 use crate::diff_tab::{
     list_head, patch_view, pill_letter, put, viewer_toolbar, DiffState, HINT_SIZE, TOOLBAR_HEIGHT,
 };
 use crate::file_grouping::{dense_key, menu_rows, mode_key, pref_of, Grouping};
+use crate::patch_apply::{self, Picked};
 use crate::process_sheet::{self, SheetState};
 use crate::prompt_dialog::{Prompt, PromptState};
 use crate::push_dialog::{PushForm, PushInputs};
 use crate::splits::{Split, Splits};
 use crate::templates_dialog::TemplatesState;
 use crate::Intent;
+use gx_diff_model::{parse_unified_diff, ParsedDiff};
 
 /// The panel's size.
 const WIDTH: f32 = 1080.0;
@@ -186,6 +189,13 @@ pub struct CommitDialogState {
     splits: Splits,
     /// A splitter being dragged, or just let go of and not yet remembered: its size shows meanwhile.
     resize: Option<Resize>,
+    /// The patch the viewer shows, parsed (kept while the text is the same), and the lines of it that are ticked. A different text
+    /// starts with nothing ticked (`useEffect(() => setSelected(new Set()), [props.diffText])`).
+    parsed: Option<(String, ParsedDiff)>,
+    picked: Picked,
+    /// Lines or a hunk were sent (`commit.lines`): the newest operation that existed then. Its own is a later one; the diff is read
+    /// again when it ends (`applyLines`: `isApplying`, then `loadDiff()`).
+    applying: Option<u64>,
 }
 
 /// The three menus of the message area's row.
@@ -363,6 +373,7 @@ pub fn show(
     let forced = take_forced_head(state, head);
     settle(view, session, state, sheet, confirm, out);
     settle_reset(view, session, state, confirm);
+    settle_apply(view, session, state);
     if !state.open {
         return;
     }
@@ -918,6 +929,51 @@ fn settle_reset(
     });
     if let Some(ended) = ended {
         end_soft_reset(state, &ended);
+    }
+}
+
+/// Sends the lines or the hunk of the viewed file to the core (`applyLines`): its staged side gives them back, the other stages them.
+/// The buttons wait until the operation ends.
+fn start_apply(
+    state: &mut CommitDialogState,
+    session: SessionId,
+    newest_operation: u64,
+    patch: &str,
+    out: &mut Vec<Intent>,
+) {
+    let staged = state.viewed.as_ref().is_some_and(|v| v.staged);
+    out.push(Intent::Run {
+        id: "commit.lines".to_owned(),
+        params: patch_apply::apply_params(staged, patch),
+        repo: Some(session.0),
+    });
+    state.applying = Some(newest_operation);
+    state.picked.clear();
+}
+
+/// Follows an apply: the first ended "Stage lines" or "Unstage lines" operation newer than the ones that existed when it was sent is its
+/// own. The diff is read again whatever happened; git's words go to the strip when it refused.
+fn settle_apply(view: &ReadView<'_>, session: SessionId, state: &mut CommitDialogState) {
+    let Some(after) = state.applying else {
+        return;
+    };
+    let ended = view.session::<OperationsState>(session).and_then(|operations| {
+        operations
+            .finished()
+            .iter()
+            .find(|f| {
+                patch_apply::operation_labels().contains(&f.label.as_str())
+                    && operation_number(&f.id).is_some_and(|n| n > after)
+            })
+            .cloned()
+    });
+    let Some(ended) = ended else {
+        return;
+    };
+    state.applying = None;
+    state.diff_asked = None;
+    if ended.outcome != Outcome::Succeeded {
+        state.error = Some(failure_text_or(&ended, "The lines were not applied."));
     }
 }
 
@@ -1867,17 +1923,72 @@ fn draw_viewer(
             _ => None,
         });
     match patch {
-        Some(text) => draw_patch(ui, d, body, &viewed.name, &text),
+        Some(text) => {
+            let drawn = draw_patch(ui, d, body, state, &viewed, &text);
+            take_drawn(state, session, newest_operation(view, session), drawn, out);
+        }
         None => draw_loading(ui, d, body),
     }
 }
 
 /// The file's patch, with a node over it (`commit-patch`) that names the file and its added and removed lines.
-fn draw_patch(ui: &mut Ui, d: &Design, body: Rect, name: &str, patch: &str) {
-    patch_view(ui, d, body, patch);
+fn draw_patch(
+    ui: &mut Ui,
+    d: &Design,
+    body: Rect,
+    state: &mut CommitDialogState,
+    viewed: &Viewed,
+    patch: &str,
+) -> commit_patch::Drawn {
+    // 1. The patch is parsed once per text; another text starts with nothing ticked.
+    if state.parsed.as_ref().map(|(text, _)| text.as_str()) != Some(patch) {
+        state.parsed = Some((patch.to_owned(), parse_unified_diff(patch)));
+        state.picked.clear();
+    }
+    // 2. Hunks with their controls; a patch without a hunk (a binary file, a mode change) is shown as the plain text it is.
+    let mut drawn = commit_patch::Drawn::default();
+    match &state.parsed {
+        Some((_, diff)) if !diff.hunks.is_empty() => {
+            drawn = commit_patch::draw(
+                ui,
+                d,
+                body,
+                diff,
+                viewed.staged,
+                &state.picked,
+                state.applying.is_some(),
+            );
+        }
+        _ => patch_view(ui, d, body, patch),
+    }
     let node = ui.interact(body, ui.id().with("commit-patch"), Sense::hover());
     tag(ui.ctx(), &node, Some("commit-patch"));
-    gx_ui_kit::widgets::a11y::name(ui.ctx(), &node, &patch_summary(name, patch));
+    gx_ui_kit::widgets::a11y::name(ui.ctx(), &node, &patch_summary(&viewed.name, patch));
+    drawn
+}
+
+/// What the hunks' controls asked for: a tick is kept, a hunk's button or the bar's sends its patch.
+fn take_drawn(
+    state: &mut CommitDialogState,
+    session: SessionId,
+    newest_operation: u64,
+    drawn: commit_patch::Drawn,
+    out: &mut Vec<Intent>,
+) {
+    if let Some((hunk, line)) = drawn.toggled {
+        state.picked.toggle(hunk, line);
+    }
+    let (Some(viewed), Some((_, diff))) = (state.viewed.as_ref(), state.parsed.as_ref()) else {
+        return;
+    };
+    let patch = match drawn.hunk {
+        Some(hunk) => patch_apply::hunk_patch(diff, &viewed.name, hunk),
+        None if drawn.apply => patch_apply::picked_patch(diff, &viewed.name, &state.picked),
+        None => None,
+    };
+    if let Some(patch) = patch {
+        start_apply(state, session, newest_operation, &patch, out);
+    }
 }
 
 /// "Loading…" in the viewer's body while the patch is on its way.
@@ -3285,5 +3396,68 @@ mod tests {
             state.viewed.as_ref().map(|v| (v.staged, v.untracked)),
             Some((true, false))
         );
+    }
+    /// Spec (`applyLines`): a file of the unstaged list stages the patch, one of the staged list gives it back; the buttons wait until
+    /// the operation ends, and what was ticked is cleared.
+    #[test]
+    fn lines_go_to_the_core_by_the_side_of_the_viewed_file() {
+        let session = SessionId(4);
+        let sent = |staged: bool| {
+            let mut state = CommitDialogState {
+                viewed: Some(Viewed {
+                    name: "f.txt".to_owned(),
+                    staged,
+                    untracked: false,
+                }),
+                ..CommitDialogState::default()
+            };
+            state.picked.toggle(0, 1);
+            let mut out = Vec::new();
+            start_apply(&mut state, session, 7, "PATCH", &mut out);
+            assert_eq!(state.applying, Some(7), "its own operation is a later one than 7");
+            assert_eq!(state.picked, Picked::default());
+            out
+        };
+        let intent = |action: &str| {
+            vec![Intent::Run {
+                id: "commit.lines".to_owned(),
+                params: serde_json::json!({ "action": action, "patch": "PATCH" }),
+                repo: Some(4),
+            }]
+        };
+        assert_eq!(sent(false), intent("stage"));
+        assert_eq!(sent(true), intent("unstage"));
+    }
+
+    /// Spec (`useEffect(() => setSelected(new Set()), [props.diffText])`): a patch that is another text starts with nothing ticked,
+    /// the same text keeps what is ticked.
+    #[test]
+    fn a_new_patch_text_clears_the_ticks_and_the_same_one_keeps_them() {
+        let patch = "diff --git a/f.txt b/f.txt\n--- a/f.txt\n+++ b/f.txt\n@@ -1,2 +1,2 @@\n-a\n+b\n c\n";
+        let viewed = Viewed {
+            name: "f.txt".to_owned(),
+            staged: false,
+            untracked: false,
+        };
+        let mut state = CommitDialogState::default();
+        let ctx = egui::Context::default();
+        gx_ui_kit::fonts::install(&ctx);
+        let shown = |state: &mut CommitDialogState, text: &str| {
+            let d = Design::of(false);
+            let mut ticks = None;
+            let _ = ctx.run(egui::RawInput::default(), |ctx| {
+                egui::CentralPanel::default().show(ctx, |ui| {
+                    let body = ui.max_rect();
+                    ticks = Some(draw_patch(ui, &d, body, state, &viewed, text));
+                });
+            });
+            ticks
+        };
+        shown(&mut state, patch);
+        state.picked.toggle(0, 1);
+        shown(&mut state, patch);
+        assert_eq!(state.picked.count(), 1, "the same text keeps the tick");
+        shown(&mut state, &patch.replace("+b", "+B"));
+        assert_eq!(state.picked.count(), 0, "another text starts with nothing ticked");
     }
 }
