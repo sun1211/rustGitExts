@@ -208,7 +208,17 @@ fn facts(view: &ReadView<'_>, session: SessionId) -> Facts {
     };
     Facts {
         local: refs.map(|r| names(r.branches())).unwrap_or_default(),
-        remote: refs.map(|r| names(r.remote_branches())).unwrap_or_default(),
+        // `origin/HEAD` is a symbolic pointer, not something one checks out (`useRefLists`).
+        remote: refs
+            .map(|r| {
+                names(
+                    r.remote_branches()
+                        .into_iter()
+                        .filter(|b| !b.name.ends_with("/HEAD"))
+                        .collect(),
+                )
+            })
+            .unwrap_or_default(),
         remotes: refs
             .and_then(RefsState::overview)
             .map(|o| o.remotes.iter().map(|r| r.name.clone()).collect())

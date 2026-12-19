@@ -16,11 +16,11 @@ use gx_ui_kit::theme::design::Design;
 use gx_ui_kit::widgets::a11y::{name, tag};
 use gx_ui_kit::widgets::form::choice;
 use gx_ui_kit::widgets::native::TEXT_NUDGE_Y;
-use gx_ui_kit::widgets::sheet::{sheet_height, show_sheet, FooterButton, SheetSpec, Tint};
+use gx_ui_kit::widgets::sheet::{show_sheet, FooterButton, SheetSpec, Tint};
 use serde_json::{json, Value};
 
 use crate::confirm_dialog::{is_asked, Answer, Asking, ConfirmState, Confirmation};
-use crate::operation_dialog::{error_box, Ended, Run, BODY_GAP, CHOICE_ROW};
+use crate::operation_dialog::{error_box, fixed_body, Ended, Run, BODY_GAP, CHOICE_ROW};
 use crate::Intent;
 
 /// `width={460}` and `height={360}`; the body is the width less the borders and the 20 px sides.
@@ -297,22 +297,76 @@ fn step(
     }
 }
 
+/// `p { margin: 4px 0 }`: a paragraph in the sheet's body keeps 4 px above and below (flex items' margins do not collapse).
+pub(crate) const P_MARGIN: f32 = 4.0;
+
+/// Where the list starts below the body's top: the "Select branches" paragraph (its margins and 13 px line) and the body's 12 px gap.
+pub(crate) const LIST_TOP: f32 = P_MARGIN + CHOICE_ROW + P_MARGIN + BODY_GAP;
+
 /// "Select branches" over the list, then git's words.
 fn draw(ui: &mut Ui, st: &mut DeleteState, facts: &Facts) {
-    let d = Design::of(ui.ctx().style().visuals.dark_mode);
+    fixed_body(ui, HEIGHT, BODY_WIDTH, "delete-branch-body", |ui| {
+        draw_content(ui, st, facts)
+    });
+}
+
+/// The body's content; returns the height it used.
+fn draw_content(ui: &mut Ui, st: &mut DeleteState, facts: &Facts) -> f32 {
     let origin = ui.cursor().min;
+    select_branches_label(ui, origin);
+    let (list_height, toggled) = branch_list(
+        ui,
+        origin,
+        &facts.local,
+        &|name| st.chosen.contains(name),
+        st.unmerged_now.as_ref(),
+    );
+    // The footer's Delete button was drawn before this tick: one more frame shows it enabled (or not).
+    if let Some(branch) = toggled {
+        ui.ctx().request_repaint();
+        if !st.chosen.remove(&branch) {
+            st.chosen.insert(branch);
+        }
+    }
+    let mut y = LIST_TOP + list_height;
+    let height = error_box(
+        ui,
+        Pos2::new(origin.x, origin.y + y + BODY_GAP),
+        BODY_WIDTH,
+        st.error.as_deref(),
+    );
+    if height > 0.0 {
+        y += BODY_GAP + height;
+    }
+    y
+}
+
+/// The paragraph "Select branches" at the top of the body (13 px on the page's line height, 4 px margin above).
+pub(crate) fn select_branches_label(ui: &mut Ui, origin: Pos2) {
+    let d = Design::of(ui.ctx().style().visuals.dark_mode);
     ui.painter().text(
-        Pos2::new(origin.x, origin.y + CHOICE_ROW / 2.0 + TEXT_NUDGE_Y),
+        Pos2::new(origin.x, origin.y + P_MARGIN + CHOICE_ROW / 2.0 + TEXT_NUDGE_Y),
         Align2::LEFT_CENTER,
         "Select branches",
         FontId::new(13.0, weight_family(400)),
         d.label,
     );
-    let list_top = CHOICE_ROW + BODY_GAP;
-    let content = facts.local.len() as f32 * ROW_HEIGHT;
+}
+
+/// The bordered list of branches (`.multi-branch-select`) [`LIST_TOP`] below `origin`, `width` wide, with a check box each and, when
+/// `unmerged` is given, a merged / unmerged badge. Returns the list's height and the branch whose box was pressed this frame.
+pub(crate) fn branch_list(
+    ui: &mut Ui,
+    origin: Pos2,
+    names: &[String],
+    ticked: &dyn Fn(&str) -> bool,
+    unmerged: Option<&BTreeSet<String>>,
+) -> (f32, Option<String>) {
+    let d = Design::of(ui.ctx().style().visuals.dark_mode);
+    let content = names.len() as f32 * ROW_HEIGHT;
     let list_height = (content + 2.0 * LIST_PAD + 2.0).min(LIST_MAX);
     let frame = Rect::from_min_size(
-        Pos2::new(origin.x, origin.y + list_top),
+        Pos2::new(origin.x, origin.y + LIST_TOP),
         Vec2::new(BODY_WIDTH, list_height),
     );
     ui.painter().rect_stroke(
@@ -330,42 +384,35 @@ fn draw(ui: &mut Ui, st: &mut DeleteState, facts: &Facts) {
             .max_rect(inner),
     );
     scope.set_clip_rect(inner.intersect(ui.clip_rect()));
+    let mut toggled = None;
     egui::ScrollArea::vertical()
         .id_salt("multi-branch-scroll")
         .auto_shrink([false, false])
         .show(&mut scope, |ui| {
             let top = ui.cursor().min;
             ui.allocate_space(Vec2::new(inner.width(), content));
-            for (n, branch) in facts.local.iter().enumerate() {
+            for (n, branch) in names.iter().enumerate() {
                 let row = Rect::from_min_size(
                     Pos2::new(top.x, top.y + n as f32 * ROW_HEIGHT),
                     Vec2::new(inner.width(), ROW_HEIGHT),
                 );
-                draw_row(ui, &d, row, branch, st);
+                let badge = unmerged.map(|set| set.contains(branch));
+                if draw_row(ui, &d, row, branch, ticked(branch), badge) {
+                    toggled = Some(branch.clone());
+                }
             }
         });
-    let mut y = list_top + list_height;
-    let height = error_box(
-        ui,
-        Pos2::new(origin.x, origin.y + y + BODY_GAP),
-        BODY_WIDTH,
-        st.error.as_deref(),
-    );
-    if height > 0.0 {
-        y += BODY_GAP + height;
-    }
-    // The sheet is a fixed 360 px high: the body fills what the title bar and the footer leave.
-    ui.allocate_space(Vec2::new(BODY_WIDTH, y.max(HEIGHT - sheet_height(0.0))));
+    (list_height, toggled)
 }
 
-/// One branch: a check box and its label, the badge at the right edge, the hover tint behind.
-fn draw_row(ui: &mut Ui, d: &Design, row: Rect, branch: &str, st: &mut DeleteState) {
+/// One branch: a check box and its label, the badge at the right edge (`Some(true)` unmerged), the hover tint behind. True when the box
+/// was pressed.
+fn draw_row(ui: &mut Ui, d: &Design, row: Rect, branch: &str, ticked: bool, badge: Option<bool>) -> bool {
     let hover = ui.interact(row, ui.id().with(("multi-branch-row", branch)), Sense::hover());
     if hover.hovered() {
         ui.painter()
             .rect_filled(row, CornerRadius::same(5), d.control_hover);
     }
-    let ticked = st.chosen.contains(branch);
     let pressed = choice(
         ui,
         Pos2::new(row.min.x + ROW_PAD, row.min.y + (ROW_HEIGHT - 15.0) / 2.0),
@@ -373,21 +420,13 @@ fn draw_row(ui: &mut Ui, d: &Design, row: Rect, branch: &str, st: &mut DeleteSta
         ticked,
         false,
         &format!("multi-branch-choice:{branch}"),
-    );
-    if pressed.clicked() {
-        // The footer's Delete button was drawn before this tick: one more frame shows it enabled (or not).
-        ui.ctx().request_repaint();
-        if ticked {
-            st.chosen.remove(branch);
-        } else {
-            st.chosen.insert(branch.to_owned());
-        }
-    }
+    )
+    .clicked();
     // The badge: only once git has said which branches HEAD does not reach.
-    let Some(unmerged) = &st.unmerged_now else {
-        return;
+    let Some(unmerged) = badge else {
+        return pressed;
     };
-    let (text, colour) = if unmerged.contains(branch) {
+    let (text, colour) = if unmerged {
         ("unmerged", d.danger)
     } else {
         ("merged", d.success)
@@ -418,6 +457,7 @@ fn draw_row(ui: &mut Ui, d: &Design, row: Rect, branch: &str, st: &mut DeleteSta
     let node = ui.interact(pill, ui.id().with(("multi-branch-badge", branch)), Sense::hover());
     tag(ui.ctx(), &node, Some("multi-branch-badge"));
     name(ui.ctx(), &node, &format!("{branch}: {text}"));
+    pressed
 }
 
 #[cfg(test)]
@@ -470,6 +510,12 @@ mod tests {
         assert!(!can_delete(0, 3, false), "nothing chosen");
         assert!(!can_delete(1, 0, false), "the branches are not listed yet");
         assert!(!can_delete(1, 3, true), "a check or a delete is running");
+    }
+
+    /// `p { margin: 4px 0 }` in a flex column: the list starts 4 + 17.55 + 4 px (the paragraph) and the body's 12 px gap below the top.
+    #[test]
+    fn the_list_starts_under_the_paragraph_with_its_margins_and_the_gap() {
+        assert!((LIST_TOP - 37.55).abs() < 0.001, "{LIST_TOP}");
     }
 
     #[test]

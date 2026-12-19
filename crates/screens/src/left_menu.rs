@@ -1,12 +1,12 @@
 //! The left panel's context menus (spec: `browse/left-panel/repo-objects-tree.tsx` `buildNodeMenu`, `buildRootMenu`): a right click on a
 //! node opens a menu for its kind. A local branch offers Checkout (not for the current one), Create branch…, Rename…, Delete… (not for
-//! the current one), Push…, Filter for selected and Copy to clipboard; a remote branch Fetch & checkout…, Filter and Copy; the
+//! the current one), Push…, Filter for selected and Copy to clipboard; a remote branch Fetch & checkout…, Delete remote branch…, Filter and Copy; the
 //! "Branches" header Create branch… and Delete branches…; a stash Apply stash, Pop stash and Drop stash… (which asks); the "Stashes"
 //! header Stash changes, Stash staged changes and Manage stashes… (the Stash dialog).
 //!
 //! Left out because what they open is not built yet (they are listed in `parity/STATUS.md`): Merge into current branch…, Rebase current
-//! branch on…, Reset current branch to here… (P7), "Delete remote branch…", the tag menu's Checkout (detached HEAD)… and Delete tag…,
-//! and the menus of remotes, worktrees and submodules.
+//! branch on…, Reset current branch to here… (P7), the tag menu's Checkout (detached HEAD)… and Delete tag…, and the menus of remotes,
+//! worktrees and submodules.
 
 use gx_ui_kit::widgets::popover_menu::{Entry, Lead, Row};
 
@@ -26,6 +26,8 @@ pub enum Pick {
     Copy(String),
     /// The Checkout sheet on the remote branches with this one typed.
     FetchCheckout(String),
+    /// The Delete remote branch sheet with this one ticked.
+    DeleteRemote(String),
     /// `stash.apply` / `stash.pop` of the stash; Drop asks first.
     StashApply(String),
     StashPop(String),
@@ -70,6 +72,8 @@ pub fn entries(id: &str, current: Option<&str>) -> Vec<Entry> {
             "Fetch & checkout…",
             Lead::Icon("branch-checkout"),
         ));
+        // The original's "BranchDelete" glyph is not in the icon set: the slot stays empty.
+        rows.push(row("delete", "Delete remote branch…", Lead::Check(false)));
         rule(&mut rows);
         rows.push(row("filter", "Filter for selected", Lead::Icon("filter")));
         rows.push(row("copy", "Copy to clipboard", Lead::Icon("copy")));
@@ -107,6 +111,7 @@ pub fn pick(node: &str, row: &str) -> Option<Pick> {
         "rename" if on_branch => Some(Pick::Rename(name)),
         "delete" if on_branch => Some(Pick::Delete(vec![name])),
         "delete" if on_header => Some(Pick::Delete(Vec::new())),
+        "delete" if node.starts_with("remote-branch:") => Some(Pick::DeleteRemote(name)),
         "push" if on_branch => Some(Pick::Push),
         "filter" if on_branch || node.starts_with("remote-branch:") => Some(Pick::Filter(name)),
         "copy" if on_branch || node.starts_with("remote-branch:") => Some(Pick::Copy(name)),
@@ -184,6 +189,7 @@ mod tests {
             labels(&entries("remote-branch:origin/main", None)),
             [
                 "Fetch & checkout…",
+                "Delete remote branch…",
                 "-",
                 "Filter for selected",
                 "Copy to clipboard"
@@ -263,6 +269,10 @@ mod tests {
         assert_eq!(
             pick("remote-branch:origin/x", "fetch-checkout"),
             Some(Pick::FetchCheckout("origin/x".into()))
+        );
+        assert_eq!(
+            pick("remote-branch:origin/x", "delete"),
+            Some(Pick::DeleteRemote("origin/x".into()))
         );
         assert_eq!(
             pick("root:branches", "create"),

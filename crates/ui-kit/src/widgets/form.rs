@@ -3,7 +3,7 @@
 
 use egui::{Color32, CornerRadius, FontId, Pos2, Rect, Response, Sense, Stroke, Ui, Vec2};
 
-use super::a11y::{name, tag, tag_in};
+use super::a11y::{name, tag, tag_in, tag_with};
 use super::native::{over, paint_icon_at, FOCUS_RING_WIDTH, TEXT_NUDGE_Y};
 use crate::fonts::{designed_width, weight_family};
 use crate::theme::design::{Design, RADIUS_CONTROL};
@@ -290,22 +290,65 @@ pub fn choice_shifted(
     test_id: &str,
     label_dy: f32,
 ) -> Response {
+    choice_impl(ui, top_left, label, checked, radio, test_id, label_dy, true)
+}
+
+/// [`choice`] that can be switched off: a disabled box is drawn at 40 % (`input:disabled { opacity: 0.4 }`; the label keeps its ink) and a
+/// press on it does nothing.
+pub fn choice_enabled(
+    ui: &mut Ui,
+    top_left: Pos2,
+    label: &str,
+    checked: bool,
+    test_id: &str,
+    enabled: bool,
+) -> Response {
+    choice_impl(ui, top_left, label, checked, false, test_id, 0.0, enabled)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn choice_impl(
+    ui: &mut Ui,
+    top_left: Pos2,
+    label: &str,
+    checked: bool,
+    radio: bool,
+    test_id: &str,
+    label_dy: f32,
+    enabled: bool,
+) -> Response {
     let d = Design::of(ui.visuals().dark_mode);
+    // 0. The box's colours at full strength, or at 40 % when the box is off.
+    let fade = |colour: Color32| {
+        if enabled {
+            colour
+        } else {
+            colour.gamma_multiply(0.4)
+        }
+    };
     let font = FontId::new(FIELD_FONT, weight_family(400));
     let galley = ui.painter().layout_no_wrap(label.to_owned(), font, d.label);
     let rect = Rect::from_min_size(
         top_left,
         Vec2::new(CHOICE_SIZE + CHOICE_GAP + galley.size().x, CHOICE_SIZE),
     );
-    let response = ui.interact(rect, ui.id().with(("choice", test_id)), Sense::click());
-    tag(ui.ctx(), &response, Some(test_id));
+    let sense = if enabled { Sense::click() } else { Sense::hover() };
+    let response = ui.interact(rect, ui.id().with(("choice", test_id)), sense);
+    // The node says it is off when the box is, so a test (and a screen reader) can tell.
+    tag_with(
+        ui.ctx(),
+        &response,
+        response.rect,
+        Some(test_id),
+        enabled && response.enabled(),
+    );
     name(ui.ctx(), &response, label);
     let boxed = Rect::from_min_size(top_left, Vec2::splat(CHOICE_SIZE));
     let centre = boxed.center();
     // 1. The box: the CSS border is 1.4 px, which Chrome draws as one device pixel (picture 019: the ring is 1 px wide), inside the
     //    15 px square.
-    let edge = if checked { d.accent } else { d.label_3 };
-    let fill = if checked && !radio { d.accent } else { d.content };
+    let edge = fade(if checked { d.accent } else { d.label_3 });
+    let fill = fade(if checked && !radio { d.accent } else { d.content });
     if radio {
         ui.painter().circle_filled(centre, CHOICE_SIZE / 2.0, fill);
         // egui strokes a circle outside its radius (`tessellate_circle`: `PathStroke::outside`), so the ring's inner edge is the radius.
@@ -315,7 +358,7 @@ pub fn choice_shifted(
             Stroke::new(CHOICE_BORDER, edge),
         );
         if checked {
-            ui.painter().circle_filled(centre, 3.5, d.accent);
+            ui.painter().circle_filled(centre, 3.5, fade(d.accent));
         }
     } else {
         let corner = CornerRadius::same(4);
@@ -333,7 +376,7 @@ pub fn choice_shifted(
                 "check-white",
                 Pos2::new(centre.x - 5.0, centre.y),
                 10.0,
-                d.on_accent,
+                fade(d.on_accent),
             );
         }
     }

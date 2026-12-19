@@ -6797,6 +6797,13 @@ fn p6_04_02_checkout_branch_dialog() {
         .unwrap();
     repo.git(&["checkout", "-q", "main"]).unwrap();
     repo.write("notes.txt", &nine("1", "nine")).unwrap();
+    // `origin/HEAD` is a pointer to `origin/main`, not a branch the box offers.
+    repo.git(&[
+        "symbolic-ref",
+        "refs/remotes/origin/HEAD",
+        "refs/remotes/origin/main",
+    ])
+    .unwrap();
     let main_id = repo.git(&["rev-parse", "main"]).unwrap();
     let topic_id = repo.git(&["rev-parse", "conflict"]).unwrap();
     let mut app = launch(&data);
@@ -6920,8 +6927,13 @@ fn p6_04_02_checkout_branch_dialog() {
     repo.git(&["branch", "remote-topic", &main_id]).unwrap();
     open_checkout(&mut app);
     app.click_id("checkout-source-remote").unwrap();
-    app.type_into("branch-selector-input", "origin/remote-topic")
-        .unwrap();
+    app.type_into("branch-selector-input", "head").unwrap();
+    app.wait_idle().unwrap();
+    assert!(
+        absent(&app.inspect().unwrap().0, "branch-selector-option"),
+        "`origin/HEAD` is a pointer: typing its name offers nothing"
+    );
+    retype(&mut app, "branch-selector-input", "origin/remote-topic");
     app.wait_for("the group", |n| !absent(n, "checkout-remote-group"))
         .unwrap();
     assert_eq!(
@@ -7757,5 +7769,261 @@ fn p6_05_04_the_left_panel_stash_menus_apply_pop_drop_and_stash() {
     open_left_menu(&mut app, "root:stashes");
     pick_left_menu(&mut app, "manage");
     app.wait_for_id("stash-dialog").unwrap();
+    assert!(app.quit().unwrap());
+}
+
+/// The branch names `git ls-remote --heads <remote>` reports, sorted (git is the witness for what a remote holds).
+fn remote_heads(repo: &TempRepo, remote: &str) -> Vec<String> {
+    let mut names: Vec<String> = repo
+        .git(&["ls-remote", "--heads", remote])
+        .unwrap()
+        .lines()
+        .filter_map(|line| line.split_once("refs/heads/").map(|(_, name)| name.to_owned()))
+        .collect();
+    names.sort();
+    names
+}
+
+/// Whether the local branch `name` exists (`git rev-parse --verify`).
+fn local_branch_exists(repo: &TempRepo, name: &str) -> bool {
+    repo.git(&["rev-parse", "--verify", "-q", &format!("refs/heads/{name}")])
+        .is_ok()
+}
+
+/// The names the Delete remote branch sheet lists, top to bottom (the rows' own ids).
+fn listed_remote_branches(app: &mut App) -> Vec<String> {
+    let (nodes, _, _) = app.inspect().unwrap();
+    let mut rows: Vec<&Node> = nodes
+        .iter()
+        .filter(|n| n.id.starts_with("multi-branch-choice:"))
+        .collect();
+    rows.sort_by(|a, b| a.rect[1].total_cmp(&b.rect[1]));
+    rows.iter()
+        .map(|n| n.id["multi-branch-choice:".len()..].to_owned())
+        .collect()
+}
+
+/// P6-04 (Delete remote branch; spec `branch-dialogs.tsx` `DeleteRemoteBranchDialog`, `groupByRemote`, `pickers.tsx` `toLocalBranchName`): the
+/// left panel's remote-branch menu offers "Delete remote branch…"; the 480 x 380 sheet lists the remote branches (not `origin/HEAD`) with
+/// the one it was opened on ticked; Delete takes it off the remote (git's `ls-remote` shows it) and keeps the local branch of that name
+/// unless "Delete local tracking branch" is ticked, a box that does nothing while none of the chosen has a local branch; the local
+/// branches that would go are named under the boxes; with "from remote repository" off Delete is disabled; branches of two remotes are
+/// deleted on each; git's refusal (a remote that denies deletions) stays in the red box and stops the local deletion that follows.
+#[test]
+fn p6_04_04_remote_branches_are_deleted_on_their_remote_and_the_local_ones_only_when_asked() {
+    let data = temp_dir("layout-delete-remote").unwrap();
+    let (repo, _remote) = TempRepo::demo().unwrap();
+    // 1. Six branches on `origin`, three with a local branch of the same name, and a second remote with two.
+    for name in ["a-one", "b-two", "c-three", "d-four", "e-five", "f-six"] {
+        repo.git(&["push", "-q", "origin", &format!("main:{name}")])
+            .unwrap();
+    }
+    for name in ["a-one", "b-two", "e-five"] {
+        repo.git(&["branch", name, &format!("origin/{name}")]).unwrap();
+    }
+    let upstream = data.join("upstream.git");
+    repo.git(&["init", "-q", "--bare", upstream.to_str().unwrap()])
+        .unwrap();
+    repo.git(&["remote", "add", "upstream", upstream.to_str().unwrap()])
+        .unwrap();
+    for name in ["u-one", "u-two", "u-three"] {
+        repo.git(&["push", "-q", "upstream", &format!("main:{name}")])
+            .unwrap();
+    }
+    repo.git(&["branch", "u-three", "upstream/u-three"]).unwrap();
+    // `origin/HEAD` is a pointer, not a branch to delete.
+    repo.git(&[
+        "symbolic-ref",
+        "refs/remotes/origin/HEAD",
+        "refs/remotes/origin/main",
+    ])
+    .unwrap();
+    let mut app = launch(&data);
+    open_demo_with_refs(&mut app, &repo);
+    app.click_id("twisty:remote:origin").unwrap();
+    app.wait_for_id("remote-branch:origin/a-one").unwrap();
+    let open_on = |app: &mut App, branch: &str| {
+        open_left_menu(app, &format!("remote-branch:origin/{branch}"));
+        pick_left_menu(app, "delete");
+        app.wait_for_id("delete-remote-branch-dialog").unwrap();
+        app.wait_for("the list drew", |n| {
+            n.iter().any(|x| x.id.starts_with("multi-branch-choice:"))
+        })
+        .unwrap();
+    };
+    // 2. The menu row, the sheet's size and the list: every remote branch of both remotes, `origin/HEAD` not among them.
+    open_left_menu(&mut app, "remote-branch:origin/a-one");
+    assert_eq!(only_label(&mut app, "left-menu-delete"), "Delete remote branch…");
+    pick_left_menu(&mut app, "delete");
+    app.wait_for_id("delete-remote-branch-dialog").unwrap();
+    app.wait_for("the list drew", |n| {
+        n.iter().any(|x| x.id.starts_with("multi-branch-choice:"))
+    })
+    .unwrap();
+    let (nodes, _, _) = app.inspect().unwrap();
+    let sheet = rect_in(&nodes, "delete-remote-branch-dialog");
+    assert_eq!(
+        (sheet[2].round(), sheet[3].round()),
+        (480.0, 380.0),
+        "width={{480}} height={{380}}: {sheet:?}"
+    );
+    assert_eq!(
+        listed_remote_branches(&mut app),
+        [
+            "origin/a-one",
+            "origin/b-two",
+            "origin/c-three",
+            "origin/d-four",
+            "origin/e-five",
+            "origin/f-six",
+            "origin/main",
+            "upstream/u-one",
+            "upstream/u-three",
+            "upstream/u-two"
+        ]
+    );
+    // The local branch of the chosen one is named under the boxes.
+    assert_eq!(only_label(&mut app, "delete-remote-tracking"), "a-one");
+    // 3. Delete with nothing else touched: the opened-on branch goes from the remote (it was ticked), the local one stays (that box is off).
+    app.click_id("dialog-ok").unwrap();
+    app.wait_for("the sheet closed", |n| absent(n, "delete-remote-branch-dialog"))
+        .unwrap();
+    wait_for_git(&repo, &["ls-remote", "--heads", "origin"], |out| {
+        !out.contains("refs/heads/a-one")
+    });
+    let origin_heads = remote_heads(&repo, "origin");
+    assert_eq!(
+        origin_heads,
+        ["b-two", "c-three", "d-four", "e-five", "f-six", "main"],
+        "only the opened-on branch went"
+    );
+    assert!(local_branch_exists(&repo, "a-one"), "the local branch stays");
+    app.wait_for("the left panel follows git", |n| {
+        absent(n, "remote-branch:origin/a-one") && !absent(n, "remote-branch:origin/b-two")
+    })
+    .unwrap();
+    // 4. A branch with no local one: the local box is off (the harness refuses to press it); ticking another branch that has one names it
+    //    and switches the box on, and Delete leaves that local branch because the box was never ticked.
+    open_on(&mut app, "c-three");
+    let (nodes, _, _) = app.inspect().unwrap();
+    assert!(
+        absent(&nodes, "delete-remote-tracking"),
+        "no local branch of c-three"
+    );
+    assert!(
+        nodes.iter().any(|x| x.id == "delete-remote-local" && !x.enabled),
+        "the local box is off"
+    );
+    assert!(
+        app.click_id("delete-remote-local").is_err(),
+        "a press on a box that is off is refused"
+    );
+    app.click_id("multi-branch-choice:origin/b-two").unwrap();
+    app.wait_for("b-two's local branch is named and the box is on", |n| {
+        n.iter()
+            .any(|x| x.id == "delete-remote-tracking" && x.label.as_deref() == Some("b-two"))
+            && n.iter().any(|x| x.id == "delete-remote-local" && x.enabled)
+    })
+    .unwrap();
+    app.click_id("dialog-ok").unwrap();
+    app.wait_for("the sheet closed", |n| absent(n, "delete-remote-branch-dialog"))
+        .unwrap();
+    wait_for_git(&repo, &["ls-remote", "--heads", "origin"], |out| {
+        !out.contains("refs/heads/b-two") && !out.contains("refs/heads/c-three")
+    });
+    assert!(
+        local_branch_exists(&repo, "b-two"),
+        "the box was never ticked: nothing asked for the local branch to go"
+    );
+    // 5. "Delete local tracking branch" ticked: the remote branch goes first, then the local one, which git no longer lists.
+    app.wait_for("the left panel follows git", |n| {
+        absent(n, "remote-branch:origin/b-two") && !absent(n, "remote-branch:origin/e-five")
+    })
+    .unwrap();
+    open_on(&mut app, "e-five");
+    app.click_id("delete-remote-local").unwrap();
+    app.click_id("dialog-ok").unwrap();
+    app.wait_for("the sheet closed", |n| absent(n, "delete-remote-branch-dialog"))
+        .unwrap();
+    wait_for_git(&repo, &["branch", "--list", "e-five"], |out| out.is_empty());
+    assert!(
+        !remote_heads(&repo, "origin").contains(&"e-five".to_owned()),
+        "gone from the remote too"
+    );
+    assert!(local_branch_exists(&repo, "a-one") && local_branch_exists(&repo, "b-two"));
+    // 6. "from remote repository" off: the button is disabled and Enter deletes nothing.
+    open_on(&mut app, "d-four");
+    app.click_id("delete-remote-from-remote").unwrap();
+    app.wait_for("Delete is disabled", |n| {
+        n.iter().any(|x| x.id == "dialog-ok" && !x.enabled)
+    })
+    .unwrap();
+    app.key("Enter", false, false, false).unwrap();
+    app.wait_idle().unwrap();
+    assert!(
+        remote_heads(&repo, "origin").contains(&"d-four".to_owned()),
+        "Enter did nothing"
+    );
+    app.click_id("delete-remote-from-remote").unwrap();
+    app.wait_for("Delete is enabled again", |n| {
+        n.iter().any(|x| x.id == "dialog-ok" && x.enabled)
+    })
+    .unwrap();
+    // 7. Two remotes: the branch of `origin` and the two of `upstream` ticked are deleted on their own remote, one after the other.
+    app.click_id("multi-branch-choice:upstream/u-one").unwrap();
+    app.click_id("multi-branch-choice:upstream/u-two").unwrap();
+    app.click_id("dialog-ok").unwrap();
+    app.wait_for("the sheet closed", |n| absent(n, "delete-remote-branch-dialog"))
+        .unwrap();
+    wait_for_git(&repo, &["ls-remote", "--heads", "upstream"], |out| {
+        !out.contains("refs/heads/u-one") && !out.contains("refs/heads/u-two")
+    });
+    wait_for_git(&repo, &["ls-remote", "--heads", "origin"], |out| {
+        !out.contains("refs/heads/d-four")
+    });
+    assert_eq!(remote_heads(&repo, "origin"), ["f-six", "main"]);
+    assert_eq!(remote_heads(&repo, "upstream"), ["u-three"]);
+    // 8. git's refusal: `upstream` now denies deletions. The sheet stays with git's words and the local branch is not touched.
+    repo.git(&[
+        "--git-dir",
+        upstream.to_str().unwrap(),
+        "config",
+        "receive.denyDeletes",
+        "true",
+    ])
+    .unwrap();
+    let said = git_words(&repo, &["push", "upstream", ":refs/heads/u-three"]);
+    assert!(
+        said.contains("denying ref deletion for refs/heads/u-three"),
+        "{said}"
+    );
+    open_on(&mut app, "f-six");
+    app.click_id("multi-branch-choice:origin/f-six").unwrap();
+    app.click_id("multi-branch-choice:upstream/u-three").unwrap();
+    app.click_id("delete-remote-local").unwrap();
+    app.click_id("dialog-ok").unwrap();
+    app.wait_for("git's refusal is shown", |n| !absent(n, "dialog-error"))
+        .unwrap();
+    assert!(
+        only_label(&mut app, "dialog-error").contains("denying ref deletion for refs/heads/u-three"),
+        "{}",
+        only_label(&mut app, "dialog-error")
+    );
+    assert!(
+        !absent(&app.inspect().unwrap().0, "delete-remote-branch-dialog"),
+        "the sheet stays"
+    );
+    assert!(
+        local_branch_exists(&repo, "u-three"),
+        "the local deletion did not run after git refused the remote one"
+    );
+    assert_eq!(
+        remote_heads(&repo, "origin"),
+        ["f-six", "main"],
+        "f-six was unticked"
+    );
+    app.key("Escape", false, false, false).unwrap();
+    app.wait_for("closed", |n| absent(n, "delete-remote-branch-dialog"))
+        .unwrap();
     assert!(app.quit().unwrap());
 }

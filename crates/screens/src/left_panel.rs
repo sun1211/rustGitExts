@@ -335,6 +335,9 @@ fn apply_pick(
         })),
         Pick::Rename(branch) => state.asks.push(LeftAsk::Dialog(Request::Rename { branch })),
         Pick::Delete(selected) => state.asks.push(LeftAsk::Dialog(Request::Delete { selected })),
+        Pick::DeleteRemote(branch) => state.asks.push(LeftAsk::Dialog(Request::DeleteRemote {
+            selected: vec![branch],
+        })),
         Pick::Push => state.asks.push(LeftAsk::Push),
         Pick::Filter(name) => state.asks.push(LeftAsk::Filter(name)),
         Pick::Copy(text) => ctx.copy_text(text),

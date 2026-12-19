@@ -132,6 +132,8 @@ pub enum Request {
     Rename { branch: String },
     /// The Delete branch sheet with these branches ticked.
     Delete { selected: Vec<String> },
+    /// The Delete remote branch sheet with these remote branches ticked.
+    DeleteRemote { selected: Vec<String> },
     /// The Stash dialog (`more` popover's "Stash…").
     Stash,
 }
@@ -161,6 +163,7 @@ pub struct BranchDialogs {
     checkout: Option<crate::checkout_dialog::CheckoutState>,
     rename: Option<crate::rename_dialog::RenameState>,
     delete: Option<crate::delete_branch_dialog::DeleteState>,
+    delete_remote: Option<crate::delete_remote_dialog::DeleteRemoteState>,
     stash: Option<crate::stash_dialog::StashDialogState>,
 }
 
@@ -176,6 +179,9 @@ impl BranchDialogs {
             }
             Request::Delete { selected } => {
                 self.delete = Some(crate::delete_branch_dialog::DeleteState::new(selected));
+            }
+            Request::DeleteRemote { selected } => {
+                self.delete_remote = Some(crate::delete_remote_dialog::DeleteRemoteState::new(selected));
             }
             Request::Checkout(opening) => {
                 self.checkout = Some(crate::checkout_dialog::CheckoutState::new(opening));
@@ -202,6 +208,7 @@ impl BranchDialogs {
             || self.checkout.is_some()
             || self.rename.is_some()
             || self.delete.is_some()
+            || self.delete_remote.is_some()
             || self.stash.is_some()
     }
 }
@@ -218,6 +225,7 @@ pub fn show(
     crate::checkout_dialog::show(ctx, view, session, &mut state.checkout, out);
     crate::rename_dialog::show(ctx, view, session, &mut state.rename, out);
     crate::delete_branch_dialog::show(ctx, view, session, &mut state.delete, confirm, out);
+    crate::delete_remote_dialog::show(ctx, view, session, &mut state.delete_remote, out);
     crate::stash_dialog::show(ctx, view, session, &mut state.stash, confirm, out);
     let Some(mut create) = state.create.take() else {
         return;

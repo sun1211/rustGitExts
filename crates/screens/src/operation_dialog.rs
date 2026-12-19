@@ -242,6 +242,21 @@ pub fn error_height(ui: &Ui, width: f32, message: Option<&str>) -> f32 {
     message.map_or(0.0, |m| ERROR_MARGIN + error_layout(ui, width, m).1)
 }
 
+/// The body of a sheet that has a fixed height (`<Dialog height={n}>`; `.ui-dialog-body { flex: 1; min-height: 0; overflow: auto }`): the
+/// body fills what the title bar and the footer leave of `height` and scrolls when `content` (which draws from the cursor with absolute
+/// offsets and returns the height it used) is taller.
+pub fn fixed_body(ui: &mut Ui, height: f32, width: f32, salt: &str, content: impl FnOnce(&mut Ui) -> f32) {
+    let room = height - gx_ui_kit::widgets::sheet::sheet_height(0.0);
+    egui::ScrollArea::vertical()
+        .id_salt(salt)
+        .max_height(room)
+        .auto_shrink([false, false])
+        .show(ui, |ui| {
+            let used = content(ui);
+            ui.allocate_space(Vec2::new(width, used.max(room)));
+        });
+}
+
 /// `colour` over the window at `alpha`: the tint behind a message (`--gitext-danger-subtle` is the danger colour at a low strength).
 fn tint_of(colour: Color32, alpha: f32) -> Color32 {
     Color32::from_rgba_unmultiplied(colour.r(), colour.g(), colour.b(), (alpha * 255.0) as u8)
