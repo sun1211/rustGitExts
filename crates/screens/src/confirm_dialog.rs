@@ -43,6 +43,8 @@ pub enum Asking {
     ResetHard,
     /// "Amend last commit" (`confirmations.amend`).
     Amend,
+    /// A question no setting turns off ("Undo the last commit?").
+    Always,
 }
 
 impl Asking {
@@ -51,6 +53,7 @@ impl Asking {
         match self {
             Self::ResetHard => confirmations.reset_hard,
             Self::Amend => confirmations.amend,
+            Self::Always => true,
         }
     }
 }

@@ -210,6 +210,39 @@ pub fn commit_problem(message: &str, staged: usize) -> Option<&'static str> {
     None
 }
 
+/// Where one item of the Amend row sits: its line (0 = the first) and its left edge from the row's left.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Place {
+    pub line: usize,
+    pub x: f32,
+}
+
+/// `.commit-buttons` (`flex-wrap: wrap`, `gap` between items): items go in order, `gap` apart; one that does not fit starts the next
+/// line. The last item (the Commit pair, `margin-left: auto`) takes the free space before it, so it ends at the right edge of the line it
+/// lands on. An item wider than the row sits alone on its line.
+pub fn wrap_row(widths: &[f32], available: f32, gap: f32) -> Vec<Place> {
+    let mut places = Vec::with_capacity(widths.len());
+    let (mut line, mut x) = (0_usize, 0.0_f32);
+    for (index, width) in widths.iter().enumerate() {
+        // 1. The first item of a line needs no gap; any other needs it, and starts a new line when it would pass the right edge.
+        if x > 0.0 && x + gap + width > available {
+            line += 1;
+            x = 0.0;
+        } else if x > 0.0 {
+            x += gap;
+        }
+        // 2. The last item hugs the right edge; the others stay where the flow put them.
+        let at = if index + 1 == widths.len() {
+            available - width
+        } else {
+            x
+        };
+        places.push(Place { line, x: at });
+        x += width;
+    }
+    places
+}
+
 /// Why an amend cannot start: only the message can be missing, what is staged is optional (the last commit can be reworded alone).
 pub fn amend_problem(message: &str) -> Option<&'static str> {
     if message.trim().is_empty() {
@@ -380,6 +413,51 @@ mod tests {
             Some("There are no staged changes to commit.")
         );
         assert_eq!(commit_problem("msg", 2), None);
+    }
+
+    /// Spec (`mac.css` `.commit-buttons`: `flex-wrap: wrap; gap: 8px 12px`, the last item `margin-left: auto`): items sit in order 12 px
+    /// apart; one that does not fit starts the next line; the last one (Commit and Commit & push) hugs the right edge of its line.
+    #[test]
+    fn the_amend_row_wraps_like_a_flex_row() {
+        let place = |line, x| Place { line, x };
+        // Without the extras: the four items fill the first line and the Commit pair, which does not fit beside them, wraps alone.
+        let plain = wrap_row(&[115.0, 30.0, 175.0, 155.0, 245.0], 665.0, 12.0);
+        assert_eq!(
+            plain,
+            vec![
+                place(0, 0.0),
+                place(0, 127.0),
+                place(0, 169.0),
+                place(0, 356.0),
+                place(1, 420.0)
+            ]
+        );
+        // With the extras (219 wide) Reset all no longer fits on the first line: it wraps, and the Commit pair fits beside it.
+        let extras = wrap_row(&[115.0, 219.0, 30.0, 175.0, 155.0, 245.0], 665.0, 12.0);
+        assert_eq!(
+            extras,
+            vec![
+                place(0, 0.0),
+                place(0, 127.0),
+                place(0, 358.0),
+                place(0, 400.0),
+                place(1, 0.0),
+                place(1, 420.0)
+            ]
+        );
+        // A wide enough row keeps everything, the pair at the right edge, on one line.
+        let wide = wrap_row(&[100.0, 50.0, 80.0], 600.0, 12.0);
+        assert_eq!(wide, vec![place(0, 0.0), place(0, 112.0), place(0, 520.0)]);
+        // An item wider than the row sits alone on its line; nothing loops or disappears.
+        let narrow = wrap_row(&[100.0, 700.0, 50.0], 665.0, 12.0);
+        assert_eq!(narrow, vec![place(0, 0.0), place(1, 0.0), place(2, 615.0)]);
+        assert!(wrap_row(&[], 665.0, 12.0).is_empty());
+        // The gap counts when deciding: 300 + 360 fits in 665 but 300 + 12 + 360 does not, so the second item wraps.
+        let edge = wrap_row(&[300.0, 360.0], 665.0, 12.0);
+        assert_eq!(edge, vec![place(0, 0.0), place(1, 305.0)]);
+        // And an item that fits exactly, gap included, stays: 300 + 12 + 353 = 665.
+        let exact = wrap_row(&[300.0, 353.0], 665.0, 12.0);
+        assert_eq!(exact, vec![place(0, 0.0), place(0, 312.0)]);
     }
 
     /// Spec (`commitNow`): an amend needs a message but no staged change (`staged.length === 0 && !amending`): the last commit can be

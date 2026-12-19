@@ -4105,3 +4105,198 @@ fn ui_s15_09_amend_fills_the_box_and_rewrites_the_last_commit_after_asking() {
     assert!(!amend_ticked(&mut app), "Amend is still ticked");
     assert!(app.quit().unwrap());
 }
+
+/// `[x, y, w, h]` of the node `id`.
+fn rect_in(nodes: &[Node], id: &str) -> [f64; 4] {
+    rect_of(
+        nodes
+            .iter()
+            .find(|n| n.id == id)
+            .unwrap_or_else(|| panic!("no node {id}")),
+    )
+}
+
+/// UI-S15f: the Amend extras show only while Amend is ticked, none of the row's items overlap or leave the dialog, and "Reset author"
+/// makes the amended commit's author the configured one (git reports the author before and after): an amend without the tick keeps
+/// the previous author, an amend with it takes `user.name`.
+#[test]
+fn ui_s15_10_reset_author_makes_the_amended_commit_yours() {
+    let data = temp_dir("layout-commit-reset-author").unwrap();
+    let (repo, _remote) = TempRepo::demo().unwrap();
+    // 1. The last commit is by someone else (the repository's `user.name` is "Demo Dev").
+    repo.git(&[
+        "commit",
+        "--amend",
+        "--no-edit",
+        "--author=Someone Else <else@example.org>",
+    ])
+    .unwrap();
+    let author = |repo: &TempRepo| repo.git(&["log", "-1", "--format=%an"]).unwrap();
+    assert_eq!(author(&repo), "Someone Else");
+    let mut app = launch(&data);
+    open_commit_dialog(&mut app, &repo);
+    wait_for_commit_rows(&mut app, &["src", "app.ts", "notes.txt"]);
+    // 2. Without the tick the extras are not there; with it they are, and the row stays inside the dialog without overlaps.
+    let before = app.inspect().unwrap().0;
+    assert!(absent(&before, "commit-reset-author") && absent(&before, "commit-reset-soft"));
+    app.click_id("commit-amend").unwrap();
+    app.wait_for("the extras", |n| {
+        !absent(n, "commit-reset-author") && !absent(n, "commit-reset-soft")
+    })
+    .unwrap();
+    let nodes = app.inspect().unwrap().0;
+    let items = [
+        "commit-amend",
+        "commit-reset-author",
+        "commit-reset-soft",
+        "commit-subject-counter",
+        "commit-stash",
+        "commit-reset-all",
+        "commit-push-button",
+        "commit-button",
+    ];
+    let dialog = rect_in(&nodes, "commit-dialog");
+    for id in items {
+        let r = rect_in(&nodes, id);
+        assert!(
+            r[0] >= dialog[0]
+                && r[1] >= dialog[1]
+                && r[0] + r[2] <= dialog[0] + dialog[2]
+                && r[1] + r[3] <= dialog[1] + dialog[3],
+            "{id} {r:?} is outside the dialog {dialog:?}"
+        );
+    }
+    for (i, a) in items.iter().enumerate() {
+        for b in &items[i + 1..] {
+            let (p, q) = (rect_in(&nodes, a), rect_in(&nodes, b));
+            let apart =
+                p[0] + p[2] <= q[0] || q[0] + q[2] <= p[0] || p[1] + p[3] <= q[1] || q[1] + q[3] <= p[1];
+            assert!(apart, "{a} {p:?} overlaps {b} {q:?}");
+        }
+    }
+    // 3. An amend without the tick keeps the previous author.
+    let old_message = repo.git(&["log", "-1", "--format=%B"]).unwrap();
+    app.wait_for("the box holds the last message", |n| {
+        n.iter()
+            .any(|x| x.id == "commit-message" && x.label.as_deref() == Some(old_message.as_str()))
+    })
+    .unwrap();
+    app.type_into("commit-message", &format!("{old_message} one"))
+        .unwrap();
+    app.click_id("commit-button").unwrap();
+    app.wait_for_id("confirm-dialog").unwrap();
+    app.click_id("dialog-ok").unwrap();
+    app.wait_for("closed by Amend", |n| absent(n, "confirm-dialog"))
+        .unwrap();
+    app.wait_for("the commit was rewritten", |n| {
+        n.iter()
+            .any(|x| x.id == "commit-message" && x.label.as_deref() == Some(""))
+    })
+    .unwrap();
+    assert_eq!(author(&repo), "Someone Else", "no tick, no author change");
+    // 4. With the tick the author is the configured one.
+    app.click_id("commit-amend").unwrap();
+    app.wait_for("the extras again", |n| !absent(n, "commit-reset-author"))
+        .unwrap();
+    app.click_id("commit-reset-author").unwrap();
+    app.wait_for("the box holds the new last message", |n| {
+        n.iter()
+            .any(|x| x.id == "commit-message" && x.label.as_deref().is_some_and(|l| l.ends_with(" one")))
+    })
+    .unwrap();
+    app.type_into("commit-message", &format!("{old_message} two"))
+        .unwrap();
+    app.click_id("commit-button").unwrap();
+    app.wait_for_id("confirm-dialog").unwrap();
+    app.click_id("dialog-ok").unwrap();
+    app.wait_for("closed by Amend", |n| absent(n, "confirm-dialog"))
+        .unwrap();
+    app.wait_for("the commit was rewritten", |n| {
+        n.iter()
+            .any(|x| x.id == "commit-message" && x.label.as_deref() == Some(""))
+    })
+    .unwrap();
+    assert_eq!(author(&repo), "Demo Dev", "Reset author takes user.name");
+    assert!(repo.git(&["log", "-1", "--format=%B"]).unwrap().ends_with(" two"));
+    assert!(app.quit().unwrap());
+}
+
+/// UI-S15f: "Reset soft" asks "Undo the last commit?" (always), Cancel leaves git and the dialog as they were, and Reset soft moves
+/// HEAD to its first parent with the undone commit's changes staged, then closes the dialog. Checked with git before and after.
+#[test]
+fn ui_s15_11_reset_soft_undoes_the_last_commit_after_asking() {
+    let data = temp_dir("layout-commit-reset-soft").unwrap();
+    let (repo, _remote) = TempRepo::demo().unwrap();
+    let head = |repo: &TempRepo| repo.git(&["rev-parse", "HEAD"]).unwrap();
+    let (old_head, parent) = (head(&repo), repo.git(&["rev-parse", "HEAD~1"]).unwrap());
+    let undone = repo.git(&["diff", "--name-only", &parent, &old_head]).unwrap();
+    assert!(!undone.is_empty(), "the last commit changes something");
+    let mut app = launch(&data);
+    open_commit_dialog(&mut app, &repo);
+    wait_for_commit_rows(&mut app, &["src", "app.ts", "notes.txt"]);
+    app.click_id("commit-amend").unwrap();
+    app.click_id("commit-reset-soft").unwrap();
+    app.wait_for_id("confirm-dialog").unwrap();
+    assert_eq!(only_label(&mut app, "confirm-question"), "Undo the last commit?");
+    assert_eq!(
+        only_label(&mut app, "confirm-message"),
+        "Its changes stay staged, ready to commit again."
+    );
+    assert_eq!(head(&repo), old_head, "nothing is undone before the answer");
+    // 1. Cancel: git as it was, the dialog still open.
+    app.click_id("dialog-cancel").unwrap();
+    app.wait_for("closed by Cancel", |n| absent(n, "confirm-dialog"))
+        .unwrap();
+    assert_eq!(head(&repo), old_head);
+    assert!(
+        !absent(&app.inspect().unwrap().0, "commit-dialog"),
+        "the dialog stays open"
+    );
+    // 2. Reset soft: HEAD is its first parent, the undone changes are staged, the dialog is closed.
+    app.click_id("commit-reset-soft").unwrap();
+    app.wait_for_id("confirm-dialog").unwrap();
+    app.click_id("dialog-ok").unwrap();
+    app.wait_for("the dialog closed", |n| absent(n, "commit-dialog"))
+        .unwrap();
+    assert_eq!(head(&repo), parent, "HEAD moved to the first parent");
+    assert_eq!(
+        repo.git(&["diff", "--cached", "--name-only"]).unwrap(),
+        undone,
+        "what the commit changed is staged"
+    );
+    assert!(app.quit().unwrap());
+}
+
+/// UI-S15f: a soft reset that git refuses (a repository with one commit has no `HEAD~1`) keeps the dialog open and shows git's words
+/// in the strip; nothing changes in the repository.
+#[test]
+fn ui_s15_12_a_refused_reset_soft_says_why_and_keeps_the_dialog() {
+    let data = temp_dir("layout-commit-reset-soft-refused").unwrap();
+    let repo = TempRepo::new().unwrap();
+    repo.commit_file("first.txt", "one\n", "The only commit").unwrap();
+    std::fs::write(repo.path().join("later.txt"), "two\n").unwrap();
+    let head = |repo: &TempRepo| repo.git(&["rev-parse", "HEAD"]).unwrap();
+    let old_head = head(&repo);
+    let mut app = launch(&data);
+    // The repository has no tags, so the demo helper's wait for `v1.0` does not apply: open it, then the dialog.
+    open_demo(&mut app, &repo);
+    app.click_id("toolbar-commit").unwrap();
+    app.wait_for_id("commit-dialog").unwrap();
+    app.wait_idle().unwrap();
+    wait_for_commit_rows(&mut app, &["later.txt"]);
+    app.click_id("commit-amend").unwrap();
+    app.click_id("commit-reset-soft").unwrap();
+    app.wait_for_id("confirm-dialog").unwrap();
+    app.click_id("dialog-ok").unwrap();
+    app.wait_for("git's words in the strip", |n| {
+        n.iter()
+            .any(|x| x.id == "commit-error" && x.label.as_deref().is_some_and(|l| l.contains("HEAD~1")))
+    })
+    .unwrap();
+    assert!(
+        !absent(&app.inspect().unwrap().0, "commit-dialog"),
+        "the dialog stays open"
+    );
+    assert_eq!(head(&repo), old_head, "nothing changed");
+    assert!(app.quit().unwrap());
+}

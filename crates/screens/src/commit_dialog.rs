@@ -25,7 +25,7 @@ use gx_ui_kit::widgets::panel::{show_panel_with_footer, PanelSpec};
 
 use crate::commit_model::{
     amend_problem, caret_position, commit_problem, counter, heading, patch_summary, path_tree, split,
-    summary, Item, Row,
+    summary, wrap_row, Item, Place, Row,
 };
 use crate::confirm_dialog::{self, Answer, Asking, ConfirmState, Confirmation};
 use crate::diff_model::FileStatus;
@@ -138,6 +138,19 @@ pub struct CommitDialogState {
     amend: bool,
     /// The last commit's message was asked for and has not arrived (ticked and waiting).
     head_asked: bool,
+    /// "Reset author" is ticked (it counts only while Amend is).
+    reset_author: bool,
+    /// The soft reset in flight, if any.
+    reset: Option<PendingReset>,
+}
+
+/// A soft reset the dialog asked for: it is asked about, then runs, and the dialog follows its end.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct PendingReset {
+    /// The newest operation that existed when it was asked for: its own is a later one.
+    after: u64,
+    /// The question "Undo the last commit?" is still open.
+    confirming: bool,
 }
 
 /// What a frame of the dialog asks for.
@@ -157,6 +170,10 @@ enum Action {
     ResetAll,
     /// Tick or untick Amend commit.
     ToggleAmend,
+    /// Tick or untick Reset author.
+    ToggleResetAuthor,
+    /// Undo the last commit and keep its changes staged (`git reset --soft HEAD~1`), after asking.
+    ResetSoft,
 }
 
 /// Opens the dialog: everything starts empty, the first filter has the keyboard, and the merged config is asked for (the strip shows
@@ -230,6 +247,7 @@ pub fn show(
             .and_then(|c| c.head_message()),
     );
     settle(view, session, state, sheet, confirm, out);
+    settle_reset(view, session, state, confirm);
     if !state.open {
         return;
     }
@@ -337,8 +355,8 @@ fn apply(
         // 2. Commit and Commit & push: a problem the dialog knows is said in the strip, otherwise the commit is asked for.
         //    The box is not touched here: it empties when git says the commit worked (`settle`).
         Action::Commit | Action::CommitAndPush => {
-            // A commit is already on its way: a second press (a double click) must not make a second one.
-            if state.pending.is_some() {
+            // A commit or a reset is already on its way: a second press (a double click) must not make a second one.
+            if state.pending.is_some() || state.reset.is_some() {
                 return None;
             }
             // An amend needs a message only; a commit needs staged files too.
@@ -354,6 +372,10 @@ fn apply(
             let mut params = serde_json::json!({ "message": state.message });
             if state.amend {
                 params["amend"] = serde_json::Value::Bool(true);
+                // `...(amending && resetAuthor ? { resetAuthor: true } : {})`: only an amend can take the author over.
+                if state.reset_author {
+                    params["resetAuthor"] = serde_json::Value::Bool(true);
+                }
             }
             let create = on_repo("commit.create", params);
             state.pending = Some(PendingCommit {
@@ -387,6 +409,32 @@ fn apply(
         }
         // 3. Stash staged changes: only the index goes into the stash, run quietly (the original's `runQuiet`: no sheet).
         Action::StashStaged => out.push(on_repo("stash.save", serde_json::json!({ "stagedOnly": true }))),
+        // 3c. Reset author: only a tick.
+        Action::ToggleResetAuthor => state.reset_author = !state.reset_author,
+        // 3d. Reset soft: always asked (no setting), not a danger one: its changes stay staged. A yes is `reset("soft", HEAD~1)`; the
+        //     dialog closes when it worked. One at a time, and not while a commit runs.
+        Action::ResetSoft => {
+            if state.pending.is_some() || state.reset.is_some() {
+                return None;
+            }
+            state.reset = Some(PendingReset {
+                after: newest_operation,
+                confirming: true,
+            });
+            return Some(Confirmation {
+                question: "Undo the last commit?".to_owned(),
+                message: "Its changes stay staged, ready to commit again.".to_owned(),
+                ok_label: "Reset soft".to_owned(),
+                cancel_label: "Cancel".to_owned(),
+                danger: false,
+                asking: Asking::Always,
+                on_ok: vec![on_repo(
+                    "resetClean.reset",
+                    serde_json::json!({ "mode": "soft", "options": { "commit": "HEAD~1" } }),
+                )],
+                token: Some(RESET_SOFT_TOKEN),
+            });
+        }
         // 4. Reset all changes: a question first, in the original's words; its yes is the confirmed hard reset (core refuses it unconfirmed).
         Action::ResetAll => {
             return Some(Confirmation {
@@ -412,6 +460,54 @@ fn apply(
 /// Names the question "Amend the last commit?" for its asker.
 const AMEND_TOKEN: &str = "commit-amend";
 
+/// Names the question "Undo the last commit?" for its asker.
+const RESET_SOFT_TOKEN: &str = "commit-reset-soft";
+
+/// Follows a soft reset: a no ends it (git untouched, the dialog stays); after a yes the first ended "Reset" operation newer than the
+/// ones that existed when it was asked for is its own (`end_soft_reset`).
+fn settle_reset(
+    view: &ReadView<'_>,
+    session: SessionId,
+    state: &mut CommitDialogState,
+    confirm: &mut ConfirmState,
+) {
+    let Some(mut pending) = state.reset else {
+        return;
+    };
+    // 1. Still being asked: a no ends it here, a yes starts looking for its end.
+    if pending.confirming {
+        match confirm.take_answer(RESET_SOFT_TOKEN) {
+            Some(Answer::No) => state.reset = None,
+            Some(Answer::Yes) => {
+                pending.confirming = false;
+                state.reset = Some(pending);
+            }
+            None => {}
+        }
+        return;
+    }
+    // 2. Its own end: the first "Reset" operation that ended after the question was asked.
+    let ended = view.session::<OperationsState>(session).and_then(|operations| {
+        operations
+            .finished()
+            .iter()
+            .find(|f| f.label == "Reset" && operation_number(&f.id).is_some_and(|n| n > pending.after))
+            .cloned()
+    });
+    if let Some(ended) = ended {
+        end_soft_reset(state, &ended);
+    }
+}
+
+/// A soft reset ended (`resetSoftAndClose`): it worked, so the dialog closes; git refused, so the dialog stays and shows git's words.
+fn end_soft_reset(state: &mut CommitDialogState, ended: &Finished) {
+    state.reset = None;
+    if ended.outcome == Outcome::Succeeded {
+        state.open = false;
+        return;
+    }
+    state.error = Some(failure_text_or(ended, "The reset did not complete."));
+}
 /// The last commit's message arrived (`answer`): it fills the box when Amend is still ticked and waiting for it; a repository without a
 /// commit (`Some(None)`) leaves the box alone; an answer after unticking is ignored.
 fn fill_from_head(state: &mut CommitDialogState, answer: Option<Option<&str>>) {
@@ -449,13 +545,18 @@ fn newest_operation(view: &ReadView<'_>, session: SessionId) -> u64 {
 /// What the strip says about a commit that did not succeed: git's stderr, else its stdout, trimmed (the original's
 /// `(stderr.length > 0 ? stderr : stdout).trim()`); when git said nothing (the commit was stopped before it ran) a short sentence.
 fn failure_text(finished: &Finished) -> String {
+    failure_text_or(finished, "The commit did not complete.")
+}
+
+/// [`failure_text`] with the sentence for when git said nothing.
+fn failure_text_or(finished: &Finished, nothing: &str) -> String {
     let said = if finished.stderr.trim().is_empty() {
         finished.stdout.trim()
     } else {
         finished.stderr.trim()
     };
     if said.is_empty() {
-        "The commit did not complete.".to_owned()
+        nothing.to_owned()
     } else {
         said.to_owned()
     }
@@ -1117,9 +1218,88 @@ fn draw_message_area(
         Vec2::new(area.width() - 32.0, MESSAGE_HEIGHT),
     );
     draw_message_box(ui, d, boxed, state);
-    // 3. The Amend row, 8 px under the box: the checkbox, the counter, Stash and Reset.
+    // 3. The Amend row, 8 px under the box, wraps like the original's flex row (`.commit-buttons`): the Amend checkbox, its extras (only
+    //    while it is ticked), the counter, Stash and Reset all, then the Commit pair at the right edge of the line it lands on.
     let row_top = boxed.max.y + 8.0;
-    let amend_top_left = Pos2::new(left, row_top + 8.0);
+    let amend_width = AMEND_BOX + 7.0 + designed_text_width(ui, "Amend commit", 13.0, 400);
+    let author_width = AMEND_BOX + 7.0 + designed_text_width(ui, "Reset author", 13.0, 400);
+    let soft_spec = NativeButton {
+        label: Some("Reset soft"),
+        icon: Some("reset-current-branch-to-here"),
+        test_id: Some("commit-reset-soft"),
+        enabled: state.pending.is_none() && state.reset.is_none(),
+        ..skin_button()
+    };
+    let soft_width = button_auto_width(ui, &soft_spec);
+    let counter_text = counter(&state.message);
+    let counter_width = designed_text_width(ui, &counter_text, 12.0, 400);
+    let row_buttons = [
+        (
+            "commit-stash",
+            "stash",
+            "Stash staged changes",
+            Action::StashStaged,
+        ),
+        (
+            "commit-reset-all",
+            "rotate-ccw",
+            "Reset all changes",
+            Action::ResetAll,
+        ),
+    ];
+    let button_specs: Vec<NativeButton<'_>> = row_buttons
+        .iter()
+        .map(|(test_id, icon, label, _)| NativeButton {
+            label: Some(label),
+            icon: Some(icon),
+            test_id: Some(test_id),
+            ..skin_button()
+        })
+        .collect();
+    let primary: Vec<(&str, &str, &str, Tone, Action)> = vec![
+        ("commit-button", "check", "Commit", Tone::Default, Action::Commit),
+        (
+            "commit-push-button",
+            "push",
+            "Commit & push",
+            Tone::Primary,
+            Action::CommitAndPush,
+        ),
+    ];
+    let primary_specs: Vec<NativeButton<'_>> = primary
+        .iter()
+        .map(|(test_id, icon, label, tone, _)| NativeButton {
+            label: Some(label),
+            icon: Some(icon),
+            tone: *tone,
+            test_id: Some(test_id),
+            ..skin_button()
+        })
+        .collect();
+    let primary_widths: Vec<f32> = primary_specs.iter().map(|s| button_auto_width(ui, s)).collect();
+    let primary_width = primary_widths.iter().sum::<f32>() + 8.0 * (primary_widths.len() as f32 - 1.0);
+    // The items in order; the extras are one item (a row of their own with a 4 px gap).
+    let mut widths = vec![amend_width];
+    if state.amend {
+        widths.push(author_width + 4.0 + soft_width);
+    }
+    widths.push(counter_width);
+    for spec in &button_specs {
+        widths.push(button_auto_width(ui, spec));
+    }
+    widths.push(primary_width);
+    let places = wrap_row(&widths, area.width() - 32.0, 12.0);
+    // `wrap_row` gives one place per item, in order; each item takes the next one (a missing place cannot happen, and would sit at the left).
+    let mut taken = 0;
+    let mut take = || {
+        let place = places.get(taken).copied().unwrap_or(Place { line: 0, x: 0.0 });
+        taken += 1;
+        place
+    };
+    let line_top = |line: usize| row_top + line as f32 * 40.0;
+    // 3a. The Amend checkbox.
+    let at = take();
+    let amend_top_left = Pos2::new(left + at.x, line_top(at.line) + 8.0);
     let amend_field = choice(
         ui,
         amend_top_left,
@@ -1138,72 +1318,56 @@ fn draw_message_area(
         Sense::hover(),
     );
     tag(ui.ctx(), &amend_box, Some("commit-amend"));
-    // The label's width at its design: egui lays 13 px text out wider (96.3 px for what Chrome sets in 93), and the counter follows the design.
-    let counter_x =
-        amend_top_left.x + AMEND_BOX + 7.0 + designed_text_width(ui, "Amend commit", 13.0, 400) + 12.0;
-    let counter_text = counter(&state.message);
-    let counter_rect = put_counter(ui, d, counter_x, row_top + 16.0, &counter_text);
-    let mut x = counter_rect.max.x + 12.0;
-    // Each button names what it asks for.
-    for (test_id, icon, label, action) in [
-        (
-            "commit-stash",
-            "stash",
-            "Stash staged changes",
-            Some(Action::StashStaged),
-        ),
-        (
-            "commit-reset-all",
-            "rotate-ccw",
-            "Reset all changes",
-            Some(Action::ResetAll),
-        ),
-    ] {
-        let spec = NativeButton {
-            label: Some(label),
-            icon: Some(icon),
-            test_id: Some(test_id),
-            ..skin_button()
-        };
-        let width = button_auto_width(ui, &spec);
-        let pressed = native_button_at(
+    // 3b. The extras, while Amend is ticked: Reset author (a checkbox) and Reset soft (a button), 4 px apart.
+    if state.amend {
+        let at = take();
+        let top = line_top(at.line);
+        let author_top_left = Pos2::new(left + at.x, top + 8.0);
+        let author_field = choice(
             ui,
-            Rect::from_min_size(Pos2::new(x, row_top), Vec2::new(width, 32.0)),
-            &spec,
-        )
-        .clicked();
-        // A press asks for the button's action, when it has one.
-        if let (true, Some(action)) = (pressed, action) {
-            actions.push(action);
+            author_top_left,
+            "Reset author",
+            state.reset_author,
+            false,
+            "commit-reset-author-field",
+        );
+        if author_field.clicked() {
+            actions.push(Action::ToggleResetAuthor);
         }
-        x += width + 12.0;
+        let author_box = ui.interact(
+            Rect::from_min_size(author_top_left, Vec2::splat(AMEND_BOX)),
+            ui.id().with("commit-reset-author"),
+            Sense::hover(),
+        );
+        tag(ui.ctx(), &author_box, Some("commit-reset-author"));
+        let soft_rect = Rect::from_min_size(
+            Pos2::new(left + at.x + author_width + 4.0, top),
+            Vec2::new(soft_width, 32.0),
+        );
+        if native_button_at(ui, soft_rect, &soft_spec).clicked() {
+            actions.push(Action::ResetSoft);
+        }
     }
-    // 4. The Commit buttons on the next line, at the right edge: Commit and, primary, Commit & push.
-    let buttons_top = row_top + 32.0 + 8.0;
-    let mut right = area.max.x - 16.0;
-    for (test_id, icon, label, tone, action) in [
-        (
-            "commit-push-button",
-            "push",
-            "Commit & push",
-            Tone::Primary,
-            Action::CommitAndPush,
-        ),
-        ("commit-button", "check", "Commit", Tone::Default, Action::Commit),
-    ] {
-        let spec = NativeButton {
-            label: Some(label),
-            icon: Some(icon),
-            tone,
-            test_id: Some(test_id),
-            ..skin_button()
-        };
-        let width = button_auto_width(ui, &spec);
-        let rect = Rect::from_min_size(Pos2::new(right - width, buttons_top), Vec2::new(width, 32.0));
-        if native_button_at(ui, rect, &spec).clicked() {
+    // 3c. The counter, then Stash staged changes and Reset all changes; each button names what it asks for.
+    let at = take();
+    put_counter(ui, d, left + at.x, line_top(at.line) + 16.0, &counter_text);
+    for (spec, (_, _, _, action)) in button_specs.iter().zip(row_buttons) {
+        let at = take();
+        let width = button_auto_width(ui, spec);
+        let rect = Rect::from_min_size(Pos2::new(left + at.x, line_top(at.line)), Vec2::new(width, 32.0));
+        if native_button_at(ui, rect, spec).clicked() {
             actions.push(action);
         }
-        right = rect.min.x - 8.0;
+    }
+    // 4. The Commit pair, on the line the row put it: Commit, then the primary Commit & push at the right edge, 8 px apart.
+    let at = take();
+    let mut x = left + at.x;
+    for ((spec, width), (_, _, _, _, action)) in primary_specs.iter().zip(&primary_widths).zip(primary) {
+        let rect = Rect::from_min_size(Pos2::new(x, line_top(at.line)), Vec2::new(*width, 32.0));
+        if native_button_at(ui, rect, spec).clicked() {
+            actions.push(action);
+        }
+        x += width + 8.0;
     }
 }
 
@@ -1520,6 +1684,127 @@ mod tests {
         };
         assert!(apply(Action::Commit, session, &mut empty, 0, 0, &mut out).is_none());
         assert_eq!(empty.error.as_deref(), Some("Please enter a commit message."));
+    }
+
+    /// Spec (`resetAuthor`, `commitNow`): `...(amending && resetAuthor ? { resetAuthor: true } : {})`: the flag goes only with an amend.
+    #[test]
+    fn reset_author_goes_to_git_only_with_an_amend() {
+        let session = SessionId(3);
+        let mut state = CommitDialogState {
+            message: "Reworded".to_owned(),
+            ..CommitDialogState::default()
+        };
+        let mut out = Vec::new();
+        apply(Action::ToggleResetAuthor, session, &mut state, 1, 0, &mut out);
+        assert!(state.reset_author);
+        // An ordinary commit never carries it, ticked or not.
+        apply(Action::Commit, session, &mut state, 1, 0, &mut out);
+        assert_eq!(
+            out,
+            vec![Intent::Run {
+                id: "commit.create".to_owned(),
+                params: serde_json::json!({ "message": "Reworded" }),
+                repo: Some(3),
+            }]
+        );
+        // An amend carries it once the person said yes.
+        state.pending = None;
+        state.amend = true;
+        let asked = apply(Action::Commit, session, &mut state, 1, 0, &mut out).expect("an amend asks");
+        assert_eq!(
+            asked.on_ok,
+            vec![Intent::Run {
+                id: "commit.create".to_owned(),
+                params: serde_json::json!({ "message": "Reworded", "amend": true, "resetAuthor": true }),
+                repo: Some(3),
+            }]
+        );
+        apply(Action::ToggleResetAuthor, session, &mut state, 1, 0, &mut out);
+        assert!(!state.reset_author);
+    }
+
+    /// Spec (`resetSoft`): the question "Undo the last commit?" is always asked (no setting turns it off), is not a danger one, and a yes
+    /// is `reset("soft", { commit: "HEAD~1" })`; nothing runs before the answer, and while it is open or running no second one starts.
+    #[test]
+    fn reset_soft_always_asks_and_resets_to_the_previous_commit() {
+        let session = SessionId(3);
+        let mut state = CommitDialogState::default();
+        let mut out = Vec::new();
+        let asked = apply(Action::ResetSoft, session, &mut state, 0, 6, &mut out).expect("it asks");
+        assert!(out.is_empty(), "nothing runs before the answer");
+        assert_eq!(asked.question, "Undo the last commit?");
+        assert_eq!(asked.message, "Its changes stay staged, ready to commit again.");
+        assert_eq!(
+            (asked.ok_label.as_str(), asked.danger, asked.asking),
+            ("Reset soft", false, Asking::Always)
+        );
+        assert_eq!(
+            asked.on_ok,
+            vec![Intent::Run {
+                id: "resetClean.reset".to_owned(),
+                params: serde_json::json!({ "mode": "soft", "options": { "commit": "HEAD~1" } }),
+                repo: Some(3),
+            }]
+        );
+        assert_eq!(
+            state.reset,
+            Some(PendingReset {
+                after: 6,
+                confirming: true
+            })
+        );
+        // A second press, or a Commit, while it is open or running does nothing.
+        assert!(apply(Action::ResetSoft, session, &mut state, 0, 6, &mut out).is_none());
+        state.message = "m".to_owned();
+        assert!(apply(Action::Commit, session, &mut state, 1, 6, &mut out).is_none());
+        assert!(out.is_empty());
+    }
+
+    /// Spec (`resetSoftAndClose`): a soft reset that worked closes the dialog; one that git refused leaves it open and shows git's words.
+    #[test]
+    fn a_soft_reset_closes_the_dialog_or_says_why_not() {
+        let done = |outcome, stderr: &str| Finished {
+            id: "op-7".to_owned(),
+            label: "Reset".to_owned(),
+            outcome,
+            exit_code: 0,
+            stdout: String::new(),
+            stderr: stderr.to_owned(),
+        };
+        let mut state = CommitDialogState {
+            open: true,
+            reset: Some(PendingReset {
+                after: 6,
+                confirming: false,
+            }),
+            ..CommitDialogState::default()
+        };
+        end_soft_reset(&mut state, &done(Outcome::Succeeded, ""));
+        assert!(!state.open && state.reset.is_none());
+        let mut state = CommitDialogState {
+            open: true,
+            reset: Some(PendingReset {
+                after: 6,
+                confirming: false,
+            }),
+            ..CommitDialogState::default()
+        };
+        end_soft_reset(
+            &mut state,
+            &done(Outcome::Failed, "fatal: ambiguous argument 'HEAD~1'\n"),
+        );
+        assert!(state.open && state.reset.is_none());
+        assert_eq!(state.error.as_deref(), Some("fatal: ambiguous argument 'HEAD~1'"));
+        let mut state = CommitDialogState {
+            open: true,
+            reset: Some(PendingReset {
+                after: 6,
+                confirming: false,
+            }),
+            ..CommitDialogState::default()
+        };
+        end_soft_reset(&mut state, &done(Outcome::Failed, ""));
+        assert_eq!(state.error.as_deref(), Some("The reset did not complete."));
     }
 
     /// Spec (`resetAll`): Reset all changes runs nothing by itself; it asks "Discard all uncommitted changes?" in the original's words,

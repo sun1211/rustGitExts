@@ -153,6 +153,10 @@ const ICONS: &[(&str, &str)] = &[
     ("key", include_str!("../../../assets/icons/key.svg")),
     ("warning", include_str!("../../../assets/icons/warning.svg")),
     (
+        "reset-current-branch-to-here",
+        include_str!("../../../assets/icons/reset-current-branch-to-here.svg"),
+    ),
+    (
         "circle-plus",
         include_str!("../../../assets/icons/circle-plus.svg"),
     ),
