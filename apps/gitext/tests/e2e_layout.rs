@@ -3827,3 +3827,41 @@ fn ui_s15_04_commit_dialog_message_checks_and_commit() {
         .unwrap();
     assert!(app.quit().unwrap());
 }
+
+/// UI-S15b: "Stash staged changes" stashes what is staged and nothing else. With `src/app.ts` staged and `notes.txt` untracked, git
+/// has one more stash afterwards (the demo repository starts with one) that holds `src/app.ts` alone, `src/app.ts` is clean again,
+/// `notes.txt` is untouched, and the dialog's lists follow. The original runs it quietly (`runQuiet`): no sheet opens.
+#[test]
+fn ui_s15_05_commit_dialog_stash_staged() {
+    let data = temp_dir("layout-commit-stash").unwrap();
+    let (repo, _remote) = TempRepo::demo().unwrap();
+    let mut app = launch(&data);
+    open_commit_dialog(&mut app, &repo);
+    wait_for_commit_rows(&mut app, &["src", "app.ts", "notes.txt"]);
+    let stashes = |repo: &TempRepo| -> usize { repo.git(&["stash", "list"]).unwrap().lines().count() };
+    assert_eq!(stashes(&repo), 1, "the demo repository starts with one stash");
+    // 1. Stage app.ts alone; notes.txt stays untracked.
+    app.click_id_with_label("commit-row", "app.ts").unwrap();
+    app.click_id("toolbar-stage").unwrap();
+    wait_for_commit_strip(&mut app, "Staged: 1");
+    assert_git_state(&repo, &[], &["src/app.ts"], &["notes.txt"]);
+    // 2. Stash staged changes: git has a second stash holding app.ts only; the working tree and the lists lose app.ts.
+    app.click_id("commit-stash").unwrap();
+    wait_for_commit_rows(&mut app, &["notes.txt"]);
+    wait_for_commit_strip(&mut app, "Staged: 0");
+    assert_eq!(stashes(&repo), 2, "one new stash");
+    assert_eq!(
+        repo.git(&["stash", "show", "--name-only", "stash@{0}"]).unwrap(),
+        "src/app.ts",
+        "the new stash holds the staged file only"
+    );
+    assert_git_state(&repo, &[], &[], &["notes.txt"]);
+    // 3. No sheet or error was raised on the way.
+    let nodes = app.inspect().unwrap().0;
+    assert!(
+        absent(&nodes, "process-dialog"),
+        "a sheet opened for a quiet action"
+    );
+    assert_eq!(only_label(&mut app, "commit-error"), "");
+    assert!(app.quit().unwrap());
+}

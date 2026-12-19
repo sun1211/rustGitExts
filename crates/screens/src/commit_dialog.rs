@@ -126,6 +126,8 @@ enum Action {
     Unstage(Vec<String>),
     /// Create the commit.
     Commit,
+    /// Stash what is staged and nothing else (`git stash push -S`).
+    StashStaged,
 }
 
 /// Opens the dialog: everything starts empty, the first filter has the keyboard, and the merged config is asked for (the strip shows
@@ -288,6 +290,8 @@ fn apply(
                 state.message.clear();
             }
         }
+        // 3. Stash staged changes: only the index goes into the stash, run quietly (the original's `runQuiet`: no sheet).
+        Action::StashStaged => out.push(on_repo("stash.save", serde_json::json!({ "stagedOnly": true }))),
     }
 }
 
@@ -903,9 +907,15 @@ fn draw_message_area(
     let counter_text = counter(&state.message);
     let counter_rect = put_counter(ui, d, counter_x, row_top + 16.0, &counter_text);
     let mut x = counter_rect.max.x + 12.0;
-    for (test_id, icon, label) in [
-        ("commit-stash", "stash", "Stash staged changes"),
-        ("commit-reset-all", "rotate-ccw", "Reset all changes"),
+    // Each button names what it asks for; the one with no action yet is drawn and does nothing (UI-S15 leftovers in the status board).
+    for (test_id, icon, label, action) in [
+        (
+            "commit-stash",
+            "stash",
+            "Stash staged changes",
+            Some(Action::StashStaged),
+        ),
+        ("commit-reset-all", "rotate-ccw", "Reset all changes", None),
     ] {
         let spec = NativeButton {
             label: Some(label),
@@ -914,11 +924,16 @@ fn draw_message_area(
             ..skin_button()
         };
         let width = button_auto_width(ui, &spec);
-        native_button_at(
+        let pressed = native_button_at(
             ui,
             Rect::from_min_size(Pos2::new(x, row_top), Vec2::new(width, 32.0)),
             &spec,
-        );
+        )
+        .clicked();
+        // A press asks for the button's action, when it has one.
+        if let (true, Some(action)) = (pressed, action) {
+            actions.push(action);
+        }
         x += width + 12.0;
     }
     // 4. The Commit buttons on the next line, at the right edge: Commit and, primary, Commit & push.
