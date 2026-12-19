@@ -427,6 +427,7 @@ fn paint_search(ui: &mut Ui, block: Rect, slot: Option<&mut SearchSlot<'_>>, tak
         field.size(),
         EDIT_POPOVER,
         Some(slot.test_id),
+        false,
     );
     // 1. The first field has the keyboard when the popover opens (spec: the first input takes focus).
     if take_focus {

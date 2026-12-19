@@ -91,17 +91,32 @@ pub fn split_path(path: &str) -> (&str, &str) {
     }
 }
 
-/// The indices of `names` that match `filter` (case-insensitive substring; empty keeps all).
+/// The pattern a filter's text stands for (`compileFilter`: `new RegExp(text, "i")`), or `None` when the text is not one.
+fn compile_filter(filter: &str) -> Option<regex::Regex> {
+    regex::RegexBuilder::new(filter)
+        .case_insensitive(true)
+        .build()
+        .ok()
+}
+
+/// Whether a filter's text is not a regular expression (the field turns red; the list then shows everything). Empty text is fine.
+pub fn filter_is_invalid(filter: &str) -> bool {
+    !filter.is_empty() && compile_filter(filter).is_none()
+}
+
+/// The indices of `names` that match `filter` (a case-insensitive regular expression searched anywhere in the path; empty or invalid
+/// keeps all).
 pub fn filter_names(names: &[&str], filter: &str) -> Vec<usize> {
-    // 1. An empty filter keeps every file.
-    if filter.is_empty() {
-        return (0..names.len()).collect();
-    }
-    let needle = filter.to_lowercase();
+    // 1. An empty filter keeps every file; so does text that is not a pattern (an empty list would hide the typo's cause).
+    let pattern = match compile_filter(filter) {
+        Some(pattern) if !filter.is_empty() => pattern,
+        _ => return (0..names.len()).collect(),
+    };
+    // 2. The pattern is searched anywhere in the path, as `RegExp.test` does.
     names
         .iter()
         .enumerate()
-        .filter(|(_, name)| name.to_lowercase().contains(&needle))
+        .filter(|(_, name)| pattern.is_match(name))
         .map(|(i, _)| i)
         .collect()
 }
@@ -249,6 +264,41 @@ mod tests {
     fn a_path_splits_into_file_name_and_folder() {
         assert_eq!(split_path("src/app/main.rs"), ("main.rs", "src/app"));
         assert_eq!(split_path("README.md"), ("README.md", ""));
+    }
+
+    // Spec `applyFilter` / `compileFilter` (`new RegExp(text, "i")`, `pattern.test(name)`): the filter is a case-insensitive regular
+    // expression searched anywhere in the path, so anchors, alternatives and classes work.
+    #[test]
+    fn the_filter_is_a_case_insensitive_regular_expression() {
+        let names = ["src/login.ts", "README.md", "docs/Guide.md", "lib/a.rs"];
+        assert_eq!(filter_names(&names, r"\.md$"), [1, 2], "an anchor at the end");
+        assert_eq!(filter_names(&names, "^src/"), [0], "an anchor at the start");
+        assert_eq!(
+            filter_names(&names, "login|guide"),
+            [0, 2],
+            "alternatives, any case"
+        );
+        assert_eq!(
+            filter_names(&names, "[a-c]\\.rs"),
+            [3],
+            "a class and an escaped dot"
+        );
+        assert_eq!(filter_names(&names, "GUIDE"), [2], "the case does not matter");
+        assert_eq!(filter_names(&names, "^readme"), [1]);
+        assert_eq!(filter_names(&names, "zzz"), Vec::<usize>::new());
+    }
+
+    // Spec `applyFilter`: "An invalid regex shows everything (and the box turns red) rather than an empty list."
+    #[test]
+    fn text_that_is_not_a_pattern_shows_everything_and_is_called_invalid() {
+        let names = ["src/login.ts", "README.md"];
+        for text in ["(", "a(b", "[", "*abc", "\\"] {
+            assert!(filter_is_invalid(text), "{text:?} is not a pattern");
+            assert_eq!(filter_names(&names, text), [0, 1], "{text:?} keeps every file");
+        }
+        for text in ["", "login", r"\.md$", "a|b", "src/.*"] {
+            assert!(!filter_is_invalid(text), "{text:?} is a pattern");
+        }
     }
 
     // Spec `applyFilter`: an empty filter keeps everything; otherwise names that match (case-insensitively) stay.

@@ -2357,6 +2357,7 @@ dependencies = [
  "gx-shell",
  "gx-test-support",
  "gx-ui-kit",
+ "regex",
  "serde_json",
 ]
 

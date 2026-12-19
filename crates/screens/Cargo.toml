@@ -11,6 +11,8 @@ workspace = true
 [dependencies]
 egui = { version = "0.31", features = ["accesskit"] }
 gx-ui-kit = { path = "../ui-kit" }
+# The changed-files filter is a regular expression (`new RegExp(text, "i")` in the original); the same build as libs/links.
+regex = { version = "1", default-features = false, features = ["std", "perf", "unicode"] }
 gx-kernel = { path = "../kernel" }
 gx-git-model = { path = "../../libs/git-model" }
 gx-repo-model = { path = "../../libs/repo-model" }

@@ -14,8 +14,8 @@ use gx_ui_kit::widgets::native::{native_button_at, search_input_boxed, EditBox, 
 use gx_ui_kit::widgets::segmented_tabs::{segmented_group, SegTab};
 
 use crate::diff_model::{
-    context_label, filter_names, less_context, more_context, patch_lines, split_path, status_of,
-    toggle_entire_file, FileStatus, LineKind, Tone, DEFAULT_CONTEXT,
+    context_label, filter_is_invalid, filter_names, less_context, more_context, patch_lines, split_path,
+    status_of, toggle_entire_file, FileStatus, LineKind, Tone, DEFAULT_CONTEXT,
 };
 use crate::revision_grid::Primary;
 use crate::Intent;
@@ -256,6 +256,8 @@ pub(crate) fn list_head(
         field.size(),
         FILTER_EDIT,
         Some(filter_id),
+        // Text that is not a regular expression turns the field red (`invalid={isFilterInvalid}`).
+        filter_is_invalid(filter),
     );
     // 3. The keyboard goes to the field once, when asked.
     if focus {

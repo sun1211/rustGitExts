@@ -5136,3 +5136,108 @@ fn ui_s15_19_the_commit_shortcuts_commit_and_amend_from_the_message_box() {
     );
     assert!(app.quit().unwrap());
 }
+
+/// The colour of the filter field's top border and of the pixel two pixels above it (where the 3 px ring is), read from a real
+/// screenshot of the window.
+fn filter_edge(app: &mut App, id: &str, name: &str) -> ([u8; 3], [u8; 3]) {
+    let nodes = app.inspect().unwrap().0;
+    // The node is the edit inside the 24 px frame, centred in it: the frame's top border row is 12 px above the edit's middle.
+    let [x, y, w, h] = rect_in(&nodes, id);
+    let shot = window_pixels(app, name);
+    let (cx, top) = ((x + w / 2.0) as u32, (y + h / 2.0 - 12.0 + 0.5) as u32);
+    (shot(cx, top), shot(cx, top - 2))
+}
+
+/// UI-S15j: the Commit dialog's file filter is a case-insensitive regular expression searched anywhere in the path, and text that is
+/// not one shows every file and turns the field red (the danger border and its ring), with or without the keyboard.
+#[test]
+fn ui_s15_20_the_commit_filter_is_a_regular_expression_and_goes_red_when_it_is_not_one() {
+    let data = temp_dir("layout-commit-filter").unwrap();
+    let (repo, _remote) = TempRepo::demo().unwrap();
+    let mut app = launch(&data);
+    open_commit_dialog(&mut app, &repo);
+    wait_for_commit_rows(&mut app, &["src", "app.ts", "notes.txt"]);
+    let danger = [209, 36, 47];
+    // 1. An anchor at the end: a substring filter would look for the dollar sign and find nothing.
+    replace_text(&mut app, "commit-unstaged-filter", r"\.ts$");
+    wait_for_commit_rows(&mut app, &["src", "app.ts"]);
+    // 2. An anchor at the start of the path: `src/app.ts` does not start with "notes".
+    replace_text(&mut app, "commit-unstaged-filter", "^notes");
+    wait_for_commit_rows(&mut app, &["notes.txt"]);
+    // 3. Alternatives, in any case.
+    replace_text(&mut app, "commit-unstaged-filter", "APP|NOTES");
+    wait_for_commit_rows(&mut app, &["src", "app.ts", "notes.txt"]);
+    // 4. A pattern that nothing matches: an empty list, and the field is not red (it is a pattern).
+    replace_text(&mut app, "commit-unstaged-filter", "^zzz");
+    wait_for_commit_rows(&mut app, &[]);
+    let (border, _) = filter_edge(&mut app, "commit-unstaged-filter", "layout-filter-valid");
+    assert!(!close(border, danger), "a valid pattern is red: {border:?}");
+    // 5. Text that is not a pattern shows everything and the field is red with the keyboard in it.
+    replace_text(&mut app, "commit-unstaged-filter", "(");
+    wait_for_commit_rows(&mut app, &["src", "app.ts", "notes.txt"]);
+    let (border, ring) = filter_edge(&mut app, "commit-unstaged-filter", "layout-filter-focused");
+    assert!(
+        close(border, danger),
+        "the border is {border:?}, not the danger colour"
+    );
+    // 6. Without the keyboard it stays red, and the ring (3 px of the danger tint outside the border) is there.
+    app.click_id("commit-message").unwrap();
+    let (border, ring_unfocused) = filter_edge(&mut app, "commit-unstaged-filter", "layout-filter-unfocused");
+    assert!(close(border, danger), "unfocused the border is {border:?}");
+    assert!(
+        close(ring, ring_unfocused),
+        "the ring differs: {ring:?} vs {ring_unfocused:?}"
+    );
+    // 7. Once it is a pattern again the red is gone, the ring too.
+    replace_text(&mut app, "commit-unstaged-filter", "app");
+    wait_for_commit_rows(&mut app, &["src", "app.ts"]);
+    app.click_id("commit-message").unwrap();
+    let (border, calm_ring) = filter_edge(&mut app, "commit-unstaged-filter", "layout-filter-calm");
+    assert!(
+        !close(border, danger),
+        "a valid pattern keeps the red border: {border:?}"
+    );
+    assert!(!close(calm_ring, ring), "the ring stayed: {calm_ring:?}");
+    assert!(app.quit().unwrap());
+}
+
+/// UI-S15j: the Diff tab's list is the same component, so its filter is the same regular expression and goes red the same way.
+#[test]
+fn ui_s15_21_the_diff_tab_filter_is_the_same_regular_expression() {
+    let data = temp_dir("layout-diff-filter").unwrap();
+    let (repo, _remote) = TempRepo::demo().unwrap();
+    let mut app = launch(&data);
+    open_demo_with_refs(&mut app, &repo);
+    app.wait_for_id("row-worktree").unwrap();
+    app.click_id_with_label("row-commit", "Add app module").unwrap();
+    app.click_id("tab-diff").unwrap();
+    app.wait_for_id("diff-file-list").unwrap();
+    app.wait_idle().unwrap();
+    app.wait_for_id("diff-file-row").unwrap();
+    let all = app.labels_of_all("diff-file-row").unwrap();
+    assert!(!all.is_empty(), "the commit lists no file");
+    // 1. The first file's name with an end anchor: only a pattern can find it (a substring filter looks for the dollar sign).
+    let first = all[0].clone();
+    let pattern = format!("{}$", first.replace('.', r"\."));
+    replace_text(&mut app, "diff-file-filter", &pattern);
+    app.wait_for(&format!("only {first}"), |n| {
+        let rows: Vec<&Node> = n.iter().filter(|x| x.id == "diff-file-row").collect();
+        !rows.is_empty()
+            && rows
+                .iter()
+                .all(|r| r.label.as_deref().is_some_and(|l| l.ends_with(first.as_str())))
+    })
+    .unwrap();
+    // 2. Not a pattern: every file again, and the field is red.
+    replace_text(&mut app, "diff-file-filter", "(");
+    app.wait_for("every file is back", |n| {
+        n.iter().filter(|x| x.id == "diff-file-row").count() == all.len()
+    })
+    .unwrap();
+    let (border, _) = filter_edge(&mut app, "diff-file-filter", "layout-diff-filter-red");
+    assert!(
+        close(border, [209, 36, 47]),
+        "the border is {border:?}, not the danger colour"
+    );
+    assert!(app.quit().unwrap());
+}

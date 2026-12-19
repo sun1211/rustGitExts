@@ -131,6 +131,17 @@ pub fn search_focus_colors(d: &Design) -> (Color32, Color32) {
     (d.accent, d.focus)
 }
 
+/// The border and the ring a search field shows beyond its resting look, if any (`.ui-search-invalid` after `.ui-search:focus-within`):
+/// an invalid field is red whether or not it has the keyboard; otherwise the keyboard gives the accent border and its ring.
+pub fn search_edge_colors(d: &Design, invalid: bool, focused: bool) -> Option<(Color32, Color32)> {
+    // 1. Invalid wins over the keyboard's look.
+    if invalid {
+        return Some((d.danger, d.danger_tint));
+    }
+    // 2. The keyboard gives the accent border and its ring.
+    focused.then(|| search_focus_colors(d))
+}
+
 /// The colours of a button whose popover is open (`mac.css` `.branch-pill.toolbar-pill-pressed`): the control fill and the
 /// strong border, the ordinary ink; the pointer's hover and press layers do not apply.
 pub fn held_colors(d: &Design) -> ButtonColors {
@@ -770,7 +781,7 @@ pub fn search_input_sized(
     size: Vec2,
     test_id: Option<&str>,
 ) -> Response {
-    search_input_boxed(ui, text, hint, size, EDIT_DEFAULT, test_id)
+    search_input_boxed(ui, text, hint, size, EDIT_DEFAULT, test_id, false)
 }
 
 /// [`search_input_sized`] with the edit's own box.
@@ -781,6 +792,7 @@ pub fn search_input_boxed(
     size: Vec2,
     edit: EditBox,
     test_id: Option<&str>,
+    invalid: bool,
 ) -> Response {
     let d = Design::of(ui.visuals().dark_mode);
     let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
@@ -815,9 +827,9 @@ pub fn search_input_boxed(
     let mut child = ui.new_child(egui::UiBuilder::new().max_rect(edit_rect));
     let response = child.add_sized(edit_rect.size(), edit);
     tag(ui.ctx(), &response, test_id);
-    // 3. With the keyboard in it the field shows the accent border and a ring outside (`.ui-search:focus-within`).
-    if response.has_focus() {
-        let (border, ring) = search_focus_colors(&d);
+    // 3. With the keyboard in it the field shows the accent border and a ring outside (`.ui-search:focus-within`); text that is not
+    //    valid shows the danger border and ring instead, with or without the keyboard (`.ui-search-invalid`).
+    if let Some((border, ring)) = search_edge_colors(&d, invalid, response.has_focus()) {
         ui.painter().rect_stroke(
             rect,
             CornerRadius::same(RADIUS_CONTROL + FOCUS_RING_WIDTH as u8),
@@ -897,6 +909,24 @@ mod tests {
             assert!(got.abs_diff(want) <= 1, "ring channel {got} vs {want}");
         }
         assert_eq!(FOCUS_RING_WIDTH, 3.0);
+    }
+
+    /// `skins/mac.css` `.ui-search-invalid, .ui-search-invalid:focus-within`: the border is `--c-danger` and the 3 px ring `--c-danger-tint`,
+    /// with or without the keyboard (the rule comes after the focus rule); a valid field shows the focus look only with the keyboard.
+    #[test]
+    fn an_invalid_search_field_is_red_with_or_without_the_keyboard() {
+        let d = light();
+        assert_eq!(
+            search_edge_colors(&d, true, false),
+            Some((d.danger, d.danger_tint))
+        );
+        assert_eq!(
+            search_edge_colors(&d, true, true),
+            Some((d.danger, d.danger_tint))
+        );
+        assert_eq!(search_edge_colors(&d, false, true), Some(search_focus_colors(&d)));
+        assert_eq!(search_edge_colors(&d, false, false), None);
+        assert_eq!(d.danger, Color32::from_rgb(209, 36, 47));
     }
 
     /// Dump `011` / `mac.css` `.branch-pill.toolbar-pill-pressed`: while its popover is open the pill is white with the
