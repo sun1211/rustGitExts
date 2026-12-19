@@ -1,0 +1,598 @@
+//! The branch dialogs (spec: `dialogs/branch-dialogs.tsx`, `dialogs/pickers.tsx` `CommitPicker` / `CommitSummary`, `branch-names.ts`,
+//! `mac.css` `.commit-summary-card`, `styles.css` `.dialog-error`): the Create branch sheet is 560 px wide with the branch-green icon, a
+//! "Branch name" box that has the keyboard, a "Create from" box holding `HEAD` (or the revision it was opened at) under a card with that
+//! commit's subject and `branch · hash`, "Checkout after create" and Cancel / "Create Branch". The name is normalised the way git's
+//! `check-ref-format` wants it (a space becomes `_`) before it is sent; git's refusal shows in the red box with the input kept.
+//!
+//! Not built: the card's "Choose…" button (the commit chooser dialog is `revision-dialogs`), the hand-over to the conflict banner
+//! (P7), and the Checkout, Rename and Delete sheets of this file, which come with their entry points.
+//!
+//! No reference picture exists for it (the 42 captured states have none), so its geometry comes from the CSS and is tested against
+//! those numbers, not against a photograph.
+
+use egui::{
+    Align2, Context, CornerRadius, FontFamily, FontId, Pos2, Rect, Sense, Stroke, StrokeKind, Ui, Vec2,
+};
+use gx_feature_revisions::{CommitSummary, RevisionsState};
+use gx_git_model::{normalise_branch_name, GitBranchNameOptions};
+use gx_kernel::{ReadView, SessionId};
+use gx_ui_kit::fonts::weight_family;
+use gx_ui_kit::theme::design::Design;
+use gx_ui_kit::widgets::a11y::{name, tag};
+use gx_ui_kit::widgets::form::{choice, text_box_hinted, FIELD_HEIGHT};
+use gx_ui_kit::widgets::native::TEXT_NUDGE_Y;
+use gx_ui_kit::widgets::sheet::{show_sheet, FooterButton, SheetSpec, Tint};
+
+use crate::operation_dialog::{caption, error_box, Ended, Run, BODY_GAP, CAPTION_GAP, CAPTION_LINE};
+use crate::Intent;
+
+/// `<OperationDialog width={560}>`.
+const WIDTH: f32 = 560.0;
+/// The sheet's inner width: 560 less the two borders and the 20 px sides.
+const BODY_WIDTH: f32 = WIDTH - 42.0;
+/// `.commit-summary-card`: 8 px above and below, 10 px at the sides, a 1 px border, 10 px corners, 8 px between its parts; the subject is
+/// 12.5 px and the meta line 11 px, both on the page's 1.35 line height.
+const CARD_PAD: Vec2 = Vec2::new(10.0, 8.0);
+const CARD_RADIUS: u8 = 10;
+const SUBJECT_FONT: f32 = 12.5;
+const SUBJECT_LINE: f32 = 16.875;
+const META_FONT: f32 = 11.0;
+const META_LINE: f32 = 14.85;
+/// The "Checkout after create" row: the 12 px label on the page's 1.35 line height.
+const CHECK_ROW: f32 = 16.2;
+/// The summary waits this long after the last keystroke before it asks (`window.setTimeout(.., 150)`).
+const RESOLVE_AFTER: f64 = 0.15;
+/// The id shows its first eight characters (`shortId`).
+const SHORT_ID: usize = 8;
+
+/// The branch name as it is sent: trimmed and normalised (`normalizeBranchName`).
+pub fn normalised(name: &str) -> String {
+    normalise_branch_name(
+        Some(name.trim()),
+        &GitBranchNameOptions {
+            replacement_token: "_".to_owned(),
+            allow_trailing_slash: false,
+        },
+    )
+}
+
+/// Why the name cannot be used, if it cannot (`getBranchNameError`): nothing is said about an empty name.
+pub fn name_error(name: &str) -> Option<String> {
+    // 1. Nothing is said before something is typed.
+    if name.trim().is_empty() {
+        return None;
+    }
+    // 2. The cleaned name must be one git accepts as it is (`isValidBranchName`): not empty, and cleaning it again changes nothing.
+    //    A dash first is refused as well: git would read it as an option and core never starts git for it.
+    let clean = normalised(name);
+    if clean.is_empty() || clean.starts_with('-') || normalised(&clean) != clean {
+        return Some(format!("\"{name}\" is not a valid branch name."));
+    }
+    None
+}
+
+/// Why the sheet cannot send the revision, if it cannot: nothing typed, or a dash first (the card's own sentences).
+pub fn start_error(start: &str) -> Option<&'static str> {
+    let start = start.trim();
+    if start.is_empty() {
+        return Some("No revision selected.");
+    }
+    // A revision that starts with a dash is an option to git: core refuses to start it, and the card already says it is not valid.
+    start.starts_with('-').then_some("Not a valid revision.")
+}
+
+/// The command that creates the branch (`createBranch(normalizeBranchName(name), startPoint.trim(), checkout)`).
+pub fn create_params(name: &str, start_point: &str, checkout: bool) -> serde_json::Value {
+    serde_json::json!({ "name": normalised(name), "startPoint": start_point.trim(), "checkout": checkout })
+}
+
+/// What the card under the "Create from" box says (`getEmptySummaryText`, `renderCardMeta`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Card {
+    /// No revision typed, one being looked up, or what was typed names no commit: the dashed card with its one line.
+    Empty(&'static str),
+    /// The commit: its subject, and `ref · ` (the first branch, else the first tag) before the short id.
+    Commit {
+        subject: String,
+        reference: Option<String>,
+        id: String,
+    },
+}
+
+/// The card for what is typed, given the answer of the last lookup (`None` while it has not come).
+pub fn card_for(expression: &str, answer: Option<(&str, Option<&str>, Option<&CommitSummary>)>) -> Card {
+    // 1. Nothing typed.
+    if expression.trim().is_empty() {
+        return Card::Empty("No revision selected.");
+    }
+    // 2. No answer for exactly this text yet: the lookup is under way.
+    let Some((asked, object_id, summary)) = answer.filter(|(asked, _, _)| *asked == expression) else {
+        return Card::Empty("Resolving…");
+    };
+    let _ = asked;
+    // 3. An answer without a commit, or a commit whose details could not be read, is no valid revision.
+    let (Some(object_id), Some(summary)) = (object_id, summary) else {
+        return Card::Empty("Not a valid revision.");
+    };
+    Card::Commit {
+        subject: summary.subject.clone(),
+        reference: summary.branches.first().or(summary.tags.first()).cloned(),
+        id: object_id.chars().take(SHORT_ID).collect(),
+    }
+}
+
+/// What a dialog of this file is asked to open.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Request {
+    /// The Create branch sheet, its "Create from" box holding `start` (`HEAD`, or the revision it was opened at).
+    Create { start: String },
+}
+
+/// The Create branch sheet's fields and what is going on.
+#[derive(Clone, Debug)]
+struct CreateState {
+    name: String,
+    start: String,
+    checkout: bool,
+    /// The operation the sheet sent, while it runs.
+    run: Run,
+    /// Git's words, or the sheet's own sentence, in the red box.
+    error: Option<String>,
+    /// The first frames: the name box asks for the keyboard until it has it (`autoFocus`).
+    opening: bool,
+    /// The time the "Create from" text last changed, and the text the summary was last asked for.
+    typed_at: f64,
+    seen_start: String,
+    asked: Option<String>,
+}
+
+/// UI-only state of the branch dialogs: the one that is open, if any.
+#[derive(Clone, Debug, Default)]
+pub struct BranchDialogs {
+    create: Option<CreateState>,
+}
+
+impl BranchDialogs {
+    /// Opens the dialog `request` names; its fields start as the original's do.
+    pub fn open(&mut self, request: Request) {
+        match request {
+            Request::Create { start } => {
+                self.create = Some(CreateState {
+                    name: String::new(),
+                    seen_start: start.clone(),
+                    start,
+                    checkout: true,
+                    run: Run::default(),
+                    error: None,
+                    opening: true,
+                    typed_at: 0.0,
+                    asked: None,
+                });
+            }
+        }
+    }
+
+    /// Whether a dialog of this file is open.
+    pub fn is_open(&self) -> bool {
+        self.create.is_some()
+    }
+}
+
+/// Draws the open dialog (above the page) and sends what it was asked to do.
+pub fn show(
+    ctx: &Context,
+    view: &ReadView<'_>,
+    session: SessionId,
+    state: &mut BranchDialogs,
+    out: &mut Vec<Intent>,
+) {
+    let Some(mut create) = state.create.take() else {
+        return;
+    };
+    // 1. The operation it sent ended: success closes the sheet, git's refusal stays in the red box and the fields are kept.
+    match create.run.settle(view, session) {
+        Some(Ended::Succeeded) => return,
+        Some(Ended::Failed(words)) => create.error = Some(words),
+        None => {}
+    }
+    // 2. The summary of what "Create from" holds is asked 150 ms after the last keystroke, and again when it changes.
+    let now = ctx.input(|i| i.time);
+    if create.start != create.seen_start {
+        create.seen_start = create.start.clone();
+        create.typed_at = now;
+    }
+    let pending = create.asked.as_deref() != Some(create.start.as_str()) && !create.start.trim().is_empty();
+    if pending {
+        if now - create.typed_at >= RESOLVE_AFTER {
+            out.push(Intent::Run {
+                id: "revisions.resolve".to_owned(),
+                params: serde_json::json!({ "expression": create.start }),
+                repo: Some(session.0),
+            });
+            create.asked = Some(create.start.clone());
+        }
+        ctx.request_repaint_after(std::time::Duration::from_millis(50));
+    }
+    let answer = view
+        .session::<RevisionsState>(session)
+        .and_then(RevisionsState::resolved);
+    let card = card_for(
+        &create.start,
+        answer.map(|a| (a.expression.as_str(), a.object_id.as_deref(), a.summary.as_ref())),
+    );
+    // 3. The sheet.
+    let busy = create.run.is_busy();
+    let buttons = [
+        FooterButton {
+            label: "Cancel",
+            test_id: "dialog-cancel",
+            primary: false,
+            enabled: true,
+        },
+        FooterButton {
+            label: "Create Branch",
+            test_id: "dialog-ok",
+            primary: true,
+            enabled: !create.name.trim().is_empty() && !busy,
+        },
+    ];
+    let spec = SheetSpec {
+        test_id: "create-branch-dialog",
+        title: "Create branch",
+        icon: "branch-create",
+        tint: Tint::Branch,
+        width: WIDTH,
+        leading: None,
+        buttons: &buttons,
+        footer_label_dy: 0.0,
+        titleless: false,
+        danger_ok: false,
+        above_dialogs: false,
+    };
+    let outcome = show_sheet(ctx, &spec, |ui| draw_create(ui, &mut create, &card));
+    // 4. What was done: Cancel, Escape and the close control close it; Create Branch and Enter send it.
+    let pressed = outcome.pressed.as_deref();
+    if pressed == Some("dialog-cancel") || outcome.escape || outcome.close {
+        return;
+    }
+    let submit = pressed == Some("dialog-ok") || outcome.enter;
+    if submit && !create.name.trim().is_empty() && !busy {
+        send_create(view, session, &mut create, out);
+    }
+    state.create = Some(create);
+}
+
+/// Sends the command, or says in the red box why it cannot go (`submit`).
+fn send_create(view: &ReadView<'_>, session: SessionId, create: &mut CreateState, out: &mut Vec<Intent>) {
+    create.error = None;
+    // 1. A name that cannot be made valid is refused here, with the original's sentence.
+    if let Some(sentence) = name_error(&create.name) {
+        create.error = Some(sentence);
+        return;
+    }
+    // 2. Without a usable revision there is nothing to create the branch at (the card says so).
+    if let Some(sentence) = start_error(&create.start) {
+        create.error = Some(sentence.to_owned());
+        return;
+    }
+    out.push(Intent::Run {
+        id: "branches.createBranch".to_owned(),
+        params: create_params(&create.name, &create.start, create.checkout),
+        repo: Some(session.0),
+    });
+    create.run.start(view, session);
+}
+
+/// The fields, the card and the red box.
+fn draw_create(ui: &mut Ui, create: &mut CreateState, card: &Card) {
+    let origin = ui.cursor().min;
+    let at = |y: f32| Pos2::new(origin.x, origin.y + y);
+    let field = |y: f32| Rect::from_min_size(at(y), Vec2::new(BODY_WIDTH, FIELD_HEIGHT));
+    // 1. "Branch name": the caption, 4 px, the box; it asks for the keyboard until it has it.
+    caption(ui, at(0.0), BODY_WIDTH, "Branch name");
+    let name_y = CAPTION_LINE + CAPTION_GAP;
+    let name_box = text_box_hinted(ui, field(name_y), &mut create.name, true, Some("branch-name"), "");
+    if create.opening {
+        if name_box.has_focus() {
+            create.opening = false;
+        } else {
+            name_box.request_focus();
+        }
+    }
+    // 2. "Create from": the revision, 12 px under the first box.
+    let start_top = name_y + FIELD_HEIGHT + BODY_GAP;
+    caption(ui, at(start_top), BODY_WIDTH, "Create from");
+    let start_y = start_top + CAPTION_LINE + CAPTION_GAP;
+    text_box_hinted(
+        ui,
+        field(start_y),
+        &mut create.start,
+        true,
+        Some("branch-start-point"),
+        "Commit hash, branch or tag",
+    );
+    // 3. The card for that revision.
+    let card_top = start_y + FIELD_HEIGHT + BODY_GAP;
+    let card_height = draw_card(ui, at(card_top), card);
+    // 4. "Checkout after create".
+    let check_top = card_top + card_height + BODY_GAP;
+    if choice(
+        ui,
+        at(check_top),
+        "Checkout after create",
+        create.checkout,
+        false,
+        "branch-checkout",
+    )
+    .clicked()
+    {
+        create.checkout = !create.checkout;
+    }
+    // 5. git's words, 12 px under the last row (and the box's own 8 px margin).
+    let error_top = check_top + CHECK_ROW + BODY_GAP;
+    let error_height = error_box(ui, at(error_top), BODY_WIDTH, create.error.as_deref());
+    let total = check_top
+        + CHECK_ROW
+        + if error_height > 0.0 {
+            BODY_GAP + error_height
+        } else {
+            0.0
+        };
+    ui.allocate_space(Vec2::new(BODY_WIDTH, total));
+}
+
+/// The summary card (`.commit-summary-card`); returns its height.
+fn draw_card(ui: &mut Ui, top_left: Pos2, card: &Card) -> f32 {
+    let d = Design::of(ui.ctx().style().visuals.dark_mode);
+    let height = card_height(card);
+    let rect = Rect::from_min_size(top_left, Vec2::new(BODY_WIDTH, height));
+    ui.painter()
+        .rect_filled(rect, CornerRadius::same(CARD_RADIUS), d.content);
+    let text_left = rect.min.x + 1.0 + CARD_PAD.x;
+    let text_width = BODY_WIDTH - 2.0 - 2.0 * CARD_PAD.x;
+    let node = ui.interact(rect, ui.id().with("commit-summary"), Sense::hover());
+    tag(ui.ctx(), &node, Some("commit-summary"));
+    match card {
+        Card::Empty(sentence) => {
+            // Dashed, in the strong separator colour; the sentence in the secondary colour.
+            let stroke = Stroke::new(1.0_f32, d.separator_strong);
+            for (a, b) in [
+                (rect.left_top(), rect.right_top()),
+                (rect.right_top(), rect.right_bottom()),
+                (rect.right_bottom(), rect.left_bottom()),
+                (rect.left_bottom(), rect.left_top()),
+            ] {
+                ui.painter()
+                    .extend(egui::Shape::dashed_line(&[a, b], stroke, 4.0, 3.0));
+            }
+            name(ui.ctx(), &node, sentence);
+            paint_line(
+                ui,
+                Pos2::new(text_left, rect.min.y + 1.0 + CARD_PAD.y),
+                text_width,
+                sentence,
+                SUBJECT_FONT,
+                SUBJECT_LINE,
+                d.label_2,
+            );
+        }
+        Card::Commit {
+            subject,
+            reference,
+            id,
+        } => {
+            ui.painter().rect_stroke(
+                rect,
+                CornerRadius::same(CARD_RADIUS),
+                Stroke::new(1.0_f32, d.separator),
+                StrokeKind::Inside,
+            );
+            name(ui.ctx(), &node, subject);
+            let top = rect.min.y + 1.0 + CARD_PAD.y;
+            paint_line(
+                ui,
+                Pos2::new(text_left, top),
+                text_width,
+                subject,
+                SUBJECT_FONT,
+                SUBJECT_LINE,
+                d.label,
+            );
+            // The meta line: `main · ` in the interface font, the id in the mono one.
+            let meta_top = top + SUBJECT_LINE;
+            let lead = reference.as_ref().map_or(String::new(), |r| format!("{r} · "));
+            let meta_node = ui.interact(
+                Rect::from_min_size(Pos2::new(text_left, meta_top), Vec2::new(text_width, META_LINE)),
+                ui.id().with("commit-summary-meta"),
+                Sense::hover(),
+            );
+            tag(ui.ctx(), &meta_node, Some("commit-summary-meta"));
+            name(ui.ctx(), &meta_node, &format!("{lead}{id}"));
+            let centre = meta_top + META_LINE / 2.0 + TEXT_NUDGE_Y;
+            let lead_width = if lead.is_empty() {
+                0.0
+            } else {
+                ui.painter()
+                    .text(
+                        Pos2::new(text_left, centre),
+                        Align2::LEFT_CENTER,
+                        &lead,
+                        FontId::new(META_FONT, weight_family(400)),
+                        d.label_2,
+                    )
+                    .width()
+            };
+            ui.painter().text(
+                Pos2::new(text_left + lead_width, centre),
+                Align2::LEFT_CENTER,
+                id,
+                FontId::new(META_FONT, FontFamily::Monospace),
+                d.label_2,
+            );
+        }
+    }
+    height
+}
+
+/// The card's height: its padding and border around the subject, and the meta line when there is a commit.
+fn card_height(card: &Card) -> f32 {
+    let lines = match card {
+        Card::Empty(_) => SUBJECT_LINE,
+        Card::Commit { .. } => SUBJECT_LINE + META_LINE,
+    };
+    lines + 2.0 * CARD_PAD.y + 2.0
+}
+
+/// One line of text cut with an ellipsis where it does not fit (`white-space: nowrap; text-overflow: ellipsis`).
+fn paint_line(
+    ui: &mut Ui,
+    top_left: Pos2,
+    width: f32,
+    text: &str,
+    font: f32,
+    line: f32,
+    colour: egui::Color32,
+) {
+    let mut job = egui::text::LayoutJob {
+        wrap: egui::text::TextWrapping {
+            max_width: width,
+            max_rows: 1,
+            break_anywhere: true,
+            overflow_character: Some('…'),
+        },
+        ..egui::text::LayoutJob::default()
+    };
+    job.append(
+        text,
+        0.0,
+        egui::TextFormat {
+            font_id: FontId::new(font, weight_family(400)),
+            color: colour,
+            line_height: Some(line),
+            ..egui::TextFormat::default()
+        },
+    );
+    let galley = ui.painter().layout_job(job);
+    ui.painter()
+        .galley(Pos2::new(top_left.x, top_left.y + TEXT_NUDGE_Y), galley, colour);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// `normalizeBranchName`: a space becomes `_`, the ends are trimmed; a name git accepts is left as it is.
+    #[test]
+    fn a_name_is_trimmed_and_made_a_valid_ref() {
+        assert_eq!(normalised("  feature/login page "), "feature/login_page");
+        assert_eq!(normalised("feature/ok-1"), "feature/ok-1");
+        assert_eq!(normalised("a..b"), "a_b");
+    }
+
+    /// `getBranchNameError`: nothing for an empty name (the button is disabled instead); the original's sentence when the name
+    /// cannot be made valid.
+    #[test]
+    fn an_empty_name_has_no_error_and_an_impossible_one_has_the_sentence() {
+        assert_eq!(name_error(""), None);
+        assert_eq!(name_error("   "), None);
+        assert_eq!(
+            name_error("feature/login page"),
+            None,
+            "a space is fixed, not refused"
+        );
+        assert_eq!(
+            name_error("///").as_deref(),
+            Some("\"///\" is not a valid branch name.")
+        );
+        // A leading dash would be read by git as an option; core refuses it, so the sheet says so itself (git's own
+        // `check-ref-format --branch` refuses it too) instead of waiting for an operation that never starts.
+        assert_eq!(
+            name_error("-x").as_deref(),
+            Some("\"-x\" is not a valid branch name.")
+        );
+    }
+
+    /// Core never starts git for a revision that begins with a dash (it would be read as an option); the sheet must not wait for it.
+    #[test]
+    fn a_start_point_git_would_read_as_an_option_is_refused_by_the_sheet() {
+        assert_eq!(start_error("-D"), Some("Not a valid revision."));
+        assert_eq!(start_error("  -D"), Some("Not a valid revision."));
+        assert_eq!(start_error("HEAD~1"), None);
+        assert_eq!(start_error(""), Some("No revision selected."));
+    }
+
+    #[test]
+    fn the_command_carries_the_clean_name_the_trimmed_start_and_the_choice() {
+        assert_eq!(
+            create_params(" feature/login page ", "  HEAD~1 ", true),
+            serde_json::json!({ "name": "feature/login_page", "startPoint": "HEAD~1", "checkout": true })
+        );
+        assert_eq!(
+            create_params("x", "HEAD", false),
+            serde_json::json!({ "name": "x", "startPoint": "HEAD", "checkout": false })
+        );
+    }
+
+    fn summary(subject: &str, branches: &[&str], tags: &[&str]) -> CommitSummary {
+        CommitSummary {
+            subject: subject.to_owned(),
+            branches: branches.iter().map(|s| (*s).to_owned()).collect(),
+            tags: tags.iter().map(|s| (*s).to_owned()).collect(),
+        }
+    }
+
+    /// `getEmptySummaryText`: nothing typed, a lookup under way, a lookup that found nothing.
+    #[test]
+    fn the_card_says_why_it_is_empty() {
+        assert_eq!(card_for("", None), Card::Empty("No revision selected."));
+        assert_eq!(card_for("  ", None), Card::Empty("No revision selected."));
+        assert_eq!(card_for("HEAD", None), Card::Empty("Resolving…"));
+        assert_eq!(
+            card_for("HEAD", Some(("HEAD", Some("abc"), None))),
+            Card::Empty("Not a valid revision."),
+            "a commit whose details could not be read is no valid revision (the original's catch)"
+        );
+        assert_eq!(
+            card_for("nope", Some(("nope", None, None))),
+            Card::Empty("Not a valid revision.")
+        );
+        assert_eq!(
+            card_for("HEAD~1", Some(("HEAD", Some("abc"), None))),
+            Card::Empty("Resolving…"),
+            "the answer is for an older expression"
+        );
+    }
+
+    /// `renderCardMeta`: the first branch, else the first tag, then the first eight characters of the id.
+    #[test]
+    fn the_card_names_the_first_branch_else_the_first_tag() {
+        let id = "0123456789abcdef0123456789abcdef01234567";
+        let both = summary("Fix login", &["main", "origin/main"], &["v1"]);
+        assert_eq!(
+            card_for("HEAD", Some(("HEAD", Some(id), Some(&both)))),
+            Card::Commit {
+                subject: "Fix login".to_owned(),
+                reference: Some("main".to_owned()),
+                id: "01234567".to_owned()
+            }
+        );
+        let tagged = summary("Fix login", &[], &["v1", "v2"]);
+        assert_eq!(
+            card_for("v1", Some(("v1", Some(id), Some(&tagged)))),
+            Card::Commit {
+                subject: "Fix login".to_owned(),
+                reference: Some("v1".to_owned()),
+                id: "01234567".to_owned()
+            }
+        );
+        let bare = summary("Fix login", &[], &[]);
+        assert_eq!(
+            card_for("abc", Some(("abc", Some(id), Some(&bare)))),
+            Card::Commit {
+                subject: "Fix login".to_owned(),
+                reference: None,
+                id: "01234567".to_owned()
+            }
+        );
+    }
+}

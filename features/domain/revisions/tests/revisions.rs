@@ -639,6 +639,33 @@ fn resolve_turns_what_the_user_typed_into_a_commit() {
     }
 }
 
+/// What the creating dialogs show under the box (`CommitSummary`): the commit's subject and the branches and tags that contain it.
+#[test]
+fn resolve_also_reads_the_subject_and_the_refs_that_contain_the_commit() {
+    let repo = repo_with(4);
+    repo.git(&["tag", "v1", "HEAD~2"]).unwrap();
+    let mut k = kernel();
+    let id = open(&mut k, &repo);
+    on(&mut k, id, "revisions.resolve", json!({ "expression": "v1" })).unwrap();
+    let answer = state(&k, id).resolved().cloned().unwrap();
+    let summary = answer.summary.expect("a commit that exists has a summary");
+    assert_eq!(
+        summary.subject,
+        repo.git(&["log", "-1", "--format=%s", "HEAD~2"]).unwrap().trim()
+    );
+    assert_eq!(summary.branches, ["main"], "main contains the older commit");
+    assert_eq!(summary.tags, ["v1"]);
+    // Nothing that is not a commit has one.
+    on(
+        &mut k,
+        id,
+        "revisions.resolve",
+        json!({ "expression": "no-such-ref" }),
+    )
+    .unwrap();
+    assert_eq!(state(&k, id).resolved().cloned().unwrap().summary, None);
+}
+
 #[test]
 fn a_leading_dash_is_never_given_to_git_as_a_revision() {
     let repo = repo_with(2);

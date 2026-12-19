@@ -204,6 +204,8 @@ pub struct ToolbarState {
     pub prompt: crate::prompt_dialog::PromptState,
     /// The Commit templates dialog, over the Commit dialog.
     pub templates: crate::templates_dialog::TemplatesState,
+    /// The branch dialogs (Create branch, from the branch popover).
+    pub branch_dialogs: crate::branch_dialogs::BranchDialogs,
     /// Set when Refresh was pressed; the window takes it and tells the grid to jump back to HEAD once the reload arrives.
     pub refresh_pressed: bool,
     /// The search field has the focus, or one of the toggles inside it has (`:focus-within`): its border and ring show.
@@ -419,8 +421,14 @@ pub fn native_toolbar(
         &mut state.filter,
         out,
     );
+    // 6b. A row of the popover asked for a dialog.
+    if let Some(request) = state.popover.request.take() {
+        state.branch_dialogs.open(request);
+    }
     // 7. The Push dialog; its Push button hands the operation to the process sheet below.
     crate::push_dialog::show(ui.ctx(), view, session, &mut state.push, &mut state.sheet, out);
+    // 7b. The branch dialogs.
+    crate::branch_dialogs::show(ui.ctx(), view, session, &mut state.branch_dialogs, out);
     // 8. The Settings dialog.
     crate::settings_dialog::show(ui.ctx(), view, &mut state.settings);
     // 9. The Commit dialog.

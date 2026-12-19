@@ -32,10 +32,6 @@ pub const LOADED_EVENT: &str = "Refs.Loaded";
 /// Announced when a load failed.
 pub const LOAD_FAILED_EVENT: &str = "Refs.LoadFailed";
 
-const LOCAL_PREFIX: &str = "refs/heads/";
-const REMOTE_PREFIX: &str = "refs/remotes/";
-const TAG_PREFIX: &str = "refs/tags/";
-
 /// What the left panel and the toolbar show next to the refs (`RepositoryOverview`).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -66,22 +62,8 @@ pub struct CommitDetails {
     pub tags: Vec<String>,
 }
 
-/// Splits `for-each-ref --contains` names into branches and tags. Pure.
-pub fn split_containing(names: &[String]) -> (Vec<String>, Vec<String>, Vec<String>) {
-    let strip = |prefix: &str, keep: &dyn Fn(&str) -> bool| -> Vec<String> {
-        names
-            .iter()
-            .filter(|n| n.starts_with(prefix) && keep(n))
-            .map(|n| n[prefix.len()..].to_owned())
-            .collect()
-    };
-    (
-        strip(LOCAL_PREFIX, &|_| true),
-        // 1. `origin/HEAD` is a symbolic alias of another remote branch, not a branch worth listing.
-        strip(REMOTE_PREFIX, &|n| !n.ends_with("/HEAD")),
-        strip(TAG_PREFIX, &|_| true),
-    )
-}
+// The split lives in `gx-git-model` (the revisions feature's commit summary needs it too).
+pub use gx_git_model::split_containing;
 
 /// Per-session refs state.
 #[derive(Clone, Default)]

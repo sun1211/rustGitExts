@@ -44,6 +44,7 @@ use crate::diff_tab::{
     list_head, patch_view, pill_letter, put, viewer_toolbar, DiffState, HINT_SIZE, TOOLBAR_HEIGHT,
 };
 use crate::file_grouping::{dense_key, menu_rows, mode_key, pref_of, Grouping};
+use crate::operation_dialog::{failure_text_or, newest_operation, operation_number};
 use crate::patch_apply::{self, Picked};
 use crate::process_sheet::{self, SheetState};
 use crate::prompt_dialog::{Prompt, PromptState};
@@ -1029,43 +1030,10 @@ fn fill_from_head(state: &mut CommitDialogState, answer: Option<Option<&str>>) {
     }
 }
 
-/// `op-<n>` as `n`.
-fn operation_number(id: &str) -> Option<u64> {
-    id.strip_prefix("op-")?.parse().ok()
-}
-
-/// The number of the newest operation of the session, running or ended (0 when there is none).
-fn newest_operation(view: &ReadView<'_>, session: SessionId) -> u64 {
-    let Some(operations) = view.session::<OperationsState>(session) else {
-        return 0;
-    };
-    let running = operations.running().iter().map(|r| r.id.as_str());
-    let ended = operations.finished().iter().map(|f| f.id.as_str());
-    running
-        .chain(ended)
-        .filter_map(operation_number)
-        .max()
-        .unwrap_or(0)
-}
-
 /// What the strip says about a commit that did not succeed: git's stderr, else its stdout, trimmed (the original's
 /// `(stderr.length > 0 ? stderr : stdout).trim()`); when git said nothing (the commit was stopped before it ran) a short sentence.
 fn failure_text(finished: &Finished) -> String {
     failure_text_or(finished, "The commit did not complete.")
-}
-
-/// [`failure_text`] with the sentence for when git said nothing.
-fn failure_text_or(finished: &Finished, nothing: &str) -> String {
-    let said = if finished.stderr.trim().is_empty() {
-        finished.stdout.trim()
-    } else {
-        finished.stderr.trim()
-    };
-    if said.is_empty() {
-        nothing.to_owned()
-    } else {
-        said.to_owned()
-    }
 }
 
 /// Looks for the end of the commit in flight. Success empties the box (and, for Commit & push, closes the dialog and pushes the current

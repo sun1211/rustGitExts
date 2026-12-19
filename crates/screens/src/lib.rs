@@ -4,6 +4,7 @@
 use serde_json::Value;
 
 pub mod alert_dialog;
+pub mod branch_dialogs;
 pub mod browse;
 pub mod browse_filter;
 pub mod clone_dialog;
@@ -31,6 +32,7 @@ pub mod lower_pane;
 pub mod menu;
 pub mod native_toolbar;
 pub mod native_window;
+pub mod operation_dialog;
 pub mod patch_apply;
 pub mod popovers;
 pub mod process_sheet;

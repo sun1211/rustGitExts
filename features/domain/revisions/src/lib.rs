@@ -123,6 +123,17 @@ pub struct LocateAnswer {
     pub index: Option<usize>,
 }
 
+/// What a dialog shows about the commit a typed revision names (`CommitSummary` in the original).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CommitSummary {
+    /// The first line of its message.
+    pub subject: String,
+    /// The local, then the remote-tracking branches that contain it.
+    pub branches: Vec<String>,
+    /// The tags that contain it.
+    pub tags: Vec<String>,
+}
+
 /// The answer of the last `revisions.resolve`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ResolveAnswer {
@@ -130,6 +141,8 @@ pub struct ResolveAnswer {
     pub expression: String,
     /// The commit it names, if any.
     pub object_id: Option<String>,
+    /// Its subject and the refs that contain it; `None` when there is no commit or git could not read it.
+    pub summary: Option<CommitSummary>,
 }
 
 /// The answer of the last `revisions.mergeBase`.
@@ -596,6 +609,7 @@ impl Command for Resolve {
             name: "revisions-resolve",
             run: Box::new(move |env| {
                 let trimmed = p.expression.trim().to_owned();
+                let mut summary = None;
                 // 1. A leading dash would be parsed by git as an option, never a revision: no process starts.
                 let object_id = if trimmed.is_empty() || trimmed.starts_with('-') {
                     None
@@ -611,14 +625,28 @@ impl Command for Resolve {
                         cancel: env.cancel.clone(),
                         ..ExecuteOptions::default()
                     };
-                    module
+                    let resolved = module
                         .execute(&rev_parse(&argv), &options)
                         .ok()
-                        .and_then(|r| gx_git_model::try_parse_object_id(r.stdout_text().trim()))
-                        .map(|oid| oid.as_str().to_owned())
+                        .and_then(|r| gx_git_model::try_parse_object_id(r.stdout_text().trim()));
+                    // 2. A commit that exists also gets its subject and the refs that contain it (what the creating dialogs show
+                    //    under their box); a read that fails leaves the summary out, the id still counts.
+                    summary = resolved.as_ref().and_then(|oid| {
+                        let revision = module.get_revision(oid).ok()??;
+                        let containing = module.get_refs_containing(oid.as_str()).ok()?;
+                        let (local, remote, tags) = gx_git_model::split_containing(&containing);
+                        Some(CommitSummary {
+                            subject: revision.subject,
+                            branches: local.into_iter().chain(remote).collect(),
+                            tags,
+                        })
+                    });
+                    resolved.map(|oid| oid.as_str().to_owned())
                 };
                 CommandRequest::new(Resolved::ID, Origin::Job)
-                    .with_params(json!({ "expression": p.expression, "objectId": object_id }))
+                    .with_params(
+                        json!({ "expression": p.expression, "objectId": object_id, "summary": summary }),
+                    )
                     .on_repo(id)
             }),
         });
@@ -632,6 +660,8 @@ impl Command for Resolve {
 struct ResolvedParams {
     expression: String,
     object_id: Option<String>,
+    #[serde(default)]
+    summary: Option<CommitSummary>,
 }
 
 /// `revisions.resolved`: the resolve job's answer.
@@ -649,6 +679,7 @@ impl Command for Resolved {
         ctx.session_mut::<RevisionsState>(id)?.resolved = Some(ResolveAnswer {
             expression: p.expression,
             object_id: p.object_id,
+            summary: p.summary,
         });
         ctx.emit("Revisions.Resolved", Some(id), Value::Null);
         Ok(())

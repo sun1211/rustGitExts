@@ -6486,3 +6486,279 @@ fn p6_02_02_a_credential_helper_stores_erases_and_is_asked_again() {
     app.click_id("dialog-ok").unwrap();
     app.quit().unwrap();
 }
+
+/// What git itself says when `git <args>` fails in the repository (stderr, trimmed): the words a dialog must show unchanged.
+fn git_words(repo: &TempRepo, args: &[&str]) -> String {
+    let message = repo
+        .git(args)
+        .expect_err("the command was meant to fail")
+        .to_string();
+    message
+        .split_once("failed: ")
+        .map_or(message.clone(), |(_, said)| said.trim().to_owned())
+}
+
+/// Opens the Create branch sheet from the branch popover's "New Branch…" row and waits until it has drawn.
+fn open_create_branch(app: &mut App) {
+    app.click_id("toolbar-branch").unwrap();
+    app.wait_for_id("branch-popover").unwrap();
+    app.click_id("branch-popover-new").unwrap();
+    app.wait_for_id("create-branch-dialog").unwrap();
+    app.wait_for("the sheet's fields drew", |n| {
+        !absent(n, "branch-name") && !absent(n, "branch-start-point")
+    })
+    .unwrap();
+}
+
+/// Replaces the text of the box `id` (the app's text boxes append what is typed, so the old text is selected first).
+fn retype(app: &mut App, id: &str, text: &str) {
+    app.click_id(id).unwrap();
+    app.key("A", true, false, false).unwrap();
+    app.type_into(id, text).unwrap();
+}
+
+/// P6-04 (Create branch; spec `branch-dialogs.tsx` `CreateBranchDialog`, `pickers.tsx` `CommitSummary`, `styles.css` `.dialog-error`, `mac.css`
+/// `.commit-summary-card`): the branch popover's "New Branch…" opens a 560 px sheet whose name box has the keyboard, with "Create from"
+/// holding `HEAD` and a card with that commit's subject and `<branch> · <8-character id>` (both read back from git); the button is
+/// disabled until a name is typed; a name with a space becomes `_`; "Checkout after create" ticked moves HEAD, unticked leaves it; git's
+/// refusal stays in a red box with git's own words and the typed name kept, so fixing the name and pressing the button again works;
+/// an unknown revision says "Not a valid revision." and git refuses it; a name that cannot be fixed is refused without running git.
+#[test]
+fn p6_04_01_create_branch_dialog() {
+    let data = temp_dir("layout-create-branch").unwrap();
+    let (repo, _remote) = TempRepo::demo().unwrap();
+    let mut app = launch(&data);
+    open_demo_with_refs(&mut app, &repo);
+    app.wait_for_id("row-worktree").unwrap();
+    let branches = |repo: &TempRepo| repo.git(&["branch", "--format=%(refname:short)"]).unwrap();
+    let head = |repo: &TempRepo| repo.git(&["rev-parse", "HEAD"]).unwrap();
+    let before = branches(&repo);
+    let head_id = head(&repo);
+    let head_subject = repo.git(&["log", "-1", "--format=%s"]).unwrap();
+    // 1. The sheet opens from the popover's row, which closes; the name box has the keyboard and the button waits for a name.
+    open_create_branch(&mut app);
+    let (nodes, _, _) = app.inspect().unwrap();
+    assert!(absent(&nodes, "branch-popover"), "the popover closed");
+    let sheet = rect_in(&nodes, "create-branch-dialog");
+    assert!(
+        ((sheet[2]) - 560.0).abs() < 1.5,
+        "the sheet is 560 px wide (`width={{560}}`): {sheet:?}"
+    );
+    assert!(
+        nodes.iter().any(|n| n.id == "branch-name" && n.focused),
+        "the name box has the keyboard (`autoFocus`)"
+    );
+    let ok = nodes.iter().find(|n| n.id == "dialog-ok").unwrap();
+    assert_eq!(ok.label.as_deref(), Some("Create Branch"));
+    assert!(!ok.enabled, "no name, no button (`disabled={{!name.trim()}}`)");
+    assert_eq!(
+        only_label(&mut app, "branch-start-point"),
+        "HEAD",
+        "`createBranchDialog()` starts at HEAD"
+    );
+    // 2. The card shows the commit HEAD names, as git reports it: its subject and `<first branch> · <8 characters of the id>`.
+    app.wait_for("the card read HEAD", |n| !absent(n, "commit-summary-meta"))
+        .unwrap();
+    assert_eq!(only_label(&mut app, "commit-summary"), head_subject);
+    assert_eq!(
+        only_label(&mut app, "commit-summary-meta"),
+        format!("main · {}", &head_id[..8])
+    );
+    // 3. The geometry from the CSS: the boxes are 518 px wide and 24 px high, 30 px apart (a 14 px caption, 4 px, then the 12 px gap);
+    //    the card follows 12 px under the second box and the tick 12 px under the card.
+    let (nodes, _, _) = app.inspect().unwrap();
+    let (name_box, start_box) = (
+        rect_in(&nodes, "branch-name"),
+        rect_in(&nodes, "branch-start-point"),
+    );
+    let (card, tick) = (
+        rect_in(&nodes, "commit-summary"),
+        rect_in(&nodes, "branch-checkout"),
+    );
+    assert!(
+        (name_box[2] - 518.0).abs() < 1.0 && (name_box[3] - 24.0).abs() < 0.6,
+        "{name_box:?}"
+    );
+    assert!(
+        (start_box[1] - (name_box[1] + name_box[3] + 30.0)).abs() < 1.0,
+        "{name_box:?} {start_box:?}"
+    );
+    assert!(
+        (start_box[0] - name_box[0]).abs() < 0.6 && (start_box[2] - 518.0).abs() < 1.0,
+        "{start_box:?}"
+    );
+    assert!(
+        (card[1] - (start_box[1] + start_box[3] + 12.0)).abs() < 1.0,
+        "{start_box:?} {card:?}"
+    );
+    assert!(
+        (card[3] - 49.7).abs() < 1.5,
+        "the card is 8 px padding around 16.9 + 14.9 px of text: {card:?}"
+    );
+    assert!(
+        (tick[1] - (card[1] + card[3] + 12.0)).abs() < 2.0,
+        "{card:?} {tick:?}"
+    );
+    // 4. Escape closes it and git has nothing new.
+    app.key("Escape", false, false, false).unwrap();
+    app.wait_for("the sheet closed", |n| absent(n, "create-branch-dialog"))
+        .unwrap();
+    assert_eq!(branches(&repo), before, "closing creates nothing");
+    // 5. A name with a space, checkout ticked (the default): git has the branch at HEAD, with `_`, and HEAD moved onto it.
+    open_create_branch(&mut app);
+    app.type_into("branch-name", "feature/new page").unwrap();
+    let (nodes, _, _) = app.inspect().unwrap();
+    assert!(
+        nodes.iter().find(|n| n.id == "dialog-ok").unwrap().enabled,
+        "a name enables the button"
+    );
+    app.click_id("dialog-ok").unwrap();
+    app.wait_for("the sheet closed", |n| absent(n, "create-branch-dialog"))
+        .unwrap();
+    app.wait_idle().unwrap();
+    assert_eq!(
+        repo.git(&["rev-parse", "--verify", "refs/heads/feature/new_page"])
+            .unwrap(),
+        head_id
+    );
+    assert_eq!(
+        repo.git(&["symbolic-ref", "--short", "HEAD"]).unwrap(),
+        "feature/new_page",
+        "checked out"
+    );
+    app.wait_for("the pill reads the new branch", |n| {
+        n.iter()
+            .any(|x| x.id == "toolbar-branch" && x.label.as_deref() == Some("feature/new_page"))
+    })
+    .unwrap();
+    // 6. Create from another revision with the tick off: the card follows the text, the branch lands on that commit, HEAD stays.
+    let parent_id = repo.git(&["rev-parse", "HEAD~1"]).unwrap();
+    let parent_subject = repo.git(&["log", "-1", "--format=%s", "HEAD~1"]).unwrap();
+    open_create_branch(&mut app);
+    retype(&mut app, "branch-start-point", "HEAD~1");
+    app.wait_for("the card follows the typed revision", |n| {
+        n.iter()
+            .any(|x| x.id == "commit-summary" && x.label.as_deref() == Some(parent_subject.as_str()))
+    })
+    .unwrap();
+    let containing = repo
+        .git(&[
+            "for-each-ref",
+            "--contains",
+            &parent_id,
+            "--format=%(refname:short)",
+            "refs/heads",
+        ])
+        .unwrap();
+    let meta = only_label(&mut app, "commit-summary-meta");
+    assert!(
+        containing
+            .lines()
+            .any(|b| meta == format!("{b} · {}", &parent_id[..8])),
+        "the card names a branch that contains it and the id: {meta:?} in {containing:?}"
+    );
+    app.click_id("branch-checkout").unwrap();
+    app.type_into("branch-name", "from-parent").unwrap();
+    app.click_id("dialog-ok").unwrap();
+    app.wait_for("the sheet closed", |n| absent(n, "create-branch-dialog"))
+        .unwrap();
+    app.wait_idle().unwrap();
+    assert_eq!(
+        repo.git(&["rev-parse", "refs/heads/from-parent"]).unwrap(),
+        parent_id
+    );
+    assert_eq!(
+        repo.git(&["symbolic-ref", "--short", "HEAD"]).unwrap(),
+        "feature/new_page",
+        "the tick was off: HEAD stays"
+    );
+    // 7. A name git refuses (it exists): the sheet stays, git's own words are in the red box, the name is kept; a fixed name works.
+    let said = git_words(&repo, &["branch", "from-parent"]);
+    open_create_branch(&mut app);
+    app.type_into("branch-name", "from-parent").unwrap();
+    app.click_id("dialog-ok").unwrap();
+    app.wait_for("git's refusal is shown", |n| !absent(n, "dialog-error"))
+        .unwrap();
+    assert_eq!(
+        only_label(&mut app, "dialog-error"),
+        said,
+        "git's words, unchanged"
+    );
+    assert!(
+        !absent(&app.inspect().unwrap().0, "create-branch-dialog"),
+        "the sheet stays open"
+    );
+    assert_eq!(
+        only_label(&mut app, "branch-name"),
+        "from-parent",
+        "the input is kept"
+    );
+    retype(&mut app, "branch-name", "from-parent-2");
+    app.click_id("dialog-ok").unwrap();
+    app.wait_for("the sheet closed", |n| absent(n, "create-branch-dialog"))
+        .unwrap();
+    app.wait_idle().unwrap();
+    assert_eq!(
+        repo.git(&["rev-parse", "refs/heads/from-parent-2"]).unwrap(),
+        head(&repo),
+        "created at HEAD this time"
+    );
+    // 8. A revision git does not know: the card says so, git refuses, nothing is created.
+    open_create_branch(&mut app);
+    retype(&mut app, "branch-start-point", "no-such-rev");
+    app.wait_for("the card says it is not valid", |n| {
+        n.iter()
+            .any(|x| x.id == "commit-summary" && x.label.as_deref() == Some("Not a valid revision."))
+    })
+    .unwrap();
+    app.type_into("branch-name", "ghost").unwrap();
+    app.click_id("dialog-ok").unwrap();
+    app.wait_for("git's refusal is shown", |n| !absent(n, "dialog-error"))
+        .unwrap();
+    assert!(
+        only_label(&mut app, "dialog-error").contains("no-such-rev"),
+        "git names the revision it could not find: {}",
+        only_label(&mut app, "dialog-error")
+    );
+    assert!(
+        repo.git(&["rev-parse", "--verify", "-q", "refs/heads/ghost"])
+            .is_err(),
+        "nothing was created"
+    );
+    app.click_id("dialog-cancel").unwrap();
+    app.wait_for("Cancel closed it", |n| absent(n, "create-branch-dialog"))
+        .unwrap();
+    // 9. A name that cannot be made valid is refused before git runs, with the original's sentence; no operation starts.
+    let listed = branches(&repo);
+    open_create_branch(&mut app);
+    app.type_into("branch-name", "///").unwrap();
+    app.click_id("dialog-ok").unwrap();
+    app.wait_for("the sentence is shown", |n| !absent(n, "dialog-error"))
+        .unwrap();
+    assert_eq!(
+        only_label(&mut app, "dialog-error"),
+        "\"///\" is not a valid branch name."
+    );
+    assert_eq!(branches(&repo), listed, "git was not asked");
+    // 10. A revision that starts with a dash is an option to git (core never runs it): the sheet says so itself and stays usable,
+    //     so a fixed revision then goes through (the sheet is not left waiting for an operation that never started).
+    retype(&mut app, "branch-name", "after-dash");
+    retype(&mut app, "branch-start-point", "-D");
+    app.click_id("dialog-ok").unwrap();
+    app.wait_for("the sentence changed", |n| {
+        n.iter()
+            .any(|x| x.id == "dialog-error" && x.label.as_deref() == Some("Not a valid revision."))
+    })
+    .unwrap();
+    assert_eq!(branches(&repo), listed, "git was not asked");
+    retype(&mut app, "branch-start-point", "HEAD");
+    app.click_id("dialog-ok").unwrap();
+    app.wait_for("the sheet closed", |n| absent(n, "create-branch-dialog"))
+        .unwrap();
+    app.wait_idle().unwrap();
+    assert_eq!(
+        repo.git(&["rev-parse", "refs/heads/after-dash"]).unwrap(),
+        head(&repo)
+    );
+    app.quit().unwrap();
+}

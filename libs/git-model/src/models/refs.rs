@@ -27,6 +27,23 @@ const REFS_BISECT_BAD_PREFIX: &str = "refs/bisect/bad";
 const REFS_BISECT_PREFIX: &str = "refs/bisect/";
 const TAG_DEREFERENCE_SUFFIX: &str = "^{}";
 
+/// Splits `for-each-ref --contains` names into local branches, remote-tracking branches and tags (short names). Pure.
+pub fn split_containing(names: &[String]) -> (Vec<String>, Vec<String>, Vec<String>) {
+    let strip = |prefix: &str, keep: &dyn Fn(&str) -> bool| -> Vec<String> {
+        names
+            .iter()
+            .filter(|n| n.starts_with(prefix) && keep(n))
+            .map(|n| n[prefix.len()..].to_owned())
+            .collect()
+    };
+    (
+        strip(REFS_HEADS_PREFIX, &|_| true),
+        // 1. `origin/HEAD` is a symbolic alias of another remote branch, not a branch worth listing.
+        strip(REFS_REMOTES_PREFIX, &|n| !n.ends_with("/HEAD")),
+        strip(REFS_TAGS_PREFIX, &|_| true),
+    )
+}
+
 /// A single git ref (branch, remote branch, tag, stash, or bisect marker). Original: `GitRef`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

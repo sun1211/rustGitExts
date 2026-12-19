@@ -156,6 +156,8 @@ pub enum Tint {
     Success,
     /// `.ui-dialog-icon-warning`: the title icon of a warning (the Alert).
     Warning,
+    /// `.ui-dialog-icon-branch`: the branch green of a branch dialog's title icon.
+    Branch,
     Danger,
 }
 
@@ -372,6 +374,7 @@ fn paint_title_bar(
         Tint::Accent => d.accent,
         Tint::Success => d.success,
         Tint::Warning => d.warning,
+        Tint::Branch => d.branch_local,
         Tint::Danger => d.danger,
     };
     paint_icon_at(

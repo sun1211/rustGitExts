@@ -37,6 +37,8 @@ pub struct PopoverState {
     pub query: String,
     /// True until the first frame of a newly opened popover was drawn (its first field takes the keyboard then).
     pub opening: bool,
+    /// A dialog a chosen row asks the window to open; the window takes it.
+    pub request: Option<crate::branch_dialogs::Request>,
 }
 
 impl PopoverState {
@@ -89,7 +91,9 @@ pub enum Action {
     Scope(Branches),
     ToggleReflog,
     ToggleFirstParent,
-    /// Opens a dialog of a later card (new branch, checkout, stash, command log) or a program (terminal).
+    /// "New Branch…": the Create branch sheet opens, asked for through [`PopoverState::request`].
+    NewBranch,
+    /// Opens a dialog of a later card (checkout, stash, command log) or a program (terminal).
     NotYet,
 }
 
@@ -292,6 +296,7 @@ pub fn action_of(id: &str) -> Action {
         "scope:filtered" => Action::Scope(Branches::Filtered),
         "reflog" => Action::ToggleReflog,
         "first-parent" => Action::ToggleFirstParent,
+        "new-branch" => Action::NewBranch,
         _ => Action::NotYet,
     }
 }
@@ -360,7 +365,8 @@ pub fn apply(
                 close: false,
             }
         }
-        Action::NotYet => Applied {
+        // The dialog is opened by the caller (it owns the dialogs' state); the popover only closes.
+        Action::NotYet | Action::NewBranch => Applied {
             intents: Vec::new(),
             close: true,
         },
@@ -458,7 +464,14 @@ pub fn show_open(
     // 5. A chosen row acts; Escape or a press outside closes.
     let mut close = outcome.close;
     if let Some(row) = outcome.chosen {
-        let applied = apply(&action_of(&row), session.0, current_branch.as_deref(), filter);
+        let action = action_of(&row);
+        // "New Branch…" asks the window to open the Create branch sheet at HEAD (`createBranchDialog()` with no start point).
+        if action == Action::NewBranch {
+            popover.request = Some(crate::branch_dialogs::Request::Create {
+                start: "HEAD".to_owned(),
+            });
+        }
+        let applied = apply(&action, session.0, current_branch.as_deref(), filter);
         out.extend(applied.intents);
         close |= applied.close;
     }
