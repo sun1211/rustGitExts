@@ -33,8 +33,8 @@ use crate::commit_messages::{
     Template,
 };
 use crate::commit_model::{
-    amend_problem, caret_position, commit_problem, counter, heading, patch_summary, rows, split, summary,
-    wrap_row, Item, Place, Row,
+    amend_problem, caret_position, commit_problem, counter, heading, offers_conflict_button, patch_summary,
+    rows, split, summary, wrap_row, Item, Place, Row,
 };
 use crate::commit_options::{self, choice_of, Choice, CommitOptions};
 use crate::confirm_dialog::{self, Answer, Asking, ConfirmState, Confirmation};
@@ -1761,7 +1761,14 @@ fn draw_right(
 ) {
     // 1. The viewer: the Diff tab's toolbar over the hint or the patch; the message area keeps `message_height` under the rules.
     let viewer_height = right.height() - RULES - message_height;
-    let viewer = Rect::from_min_size(right.min, Vec2::new(right.width(), viewer_height));
+    let mut viewer = Rect::from_min_size(right.min, Vec2::new(right.width(), viewer_height));
+    // 1b. A merge with conflicts puts the banner above the viewer, which gives it the room (`.commit-diff` is a column: the banner,
+    //     then the viewer with `flex: 1`).
+    let merging = view.session::<StatusState>(session).and_then(|s| s.repo_state());
+    if offers_conflict_button(merging) {
+        draw_conflict_banner(ui, viewer);
+        viewer.min.y += CONFLICT_BANNER_HEIGHT;
+    }
     draw_viewer(ui, d, view, session, viewer, state, out);
     // 2. The message area on the window colour, from the second rule's row on: `--separator` is translucent, so the same token reads
     //    (230,234,238) over the viewer's white (two rows: the viewer's bottom border and a row of the gap) and (226,230,235) over the
@@ -1783,6 +1790,26 @@ fn draw_right(
         right.max,
     );
     draw_message_area(ui, d, content, state, actions);
+}
+
+/// The conflict banner above the viewer (`.commit-conflict-banner`: `padding: 8px 14px 0` around a 32 px button).
+const CONFLICT_BANNER_HEIGHT: f32 = 8.0 + 32.0;
+
+/// The banner's danger button "Solve merge conflicts". In the original it opens `ResolveConflictsDialog` (P7-01), which is not built
+/// yet: nothing is sent when it is pressed until that dialog exists.
+fn draw_conflict_banner(ui: &mut Ui, viewer: Rect) {
+    let spec = NativeButton {
+        label: Some("Solve merge conflicts"),
+        tone: Tone::Danger,
+        test_id: Some("commit-solve-conflicts"),
+        ..skin_button()
+    };
+    let width = button_auto_width(ui, &spec);
+    let rect = Rect::from_min_size(
+        Pos2::new(viewer.min.x + 14.0, viewer.min.y + 8.0),
+        Vec2::new(width, 32.0),
+    );
+    native_button_at(ui, rect, &spec);
 }
 
 /// The viewer: the toolbar, then "Select a file to see its changes." or the file's patch.

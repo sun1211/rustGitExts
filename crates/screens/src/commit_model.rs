@@ -4,6 +4,7 @@
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
 
+use gx_git_model::models::repo_state::RepoState;
 use gx_git_model::models::status::StagedStatus;
 use gx_git_model::GitItemStatus;
 
@@ -392,6 +393,13 @@ pub fn amend_problem(message: &str) -> Option<&'static str> {
     None
 }
 
+/// Whether the dialog offers "Solve merge conflicts" (`commit-dialog.tsx`: `hasConflicts = repoState.data?.kind === "merging" &&
+/// repoState.data.hasConflicts`): a merge with unresolved conflicts, and nothing else (a rebase, cherry-pick or revert stopped on a
+/// conflict does not show it).
+pub fn offers_conflict_button(state: Option<RepoState>) -> bool {
+    matches!(state, Some(RepoState::Merging { has_conflicts: true }))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -775,5 +783,32 @@ mod tests {
         let patch = "diff --git a/src/app.ts b/src/app.ts\n--- a/src/app.ts\n+++ b/src/app.ts\n@@ -1,3 +1,4 @@\n keep\n-old\n+new\n+more\n keep\n";
         assert_eq!(patch_summary("src/app.ts", patch), "Changes of src/app.ts: +2 -1");
         assert_eq!(patch_summary("a", ""), "Changes of a: +0 -0");
+    }
+    /// Spec (`hasConflicts`): only a merge that has conflicts.
+    #[test]
+    fn the_conflict_button_is_for_a_merge_with_conflicts_only() {
+        let merging = |has_conflicts| Some(RepoState::Merging { has_conflicts });
+        assert!(offers_conflict_button(merging(true)));
+        assert!(
+            !offers_conflict_button(merging(false)),
+            "a merge whose conflicts are all resolved"
+        );
+        assert!(!offers_conflict_button(None), "the state was not read yet");
+        assert!(!offers_conflict_button(Some(RepoState::Clean)));
+        assert!(!offers_conflict_button(Some(RepoState::Bisecting)));
+        let stopped = |state| !offers_conflict_button(Some(state));
+        assert!(stopped(RepoState::CherryPicking { has_conflicts: true }));
+        assert!(stopped(RepoState::Reverting { has_conflicts: true }));
+        assert!(stopped(RepoState::Rebasing {
+            step: 1,
+            total: 2,
+            has_conflicts: true
+        }));
+        assert!(stopped(RepoState::RebasingInteractive {
+            step: 1,
+            total: 2,
+            has_conflicts: true
+        }));
+        assert!(stopped(RepoState::ApplyingMailbox { has_conflicts: true }));
     }
 }

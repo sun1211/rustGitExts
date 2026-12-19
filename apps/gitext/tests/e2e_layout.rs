@@ -5602,3 +5602,96 @@ fn ui_s15_24_the_splitters_resize_the_dialog_and_remember_the_sizes() {
     assert_eq!(sizes(&mut app), (width, height, box_height));
     assert!(app.quit().unwrap());
 }
+
+/// UI-S15n: while a merge has conflicts, the Commit dialog puts a banner with a red "Solve merge conflicts" button above the viewer
+/// (`.commit-conflict-banner`: 8 px above and 14 px left of a 32 px button, the viewer takes what is left); it goes when the conflicts
+/// are resolved, and a cherry-pick stopped on a conflict does not show it. Real git is the witness for each state. What the button
+/// opens (`ResolveConflictsDialog`, P7-01) is not built, so pressing it is not tested. A git command run outside the app is not seen by
+/// the open dialog (the refresh on a change in the repository is P5-05): each state is shown by closing the dialog, pressing the
+/// toolbar's Refresh and opening it again, as a user would.
+#[test]
+fn ui_s15_25_a_merge_with_conflicts_puts_the_solve_button_above_the_viewer() {
+    let data = temp_dir("layout-commit-conflicts").unwrap();
+    let repo = TempRepo::new().unwrap();
+    repo.commit_file("a.txt", "base\n", "base").unwrap();
+    repo.git(&["checkout", "-q", "-b", "topic"]).unwrap();
+    repo.commit_file("a.txt", "topic\n", "topic edit").unwrap();
+    repo.git(&["checkout", "-q", "main"]).unwrap();
+    repo.commit_file("a.txt", "main\n", "main edit").unwrap();
+    let mut app = launch(&data);
+    open_demo(&mut app, &repo);
+    app.click_id("toolbar-commit").unwrap();
+    app.wait_for_id("commit-dialog").unwrap();
+    app.wait_idle().unwrap();
+    // Closes the dialog, presses Refresh and opens the dialog again.
+    let refresh_and_reopen = |app: &mut App| {
+        app.key("Escape", false, false, false).unwrap();
+        app.wait_for("the dialog closed", |n| absent(n, "commit-dialog"))
+            .unwrap();
+        app.click_id("toolbar-refresh").unwrap();
+        app.wait_idle().unwrap();
+        app.click_id("toolbar-commit").unwrap();
+        app.wait_for_id("commit-dialog").unwrap();
+        app.wait_idle().unwrap();
+    };
+    // 1. Nothing is in progress: no button, and the viewer is where it always is.
+    let nodes = app.inspect().unwrap().0;
+    assert!(absent(&nodes, "commit-solve-conflicts"));
+    let viewer = rect_in(&nodes, "file-viewer");
+    // 2. `git merge topic` stops on a conflict in a.txt (git says so itself: the file is unmerged); the button is 8 px under the viewer's
+    //    old top and 14 px in, 32 px high, and the viewer starts under it.
+    assert!(
+        repo.git(&["merge", "topic"]).is_err(),
+        "the merge has to stop on the conflict"
+    );
+    assert!(repo.git(&["ls-files", "--unmerged"]).unwrap().contains("a.txt"));
+    refresh_and_reopen(&mut app);
+    let nodes = app
+        .wait_for("the conflict button", |n| !absent(n, "commit-solve-conflicts"))
+        .unwrap();
+    assert_eq!(
+        node_in(&nodes, "commit-solve-conflicts").label.as_deref(),
+        Some("Solve merge conflicts")
+    );
+    let button = rect_in(&nodes, "commit-solve-conflicts");
+    assert_eq!(
+        (button[0], button[1], button[3]),
+        (viewer[0] + 14.0, viewer[1] + 8.0, 32.0)
+    );
+    assert!(
+        button[2] > 120.0 && button[2] < 260.0,
+        "the button is {} wide",
+        button[2]
+    );
+    let moved = rect_in(&nodes, "file-viewer");
+    assert_eq!(moved, [viewer[0], viewer[1] + 40.0, viewer[2], viewer[3] - 40.0]);
+    // 3. The danger fill (`.ui-button-danger`): the button's own colour a few points inside its left edge.
+    let pixels = window_pixels(&mut app, "layout-commit-conflicts-shot");
+    let (x, y) = ((button[0] + 6.0) as u32, (button[1] + button[3] / 2.0) as u32);
+    assert!(
+        close(pixels(x, y), [209, 36, 47]),
+        "the button is {:?}",
+        pixels(x, y)
+    );
+    // 4. Every conflict resolved and added: the merge is still there, but nothing is left to solve, so the banner goes.
+    repo.write("a.txt", "both\n").unwrap();
+    repo.git(&["add", "a.txt"]).unwrap();
+    assert!(repo.git(&["ls-files", "--unmerged"]).unwrap().is_empty());
+    refresh_and_reopen(&mut app);
+    let nodes = app.inspect().unwrap().0;
+    assert!(absent(&nodes, "commit-solve-conflicts"));
+    assert_eq!(rect_in(&nodes, "file-viewer"), viewer);
+    // 5. A cherry-pick that stops on a conflict is not a merge: git reports its own state, and the dialog shows no button.
+    repo.git(&["merge", "--abort"]).unwrap();
+    assert!(
+        repo.git(&["cherry-pick", "topic"]).is_err(),
+        "the cherry-pick has to stop on the conflict"
+    );
+    assert!(repo.git(&["ls-files", "--unmerged"]).unwrap().contains("a.txt"));
+    assert!(repo.path().join(".git/CHERRY_PICK_HEAD").exists());
+    refresh_and_reopen(&mut app);
+    let nodes = app.inspect().unwrap().0;
+    assert!(absent(&nodes, "commit-solve-conflicts"));
+    assert_eq!(rect_in(&nodes, "file-viewer"), viewer);
+    assert!(app.quit().unwrap());
+}
