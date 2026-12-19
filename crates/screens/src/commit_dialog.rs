@@ -25,6 +25,10 @@ use gx_ui_kit::widgets::native::{
 use gx_ui_kit::widgets::panel::{show_panel_with_footer, PanelSpec};
 use gx_ui_kit::widgets::popover_menu;
 
+use crate::commit_messages::{
+    self, history_from_pref, history_rows, pick_of, remember, template_rows, templates_from_pref, Pick,
+    Template,
+};
 use crate::commit_model::{
     amend_problem, caret_position, commit_problem, counter, heading, patch_summary, path_tree, split,
     summary, wrap_row, Item, Place, Row,
@@ -38,6 +42,7 @@ use crate::diff_tab::{
 use crate::process_sheet::{self, SheetState};
 use crate::prompt_dialog::{Prompt, PromptState};
 use crate::push_dialog::{PushForm, PushInputs};
+use crate::templates_dialog::TemplatesState;
 use crate::Intent;
 
 /// The panel's size.
@@ -148,8 +153,24 @@ pub struct CommitDialogState {
     reset: Option<PendingReset>,
     /// What the Options menu holds, read from the remembered preferences at the start of every frame.
     options: CommitOptions,
-    /// The Options menu, open under this button rectangle.
-    menu: Option<Rect>,
+    /// The menu that is open (one of the three of the message area's row) and the button rectangle it hangs under.
+    menu: Option<(Menu, Rect)>,
+    /// The earlier messages and the templates, read from the remembered preferences at the start of every frame.
+    history: Vec<String>,
+    templates: Vec<Template>,
+    /// The message that the commit in flight was asked with: it is what the history remembers when git says it worked.
+    sent: String,
+}
+
+/// The three menus of the message area's row.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Menu {
+    /// "Commit message": the earlier messages.
+    Message,
+    /// "Commit templates".
+    Templates,
+    /// "Options".
+    Options,
 }
 
 /// A soft reset the dialog asked for: it is asked about, then runs, and the dialog follows its end.
@@ -182,10 +203,10 @@ enum Action {
     ToggleResetAuthor,
     /// Undo the last commit and keep its changes staged (`git reset --soft HEAD~1`), after asking.
     ResetSoft,
-    /// Open (or close) the Options menu under the button with this rectangle.
-    OpenOptions(Rect),
-    /// A row of the Options menu was chosen (the row's id).
-    ChooseOption(String),
+    /// Open (or close) a menu under the button with this rectangle.
+    OpenMenu(Menu, Rect),
+    /// A row of the open menu was chosen (the row's id).
+    ChooseRow(String),
 }
 
 /// Opens the dialog: everything starts empty, the first filter has the keyboard, and the merged config is asked for (the strip shows
@@ -242,6 +263,7 @@ struct Lists<'a> {
 pub struct Questions<'a> {
     pub confirm: &'a mut ConfirmState,
     pub prompt: &'a mut PromptState,
+    pub templates: &'a mut TemplatesState,
 }
 
 /// Draws the dialog when it is open and applies what the user did.
@@ -254,7 +276,11 @@ pub fn show(
     questions: Questions<'_>,
     out: &mut Vec<Intent>,
 ) {
-    let Questions { confirm, prompt } = questions;
+    let Questions {
+        confirm,
+        prompt,
+        templates,
+    } = questions;
     if !state.open {
         return;
     }
@@ -263,6 +289,12 @@ pub fn show(
         view.slice::<UiPrefsState>()
             .and_then(|prefs| prefs.get(commit_options::PREF_KEY)),
     );
+    // 0a2. The earlier messages and the templates come from the remembered preferences too.
+    {
+        let prefs = view.slice::<UiPrefsState>();
+        state.history = history_from_pref(prefs.and_then(|p| p.get(commit_messages::HISTORY_KEY)));
+        state.templates = templates_from_pref(prefs.and_then(|p| p.get(commit_messages::TEMPLATES_KEY)));
+    }
     // 0b. What a prompt of the Options menu answered since the last frame (the key, the author).
     take_option_answers(state, prompt, out);
     // 0. The last commit's message arrived for Amend; a commit that ended since the last frame empties the box, or git's words go to
@@ -332,18 +364,19 @@ pub fn show(
         |ui| draw_body(ui, view, session, state, &lists, &mut actions, out),
         |ui, rect| draw_strip(ui, rect, &strip),
     );
-    // 3b. The Options menu, above the dialog: it takes Escape and a press outside before the dialog does.
-    if let Some(anchor) = state.menu {
-        let entries = commit_options::rows(&state.options);
+    // 3b. The open menu, above the dialog: it takes Escape and a press outside before the dialog does.
+    if let Some((kind, anchor)) = state.menu {
+        let (menu_id, entries) = match kind {
+            Menu::Message => ("commit-message-menu", history_rows(&state.history)),
+            Menu::Templates => ("commit-templates-menu", template_rows(&state.templates)),
+            Menu::Options => ("commit-options-menu", commit_options::rows(&state.options)),
+        };
         let width = menu_width(ctx, &entries);
         // The popover's fill is translucent (the original blurs what is behind it, egui cannot): over the dialog's buttons the words
         // would be read through it, so the menu gets an opaque backing of the dialog's own colour first, on its own layer, below it.
         let size = popover_menu::popover_size(width, &entries);
         let origin = popover_menu::popover_origin(anchor, size, ctx.screen_rect().size());
-        let backing = egui::LayerId::new(
-            egui::Order::Debug,
-            egui::Id::new(("popover-menu", "commit-options-menu")),
-        );
+        let backing = egui::LayerId::new(egui::Order::Debug, egui::Id::new(("popover-menu", menu_id)));
         ctx.layer_painter(backing).rect_filled(
             Rect::from_min_size(origin, size),
             CornerRadius::same(popover_menu::RADIUS as u8),
@@ -351,7 +384,7 @@ pub fn show(
         );
         let menu = popover_menu::show_ordered(
             ctx,
-            "commit-options-menu",
+            menu_id,
             anchor,
             width,
             &entries,
@@ -360,13 +393,18 @@ pub fn show(
             egui::Order::Debug,
         );
         match menu.chosen {
+            // "Edit templates…" opens the dialog of the templates over this one, on a copy of what is stored.
+            Some(id) if pick_of(&id) == Some(Pick::EditTemplates) => {
+                state.menu = None;
+                templates.open(&state.templates);
+            }
             // The two rows that end in "…" ask for text first; the menu closes and the prompt opens over the dialog.
             Some(id) => match choice_of(&id) {
                 Some(asking @ (Choice::AskGpgKey | Choice::AskAuthor)) => {
                     state.menu = None;
                     ask_option(asking, &state.options, prompt);
                 }
-                _ => actions.push(Action::ChooseOption(id)),
+                _ => actions.push(Action::ChooseRow(id)),
             },
             None if menu.close => state.menu = None,
             None => {}
@@ -460,6 +498,8 @@ fn apply(
                 }
             }
             let create = on_repo("commit.create", params);
+            // The text that goes to git is what the history keeps if it worked, whatever is typed meanwhile.
+            state.sent = state.message.clone();
             state.pending = Some(PendingCommit {
                 after: newest_operation,
                 push: action == Action::CommitAndPush,
@@ -491,13 +531,32 @@ fn apply(
         }
         // 3. Stash staged changes: only the index goes into the stash, run quietly (the original's `runQuiet`: no sheet).
         Action::StashStaged => out.push(on_repo("stash.save", serde_json::json!({ "stagedOnly": true }))),
-        // 3b2. The Options button opens its menu under itself; a second press closes it.
-        Action::OpenOptions(anchor) => {
-            state.menu = if state.menu.is_some() { None } else { Some(anchor) };
+        // 3b2. A menu's button opens it under itself; a second press of the same button closes it, a press of another one opens that.
+        Action::OpenMenu(kind, anchor) => {
+            state.menu = match state.menu {
+                Some((open, _)) if open == kind => None,
+                _ => Some((kind, anchor)),
+            };
         }
-        // 3b3. A row of the menu: the changed options are remembered (`uiPrefs.set`) and shown at once; the menu closes.
-        Action::ChooseOption(id) => {
+        // 3b3. A row of the menu: an earlier message or a template replaces the box; an option is remembered (`uiPrefs.set`) and shown at
+        //      once. The menu closes.
+        Action::ChooseRow(id) => {
             state.menu = None;
+            // The message rows put the text in the box, whatever it held (`setMessage(entry)`, `setMessage(template.text)`).
+            match pick_of(&id) {
+                Some(Pick::Earlier(at)) => {
+                    if let Some(text) = state.history.get(at) {
+                        state.message = text.clone();
+                    }
+                }
+                Some(Pick::Template(at)) => {
+                    if let Some(template) = state.templates.get(at) {
+                        state.message = template.text.clone();
+                    }
+                }
+                Some(Pick::EditTemplates) => {}
+                None => {}
+            }
             // A row that asks for text changes nothing by itself: its answer does (`take_option_answers`).
             if let Some(choice) = choice_of(&id) {
                 if !matches!(choice, Choice::AskGpgKey | Choice::AskAuthor) {
@@ -774,7 +833,9 @@ fn settle(
         state.error = Some(failure_text(&ended));
         return;
     }
-    // 4. Succeeded: the box empties and the amend tick is gone (`setMessage(""); setAmend(false)`).
+    // 4. Succeeded: the message joins the earlier ones, the box empties and the amend tick is gone
+    //    (`setHistory([text, ...]); setMessage(""); setAmend(false)`).
+    out.push(history_intent(state));
     state.message.clear();
     state.amend = false;
     // `if (options.closeAfterCommit) props.onClose()`: a commit that worked closes the dialog unless the person turned that off.
@@ -800,6 +861,18 @@ fn settle(
             params: go.params,
             repo: Some(session.0),
         });
+    }
+}
+
+/// Stores the earlier messages with the one that was just committed in front (`uiPrefs.set`).
+fn history_intent(state: &CommitDialogState) -> Intent {
+    Intent::Run {
+        id: "uiPrefs.set".to_owned(),
+        params: serde_json::json!({
+            "key": commit_messages::HISTORY_KEY,
+            "value": remember(&state.history, &state.sent),
+        }),
+        repo: None,
     }
 }
 
@@ -1360,17 +1433,23 @@ fn draw_message_area(
     actions: &mut Vec<Action>,
 ) {
     let left = area.min.x + 16.0;
-    // 1. The menus' row: a pencil, a clipboard and a plain one, each with a chevron (Options opens its menu; the other two are a later card).
+    // 1. The menus' row: a pencil, a clipboard and a plain one, each with a chevron and the menu it opens.
     let menus_top = area.min.y + 12.0;
     let mut x = left;
-    for (test_id, icon, label) in [
-        ("toolbar-commit-message-menu", Some("pencil"), "Commit message"),
+    for (test_id, icon, label, menu) in [
+        (
+            "toolbar-commit-message-menu",
+            Some("pencil"),
+            "Commit message",
+            Menu::Message,
+        ),
         (
             "toolbar-commit-templates",
             Some("clipboard-list"),
             "Commit templates",
+            Menu::Templates,
         ),
-        ("toolbar-commit-options", None, "Options"),
+        ("toolbar-commit-options", None, "Options", Menu::Options),
     ] {
         let spec = NativeButton {
             label: Some(label),
@@ -1383,9 +1462,8 @@ fn draw_message_area(
         let width = button_auto_width(ui, &spec);
         let rect = Rect::from_min_size(Pos2::new(x, menus_top), Vec2::new(width, 32.0));
         let pressed = native_button_at(ui, rect, &spec).clicked();
-        // Only Options has a menu so far; the other two open nothing yet.
-        if pressed && test_id == "toolbar-commit-options" {
-            actions.push(Action::OpenOptions(rect));
+        if pressed {
+            actions.push(Action::OpenMenu(menu, rect));
         }
         x = rect.max.x + 6.0;
     }
@@ -1994,13 +2072,34 @@ mod tests {
         let anchor = Rect::from_min_size(Pos2::new(10.0, 20.0), Vec2::new(80.0, 32.0));
         let mut state = CommitDialogState::default();
         let mut out = Vec::new();
-        apply(Action::OpenOptions(anchor), session, &mut state, 0, 0, &mut out);
-        assert_eq!(state.menu, Some(anchor));
-        apply(Action::OpenOptions(anchor), session, &mut state, 0, 0, &mut out);
-        assert_eq!(state.menu, None, "a second press closes it");
-        apply(Action::OpenOptions(anchor), session, &mut state, 0, 0, &mut out);
         apply(
-            Action::ChooseOption("signoff".to_owned()),
+            Action::OpenMenu(Menu::Options, anchor),
+            session,
+            &mut state,
+            0,
+            0,
+            &mut out,
+        );
+        assert_eq!(state.menu, Some((Menu::Options, anchor)));
+        apply(
+            Action::OpenMenu(Menu::Options, anchor),
+            session,
+            &mut state,
+            0,
+            0,
+            &mut out,
+        );
+        assert_eq!(state.menu, None, "a second press closes it");
+        apply(
+            Action::OpenMenu(Menu::Options, anchor),
+            session,
+            &mut state,
+            0,
+            0,
+            &mut out,
+        );
+        apply(
+            Action::ChooseRow("signoff".to_owned()),
             session,
             &mut state,
             0,
@@ -2019,7 +2118,7 @@ mod tests {
         );
         out.clear();
         apply(
-            Action::ChooseOption("nothing".to_owned()),
+            Action::ChooseRow("nothing".to_owned()),
             session,
             &mut state,
             0,
@@ -2027,6 +2126,155 @@ mod tests {
             &mut out,
         );
         assert!(out.is_empty());
+    }
+
+    /// Spec (`openDropdown`): each of the three buttons opens its own menu under itself; another button's menu replaces the open one, the
+    /// same button's second press closes it.
+    #[test]
+    fn each_button_opens_its_own_menu_and_a_second_press_closes_it() {
+        let session = SessionId(3);
+        let first = Rect::from_min_size(Pos2::new(10.0, 20.0), Vec2::new(80.0, 32.0));
+        let second = Rect::from_min_size(Pos2::new(100.0, 20.0), Vec2::new(80.0, 32.0));
+        let mut state = CommitDialogState::default();
+        let mut out = Vec::new();
+        apply(
+            Action::OpenMenu(Menu::Message, first),
+            session,
+            &mut state,
+            0,
+            0,
+            &mut out,
+        );
+        assert_eq!(state.menu, Some((Menu::Message, first)));
+        apply(
+            Action::OpenMenu(Menu::Templates, second),
+            session,
+            &mut state,
+            0,
+            0,
+            &mut out,
+        );
+        assert_eq!(
+            state.menu,
+            Some((Menu::Templates, second)),
+            "another button's menu replaces it"
+        );
+        apply(
+            Action::OpenMenu(Menu::Templates, second),
+            session,
+            &mut state,
+            0,
+            0,
+            &mut out,
+        );
+        assert_eq!(state.menu, None);
+        assert!(out.is_empty(), "opening a menu asks core for nothing");
+    }
+
+    /// Spec (`setMessage(entry)`, `setMessage(template.text)`): an earlier message or a template replaces whatever the box holds and
+    /// closes the menu; nothing is asked of core. A row that stands for nothing (the list changed meanwhile) leaves the box alone.
+    #[test]
+    fn an_earlier_message_or_a_template_replaces_the_box() {
+        let session = SessionId(3);
+        let anchor = Rect::from_min_size(Pos2::new(10.0, 20.0), Vec2::new(80.0, 32.0));
+        let mut state = CommitDialogState {
+            message: "typed".to_owned(),
+            history: vec!["Second\n\nwhy".to_owned(), "First".to_owned()],
+            templates: vec![Template {
+                name: "Fix".to_owned(),
+                text: "Fix: \n\nDetails".to_owned(),
+            }],
+            menu: Some((Menu::Message, anchor)),
+            ..CommitDialogState::default()
+        };
+        let mut out = Vec::new();
+        apply(
+            Action::ChooseRow("history-1".to_owned()),
+            session,
+            &mut state,
+            0,
+            0,
+            &mut out,
+        );
+        assert_eq!(state.message, "First");
+        assert_eq!(state.menu, None);
+        apply(
+            Action::ChooseRow("history-0".to_owned()),
+            session,
+            &mut state,
+            0,
+            0,
+            &mut out,
+        );
+        assert_eq!(
+            state.message, "Second\n\nwhy",
+            "the whole message, not its first line"
+        );
+        apply(
+            Action::ChooseRow("template-0".to_owned()),
+            session,
+            &mut state,
+            0,
+            0,
+            &mut out,
+        );
+        assert_eq!(state.message, "Fix: \n\nDetails");
+        apply(
+            Action::ChooseRow("history-9".to_owned()),
+            session,
+            &mut state,
+            0,
+            0,
+            &mut out,
+        );
+        apply(
+            Action::ChooseRow("template-9".to_owned()),
+            session,
+            &mut state,
+            0,
+            0,
+            &mut out,
+        );
+        assert_eq!(
+            state.message, "Fix: \n\nDetails",
+            "a row that is gone changes nothing"
+        );
+        assert!(out.is_empty());
+    }
+
+    /// Spec (`setHistory([text, ...history.filter((entry) => entry !== text)].slice(0, HISTORY_LIMIT))`): a commit that worked stores
+    /// the text that was sent in front of the earlier messages, whatever the box holds by then.
+    #[test]
+    fn a_commit_that_worked_stores_the_text_that_was_sent() {
+        let state = CommitDialogState {
+            message: "typed afterwards".to_owned(),
+            sent: "Sent".to_owned(),
+            history: vec!["Old".to_owned(), "Sent".to_owned()],
+            ..CommitDialogState::default()
+        };
+        assert_eq!(
+            history_intent(&state),
+            Intent::Run {
+                id: "uiPrefs.set".to_owned(),
+                params: serde_json::json!({ "key": "commit.messageHistory", "value": ["Sent", "Old"] }),
+                repo: None,
+            }
+        );
+    }
+
+    /// The commit takes the text it sends from the box when it is asked for.
+    #[test]
+    fn asking_for_a_commit_notes_the_text_that_is_sent() {
+        let session = SessionId(3);
+        let mut state = CommitDialogState {
+            message: "Fix it".to_owned(),
+            ..CommitDialogState::default()
+        };
+        let mut out = Vec::new();
+        apply(Action::Commit, session, &mut state, 1, 0, &mut out);
+        assert_eq!(state.sent, "Fix it");
+        state.message = "typed while git works".to_owned();
+        assert_eq!(state.sent, "Fix it");
     }
 
     /// Spec (`promptGpgKey`, `promptAuthor`): "Sign with specific GPG…" asks "GPG key" / "Key id" holding the stored key, "Set author…"
@@ -2093,7 +2341,7 @@ mod tests {
         let before = state.options.clone();
         for id in ["gpg-key", "author"] {
             apply(
-                Action::ChooseOption(id.to_owned()),
+                Action::ChooseRow(id.to_owned()),
                 session,
                 &mut state,
                 0,

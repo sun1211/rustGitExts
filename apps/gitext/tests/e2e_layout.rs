@@ -4768,3 +4768,259 @@ fn ask_in_prompt(app: &mut App, row: &str) {
     app.click_id(row).unwrap();
     app.wait_for_id("prompt-dialog").unwrap();
 }
+
+/// Replaces what a text field holds: the keyboard goes in, everything is selected, the new text is typed over it.
+fn replace_text(app: &mut App, id: &str, text: &str) {
+    app.click_id(id).unwrap();
+    app.key("A", true, false, false).unwrap();
+    app.call("ui.text", json!({ "text": text })).unwrap();
+    app.wait_settled().unwrap();
+}
+
+/// The node `id`, which must exist once.
+fn node_in<'a>(nodes: &'a [Node], id: &str) -> &'a Node {
+    nodes
+        .iter()
+        .find(|n| n.id == id)
+        .unwrap_or_else(|| panic!("no node {id}"))
+}
+
+/// UI-S15h: the "Commit message" button opens a menu of the messages that were committed before: without any it has one row that says
+/// so and cannot be chosen; each commit that worked puts its message first (the first line only, cut at 77 characters and "…" when
+/// longer); choosing a row puts the whole message in the box; the list survives a restart of the app.
+#[test]
+fn ui_s15_17_the_message_menu_lists_earlier_messages_and_chooses_one() {
+    let data = temp_dir("layout-commit-history").unwrap();
+    let (repo, _remote) = TempRepo::demo().unwrap();
+    let mut app = launch(&data);
+    open_commit_dialog(&mut app, &repo);
+    wait_for_commit_rows(&mut app, &["src", "app.ts", "notes.txt"]);
+    // 1. Nothing remembered yet: one row, off, with the original's words; Escape closes the menu and not the dialog.
+    app.click_id("toolbar-commit-message-menu").unwrap();
+    app.wait_for_id("commit-message-menu").unwrap();
+    let nodes = app.inspect().unwrap().0;
+    let row = node_in(&nodes, "no-history");
+    assert_eq!(row.label.as_deref(), Some("(no earlier messages)"));
+    assert!(!row.enabled, "the row says there is nothing and cannot be chosen");
+    app.key("Escape", false, false, false).unwrap();
+    app.wait_for("the menu closed", |n| absent(n, "commit-message-menu"))
+        .unwrap();
+    assert!(!absent(&app.inspect().unwrap().0, "commit-dialog"));
+    // 2. Two commits that worked: a short message, then one of 100 letters.
+    app.click_id_with_label("commit-row", "app.ts").unwrap();
+    app.click_id("toolbar-stage").unwrap();
+    wait_for_commit_strip(&mut app, "Staged: 1");
+    app.type_into("commit-message", "Change app").unwrap();
+    app.click_id("commit-button").unwrap();
+    reopen_after_commit(&mut app);
+    wait_for_commit_rows(&mut app, &["notes.txt"]);
+    app.click_id_with_label("commit-row", "notes.txt").unwrap();
+    app.click_id("toolbar-stage").unwrap();
+    wait_for_commit_strip(&mut app, "Staged: 1");
+    let long = "y".repeat(100);
+    app.type_into("commit-message", &long).unwrap();
+    app.click_id("commit-button").unwrap();
+    reopen_after_commit(&mut app);
+    // 3. The newest message is first; the long one is cut to 77 letters and an ellipsis.
+    app.click_id("toolbar-commit-message-menu").unwrap();
+    app.wait_for_id("history-1").unwrap();
+    let nodes = app.inspect().unwrap().0;
+    assert_eq!(
+        node_in(&nodes, "history-0").label.as_deref(),
+        Some(format!("{}…", "y".repeat(77)).as_str())
+    );
+    assert_eq!(node_in(&nodes, "history-1").label.as_deref(), Some("Change app"));
+    assert!(absent(&nodes, "no-history"));
+    assert!(node_in(&nodes, "history-0").enabled);
+    // 4. Choosing the older one puts its whole text in the box and closes the menu; the other one replaces it.
+    app.click_id("history-1").unwrap();
+    app.wait_for("the menu closed", |n| absent(n, "commit-message-menu"))
+        .unwrap();
+    assert_eq!(only_label(&mut app, "commit-message"), "Change app");
+    app.click_id("toolbar-commit-message-menu").unwrap();
+    app.click_id("history-0").unwrap();
+    assert_eq!(only_label(&mut app, "commit-message"), long);
+    assert_eq!(
+        repo.git(&["log", "-1", "--format=%s"]).unwrap(),
+        long,
+        "git has the whole message"
+    );
+    assert!(app.quit().unwrap());
+    // 5. Started again on the same data folder: both messages are still offered, in the same order.
+    let mut app = launch(&data);
+    open_demo(&mut app, &repo);
+    app.click_id("toolbar-commit").unwrap();
+    app.wait_for_id("commit-dialog").unwrap();
+    app.click_id("toolbar-commit-message-menu").unwrap();
+    app.wait_for_id("history-1").unwrap();
+    let nodes = app.inspect().unwrap().0;
+    assert_eq!(node_in(&nodes, "history-1").label.as_deref(), Some("Change app"));
+    assert!(app.quit().unwrap());
+}
+
+/// UI-S15h: the "Commit templates" button opens a menu of the templates with "Edit templates…" under a rule; that opens a 560 x 360
+/// dialog over the Commit dialog with the list (Add, Remove), the selected template's name and its text. OK keeps the templates that
+/// have a name (also after a restart), Cancel and Escape drop the changes; a template in the menu fills the box.
+#[test]
+fn ui_s15_18_the_templates_dialog_edits_and_keeps_the_templates() {
+    let data = temp_dir("layout-commit-templates").unwrap();
+    let (repo, _remote) = TempRepo::demo().unwrap();
+    let mut app = launch(&data);
+    open_commit_dialog(&mut app, &repo);
+    // 1. With nothing stored the menu has the one row, "Edit templates…".
+    app.click_id("toolbar-commit-templates").unwrap();
+    app.wait_for_id("commit-templates-menu").unwrap();
+    let nodes = app.inspect().unwrap().0;
+    assert_eq!(
+        node_in(&nodes, "edit-templates").label.as_deref(),
+        Some("Edit templates…")
+    );
+    assert!(!nodes.iter().any(|n| n.id.starts_with("template-")));
+    // 2. It opens the dialog (the menu goes, the Commit dialog stays) with the CSS's rectangles and nothing selected.
+    app.click_id("edit-templates").unwrap();
+    app.wait_for_id("commit-templates-dialog").unwrap();
+    assert!(absent(&app.inspect().unwrap().0, "commit-templates-menu"));
+    assert!(!absent(&app.inspect().unwrap().0, "commit-dialog"));
+    let nodes = app.inspect().unwrap().0;
+    let [sx, sy, sw, sh] = rect_in(&nodes, "commit-templates-dialog");
+    assert!(
+        (sw - 560.0).abs() <= 1.0 && (sh - 360.0).abs() <= 1.0,
+        "560 x 360: {sw} x {sh}"
+    );
+    let list = rect_in(&nodes, "commit-templates-list");
+    let name = rect_in(&nodes, "commit-templates-name");
+    let text = rect_in(&nodes, "commit-templates-text");
+    let add = rect_in(&nodes, "commit-templates-add");
+    let remove = rect_in(&nodes, "commit-templates-remove");
+    let near = |got: f64, want: f64, what: &str| {
+        assert!((got - want).abs() <= 1.0, "{what}: got {got}, want {want}");
+    };
+    near(list[0] - sx, 21.0, "list x in the sheet (border + 20)");
+    near(list[1] - sy, 55.0, "list y in the sheet (border + 42 title + 12)");
+    near(list[2], 220.0, "list width");
+    near(list[3], 171.0, "list height");
+    near(name[0] - list[0], 234.0, "name box x (220 + 14)");
+    near(name[1] - list[1], 18.0, "name box y (14 caption + 4)");
+    near(name[2], 284.0, "name width");
+    near(name[3], 24.0, "name height");
+    near(text[1] - name[1], 34.0, "text box y (24 + 10)");
+    near(text[2], 284.0, "text width");
+    near(text[3], 176.0, "text height");
+    near(add[1] - list[1], 192.0, "buttons y (171 + 8 + 4 + 1 + 8)");
+    near(add[0], list[0], "Add at the list's left");
+    near(add[3], 32.0, "button height");
+    near(remove[0] - (add[0] + add[2]), 8.0, "8 px between the buttons");
+    assert!(
+        !node_in(&nodes, "commit-templates-remove").enabled,
+        "nothing to remove yet"
+    );
+    assert!(absent(&nodes, "commit-templates-item-0"));
+    // 3. Add makes "Template 1", selected, in the name box; the name and the text are changed; OK keeps it.
+    app.click_id("commit-templates-add").unwrap();
+    app.wait_for_id("commit-templates-item-0").unwrap();
+    assert_eq!(only_label(&mut app, "commit-templates-item-0"), "Template 1");
+    assert_eq!(only_label(&mut app, "commit-templates-name"), "Template 1");
+    assert!(node_in(&app.inspect().unwrap().0, "commit-templates-remove").enabled);
+    replace_text(&mut app, "commit-templates-name", "Fix");
+    replace_text(&mut app, "commit-templates-text", "Fix: \n\nDetails");
+    assert_eq!(only_label(&mut app, "commit-templates-item-0"), "Fix");
+    assert_eq!(only_label(&mut app, "commit-templates-text"), "Fix: \n\nDetails");
+    app.click_id("dialog-ok").unwrap();
+    app.wait_for("the dialog closed", |n| absent(n, "commit-templates-dialog"))
+        .unwrap();
+    assert!(
+        !absent(&app.inspect().unwrap().0, "commit-dialog"),
+        "the Commit dialog stays"
+    );
+    // 4. The template is in the menu, above the rule and "Edit templates…"; choosing it fills the box.
+    app.click_id("toolbar-commit-templates").unwrap();
+    app.wait_for_id("template-Fix").unwrap();
+    let nodes = app.inspect().unwrap().0;
+    assert!(rect_in(&nodes, "template-Fix")[1] < rect_in(&nodes, "edit-templates")[1] - 20.0);
+    app.click_id("template-Fix").unwrap();
+    assert_eq!(only_label(&mut app, "commit-message"), "Fix: \n\nDetails");
+    // 5. Cancel drops a change; Escape closes only this dialog; Remove takes the selected one out and OK keeps that.
+    app.click_id("toolbar-commit-templates").unwrap();
+    app.click_id("edit-templates").unwrap();
+    app.wait_for_id("commit-templates-dialog").unwrap();
+    assert_eq!(
+        only_label(&mut app, "commit-templates-name"),
+        "Fix",
+        "the first one is selected on opening"
+    );
+    app.click_id("commit-templates-add").unwrap();
+    app.wait_for_id("commit-templates-item-1").unwrap();
+    app.click_id("dialog-cancel").unwrap();
+    app.wait_for("the dialog closed", |n| absent(n, "commit-templates-dialog"))
+        .unwrap();
+    app.click_id("toolbar-commit-templates").unwrap();
+    app.click_id("edit-templates").unwrap();
+    app.wait_for_id("commit-templates-item-0").unwrap();
+    assert!(
+        absent(&app.inspect().unwrap().0, "commit-templates-item-1"),
+        "Cancel dropped the second one"
+    );
+    app.key("Escape", false, false, false).unwrap();
+    app.wait_for("the dialog closed", |n| absent(n, "commit-templates-dialog"))
+        .unwrap();
+    assert!(
+        !absent(&app.inspect().unwrap().0, "commit-dialog"),
+        "Escape closed the Commit dialog too"
+    );
+    // 6. A template left without a name is not kept; Enter in the name box saves.
+    app.click_id("toolbar-commit-templates").unwrap();
+    app.click_id("edit-templates").unwrap();
+    app.wait_for_id("commit-templates-item-0").unwrap();
+    app.click_id("commit-templates-add").unwrap();
+    app.wait_for_id("commit-templates-item-1").unwrap();
+    replace_text(&mut app, "commit-templates-name", " ");
+    app.key("Enter", false, false, false).unwrap();
+    app.wait_for("Enter in the name box saved", |n| {
+        absent(n, "commit-templates-dialog")
+    })
+    .unwrap();
+    assert!(app.quit().unwrap());
+    // 7. After a restart only the named template is there; Enter in the text box is a line break and saves nothing.
+    let mut app = launch(&data);
+    open_demo(&mut app, &repo);
+    app.click_id("toolbar-commit").unwrap();
+    app.wait_for_id("commit-dialog").unwrap();
+    app.click_id("toolbar-commit-templates").unwrap();
+    app.wait_for_id("template-Fix").unwrap();
+    app.click_id("edit-templates").unwrap();
+    app.wait_for_id("commit-templates-item-0").unwrap();
+    assert!(
+        absent(&app.inspect().unwrap().0, "commit-templates-item-1"),
+        "the nameless one was not kept"
+    );
+    let before = only_label(&mut app, "commit-templates-text");
+    // A click within 0.6 s of an earlier one counts as a double or triple click in egui and selects a word (see "UI-S15 detail"):
+    // the pause lets the click only put the caret.
+    std::thread::sleep(std::time::Duration::from_millis(700));
+    app.click_id("commit-templates-text").unwrap();
+    app.key("Enter", false, false, false).unwrap();
+    assert!(
+        !absent(&app.inspect().unwrap().0, "commit-templates-dialog"),
+        "Enter in the text box did not save"
+    );
+    assert_eq!(
+        only_label(&mut app, "commit-templates-text").chars().count(),
+        before.chars().count() + 1,
+        "and it was a line break in the text"
+    );
+    app.click_id("commit-templates-remove").unwrap();
+    app.wait_for("the template left the list", |n| {
+        absent(n, "commit-templates-item-0")
+    })
+    .unwrap();
+    app.click_id("dialog-ok").unwrap();
+    app.wait_for("the dialog closed", |n| absent(n, "commit-templates-dialog"))
+        .unwrap();
+    app.click_id("toolbar-commit-templates").unwrap();
+    app.wait_for_id("edit-templates").unwrap();
+    assert!(
+        absent(&app.inspect().unwrap().0, "template-Fix"),
+        "removed and saved"
+    );
+    assert!(app.quit().unwrap());
+}

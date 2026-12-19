@@ -205,10 +205,12 @@ pub fn rows(o: &CommitOptions) -> Vec<Entry> {
     let row = |id: &str, test_id: &'static str, label: &str, on: bool| {
         Entry::Row(Row {
             id: id.to_owned(),
-            test_id,
+            test_id: test_id.to_owned(),
             label: label.to_owned(),
             lead: Lead::Check(on),
             shortcut: None,
+            enabled: true,
+            tooltip: None,
         })
     };
     vec![

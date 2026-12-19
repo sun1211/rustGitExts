@@ -223,6 +223,17 @@ fn shadow_color(dark: bool) -> Color32 {
     token_shadow_rgba(dark, "shadow-3").map_or(Color32::TRANSPARENT, |c| css_color(c.r, c.g, c.b, c.a))
 }
 
+/// The id under which a sheet remembers that its body has a multi-line edit with the keyboard.
+fn keep_enter_id(id: &str) -> Id {
+    Id::new(("sheet-keep-enter", id))
+}
+
+/// The body of the sheet `test_id` says, once per frame, whether a multi-line edit has the keyboard: the sheet then leaves Enter to
+/// it from the next frame on instead of reading it as OK.
+pub fn keep_enter(ctx: &Context, test_id: &str, keep: bool) {
+    ctx.data_mut(|data| data.insert_temp(keep_enter_id(test_id), keep));
+}
+
 /// The id under which a sheet remembers its body's height for the next frame.
 fn body_height_id(id: &str) -> Id {
     Id::new(("sheet-body-height", id))
@@ -235,9 +246,13 @@ pub fn show_sheet(ctx: &Context, spec: &SheetSpec<'_>, body: impl FnOnce(&mut Ui
     let window = ctx.screen_rect();
     let dark = ctx.style().visuals.dark_mode;
     let d = Design::of(dark);
-    // 1. Keys: Escape and Enter belong to the sheet while it is open.
+    // 1. Keys: Escape and Enter belong to the sheet while it is open; Enter stays with a multi-line edit that has the keyboard (a
+    //    form's Enter in a `<textarea>` is a line break, not a submit).
     outcome.escape = ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape));
-    outcome.enter = ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Enter));
+    let keeps_enter = ctx.data(|data| data.get_temp::<bool>(keep_enter_id(spec.test_id))) == Some(true);
+    if !keeps_enter {
+        outcome.enter = ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Enter));
+    }
     // 2. The body's height is only known after it was drawn once.
     let Some(body_height) = ctx.data(|data| data.get_temp::<f32>(body_height_id(spec.test_id))) else {
         ctx.data_mut(|data| data.insert_temp(body_height_id(spec.test_id), 0.0_f32));

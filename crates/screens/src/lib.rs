@@ -7,6 +7,7 @@ pub mod browse;
 pub mod browse_filter;
 pub mod clone_dialog;
 pub mod commit_dialog;
+pub mod commit_messages;
 pub mod commit_model;
 pub mod commit_options;
 pub mod confirm_dialog;
@@ -31,6 +32,7 @@ pub mod push_dialog;
 pub mod revision_grid;
 pub mod settings_dialog;
 pub mod sidebar_model;
+pub mod templates_dialog;
 pub mod toolbar;
 
 /// What a screen asks the app to do.

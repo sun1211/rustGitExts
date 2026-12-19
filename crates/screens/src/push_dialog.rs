@@ -424,10 +424,12 @@ fn show_list(ctx: &Context, state: &mut PushState, list: ListOf) {
         .map(|v| {
             Entry::Row(Row {
                 id: v.clone(),
-                test_id,
+                test_id: test_id.to_owned(),
                 label: v.clone(),
                 lead: Lead::Check(v == current),
                 shortcut: None,
+                enabled: true,
+                tooltip: None,
             })
         })
         .collect();

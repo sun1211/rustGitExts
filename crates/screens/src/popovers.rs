@@ -115,27 +115,33 @@ pub fn other_recents(recents: &[String], current_path: &str) -> Vec<String> {
 pub fn repo_entries(current_path: &str, others: &[String], shortcuts: &Shortcuts) -> Vec<Entry> {
     let mut entries = vec![Entry::Row(Row {
         id: "repo:current".to_owned(),
-        test_id: "repo-popover-item",
+        test_id: "repo-popover-item".to_owned(),
         label: base_name(current_path).to_owned(),
         lead: Lead::Check(true),
         shortcut: None,
+        enabled: true,
+        tooltip: None,
     })];
     for path in others {
         entries.push(Entry::Row(Row {
             id: format!("repo:{path}"),
-            test_id: "repo-popover-item",
+            test_id: "repo-popover-item".to_owned(),
             label: base_name(path).to_owned(),
             lead: Lead::Check(false),
             shortcut: None,
+            enabled: true,
+            tooltip: None,
         }));
     }
     entries.push(Entry::Rule);
     entries.push(Entry::Row(Row {
         id: "dashboard".to_owned(),
-        test_id: "repo-popover-dashboard",
+        test_id: "repo-popover-dashboard".to_owned(),
         label: "Open Dashboard…".to_owned(),
         lead: Lead::Icon("repo-open"),
         shortcut: shortcuts.dashboard.clone(),
+        enabled: true,
+        tooltip: None,
     }));
     entries
 }
@@ -152,10 +158,12 @@ pub fn filter_branches<'a>(names: &'a [String], query: &str) -> Vec<&'a String> 
 fn row(id: &str, test_id: &'static str, label: &str, lead: Lead, shortcut: Option<String>) -> Entry {
     Entry::Row(Row {
         id: id.to_owned(),
-        test_id,
+        test_id: test_id.to_owned(),
         label: label.to_owned(),
         lead,
         shortcut,
+        enabled: true,
+        tooltip: None,
     })
 }
 

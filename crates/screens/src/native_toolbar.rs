@@ -202,6 +202,8 @@ pub struct ToolbarState {
     pub confirm: crate::confirm_dialog::ConfirmState,
     /// The text a dialog asks for (the Commit dialog's GPG key and author).
     pub prompt: crate::prompt_dialog::PromptState,
+    /// The Commit templates dialog, over the Commit dialog.
+    pub templates: crate::templates_dialog::TemplatesState,
     /// Set when Refresh was pressed; the window takes it and tells the grid to jump back to HEAD once the reload arrives.
     pub refresh_pressed: bool,
     /// The search field has the focus, or one of the toggles inside it has (`:focus-within`): its border and ring show.
@@ -225,6 +227,7 @@ pub fn native_toolbar(
     // 0. A question that is open owns Escape and Enter: they are taken before any dialog under it draws or handles them.
     let confirm_keys = crate::confirm_dialog::take_keys(ui.ctx(), &mut state.confirm);
     let prompt_keys = crate::prompt_dialog::take_keys(ui.ctx(), &mut state.prompt);
+    crate::templates_dialog::take_keys(ui.ctx(), &mut state.templates);
     // 1. The window root node, then the strip's own rectangle.
     let window = ui.max_rect();
     let root = ui.interact(window, ui.id().with("browse-window"), Sense::hover());
@@ -430,12 +433,14 @@ pub fn native_toolbar(
         crate::commit_dialog::Questions {
             confirm: &mut state.confirm,
             prompt: &mut state.prompt,
+            templates: &mut state.templates,
         },
         out,
     );
     // 10. The confirmation, above every dialog (its keys were taken at the top), and the prompt for text.
     crate::confirm_dialog::show(ui.ctx(), &mut state.confirm, confirm_keys, out);
     crate::prompt_dialog::show(ui.ctx(), &mut state.prompt, prompt_keys);
+    crate::templates_dialog::show(ui.ctx(), &mut state.templates, out);
     // 11. The process sheet, over everything (its scrim dims the window and takes the presses).
     crate::process_sheet::show(ui.ctx(), view, session, &mut state.sheet, out);
 }

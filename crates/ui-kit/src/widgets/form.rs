@@ -157,6 +157,44 @@ pub fn text_box_hinted(
     response
 }
 
+/// A multi-line text box in `rect` (`.ui-textarea`: the text box's frame with 5 px above and 8 px at the sides inside the border). It
+/// fills the box (a press anywhere in it focuses it) and scrolls when the text is longer. `test_id` sits on it.
+pub fn text_area(
+    ui: &mut Ui,
+    rect: Rect,
+    text: &mut String,
+    enabled: bool,
+    test_id: Option<&str>,
+) -> Response {
+    let d = Design::of(ui.visuals().dark_mode);
+    paint_field(ui, rect, &d, enabled);
+    // 1. The edit sits inside the border and is at least as big as the room, so the empty part of the box is part of it.
+    let inner = rect.shrink(1.0);
+    let mut child = ui.new_child(egui::UiBuilder::new().max_rect(inner));
+    let edit = egui::TextEdit::multiline(text)
+        .frame(false)
+        .interactive(enabled)
+        .font(FontId::new(FIELD_FONT, weight_family(400)))
+        .text_color(ink(&d, d.label, enabled))
+        .margin(egui::Margin::symmetric(FIELD_PAD as i8, 5))
+        .desired_width(inner.width())
+        .min_size(inner.size());
+    let response = egui::ScrollArea::vertical()
+        .id_salt(("text-area", test_id))
+        .auto_shrink([false, false])
+        .show(&mut child, |ui| ui.add(edit))
+        .inner;
+    // 2. The test id names the whole field; the keyboard in it gives the accent border and ring.
+    tag_in(ui.ctx(), &response, rect, test_id);
+    if test_id.is_some() {
+        name(ui.ctx(), &response, text);
+    }
+    if response.has_focus() {
+        paint_focus(ui, rect, &d);
+    }
+    response
+}
+
 /// A select in `rect` (24 px high) showing `value`; the caller opens its list on a click. `test_id` sits on it.
 pub fn select_box(ui: &mut Ui, rect: Rect, value: &str, enabled: bool, test_id: &str) -> Response {
     let d = Design::of(ui.visuals().dark_mode);

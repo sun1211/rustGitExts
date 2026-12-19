@@ -3,7 +3,7 @@
 
 use egui::{Color32, CornerRadius, FontId, Pos2, Rect, Sense, Stroke, Ui, Vec2};
 
-use super::a11y::{name, tag};
+use super::a11y::{name, tag, tag_with};
 use super::native::{paint_icon_at, search_input_boxed, EDIT_POPOVER};
 use super::popover::{place_popover, AnchorEdge, Size2};
 use super::sidebar::ellipsize;
@@ -41,11 +41,15 @@ pub enum Lead {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Row {
     pub id: String,
-    pub test_id: &'static str,
+    pub test_id: String,
     pub label: String,
     pub lead: Lead,
     /// The shortcut in the mac glyph style ("⇧⌘D"), right-aligned.
     pub shortcut: Option<String>,
+    /// A disabled row is drawn in the faint ink, takes no hover fill and no press (`{ disabled: true }` of a menu entry).
+    pub enabled: bool,
+    /// The text shown while the pointer rests on the row (`tooltip` of a menu entry).
+    pub tooltip: Option<String>,
 }
 
 /// What a popover lists, top to bottom.
@@ -338,12 +342,25 @@ fn paint_shortcut(ui: &Ui, x: f32, cy: f32, shortcut: &str, ink: Color32) {
 
 /// One row: leading slot, label (cut with an ellipsis), shortcut; hover is the selection fill with white ink.
 fn paint_row(ui: &mut Ui, d: &Design, rect: &Rect, row: &Row, outcome: &mut Outcome) {
-    let response = ui.interact(*rect, ui.id().with(("popover-row", &row.id)), Sense::click());
-    let hovered = response.hovered();
+    // 0. A disabled row only looks at the pointer: no sense of a press, no hover fill (`disabled` menu entry).
+    let sense = if row.enabled {
+        Sense::click()
+    } else {
+        Sense::hover()
+    };
+    let response = ui.interact(*rect, ui.id().with(("popover-row", &row.id)), sense);
+    let hovered = response.hovered() && row.enabled;
     if hovered {
         ui.painter().rect_filled(*rect, ROW_RADIUS, d.selection);
     }
-    let ink = if hovered { d.on_accent } else { d.label };
+    // A disabled row is written in the faint ink (the label's tertiary level).
+    let ink = if !row.enabled {
+        d.label_3
+    } else if hovered {
+        d.on_accent
+    } else {
+        d.label
+    };
     let glyph_ink = if hovered { d.on_accent } else { d.label_2 };
     let cy = rect.center().y;
     let mut x = rect.min.x + ROW_PAD;
@@ -371,9 +388,20 @@ fn paint_row(ui: &mut Ui, d: &Design, rect: &Rect, row: &Row, outcome: &mut Outc
         paint_shortcut(ui, right - kbd_width, cy, kbd, kbd_ink);
     }
     // 3. The row is a button for tests and screen readers.
-    tag(ui.ctx(), &response, Some(row.test_id));
+    // A disabled row says so in the node tree: the sense it was given is not what `Response::enabled` reports.
+    tag_with(
+        ui.ctx(),
+        &response,
+        response.rect,
+        Some(&row.test_id),
+        row.enabled,
+    );
     name(ui.ctx(), &response, &row.label);
-    if response.clicked() {
+    // 4. The tooltip: the whole text of a row that was cut or shortened (a message's later lines).
+    if let Some(text) = &row.tooltip {
+        response.clone().on_hover_text(text);
+    }
+    if response.clicked() && row.enabled {
         outcome.chosen = Some(row.id.clone());
     }
 }
@@ -413,10 +441,12 @@ mod tests {
     fn row(label: &str) -> Entry {
         Entry::Row(Row {
             id: label.to_owned(),
-            test_id: "row",
+            test_id: "row".to_owned(),
             label: label.to_owned(),
             lead: Lead::Check(false),
             shortcut: None,
+            enabled: true,
+            tooltip: None,
         })
     }
 
