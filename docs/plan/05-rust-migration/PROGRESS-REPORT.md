@@ -79,3 +79,25 @@ equivalent.
 
 Rule kept throughout: each completed step is committed and pushed to `rust_migrate`; commits are Conventional with a
 `Refs:` footer and no AI trailer.
+
+## 6. Resource track (added 2026-12-19): memory, idle CPU, start-up, bundle size
+
+Plan: `resource/PLAN.md` (cards `RES-*`, method of the ShareX Rust resource plan, adapted to this app); board and evidence:
+`resource/STATUS.md`. **No card is started and nothing about RAM, CPU, start-up or size has been measured on this app yet.**
+
+What can go wrong, first:
+
+1. **Every gate number is a proposal.** They come from ARCHITECTURE §16 where it has one and are estimates otherwise. `RES-M5`
+   writes the real baseline; the owner signs the gates (RD1) before any card reports a result.
+2. **The machine is not ready for measuring.** On 2026-12-19 the data volume was 97 % used (12 GiB free) and another session's timing
+   run was loading the Mac (load average about 3). A release build or a measurement taken now would be wrong or would not fit (STOP-0).
+3. **The e2e suites run in the debug profile**, so their memory numbers show growth, not magnitude. Absolute numbers need a plain release
+   build; `xtask e2e --release` is part of `RES-M1`.
+4. **No release profile exists** (`Cargo.toml` has no `[profile.*]`): the largest cheap size win is untouched, and adding it changes every
+   later number, so the baseline binary is frozen first.
+5. **The renderer is glow (OpenGL), not wgpu** as ARCHITECTURE SD1 says: an owner decision (RD6) recorded in `stages/README.md` §6.
+6. **`$SRC` baselines (P0-07) are BLOCKED**, so "idle memory ≤ `$SRC`" stays NOT VERIFIED (owner).
+
+Decided in the plan: the ShareX "UI stack on demand" design is **not adopted** (GitExt has no tray or resident mode); `P10-01` and `P10-02`
+consume the resource track's final report and soak suites instead of building a second harness; the execution contract (EC1-EC15) is
+`RULES.md` §7 and the execution mode is direct, without sub-agents (`RULES.md` §6.7).

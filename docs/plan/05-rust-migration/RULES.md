@@ -8,7 +8,8 @@ sources:
 - the reusable blueprint rules (`reusable-rules.md`), the same ones ShareX Rust uses (§3);
 - the owner's VERIFY and TESTING rules (§4, §5).
 
-§6 says who does what. If a rule here and another doc disagree, this file wins for the migration.
+§6 says who does what. §7 is the execution contract of the resource plan and of every step that must be proven on the
+real app. If a rule here and another doc disagree, this file wins for the migration.
 
 **What "SPEC" means here** (in this order of trust):
 
@@ -314,3 +315,40 @@ cargo xtask ci 2>&1 | tail -5                  # green before starting; red = fi
 
 Then pick the step, write the brief, and start IMPLEMENTER and TESTER in parallel (separate worktrees). Start
 VERIFIER when both have reported.
+
+### 6.7 Execution mode (owner's standing instruction)
+
+The owner's instruction for the current work is **direct implementation**: one agent plans, writes the tests, implements,
+verifies and commits each task, and **does not use or assign sub-agents**. §6.1-§6.6 describe the master + sub-agent
+model; they apply again only when the owner switches back (decision RD8 in `resource/PLAN.md`). Everything else in this
+file (the VERIFY and TESTING rules, the rules about evidence, the definition of done) applies in both modes. In direct
+mode the red check of §5.9 and the re-run of the "Done when" commands are done by the same agent, so each is shown with
+its real output in the step's Result note: a claim without output does not count.
+
+---
+
+## 7. Execution contract (resource plan, parity cards, and any step that needs a real-run proof)
+
+Taken from the ShareX resource plan (Revision 4, with its review of the UI parity work) and checked against this project's
+experience. `resource/PLAN.md` §10 and `parity/PLAN.md` apply it row by row.
+
+| # | Rule | What it means in practice |
+|---|---|---|
+| EC1 | Every listed step, in the order given | A step is never skipped, merged, split without being listed, or dropped without the owner's written approval. A step has one state: `NOT STARTED`, `IN PROGRESS`, `DONE`, `PARTIAL <missing>`, `BLOCKED: <reason>`, `awaiting-verdict`, or `NOT VERIFIED (owner)` |
+| EC2 | No substitution | The approach written in the card is the approach. A different approach or a workaround needs the owner's explicit approval first; an approach that looks impossible is reported with evidence and the owner is asked (a STOP) |
+| EC3 | No extra work | No refactoring, no new feature, no cleanup beyond the step. Measurement aids that are not product code (tools outside the build) are the only addition |
+| EC4 | Done means shown running | `cargo xtask ci` green, a green unit test or a green E2E suite is **necessary and never enough**. Every step names its **real-run proof**: the real app launched on `mac-primary` (a plain release build for absolute numbers; the e2e build, which is the same app with a control channel and OS fakes, for logic and relative numbers) and driven the way a user drives it, with OS tools reading the result. The verbatim output is pasted. Where the deliverable is a static check or a document, the real run is that tool on the real repository **plus a deliberate break that makes it fail** |
+| EC5 | Red first | A new test is shown failing on the current code for the right reason, then green, then red-checked: break the implementation on purpose, show the test fail, restore, `diff -q` |
+| EC6 | Before → after, same command | Every number a step claims has a "before" taken at the start of the step with the same command on the same machine, and an "after". No before, no pass |
+| EC7 | Nothing is changed to pass | No gate, threshold, test, expected value, reference picture or baseline file is edited to turn a result green. A gate or an expected value changes only with the owner's answer, and **before** the results it judges |
+| EC8 | Stop, never work around | The only places that may stop a script are in its STOP table. Any other failure is recorded in the step's detail with the failing command and its output; the step is never replaced by something that passes. **Two attempts**, then `BLOCKED: <reason>` and the next step |
+| EC9 | The owner-run list is closed | Only the items of the plan's `NOT VERIFIED (owner)` table are left to the owner; everything else the agent runs itself |
+| EC10 | Commits | One Conventional Commit per finished step (or listed sub-step), made when the step is finished, `Refs: <id>`, **no `Co-Authored-By:` and no AI trailer** (§2.1 rule 6 overrides any tool default). Pushing needs a separate instruction |
+| EC11 | Regression sweep after a product change | A step that changes product code is not `DONE` until its **after** run also covers the other targets: the binary size, one idle run, the suites of the previous `DONE` step, and, if it touched `ui-kit`, `screens` or `shell`, `cargo xtask e2e --suite parity` + `cargo xtask parity` equal to `parity/STATUS.md`. A number worse than the plan's reproducibility band is a FAIL of the step; the fix is a new commit. Reason: in the UI parity work one change to a shared widget broke tests and pictures of other states and was found late |
+| EC12 | A gate must prove it can fail | Every gate command a step names prints how many items it checked; **0 checked is not a pass**. A new check is shown failing on a deliberate break before anything relies on it |
+| EC13 | A red the step cannot explain | Run it alone 10 times: 10 of 10 green is a flake, written to the plan's "Flakes" list with the command and the count, and the step goes on; any red among the 10 is a bug of the step. A flaky test is never wrapped in a retry, edited or ignored |
+| EC14 | A measured gate near its limit | If the 3-run median of a hard gate lies within ±10 % of its limit, seven more runs are made (ten in all) before the verdict; the table shows min, median and max. The limit does not move |
+| EC15 | Resume after a break | The state of a script is its status board. A new session reads §7 and the plan's rules, STOP table and pre-flight, then **only its row and its card**. Before the first command: `git status`, `git log -1`, and the pre-flight lines that read the machine (displays, disk, other processes) |
+
+**Evidence block**, pasted for every real-run line: `step · criterion · command · verbatim output · verdict PASS | FAIL | NOT VERIFIED`.
+A FAIL is not done: the fix is a new commit and the proof is run again from the start.

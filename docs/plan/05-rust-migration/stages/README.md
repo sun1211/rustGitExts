@@ -11,6 +11,8 @@ each part.
 | [`../RULES.md`](../RULES.md) | every rule: master rules, project rules, VERIFY, TESTING RULES, master orchestrator + sub-agent roles |
 | this file | phases, decisions, and the **only status board** (§5) |
 | `P0-…md` … `P10-…md` | the work list of each phase: step, what to do, `$SRC` source, Rust target, tests, done when |
+| [`../parity/PLAN.md`](../parity/PLAN.md) · [`STATUS.md`](../parity/STATUS.md) | the UI parity cards (`UI-*`) against the Electron pictures, and their own status board |
+| [`../resource/PLAN.md`](../resource/PLAN.md) · [`STATUS.md`](../resource/STATUS.md) | the **resource track** (`RES-*`): memory, idle CPU, start-up latency and bundle size, with measured gates and its own status board |
 
 - **`$SRC`**: `main` @ `89f2a32` (v1.2.0), read-only. It defines the behaviour, and its tests hold the expected
   values.
@@ -62,6 +64,7 @@ each part.
 | P8 | [`P8-look-and-macos-native.md`](P8-look-and-macos-native.md) | looks like v1.2: classic + native skin, light + dark | 8 native suites green; visual bar met; owner sign-off |
 | P9 | [`P9-windows-linux.md`](P9-windows-linux.md) | the same on Windows and Linux | every suite green on `win-ref` and `linux-ref` |
 | P10 | [`P10-hardening-release.md`](P10-hardening-release.md) | install v2.0.0 over v1.2 and keep all data | perf ≥ v1.2; 2 h soak flat; data continuity on 3 OSes; signed installers; tag `v2.0.0` |
+| RES | [`../resource/PLAN.md`](../resource/PLAN.md) | nothing new: the app uses less memory, no CPU when idle, starts faster, ships smaller | every hard gate of `resource/PLAN.md` §1.2 has a measured number from the real release app; feeds P10-01 and P10-02. Cross-cutting: runs alongside P5-P8 on `mac-primary` |
 
 **Size of `$SRC`**: about 50k lines of TypeScript (core 15.7k, node 1.7k, ui-dom 3.8k, desktop 27.4k). It has
 1,337 unit cases (core 864, node 120, ui-dom 86, desktop 219, react 32, tokens 14, i18n 7, protocol 5) and 680 E2E
@@ -97,10 +100,13 @@ entries in 56 suites. VS Code is not included.
 | D9 | `apps/vscode` stays TypeScript on `main` | out of scope |
 | D10 | Machines: `mac-primary` = this Mac (arm64). The owner names `win-ref` and `linux-ref` before P9 | E2E needs real displays |
 | D11 | Agents: one master orchestrator that plans, delegates, reviews, re-runs and commits, and never implements. Sub-agents IMPLEMENTER, TESTER and VERIFIER do the work (RULES §6) | independent checks |
+| D12 | The resource track (`resource/PLAN.md`) is cross-cutting. Its gates are **proposals until the owner signs them after the first release baseline** (RD1); design B (resident core, UI on demand) is not adopted (RD3). The execution contract is RULES §7. Current execution mode is direct, no sub-agents (RULES §6.7), which supersedes D11 until the owner switches back | measure before promising; the owner's standing instruction |
 
 ## 5. Status (the only status board; only the master edits it)
 
 States: `TODO` · `IN-PROGRESS <agent>` · `DONE <commit>` · `PARTIAL <missing>` · `BLOCKED <first error line>`.
+
+The UI cards (`UI-*`) are on `../parity/STATUS.md` and the resource cards (`RES-*`) on `../resource/STATUS.md`; they are not repeated here. P10-01 and P10-02 depend on `RES-M7` (final measurement) and on `RES-X3` (soak suites).
 
 | Step | Title | Runs on | Depends on | Status |
 |---|---|---|---|---|
@@ -187,8 +193,8 @@ States: `TODO` · `IN-PROGRESS <agent>` · `DONE <commit>` · `PARTIAL <missing>
 | P9-03 | Every E2E suite on Windows | win | P9-01, P7-16 | TODO |
 | P9-04 | Every E2E suite on Linux | linux | P9-02, P7-16 | TODO |
 | P9-05 | Classic-skin visual check on Windows and Linux | win, linux | P9-03, P9-04, P8-03 | TODO |
-| P10-01 | Performance budgets vs `$SRC` | mac, win, linux | P9-04, P0-07 | TODO |
-| P10-02 | Two-hour soak | mac | P8-06 | TODO |
+| P10-01 | Performance budgets vs `$SRC` | mac, win, linux | P9-04, P0-07, RES-M7 | TODO |
+| P10-02 | Two-hour soak | mac | P8-06, RES-X3 | TODO |
 | P10-03 | Parser robustness (proptest / fuzz) | any | P1-10 | TODO |
 | P10-04 | Security and privacy review | any | P7-16 | TODO |
 | P10-05 | Data continuity from real v1.2 files on 3 OSes | mac, win, linux | P9-04 | TODO |
@@ -208,6 +214,7 @@ Candidates waiting for the owner:
 - `packages/protocol` tests are not ported (no IPC).
 - Remembered askpass answers are asked once more after the upgrade (D5).
 - `graph-cell-props-cache` (a React memo) is not ported.
+- The renderer is eframe's **glow (OpenGL)** backend, not wgpu as ARCHITECTURE SD1 says (`apps/gitext/Cargo.toml:16`). Owner decision RD6 of `resource/PLAN.md`: record glow as approved, or require wgpu.
 
 ## 7. `$SRC` fixes on `main` after `89f2a32` that must be ported
 

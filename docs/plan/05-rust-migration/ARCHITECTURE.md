@@ -37,7 +37,7 @@ Where GitExt needs something ShareX does not, §18 records it. The step-by-step 
 | 3 | **Privacy** | No credentials, remote URLs with userinfo, file contents or commit messages in logs | Redacting log layer (`libs/redact`), `SecureStore` |
 | 4 | **Functional parity** | Everything `$SRC` v1.2 does: 96 app commands, 64 dialogs, 14 settings pages, browse window, dashboard, utility windows, macOS native skin | Migration map (Appendix B); every `$SRC` test ported (§17) |
 | 5 | **Responsiveness** | UI never waits on git; first grid rows < 300 ms on a 100k-commit repo; status refresh < 150 ms on 10k files | Git runs in jobs; paged history; latest request wins (§10) |
-| 6 | **Low resource use** | ≈ 0 % idle CPU, no memory growth over hours, no Chromium/Node | One process; repaint only on change |
+| 6 | **Low resource use** | ≈ 0 % idle CPU, no memory growth over hours, no Chromium/Node; measured gates for memory, idle CPU, start-up and bundle size (`resource/PLAN.md` §1.2) | One process; repaint only on change; bounded caches; measured on the real release app (RES track) |
 | 7 | **Compatibility** | v2 reads v1.2's `settings.json`, `repositories.json`, `scripts.json`, `hotkeys.json`, `window-state.json` in place | Contract codecs that keep unknown keys (§13) |
 | 8 | **Testability** | Every behaviour testable without a window; the real app testable end to end | Kernel test harness, fake platform, control channel (§17) |
 | 9 | **Portability** | Same behaviour on 3 OSes | OS access only in `crates/platform`; per-OS differences as data |
@@ -449,8 +449,8 @@ Cancellation is not an error. A failed git command shows its stderr in the proce
 |---|---|
 | Command log window | every git process: redacted argv, duration, exit code, output (`$SRC` `main/command-log.ts`) |
 | Dispatcher log | command id, origin, duration, outcome |
-| Frame metrics (e2e `metrics`) | frames drawn, repaint reasons, git processes started/running, threads, RSS |
-| Perf marks | `GITEXT_PERF_LOG` (port of `$SRC` perf-probe): start-up phases, first rows, status refresh |
+| Frame metrics (e2e `app.metrics`) | frames drawn and pending jobs today; git processes started/running, sessions, watchers, textures, grid rows are added by RES-M3 (threads and RSS are read from outside by `cargo xtask resource`, not by the app) |
+| Perf marks | `GITEXT_PERF_LOG` (port of `$SRC` perf-probe): start-up phases, first rows, status refresh. Not implemented yet; RES-M2 adds them (static names and timestamps only, no path or value) |
 
 Logging uses `tracing` with the redacting layer in front of every sink.
 
@@ -470,8 +470,9 @@ Logging uses `tracing` with the redacting layer in front of every sink.
 | First grid rows, 100k-commit repo | < 300 ms |
 | Status refresh, 10k-file worktree | < 150 ms |
 | Open 5 MB diff | < 200 ms |
-| Idle CPU | ≈ 0 % |
-| Idle memory | ≤ `$SRC` |
+| Idle CPU | ≈ 0 %, 0 frames, ≤ 1 wake-up/s (gates T2a-T2e in `resource/PLAN.md` §1.2) |
+| Idle memory | ≤ `$SRC` (NOT VERIFIED until P0-07) **and** the absolute gates T1a-T1e of `resource/PLAN.md` §1.2, measured on the release build |
+| Start-up, bundle | gates T3a-T3g and T4a-T4d of `resource/PLAN.md` §1.2 |
 | 2 h soak: memory, threads, open files, git processes | flat |
 
 ## 17. Test system
@@ -592,6 +593,8 @@ A new crate that is not in this table needs one line of reason in the phase file
 | I12 | An idle app draws 0 frames |
 | I13 | Release builds contain no control channel or fakes |
 | I14 | No secret and no repository content appears in logs |
+| I15 | No production code wakes the process on a period below 1 s while the app is idle, except the entries of `xtask/resource-allow.toml`, each with a reason (`cargo xtask idle-audit`; enforced when RES-C1 and its fixing cards land) |
+| I16 | A closed or parked session returns its memory: the footprint after close is back within the gate of `resource/PLAN.md` T1e (enforced when RES-L4 lands) |
 
 ## Appendix A. Project structure
 
