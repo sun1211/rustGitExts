@@ -3,13 +3,13 @@
 One row per card of `PLAN.md`. States: `NOT STARTED` · `IN PROGRESS` · `DONE` · `PARTIAL <missing>` · `BLOCKED: <reason>` ·
 `awaiting-verdict` (numbers written, the owner decides) · `NOT VERIFIED (owner)`. A card is `DONE` only with: tests written first
 (red kept), implementation, its real-run proof of `PLAN.md` §10 shown with verbatim output, the EC11 sweep, a break-it run restored
-with `diff -q`, and one commit with `Refs: RES-<id>`. Last update: 2026-12-19 (plan written; **no card started**).
+with `diff -q`, and one commit with `Refs: RES-<id>`. Last update: 2026-12-19 (plan written; **no card started**; RES-M0 blocked by STOP-0, so every card that needs a real run waits behind it).
 
 ## Board
 
 | Card | Status | Evidence |
 |---|---|---|
-| RES-M0 pre-flight, frozen red list, tools | NOT STARTED | – |
+| RES-M0 pre-flight, frozen red list, tools | **BLOCKED: STOP-0** (2026-12-19, first attempt) | all three triggers hold: `df -h /System/Volumes/Data` → `367Gi 325Gi 13Gi 97%` (rule: ≥ 15 GiB); `uptime` → `load averages: 2.40 2.07 1.93` (rule: ≤ 1.5 over 1 min); `pgrep -fl` shows another session's `xtask resource --scenario idle-first-run` run of a different project and the app it started (rule: none). Nothing of the plan is run on a loaded machine. Re-checked at each card boundary; the row restarts when the three lines are green, or when the owner answers RD7 (free space) and the other run ends |
 | RES-M1 `cargo xtask resource` (+ fixtures, `e2e --release`) | NOT STARTED | – |
 | RES-M2 perf marks `GITEXT_PERF_LOG` | NOT STARTED | – |
 | RES-M3 app counters (`app.metrics`, e2e) | NOT STARTED | – |
