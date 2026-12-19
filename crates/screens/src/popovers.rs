@@ -93,6 +93,8 @@ pub enum Action {
     ToggleFirstParent,
     /// "New Branch…": the Create branch sheet opens, asked for through [`PopoverState::request`].
     NewBranch,
+    /// "Checkout…": the Checkout branch sheet opens, asked for through [`PopoverState::request`].
+    CheckoutDialog,
     /// Opens a dialog of a later card (checkout, stash, command log) or a program (terminal).
     NotYet,
 }
@@ -297,6 +299,7 @@ pub fn action_of(id: &str) -> Action {
         "reflog" => Action::ToggleReflog,
         "first-parent" => Action::ToggleFirstParent,
         "new-branch" => Action::NewBranch,
+        "checkout" => Action::CheckoutDialog,
         _ => Action::NotYet,
     }
 }
@@ -366,7 +369,7 @@ pub fn apply(
             }
         }
         // The dialog is opened by the caller (it owns the dialogs' state); the popover only closes.
-        Action::NotYet | Action::NewBranch => Applied {
+        Action::NotYet | Action::NewBranch | Action::CheckoutDialog => Applied {
             intents: Vec::new(),
             close: true,
         },
@@ -470,6 +473,15 @@ pub fn show_open(
             popover.request = Some(crate::branch_dialogs::Request::Create {
                 start: "HEAD".to_owned(),
             });
+        }
+        // "Checkout…" asks for the Checkout branch sheet, empty, on the local branches.
+        if action == Action::CheckoutDialog {
+            popover.request = Some(crate::branch_dialogs::Request::Checkout(
+                crate::checkout_dialog::Opening {
+                    branch: String::new(),
+                    source: crate::checkout_dialog::Source::Local,
+                },
+            ));
         }
         let applied = apply(&action, session.0, current_branch.as_deref(), filter);
         out.extend(applied.intents);

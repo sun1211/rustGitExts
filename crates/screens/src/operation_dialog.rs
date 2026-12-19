@@ -126,6 +126,64 @@ pub fn caption(ui: &mut Ui, top_left: Pos2, width: f32, text: &str) -> Rect {
     area
 }
 
+/// A radio or checkbox row on the mac skin: 13 px text on the page's 1.35 line height, the 15 px box centred in it.
+pub const CHOICE_ROW: f32 = 17.55;
+/// `.ui-radio-group { gap: 4px 14px }`.
+pub const RADIO_GAP_Y: f32 = 4.0;
+pub const RADIO_GAP_X: f32 = 14.0;
+/// `.ui-groupbox` on the mac skin: 10 px above, a 1 px rule, 8 px, the 13 px legend on its line, 6 px, then the content.
+const GROUP_MARGIN_TOP: f32 = 10.0;
+const GROUP_PAD_TOP: f32 = 8.0;
+const GROUP_LEGEND_GAP: f32 = 6.0;
+/// What a group box takes above its content (and below the gap the dialog's body puts between blocks).
+pub const GROUP_HEAD: f32 = GROUP_MARGIN_TOP + 1.0 + GROUP_PAD_TOP + CHOICE_ROW + GROUP_LEGEND_GAP;
+/// `.ui-groupbox { margin: 10px 0 4px }`: the 4 px under it.
+pub const GROUP_MARGIN_BOTTOM: f32 = 4.0;
+
+/// Draws a group box's rule and legend with its top at `top_left`; the content starts [`GROUP_HEAD`] lower. The legend is a node
+/// (`test_id`) so a test can tell the group is there.
+pub fn group_head(ui: &mut Ui, top_left: Pos2, width: f32, title: &str, test_id: &str) {
+    let d = Design::of(ui.ctx().style().visuals.dark_mode);
+    let rule_y = top_left.y + GROUP_MARGIN_TOP;
+    ui.painter().line_segment(
+        [
+            Pos2::new(top_left.x, rule_y + 0.5),
+            Pos2::new(top_left.x + width, rule_y + 0.5),
+        ],
+        Stroke::new(1.0_f32, d.separator),
+    );
+    let legend = Rect::from_min_size(
+        Pos2::new(top_left.x, rule_y + 1.0 + GROUP_PAD_TOP),
+        Vec2::new(width, CHOICE_ROW),
+    );
+    ui.painter().text(
+        Pos2::new(legend.min.x, legend.center().y + TEXT_NUDGE_Y),
+        Align2::LEFT_CENTER,
+        title,
+        FontId::new(13.0, weight_family(600)),
+        d.label,
+    );
+    let node = ui.interact(legend, ui.id().with(("group", test_id)), egui::Sense::hover());
+    tag(ui.ctx(), &node, Some(test_id));
+    name(ui.ctx(), &node, title);
+}
+
+/// A radio at `top_left` in a row of [`CHOICE_ROW`]; returns the press and the width it took.
+pub fn radio(ui: &mut Ui, top_left: Pos2, label: &str, checked: bool, test_id: &str) -> (bool, f32) {
+    let response = gx_ui_kit::widgets::form::choice(
+        ui,
+        Pos2::new(
+            top_left.x,
+            top_left.y + (CHOICE_ROW - gx_ui_kit::widgets::form::CHOICE_SIZE) / 2.0,
+        ),
+        label,
+        checked,
+        true,
+        test_id,
+    );
+    (response.clicked(), response.rect.width())
+}
+
 /// The red box under the fields (`ErrorBox`): git's words, kept as they are, on the danger tint. Returns its height with its margin,
 /// 0 when there is nothing to say. It is a node so a test and a screen reader can read the message.
 pub fn error_box(ui: &mut Ui, top_left: Pos2, width: f32, message: Option<&str>) -> f32 {

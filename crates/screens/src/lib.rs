@@ -7,6 +7,7 @@ pub mod alert_dialog;
 pub mod branch_dialogs;
 pub mod browse;
 pub mod browse_filter;
+pub mod checkout_dialog;
 pub mod clone_dialog;
 pub mod commit_context;
 pub mod commit_dialog;

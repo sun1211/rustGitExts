@@ -126,6 +126,8 @@ pub fn card_for(expression: &str, answer: Option<(&str, Option<&str>, Option<&Co
 pub enum Request {
     /// The Create branch sheet, its "Create from" box holding `start` (`HEAD`, or the revision it was opened at).
     Create { start: String },
+    /// The Checkout branch sheet.
+    Checkout(crate::checkout_dialog::Opening),
 }
 
 /// The Create branch sheet's fields and what is going on.
@@ -150,12 +152,16 @@ struct CreateState {
 #[derive(Clone, Debug, Default)]
 pub struct BranchDialogs {
     create: Option<CreateState>,
+    checkout: Option<crate::checkout_dialog::CheckoutState>,
 }
 
 impl BranchDialogs {
     /// Opens the dialog `request` names; its fields start as the original's do.
     pub fn open(&mut self, request: Request) {
         match request {
+            Request::Checkout(opening) => {
+                self.checkout = Some(crate::checkout_dialog::CheckoutState::new(opening));
+            }
             Request::Create { start } => {
                 self.create = Some(CreateState {
                     name: String::new(),
@@ -174,7 +180,7 @@ impl BranchDialogs {
 
     /// Whether a dialog of this file is open.
     pub fn is_open(&self) -> bool {
-        self.create.is_some()
+        self.create.is_some() || self.checkout.is_some()
     }
 }
 
@@ -186,6 +192,7 @@ pub fn show(
     state: &mut BranchDialogs,
     out: &mut Vec<Intent>,
 ) {
+    crate::checkout_dialog::show(ctx, view, session, &mut state.checkout, out);
     let Some(mut create) = state.create.take() else {
         return;
     };

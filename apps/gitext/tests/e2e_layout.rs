@@ -6762,3 +6762,232 @@ fn p6_04_01_create_branch_dialog() {
     );
     app.quit().unwrap();
 }
+
+/// Opens the Checkout branch sheet from the branch popover's "Checkout…" row and waits until it has drawn and read the status.
+fn open_checkout(app: &mut App) {
+    app.click_id("toolbar-branch").unwrap();
+    app.wait_for_id("branch-popover").unwrap();
+    app.click_id("branch-popover-checkout").unwrap();
+    app.wait_for_id("checkout-branch-dialog").unwrap();
+    app.wait_for("the status was read", |n| {
+        !absent(n, "branch-selector-input") && absent(n, "checkout-status-loading")
+    })
+    .unwrap();
+}
+
+/// P6-04b (Checkout branch; spec `branch-dialogs.tsx` `CheckoutBranchDialog`, `pickers.tsx` `BranchSelector`): "Checkout…" opens a 620 px
+/// sheet with the local/remote choice and a name box that has the keyboard; the button waits for a name. With changes in the working
+/// tree the "Local changes" choice shows: "Don't change" lets git refuse a checkout that would overwrite them (git's words in the red
+/// box, sheet and input kept), "Stash" switches and brings them back, "Reset" discards them. For a remote branch three ways: reset the
+/// local branch of the same name (it moves to the remote's commit and tracks it), a new local branch with a custom name, or a detached
+/// HEAD. Everything is checked against git itself.
+#[test]
+fn p6_04_02_checkout_branch_dialog() {
+    let data = temp_dir("layout-checkout-branch").unwrap();
+    let (repo, _remote) = TempRepo::demo().unwrap();
+    // 1. A file with nine lines on main; the branch `conflict` changes line 1 and is also pushed as `origin/remote-topic`; back on main
+    //    the working tree changes line 9 (uncommitted), so switching to `conflict` is refused unless the change is dealt with.
+    let nine = |first: &str, last: &str| format!("{first}\n2\n3\n4\n5\n6\n7\n8\n{last}\n");
+    repo.commit_file("notes.txt", &nine("1", "9"), "Add notes")
+        .unwrap();
+    repo.git(&["checkout", "-q", "-b", "conflict"]).unwrap();
+    repo.commit_file("notes.txt", &nine("one", "9"), "Change line one")
+        .unwrap();
+    repo.git(&["push", "-q", "origin", "conflict:remote-topic"])
+        .unwrap();
+    repo.git(&["checkout", "-q", "main"]).unwrap();
+    repo.write("notes.txt", &nine("1", "nine")).unwrap();
+    let main_id = repo.git(&["rev-parse", "main"]).unwrap();
+    let topic_id = repo.git(&["rev-parse", "conflict"]).unwrap();
+    let mut app = launch(&data);
+    open_demo_with_refs(&mut app, &repo);
+    app.wait_for_id("row-worktree").unwrap();
+    let branch = |repo: &TempRepo| repo.git(&["symbolic-ref", "--short", "HEAD"]).unwrap();
+    // 2. The sheet opens from the popover's row, which closes; its name box has the keyboard; the button waits for a name.
+    open_checkout(&mut app);
+    let (nodes, _, _) = app.inspect().unwrap();
+    assert!(absent(&nodes, "branch-popover"));
+    let sheet = rect_in(&nodes, "checkout-branch-dialog");
+    assert!(
+        (sheet[2] - 620.0).abs() < 1.5,
+        "the sheet is 620 px wide: {sheet:?}"
+    );
+    assert!(
+        nodes.iter().any(|n| n.id == "branch-selector-input" && n.focused),
+        "the name box has the keyboard"
+    );
+    let ok = nodes.iter().find(|n| n.id == "dialog-ok").unwrap();
+    assert_eq!(
+        (ok.label.as_deref(), ok.enabled),
+        (Some("Checkout"), false),
+        "no name, no button"
+    );
+    assert!(
+        !absent(&nodes, "checkout-changes-group"),
+        "the tree has changes, so the choice shows"
+    );
+    assert!(
+        absent(&nodes, "checkout-remote-group"),
+        "no remote way for a local branch"
+    );
+    for id in [
+        "checkout-changes-dont-change",
+        "checkout-changes-merge",
+        "checkout-changes-stash",
+        "checkout-changes-reset",
+    ] {
+        assert!(!absent(&nodes, id), "{id}");
+    }
+    // 3. The geometry from the CSS: the two radios side by side 14 px apart, the box 8 px under them and as wide as the label leaves.
+    let (local, remote) = (
+        rect_in(&nodes, "checkout-source-local"),
+        rect_in(&nodes, "checkout-source-remote"),
+    );
+    let input = rect_in(&nodes, "branch-selector-input");
+    assert!(
+        (remote[0] - (local[0] + local[2] + 14.0)).abs() < 1.5,
+        "{local:?} {remote:?}"
+    );
+    assert!(
+        (input[1] - (local[1] - 1.3 + 17.55 + 8.0)).abs() < 1.5,
+        "the box is 8 px under the radio row: {local:?} {input:?}"
+    );
+    assert!(
+        (input[0] + input[2] - (sheet[0] + 1.0 + 20.0 + 578.0)).abs() < 1.5,
+        "the box reaches the body's right edge: {input:?}"
+    );
+    // 4. Typing lists the names that match; a press on one fills the box.
+    app.type_into("branch-selector-input", "CONF").unwrap();
+    app.wait_for("the list", |n| n.iter().any(|x| x.id == "branch-selector-option"))
+        .unwrap();
+    assert_eq!(app.labels_of_all("branch-selector-option").unwrap(), ["conflict"]);
+    app.click_id_with_label("branch-selector-option", "conflict")
+        .unwrap();
+    app.wait_for("the box holds the name", |n| {
+        n.iter()
+            .any(|x| x.id == "branch-selector-input" && x.label.as_deref() == Some("conflict"))
+    })
+    .unwrap();
+    // 5. "Don't change": git refuses to overwrite the change; its words are in the red box, the sheet and the name stay, HEAD stays.
+    let said = git_words(&repo, &["checkout", "conflict"]);
+    app.click_id("dialog-ok").unwrap();
+    app.wait_for("git's refusal", |n| !absent(n, "dialog-error"))
+        .unwrap();
+    assert_eq!(
+        only_label(&mut app, "dialog-error"),
+        said,
+        "git's words, unchanged"
+    );
+    assert_eq!(branch(&repo), "main");
+    assert_eq!(
+        only_label(&mut app, "branch-selector-input"),
+        "conflict",
+        "the name is kept"
+    );
+    // 6. "Stash": the switch works and the change is back on the new branch (line 9 from the tree, line 1 from the branch).
+    app.click_id("checkout-changes-stash").unwrap();
+    app.click_id("dialog-ok").unwrap();
+    app.wait_for("the sheet closed", |n| absent(n, "checkout-branch-dialog"))
+        .unwrap();
+    app.wait_idle().unwrap();
+    assert_eq!(branch(&repo), "conflict");
+    assert_eq!(
+        std::fs::read_to_string(repo.path().join("notes.txt")).unwrap(),
+        nine("one", "nine"),
+        "the change came back"
+    );
+    assert_eq!(
+        repo.git(&["stash", "list"]).unwrap().lines().count(),
+        1,
+        "only the demo's own stash is left"
+    );
+    // 7. "Reset": back to main, the change to the tracked file is thrown away.
+    open_checkout(&mut app);
+    app.type_into("branch-selector-input", "main").unwrap();
+    app.click_id("checkout-changes-reset").unwrap();
+    app.click_id("dialog-ok").unwrap();
+    app.wait_for("the sheet closed", |n| absent(n, "checkout-branch-dialog"))
+        .unwrap();
+    app.wait_idle().unwrap();
+    assert_eq!(branch(&repo), "main");
+    assert_eq!(
+        std::fs::read_to_string(repo.path().join("notes.txt")).unwrap(),
+        nine("1", "9"),
+        "the change was discarded"
+    );
+    // 8. A remote branch: the group shows, the first way names the local branch; that branch exists already one commit behind, and
+    //    "Reset" moves it onto the remote's commit and makes it track it.
+    repo.git(&["branch", "remote-topic", &main_id]).unwrap();
+    open_checkout(&mut app);
+    app.click_id("checkout-source-remote").unwrap();
+    app.type_into("branch-selector-input", "origin/remote-topic")
+        .unwrap();
+    app.wait_for("the group", |n| !absent(n, "checkout-remote-group"))
+        .unwrap();
+    assert_eq!(
+        only_label(&mut app, "checkout-strategy-reset"),
+        "Reset local branch with the name: remote-topic"
+    );
+    app.click_id("dialog-ok").unwrap();
+    app.wait_for("the sheet closed", |n| absent(n, "checkout-branch-dialog"))
+        .unwrap();
+    app.wait_idle().unwrap();
+    assert_eq!(branch(&repo), "remote-topic");
+    assert_eq!(
+        repo.git(&["rev-parse", "HEAD"]).unwrap(),
+        topic_id,
+        "the branch was reset onto the remote's commit"
+    );
+    assert_eq!(
+        repo.git(&["rev-parse", "--abbrev-ref", "@{u}"]).unwrap(),
+        "origin/remote-topic"
+    );
+    // 9. A custom name: a new branch that tracks the remote one.
+    repo.git(&["checkout", "-q", "main"]).unwrap();
+    app.click_id("toolbar-refresh").unwrap();
+    app.wait_idle().unwrap();
+    open_checkout(&mut app);
+    app.click_id("checkout-source-remote").unwrap();
+    app.type_into("branch-selector-input", "origin/remote-topic")
+        .unwrap();
+    app.wait_for("the group", |n| !absent(n, "checkout-remote-group"))
+        .unwrap();
+    app.click_id("checkout-strategy-custom").unwrap();
+    app.click_id("checkout-custom-name").unwrap();
+    app.type_into("checkout-custom-name", "mine").unwrap();
+    app.click_id("dialog-ok").unwrap();
+    app.wait_for("the sheet closed", |n| absent(n, "checkout-branch-dialog"))
+        .unwrap();
+    app.wait_idle().unwrap();
+    assert_eq!(branch(&repo), "mine");
+    assert_eq!(
+        repo.git(&["rev-parse", "--abbrev-ref", "@{u}"]).unwrap(),
+        "origin/remote-topic"
+    );
+    // 10. Detached: HEAD is the remote's commit and no branch.
+    repo.git(&["checkout", "-q", "main"]).unwrap();
+    app.click_id("toolbar-refresh").unwrap();
+    app.wait_idle().unwrap();
+    open_checkout(&mut app);
+    app.click_id("checkout-source-remote").unwrap();
+    app.type_into("branch-selector-input", "origin/remote-topic")
+        .unwrap();
+    app.wait_for("the group", |n| !absent(n, "checkout-remote-group"))
+        .unwrap();
+    app.click_id("checkout-strategy-detached").unwrap();
+    app.click_id("dialog-ok").unwrap();
+    app.wait_for("the sheet closed", |n| absent(n, "checkout-branch-dialog"))
+        .unwrap();
+    app.wait_idle().unwrap();
+    assert!(
+        repo.git(&["symbolic-ref", "-q", "HEAD"]).is_err(),
+        "no branch is checked out"
+    );
+    assert_eq!(repo.git(&["rev-parse", "HEAD"]).unwrap(), topic_id);
+    // 11. Cancel closes without a trace: Escape on a fresh sheet.
+    open_checkout(&mut app);
+    app.key("Escape", false, false, false).unwrap();
+    app.wait_for("closed", |n| absent(n, "checkout-branch-dialog"))
+        .unwrap();
+    app.quit().unwrap();
+}
