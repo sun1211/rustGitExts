@@ -5241,3 +5241,164 @@ fn ui_s15_21_the_diff_tab_filter_is_the_same_regular_expression() {
     );
     assert!(app.quit().unwrap());
 }
+
+/// Whether a row of an open popover shows its check mark: the mark is the only ink in the row's 26 px lead slot (dark pixels, read from
+/// a real screenshot).
+fn row_checked(app: &mut App, id: &str, name: &str) -> bool {
+    let nodes = app.inspect().unwrap().0;
+    let [x, y, _, h] = rect_in(&nodes, id);
+    let shot = window_pixels(app, name);
+    (0..26u32).any(|dx| {
+        (3..(h as u32).saturating_sub(3)).any(|dy| {
+            let p = shot(x as u32 + dx, y as u32 + dy);
+            p.iter().all(|c| *c < 110)
+        })
+    })
+}
+
+/// The ids of the rows of the open popover `menu`, top to bottom.
+fn menu_row_ids(app: &mut App, ids: &[&str]) -> Vec<String> {
+    let nodes = app.inspect().unwrap().0;
+    let mut found: Vec<&Node> = nodes.iter().filter(|n| ids.contains(&n.id.as_str())).collect();
+    found.sort_by(|a, b| a.rect[1].total_cmp(&b.rect[1]));
+    found.into_iter().map(|n| n.id.clone()).collect()
+}
+
+/// Chooses a row of the unstaged list's "Group files" menu: opens it under its button, presses the row, waits for the menu to close.
+fn choose_grouping(app: &mut App, row: &str) {
+    app.click_id("toolbar-group-by").unwrap();
+    app.wait_for_id(row).unwrap();
+    app.click_id(row).unwrap();
+    app.wait_for("the menu closed", |n| absent(n, row)).unwrap();
+}
+
+/// UI-S15k: the "Group files" menu of the Commit dialog's lists: the six groupings and Dense tree in the original's order, the chosen
+/// one checked (read from the pixels), each grouping regroups the list as the original does, a list's choice is its own and is still
+/// there after a restart.
+#[test]
+fn ui_s15_22_the_group_menu_regroups_the_list_and_remembers_the_choice() {
+    let data = temp_dir("layout-commit-group").unwrap();
+    let (repo, _remote) = TempRepo::demo().unwrap();
+    std::fs::create_dir_all(repo.path().join("a/b/c")).unwrap();
+    std::fs::write(repo.path().join("a/b/c/deep.txt"), "deep\n").unwrap();
+    let mut app = launch(&data);
+    open_commit_dialog(&mut app, &repo);
+    // 1. The default is the dense path tree.
+    wait_for_commit_rows(&mut app, &["a/b/c", "deep.txt", "src", "app.ts", "notes.txt"]);
+    // 2. The menu: its rows in the original's order, the default grouping and Dense tree checked and nothing else.
+    app.click_id("toolbar-group-by").unwrap();
+    app.wait_for_id("path-tree").unwrap();
+    let all = [
+        "path-tree",
+        "path-flat",
+        "extension-tree",
+        "extension-flat",
+        "status-tree",
+        "status-flat",
+        "dense",
+    ];
+    assert_eq!(menu_row_ids(&mut app, &all), all);
+    for (id, want) in [
+        ("path-tree", true),
+        ("path-flat", false),
+        ("extension-tree", false),
+        ("extension-flat", false),
+        ("status-tree", false),
+        ("status-flat", false),
+        ("dense", true),
+    ] {
+        assert_eq!(
+            row_checked(&mut app, id, "layout-group-menu"),
+            want,
+            "check of {id}"
+        );
+    }
+    // 3. Escape closes the menu and only the menu (the popup takes the key before the dialog does).
+    app.key("Escape", false, false, false).unwrap();
+    app.wait_for("the menu closed", |n| absent(n, "path-tree"))
+        .unwrap();
+    let (nodes, _, _) = app.inspect().unwrap();
+    assert!(
+        !absent(&nodes, "commit-dialog"),
+        "Escape closed the dialog with the menu"
+    );
+    // 4. By extension: a group per extension with its count, files in the order git lists them with their folder in front.
+    choose_grouping(&mut app, "extension-tree");
+    wait_for_commit_rows(
+        &mut app,
+        &[".ts (1)", "src/app.ts", ".txt (2)", "a/b/c/deep.txt", "notes.txt"],
+    );
+    app.click_id("toolbar-group-by").unwrap();
+    app.wait_for_id("path-tree").unwrap();
+    assert!(
+        row_checked(&mut app, "extension-tree", "layout-group-menu-2"),
+        "the chosen row is not checked"
+    );
+    assert!(
+        !row_checked(&mut app, "path-tree", "layout-group-menu-3"),
+        "the old row is still checked"
+    );
+    app.key("Escape", false, false, false).unwrap();
+    app.wait_for("the menu closed", |n| absent(n, "path-tree"))
+        .unwrap();
+    // 5. By status, in the original's order; flat paths without folders.
+    choose_grouping(&mut app, "status-flat");
+    wait_for_commit_rows(
+        &mut app,
+        &[
+            "Modified (1)",
+            "src/app.ts",
+            "Untracked (2)",
+            "a/b/c/deep.txt",
+            "notes.txt",
+        ],
+    );
+    choose_grouping(&mut app, "path-flat");
+    wait_for_commit_rows(&mut app, &["src/app.ts", "a/b/c/deep.txt", "notes.txt"]);
+    // 6. Dense tree off: every folder of a chain is a row; the row's check follows.
+    choose_grouping(&mut app, "path-tree");
+    choose_grouping(&mut app, "dense");
+    wait_for_commit_rows(
+        &mut app,
+        &["a", "b", "c", "deep.txt", "src", "app.ts", "notes.txt"],
+    );
+    app.click_id("toolbar-group-by").unwrap();
+    app.wait_for_id("dense").unwrap();
+    assert!(
+        !row_checked(&mut app, "dense", "layout-group-menu-4"),
+        "Dense tree is still checked"
+    );
+    assert!(row_checked(&mut app, "path-tree", "layout-group-menu-5"));
+    app.key("Escape", false, false, false).unwrap();
+    app.wait_for("the menu closed", |n| absent(n, "path-tree"))
+        .unwrap();
+    // 7. The staged list keeps its own grouping (the path tree) while the unstaged one is by extension.
+    choose_grouping(&mut app, "extension-tree");
+    app.click_id_with_label("commit-row", "src/app.ts").unwrap();
+    app.click_id("toolbar-stage").unwrap();
+    wait_for_commit_rows(
+        &mut app,
+        &[".txt (2)", "a/b/c/deep.txt", "notes.txt", "src", "app.ts"],
+    );
+    assert!(app.quit().unwrap());
+    // 8. Started again on the same data folder: the choice is still there (extension, Dense tree off).
+    let mut app = launch(&data);
+    open_demo(&mut app, &repo);
+    app.click_id("toolbar-commit").unwrap();
+    app.wait_for_id("commit-dialog").unwrap();
+    wait_for_commit_rows(
+        &mut app,
+        &[".txt (2)", "a/b/c/deep.txt", "notes.txt", "src", "app.ts"],
+    );
+    app.click_id("toolbar-group-by").unwrap();
+    app.wait_for_id("dense").unwrap();
+    assert!(
+        row_checked(&mut app, "extension-tree", "layout-group-menu-6"),
+        "the grouping was not remembered"
+    );
+    assert!(
+        !row_checked(&mut app, "dense", "layout-group-menu-7"),
+        "Dense tree was not remembered"
+    );
+    assert!(app.quit().unwrap());
+}

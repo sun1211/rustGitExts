@@ -161,7 +161,7 @@ fn file_list(ui: &mut Ui, d: &Design, list: Rect, entries: &[Entry], state: &mut
     let node = ui.interact(list, ui.id().with("diff-file-list"), Sense::hover());
     tag(ui.ctx(), &node, Some("diff-file-list"));
     // 1. The group-by button and the filter field.
-    let filter_bottom = list_head(
+    let (filter_bottom, _group_by) = list_head(
         ui,
         list,
         &mut state.filter,
@@ -207,8 +207,8 @@ fn file_list(ui: &mut Ui, d: &Design, list: Rect, entries: &[Entry], state: &mut
     );
 }
 
-/// The head of a changed-files list: the group-by button (its menu is a later card) and the filter field. Returns the filter's bottom
-/// edge. `salt` keeps both widgets' egui ids apart from another list's; `filter_id` is the field's test id; `focus` gives the field the
+/// The head of a changed-files list: the group-by button and the filter field. Returns the filter's bottom edge and the button's
+/// response (the Commit dialog opens the "Group files" menu from it; the Diff tab has none yet). `salt` keeps both widgets' egui ids apart from another list's; `filter_id` is the field's test id; `focus` gives the field the
 /// keyboard (the Commit dialog's first list has it on opening).
 pub(crate) fn list_head(
     ui: &mut Ui,
@@ -217,7 +217,7 @@ pub(crate) fn list_head(
     salt: &str,
     filter_id: &str,
     focus: bool,
-) -> f32 {
+) -> (f32, egui::Response) {
     // 1. The toolbar's one button: 49 x 24 at the toolbar's 8 px / 6 px padding.
     let group_by = Rect::from_min_size(
         Pos2::new(list.min.x + 8.0, list.min.y + 6.0),
@@ -226,7 +226,7 @@ pub(crate) fn list_head(
     // Why: the button's id comes from its test id and position, so two lists at the same x would share it; a child with the list's salt
     // keeps them apart.
     let mut head = ui.new_child(UiBuilder::new().id_salt((salt, "group-by")).max_rect(list));
-    native_button_at(
+    let group_by_button = native_button_at(
         &mut head,
         group_by,
         &NativeButton {
@@ -263,7 +263,7 @@ pub(crate) fn list_head(
     if focus {
         response.request_focus();
     }
-    field.max.y
+    (field.max.y, group_by_button)
 }
 
 /// One file row: status icon, name, folder, letter pill; a click selects the file.

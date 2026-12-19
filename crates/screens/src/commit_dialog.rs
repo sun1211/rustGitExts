@@ -32,8 +32,8 @@ use crate::commit_messages::{
     Template,
 };
 use crate::commit_model::{
-    amend_problem, caret_position, commit_problem, counter, heading, patch_summary, path_tree, split,
-    summary, wrap_row, Item, Place, Row,
+    amend_problem, caret_position, commit_problem, counter, heading, patch_summary, rows, split, summary,
+    wrap_row, Item, Place, Row,
 };
 use crate::commit_options::{self, choice_of, Choice, CommitOptions};
 use crate::confirm_dialog::{self, Answer, Asking, ConfirmState, Confirmation};
@@ -41,6 +41,7 @@ use crate::diff_model::FileStatus;
 use crate::diff_tab::{
     list_head, patch_view, pill_letter, put, viewer_toolbar, DiffState, HINT_SIZE, TOOLBAR_HEIGHT,
 };
+use crate::file_grouping::{dense_key, menu_rows, mode_key, pref_of, Grouping};
 use crate::process_sheet::{self, SheetState};
 use crate::prompt_dialog::{Prompt, PromptState};
 use crate::push_dialog::{PushForm, PushInputs};
@@ -103,6 +104,8 @@ struct ListState {
     collapsed: BTreeSet<String>,
     /// The selected rows, by key.
     selected: BTreeSet<String>,
+    /// How the list is grouped (remembered between runs, read from the preferences every frame).
+    grouping: Grouping,
 }
 
 /// The file whose diff the viewer shows.
@@ -175,6 +178,8 @@ enum Menu {
     Templates,
     /// "Options".
     Options,
+    /// A list's "Group files" button (0 the unstaged list, 1 the staged one).
+    Group(usize),
 }
 
 /// A soft reset the dialog asked for: it is asked about, then runs, and the dialog follows its end.
@@ -302,6 +307,13 @@ pub fn show(
         let prefs = view.slice::<UiPrefsState>();
         state.history = history_from_pref(prefs.and_then(|p| p.get(commit_messages::HISTORY_KEY)));
         state.templates = templates_from_pref(prefs.and_then(|p| p.get(commit_messages::TEMPLATES_KEY)));
+        // 0a3. Each list's grouping too (`<list>.groupBy`, `<list>.dense`).
+        for (list, spec) in state.lists.iter_mut().zip([&UNSTAGED, &STAGED]) {
+            list.grouping = Grouping::from_prefs(
+                prefs.and_then(|p| p.get(&mode_key(spec.pref))),
+                prefs.and_then(|p| p.get(&dense_key(spec.pref))),
+            );
+        }
     }
     // 0b. What a prompt of the Options menu answered since the last frame (the key, the author).
     take_option_answers(state, prompt, out);
@@ -396,6 +408,14 @@ pub fn show(
             Menu::Message => ("commit-message-menu", history_rows(&state.history)),
             Menu::Templates => ("commit-templates-menu", template_rows(&state.templates)),
             Menu::Options => ("commit-options-menu", commit_options::rows(&state.options)),
+            Menu::Group(which) => (
+                if which == 0 {
+                    "commit-unstaged-group-menu"
+                } else {
+                    "commit-staged-group-menu"
+                },
+                menu_rows(&state.lists[which].grouping),
+            ),
         };
         let width = menu_width(ctx, &entries);
         // The popover's fill is translucent (the original blurs what is behind it, egui cannot): over the dialog's buttons the words
@@ -549,7 +569,19 @@ fn apply(
         // 3b3. A row of the menu: an earlier message or a template replaces the box; an option is remembered (`uiPrefs.set`) and shown at
         //      once. The menu closes.
         Action::ChooseRow(id) => {
-            state.menu = None;
+            let open = state.menu.take();
+            // A row of a list's "Group files" menu is remembered (`uiPrefs.set`) and shown at once.
+            if let Some((Menu::Group(which), _)) = open {
+                let list = [&UNSTAGED, &STAGED][which].pref;
+                if let Some(change) = state.lists[which].grouping.choose(&id) {
+                    let (key, value) = pref_of(list, change);
+                    out.push(Intent::Run {
+                        id: "uiPrefs.set".to_owned(),
+                        params: serde_json::json!({ "key": key, "value": value }),
+                        repo: None,
+                    });
+                }
+            }
             // The message rows put the text in the box, whatever it held (`setMessage(entry)`, `setMessage(template.text)`).
             match pick_of(&id) {
                 Some(Pick::Earlier(at)) => {
@@ -1020,6 +1052,8 @@ struct ListSpec {
     salt: &'static str,
     title: &'static str,
     empty: &'static str,
+    /// The key the list's grouping is remembered under (`<pref>.groupBy`, `<pref>.dense`).
+    pref: &'static str,
     /// The unstaged list ends in "N files changed".
     summary: bool,
 }
@@ -1031,6 +1065,7 @@ const UNSTAGED: ListSpec = ListSpec {
     salt: "commit-unstaged-filter",
     title: "Unstaged changes",
     empty: "No unstaged changes.",
+    pref: "commit.unstaged",
     summary: true,
 };
 
@@ -1041,6 +1076,7 @@ const STAGED: ListSpec = ListSpec {
     salt: "commit-staged-filter",
     title: "Staged changes",
     empty: "No staged changes.",
+    pref: "commit.staged",
     summary: false,
 };
 
@@ -1061,7 +1097,7 @@ fn draw_list(
     // 1. The head: the group-by button and the filter field; the first list's field has the keyboard on opening.
     let list_state = &mut state.lists[which];
     let first_open = which == 0 && state.focus_filter;
-    let filter_bottom = list_head(
+    let (filter_bottom, group_by) = list_head(
         ui,
         rect,
         &mut list_state.filter,
@@ -1069,6 +1105,10 @@ fn draw_list(
         spec.filter_id,
         first_open,
     );
+    // The group-by button opens its menu under itself.
+    if group_by.clicked() {
+        actions.push(Action::OpenMenu(Menu::Group(which), group_by.rect));
+    }
     if first_open {
         state.focus_filter = false;
     }
@@ -1088,7 +1128,12 @@ fn draw_list(
     );
     let tree_node = ui.interact(tree, ui.id().with(spec.tree_id), Sense::hover());
     tag(ui.ctx(), &tree_node, Some(spec.tree_id));
-    let rows = path_tree(items, &state.lists[which].filter, &state.lists[which].collapsed);
+    let rows = rows(
+        items,
+        &state.lists[which].filter,
+        &state.lists[which].collapsed,
+        &state.lists[which].grouping,
+    );
     if rows.is_empty() {
         draw_empty(ui, d, tree, spec.empty);
     } else {
@@ -1222,17 +1267,36 @@ fn draw_row(
         paint_icon_at(ui, icon, Pos2::new(content + 1.0, cy), TWISTY_ICON, d.label_3);
     }
     let icon_x = content + TWISTY + ROW_GAP;
-    let glyph = if expanded.is_some() { "folder" } else { "file" };
     let tint = if selected { d.label_2 } else { d.label_3 };
-    paint_icon_at(ui, glyph, Pos2::new(icon_x, cy), ROW_ICON, tint);
+    // A group of the status grouping keeps the icon's slot but draws nothing in it (`<Icon name={undefined}>`).
+    if let Some(glyph) = row_glyph(row) {
+        paint_icon_at(ui, glyph, Pos2::new(icon_x, cy), ROW_ICON, tint);
+    }
     let (weight, ink) = if selected {
         (600, d.selection)
+    } else if matches!(row, Row::Group { .. }) {
+        // `.ui-tree-row-bold .ui-tree-label { font-weight: 700 }`
+        (700, d.label)
     } else {
         (400, d.label)
     };
+    // The folder of a file in the flat and grouped layouts comes first, in the muted ink (`<span className="muted">`).
+    let mut text_x = icon_x + ROW_ICON + ROW_GAP;
+    let dir = row_dir(row);
+    if !dir.is_empty() {
+        let muted = if selected { ink } else { d.label_3 };
+        text_x += put(
+            ui,
+            text_x,
+            cy + TEXT_NUDGE_Y,
+            dir,
+            FontId::new(ROW_FONT, weight_family(weight)),
+            muted,
+        );
+    }
     put(
         ui,
-        icon_x + ROW_ICON + ROW_GAP,
+        text_x,
         cy + TEXT_NUDGE_Y,
         label,
         FontId::new(ROW_FONT, weight_family(weight)),
@@ -1242,10 +1306,27 @@ fn draw_row(
     if let Some(status) = status {
         pill_letter(ui, d, Pos2::new(inset.max.x - 6.0, cy), status);
     }
-    name(ui.ctx(), &response, label);
+    name(ui.ctx(), &response, &format!("{dir}{label}"));
     tag(ui.ctx(), &response, Some("commit-row"));
     // 4. What the press did.
     on_row_pressed(&response, row, state, actions, which);
+}
+
+/// The glyph in front of a row's name: a folder's (and an extension group's) folder, a file's page, none for a status group.
+fn row_glyph(row: &Row) -> Option<&'static str> {
+    match row {
+        Row::Folder { .. } => Some("folder"),
+        Row::Group { folder_icon, .. } => folder_icon.then_some("folder"),
+        Row::File { .. } => Some("file"),
+    }
+}
+
+/// The folder drawn before a file's name (empty in the tree and for folders and groups).
+fn row_dir(row: &Row) -> &str {
+    match row {
+        Row::File { dir, .. } => dir,
+        Row::Folder { .. } | Row::Group { .. } => "",
+    }
 }
 
 /// A row's depth, label, key, status pill and — for a folder — whether it is open.
@@ -1257,6 +1338,7 @@ fn parts(row: &Row) -> (usize, &str, Option<&str>, Option<FileStatus>, Option<bo
             expanded,
             ..
         } => (*depth, label, None, None, Some(*expanded)),
+        Row::Group { label, expanded, .. } => (0, label, None, None, Some(*expanded)),
         Row::File {
             label,
             depth,
@@ -1276,7 +1358,7 @@ fn on_row_pressed(
     which: usize,
 ) {
     match row {
-        Row::Folder { id, expanded, .. } => {
+        Row::Folder { id, expanded, .. } | Row::Group { id, expanded, .. } => {
             if response.clicked() {
                 toggle_folder(&mut state.lists[which], id, *expanded);
             }
@@ -2375,6 +2457,46 @@ mod tests {
         assert_eq!(state.sent, "Fix it");
         state.message = "typed while git works".to_owned();
         assert_eq!(state.sent, "Fix it");
+    }
+
+    /// Spec (`usePersistedState("<persistKey>.groupBy")`, `("<persistKey>.dense")`): a row of a list's "Group files" menu is stored under
+    /// that list's own keys (`commit.unstaged.*`, `commit.staged.*`), as plain values, and the menu closes; a row that is not part of
+    /// the menu stores nothing.
+    #[test]
+    fn a_row_of_the_group_menu_is_stored_under_the_lists_own_keys() {
+        let anchor = Rect::from_min_size(Pos2::ZERO, Vec2::splat(10.0));
+        let choose = |which: usize, id: &str| {
+            let mut state = CommitDialogState {
+                menu: Some((Menu::Group(which), anchor)),
+                ..CommitDialogState::default()
+            };
+            let mut out = Vec::new();
+            apply(
+                Action::ChooseRow(id.to_owned()),
+                SessionId(3),
+                &mut state,
+                0,
+                0,
+                &mut out,
+            );
+            assert!(state.menu.is_none(), "the menu closes");
+            out
+        };
+        let set = |key: &str, value: serde_json::Value| Intent::Run {
+            id: "uiPrefs.set".to_owned(),
+            params: serde_json::json!({ "key": key, "value": value }),
+            repo: None,
+        };
+        assert_eq!(
+            choose(1, "extension-tree"),
+            [set("commit.staged.groupBy", serde_json::json!("extension-tree"))]
+        );
+        assert_eq!(
+            choose(0, "dense"),
+            [set("commit.unstaged.dense", serde_json::json!(false))],
+            "dense is on by default, so the row turns it off"
+        );
+        assert_eq!(choose(0, "history-0"), Vec::<Intent>::new());
     }
 
     /// Spec (`commitNow(false, true)`, the Amend shortcut): it amends although Amend is not ticked. With a message typed, that message is

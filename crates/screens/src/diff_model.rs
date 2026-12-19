@@ -25,6 +25,20 @@ pub enum Tone {
 }
 
 impl FileStatus {
+    /// `getStatusName`'s text: what a status group is called. The variants are declared in the original's `STATUS_ORDER`, which is how
+    /// the groups are ordered.
+    pub fn name(self) -> &'static str {
+        match self {
+            FileStatus::Unmerged => "Unmerged",
+            FileStatus::Modified => "Modified",
+            FileStatus::Added => "Added",
+            FileStatus::Removed => "Removed",
+            FileStatus::Renamed => "Renamed",
+            FileStatus::Copied => "Copied",
+            FileStatus::Untracked => "Untracked",
+        }
+    }
+
     /// The one-letter pill (`STATUS_LETTERS`).
     pub fn letter(self) -> &'static str {
         match self {

@@ -8,6 +8,7 @@ use gx_git_model::models::status::StagedStatus;
 use gx_git_model::GitItemStatus;
 
 use crate::diff_model::{filter_names, status_of, FileStatus};
+use crate::file_grouping::{GroupMode, Grouping};
 
 /// The subject length the counter measures against (`SUBJECT_LENGTH_GUIDE`).
 pub const SUBJECT_GUIDE: usize = 72;
@@ -31,12 +32,24 @@ pub enum Row {
         depth: usize,
         expanded: bool,
     },
+    /// A group of the extension and status groupings (`group:<name>`): bold, not selectable, folds like a folder.
+    Group {
+        id: String,
+        /// "`.ts (2)`".
+        label: String,
+        expanded: bool,
+        /// The extension groups have a folder glyph, the status ones none.
+        folder_icon: bool,
+    },
     File {
         key: String,
         /// The path from the repository root (what Stage and Unstage send).
         name: String,
         /// The last path segment.
         label: String,
+        /// The folder the file is in with its trailing slash, drawn muted before the name where the list does not show folders
+        /// (the flat and grouped layouts); empty in the tree.
+        dir: String,
         depth: usize,
         status: FileStatus,
     },
@@ -79,7 +92,7 @@ fn locale_cmp(a: &str, b: &str) -> Ordering {
 
 /// The rows of the path tree (dense: a folder whose only child is a folder is one row) of the files matching `filter`; folders in
 /// `collapsed` (by their id) hide what is under them.
-pub fn path_tree(items: &[Item], filter: &str, collapsed: &BTreeSet<String>) -> Vec<Row> {
+pub fn path_tree(items: &[Item], filter: &str, collapsed: &BTreeSet<String>, dense: bool) -> Vec<Row> {
     // 1. The files that match the filter (an empty filter keeps all).
     let names: Vec<&str> = items.iter().map(|i| i.name.as_str()).collect();
     let shown: Vec<&Item> = filter_names(&names, filter)
@@ -108,19 +121,25 @@ pub fn path_tree(items: &[Item], filter: &str, collapsed: &BTreeSet<String>) -> 
     }
     // 3. Flatten it, folders before files.
     let mut rows = Vec::new();
-    children(&root, 0, collapsed, &mut rows);
+    children(&root, 0, collapsed, dense, &mut rows);
     rows
 }
 
 /// The rows under `folder`: its folders by name, then its files by path.
-fn children(folder: &Folder<'_>, depth: usize, collapsed: &BTreeSet<String>, rows: &mut Vec<Row>) {
+fn children(
+    folder: &Folder<'_>,
+    depth: usize,
+    collapsed: &BTreeSet<String>,
+    dense: bool,
+    rows: &mut Vec<Row>,
+) {
     let mut folders: Vec<&Folder<'_>> = folder.folders.values().collect();
     folders.sort_by(|a, b| locale_cmp(&a.name, &b.name));
     for child in folders {
         // 1. Dense: follow a chain of folders that hold nothing but one folder.
         let mut current = child;
         let mut label = child.name.clone();
-        while current.files.is_empty() && current.folders.len() == 1 {
+        while dense && current.files.is_empty() && current.folders.len() == 1 {
             let Some(only) = current.folders.values().next() else {
                 break;
             };
@@ -137,7 +156,7 @@ fn children(folder: &Folder<'_>, depth: usize, collapsed: &BTreeSet<String>, row
             expanded,
         });
         if expanded {
-            children(current, depth + 1, collapsed, rows);
+            children(current, depth + 1, collapsed, dense, rows);
         }
     }
     let mut files: Vec<&Item> = folder.files.clone();
@@ -147,10 +166,132 @@ fn children(folder: &Folder<'_>, depth: usize, collapsed: &BTreeSet<String>, row
             key: item.key.clone(),
             name: item.name.clone(),
             label: item.name.rsplit('/').next().unwrap_or(&item.name).to_owned(),
+            dir: String::new(),
             depth,
             status: item.status,
         });
     }
+}
+
+/// The rows of a list under its grouping (`buildNodes`): the path tree, the files flat by path, or the files in groups by extension or by
+/// status; only the files matching `filter` are in it, and groups in `collapsed` (by id) hide their files.
+pub fn rows(items: &[Item], filter: &str, collapsed: &BTreeSet<String>, grouping: &Grouping) -> Vec<Row> {
+    match grouping.mode {
+        GroupMode::PathTree => path_tree(items, filter, collapsed, grouping.dense),
+        GroupMode::PathFlat => shown(items, filter)
+            .into_iter()
+            .map(|item| path_file(item, 0))
+            .collect(),
+        GroupMode::ExtensionTree | GroupMode::ExtensionFlat => groups(
+            &shown(items, filter),
+            collapsed,
+            |item| extension_of(&item.name).to_owned(),
+            compare_extensions,
+            true,
+        ),
+        GroupMode::StatusTree | GroupMode::StatusFlat => groups(
+            &shown(items, filter),
+            collapsed,
+            |item| item.status.name().to_owned(),
+            |a, b| status_rank(a).cmp(&status_rank(b)),
+            false,
+        ),
+    }
+}
+
+/// The items that match `filter`, in the order they come.
+fn shown<'a>(items: &'a [Item], filter: &str) -> Vec<&'a Item> {
+    let names: Vec<&str> = items.iter().map(|i| i.name.as_str()).collect();
+    filter_names(&names, filter)
+        .into_iter()
+        .map(|i| &items[i])
+        .collect()
+}
+
+/// A file row of the flat and grouped layouts: the name with its folder (and slash) in front.
+fn path_file(item: &Item, depth: usize) -> Row {
+    let (label, dir) = match item.name.rfind('/') {
+        Some(slash) => (&item.name[slash + 1..], &item.name[..=slash]),
+        None => (item.name.as_str(), ""),
+    };
+    Row::File {
+        key: item.key.clone(),
+        name: item.name.clone(),
+        label: label.to_owned(),
+        dir: dir.to_owned(),
+        depth,
+        status: item.status,
+    }
+}
+
+/// The group rows, each followed by its files unless folded (`buildGroups`): `key_of` names a file's group, `compare` orders the names.
+fn groups(
+    items: &[&Item],
+    collapsed: &BTreeSet<String>,
+    key_of: impl Fn(&Item) -> String,
+    compare: impl Fn(&str, &str) -> Ordering,
+    folder_icon: bool,
+) -> Vec<Row> {
+    // 1. Each file goes into its group, the files keeping the order they came in.
+    let mut by_key: BTreeMap<String, Vec<&Item>> = BTreeMap::new();
+    for item in items {
+        by_key.entry(key_of(item)).or_default().push(item);
+    }
+    let mut keys: Vec<&String> = by_key.keys().collect();
+    keys.sort_by(|a, b| compare(a, b));
+    // 2. A group's row, then its files one level under it.
+    let mut rows = Vec::new();
+    for key in keys {
+        let members = &by_key[key];
+        let id = format!("group:{key}");
+        let expanded = !collapsed.contains(&id);
+        rows.push(Row::Group {
+            id,
+            label: format!("{key} ({})", members.len()),
+            expanded,
+            folder_icon,
+        });
+        if expanded {
+            rows.extend(members.iter().map(|item| path_file(item, 1)));
+        }
+    }
+    rows
+}
+
+/// A file's extension with its dot (`extensionOf`); "(no extension)" for a name without one and for a dotfile.
+fn extension_of(name: &str) -> &str {
+    let base = name.rsplit('/').next().unwrap_or(name);
+    match base.rfind('.') {
+        Some(dot) if dot > 0 => &base[dot..],
+        _ => NO_EXTENSION,
+    }
+}
+
+/// The group that holds the files without an extension.
+const NO_EXTENSION: &str = "(no extension)";
+
+/// The order of the extension groups: by name as `localeCompare` has it, which puts a dot before a parenthesis, so "(no extension)" is
+/// last (every other group starts with a dot).
+fn compare_extensions(a: &str, b: &str) -> Ordering {
+    (a == NO_EXTENSION)
+        .cmp(&(b == NO_EXTENSION))
+        .then_with(|| locale_cmp(a, b))
+}
+
+/// A status group's place (`statusRank`): the order of `STATUS_ORDER`, which is how `FileStatus` is declared.
+fn status_rank(name: &str) -> usize {
+    [
+        FileStatus::Unmerged,
+        FileStatus::Modified,
+        FileStatus::Added,
+        FileStatus::Removed,
+        FileStatus::Renamed,
+        FileStatus::Copied,
+        FileStatus::Untracked,
+    ]
+    .iter()
+    .position(|status| status.name() == name)
+    .unwrap_or(7)
 }
 
 /// "2 files changed" under a list; nothing when the list is empty.
@@ -283,6 +424,7 @@ mod tests {
         rows.iter()
             .map(|r| match r {
                 Row::Folder { label, depth, .. } => (*depth, format!("{label}/")),
+                Row::Group { label, .. } => (0, format!("[{label}]")),
                 Row::File { label, depth, .. } => (*depth, label.clone()),
             })
             .collect()
@@ -317,6 +459,7 @@ mod tests {
             &items(&["notes.txt", "src/app.ts", "README.md"]),
             "",
             &BTreeSet::new(),
+            true,
         );
         assert_eq!(
             labels(&rows),
@@ -332,7 +475,7 @@ mod tests {
     /// Spec (`folderNode`, dense tree): a folder whose only child is a folder shows as one row "a/b/c".
     #[test]
     fn a_chain_of_single_folders_is_one_dense_row() {
-        let rows = path_tree(&items(&["a/b/c/x.rs", "a/b/c/y.rs"]), "", &BTreeSet::new());
+        let rows = path_tree(&items(&["a/b/c/x.rs", "a/b/c/y.rs"]), "", &BTreeSet::new(), true);
         assert_eq!(
             labels(&rows),
             [
@@ -342,7 +485,7 @@ mod tests {
             ]
         );
         // A folder that also holds a file is not merged into its child.
-        let rows = path_tree(&items(&["a/f.rs", "a/b/g.rs"]), "", &BTreeSet::new());
+        let rows = path_tree(&items(&["a/f.rs", "a/b/g.rs"]), "", &BTreeSet::new(), true);
         assert_eq!(
             labels(&rows),
             [
@@ -359,7 +502,7 @@ mod tests {
     fn a_collapsed_folder_hides_its_rows() {
         let all = items(&["src/app.ts", "notes.txt"]);
         let collapsed: BTreeSet<String> = ["dir:src".to_owned()].into_iter().collect();
-        let rows = path_tree(&all, "", &collapsed);
+        let rows = path_tree(&all, "", &collapsed, true);
         assert_eq!(
             labels(&rows),
             [(0, "src/".to_owned()), (0, "notes.txt".to_owned())]
@@ -377,12 +520,159 @@ mod tests {
     #[test]
     fn the_filter_keeps_matching_files_and_their_folders() {
         let all = items(&["src/app.ts", "src/lib/util.ts", "notes.txt"]);
-        let rows = path_tree(&all, "UTIL", &BTreeSet::new());
+        let rows = path_tree(&all, "UTIL", &BTreeSet::new(), true);
         assert_eq!(
             labels(&rows),
             [(0, "src/lib/".to_owned()), (1, "util.ts".to_owned())]
         );
-        assert!(path_tree(&all, "nothing", &BTreeSet::new()).is_empty());
+        assert!(path_tree(&all, "nothing", &BTreeSet::new(), true).is_empty());
+    }
+
+    fn with_status(name: &str, status: FileStatus) -> Item {
+        Item {
+            key: format!("w:{name}"),
+            name: name.to_owned(),
+            status,
+        }
+    }
+
+    fn grouped(mode: GroupMode, items: &[Item], filter: &str, collapsed: &[&str]) -> Vec<Row> {
+        let collapsed: BTreeSet<String> = collapsed.iter().map(|s| (*s).to_owned()).collect();
+        rows(items, filter, &collapsed, &Grouping { mode, dense: true })
+    }
+
+    /// The files of a flat or grouped layout as (depth, folder, name).
+    fn files(rows: &[Row]) -> Vec<(usize, &str, &str)> {
+        rows.iter()
+            .filter_map(|r| match r {
+                Row::File {
+                    depth, dir, label, ..
+                } => Some((*depth, dir.as_str(), label.as_str())),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// Spec (`folderNode`: `while (dense && …)`): with Dense tree off a chain of single folders is one row per folder.
+    #[test]
+    fn without_dense_every_folder_is_its_own_row() {
+        let rows = path_tree(&items(&["a/b/c/x.rs"]), "", &BTreeSet::new(), false);
+        assert_eq!(
+            labels(&rows),
+            [
+                (0, "a/".to_owned()),
+                (1, "b/".to_owned()),
+                (2, "c/".to_owned()),
+                (3, "x.rs".to_owned())
+            ]
+        );
+    }
+
+    /// Spec (`buildNodes` `path-flat`: `items.map(fileNode(item, "path"))`): no folders, the files in the order they come, each with its
+    /// folder in front (muted in the drawing).
+    #[test]
+    fn the_flat_path_layout_keeps_the_order_and_shows_the_folder() {
+        let all = items(&["b/y.rs", "a/x.rs", "z.rs"]);
+        let rows = grouped(GroupMode::PathFlat, &all, "", &[]);
+        assert_eq!(
+            files(&rows),
+            [(0, "b/", "y.rs"), (0, "a/", "x.rs"), (0, "", "z.rs")]
+        );
+        assert_eq!(rows.len(), 3, "no folder rows");
+    }
+
+    /// Spec (`buildGroups` with `extensionOf`, `localeCompare`): one group per extension — "(no extension)" for a file without one or a
+    /// dotfile — as "`.ts (2)`", sorted by name with "(no extension)" last, files in the order they come, one level under it, with
+    /// their folder in front. The tree and the flat form are the same list.
+    #[test]
+    fn the_extension_groups_are_counted_sorted_and_hold_the_files() {
+        let all = items(&[
+            "x.ts",
+            "a.md",
+            "src/y.ts",
+            "Makefile",
+            ".gitignore",
+            "pack.tar.gz",
+        ]);
+        let rows = grouped(GroupMode::ExtensionTree, &all, "", &[]);
+        let texts: Vec<String> = labels(&rows).into_iter().map(|r| r.1).collect();
+        assert_eq!(
+            texts,
+            [
+                "[.gz (1)]",
+                "pack.tar.gz",
+                "[.md (1)]",
+                "a.md",
+                "[.ts (2)]",
+                "x.ts",
+                "y.ts",
+                "[(no extension) (2)]",
+                "Makefile",
+                ".gitignore"
+            ]
+        );
+        assert_eq!(files(&rows)[3], (1, "src/", "y.ts"));
+        assert_eq!(rows, grouped(GroupMode::ExtensionFlat, &all, "", &[]));
+        match &rows[0] {
+            Row::Group { id, folder_icon, .. } => {
+                assert_eq!(id, "group:.gz");
+                assert!(folder_icon, "an extension group has a folder glyph");
+            }
+            other => panic!("a group, got {other:?}"),
+        }
+    }
+
+    /// Spec (`STATUS_ORDER`, `statusRank`): the status groups follow Unmerged, Modified, Added, Removed, Renamed, Copied, Untracked,
+    /// whatever order the files come in, and have no glyph.
+    #[test]
+    fn the_status_groups_follow_the_originals_order() {
+        let all = [
+            with_status("n.txt", FileStatus::Untracked),
+            with_status("m1.rs", FileStatus::Modified),
+            with_status("a.rs", FileStatus::Added),
+            with_status("m2.rs", FileStatus::Modified),
+            with_status("u.rs", FileStatus::Unmerged),
+        ];
+        let rows = grouped(GroupMode::StatusFlat, &all, "", &[]);
+        let groups: Vec<String> = labels(&rows)
+            .into_iter()
+            .filter(|r| r.1.starts_with('['))
+            .map(|r| r.1)
+            .collect();
+        assert_eq!(
+            groups,
+            [
+                "[Unmerged (1)]",
+                "[Modified (2)]",
+                "[Added (1)]",
+                "[Untracked (1)]"
+            ]
+        );
+        assert!(rows.iter().all(|r| !matches!(
+            r,
+            Row::Group {
+                folder_icon: true,
+                ..
+            }
+        )));
+        assert_eq!(rows, grouped(GroupMode::StatusTree, &all, "", &[]));
+    }
+
+    /// A folded group (by its id) hides its files, as a folded folder does; the filter is applied before the groups are made, so a group
+    /// without a match is not there and the counts are of what is shown.
+    #[test]
+    fn a_folded_group_hides_its_files_and_the_filter_comes_first() {
+        let all = items(&["x.ts", "y.ts", "a.md"]);
+        let rows = grouped(GroupMode::ExtensionTree, &all, "", &["group:.ts"]);
+        let texts: Vec<String> = labels(&rows).into_iter().map(|r| r.1).collect();
+        assert_eq!(texts, ["[.md (1)]", "a.md", "[.ts (2)]"]);
+        match &rows[2] {
+            Row::Group { expanded, .. } => assert!(!expanded),
+            other => panic!("a group, got {other:?}"),
+        }
+        let rows = grouped(GroupMode::ExtensionTree, &all, "^x", &[]);
+        let texts: Vec<String> = labels(&rows).into_iter().map(|r| r.1).collect();
+        assert_eq!(texts, ["[.ts (1)]", "x.ts"]);
     }
 
     /// Spec (`renderSummary`, `renderHeading`): "2 files changed", "1 file changed", nothing for an empty list; the heading carries the count.
