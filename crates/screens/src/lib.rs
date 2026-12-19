@@ -35,6 +35,7 @@ pub mod push_dialog;
 pub mod revision_grid;
 pub mod settings_dialog;
 pub mod sidebar_model;
+pub mod splits;
 pub mod templates_dialog;
 pub mod toolbar;
 

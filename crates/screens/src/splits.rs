@@ -1,0 +1,222 @@
+//! The Commit dialog's three resizable splits and what they remember (spec `split-container.tsx` `SplitContainer`, `commit-dialog.tsx`:
+//! `usePersistedState("commit.leftWidth", 380)`, `("commit.unstagedHeight", 260)`, `("commit.messageHeight", 210)`).
+
+use serde_json::Value;
+
+/// The splitter's size in the original's arithmetic (`DEFAULT_SPLITTER_SIZE`; the mac skin draws it 1 px wide but the maths keeps 5).
+pub const SPLITTER: f32 = 5.0;
+/// One press of an arrow key on a focused splitter (`KEYBOARD_STEP`).
+pub const KEY_STEP: f32 = 16.0;
+
+/// The three splits.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Split {
+    /// The left column's width against the viewer column (the first pane is the fixed one).
+    Left,
+    /// The unstaged list's height against the staged list (the first pane is the fixed one).
+    Unstaged,
+    /// The message area's height under the viewer (the second pane is the fixed one).
+    Message,
+}
+
+impl Split {
+    pub const ALL: [Split; 3] = [Split::Left, Split::Unstaged, Split::Message];
+
+    /// The preference key the size is remembered under.
+    pub fn key(self) -> &'static str {
+        match self {
+            Split::Left => "commit.leftWidth",
+            Split::Unstaged => "commit.unstagedHeight",
+            Split::Message => "commit.messageHeight",
+        }
+    }
+
+    /// The size before anything was remembered.
+    pub fn default_size(self) -> f32 {
+        match self {
+            Split::Left => 380.0,
+            Split::Unstaged => 260.0,
+            Split::Message => 210.0,
+        }
+    }
+
+    /// The size the fixed pane may not go under, and the one the flexible pane may not.
+    fn mins(self) -> (f32, f32) {
+        match self {
+            // minFirst 200, minSecond 360; first is fixed.
+            Split::Left => (200.0, 360.0),
+            // minFirst 80, minSecond 80; first is fixed.
+            Split::Unstaged => (80.0, 80.0),
+            // minFirst 120, minSecond 140; second is fixed.
+            Split::Message => (140.0, 120.0),
+        }
+    }
+
+    fn fixed_is_first(self) -> bool {
+        self != Split::Message
+    }
+
+    /// `clamp(size, total)`: the fixed pane keeps its minimum and leaves the flexible pane its own (and the splitter).
+    pub fn clamp(self, size: f32, total: f32) -> f32 {
+        let (fixed_min, flexible_min) = self.mins();
+        let max = fixed_min.max(total - flexible_min - SPLITTER);
+        size.max(fixed_min).min(max)
+    }
+
+    /// The fixed pane's size when the pointer is `pointer` along the container (from its start), rounded and clamped.
+    pub fn from_pointer(self, pointer: f32, total: f32) -> f32 {
+        let raw = if self.fixed_is_first() {
+            pointer - SPLITTER / 2.0
+        } else {
+            total - pointer - SPLITTER / 2.0
+        };
+        self.clamp(raw, total).round()
+    }
+
+    /// The size after an arrow key: `toward_end` is the key that moves the splitter to the end (Right, Down).
+    pub fn after_key(self, toward_end: bool, size: f32, total: f32) -> f32 {
+        // Toward the end grows the first pane and shrinks the second: it grows the fixed pane only when that one is the first.
+        let delta = if toward_end == self.fixed_is_first() {
+            KEY_STEP
+        } else {
+            -KEY_STEP
+        };
+        self.clamp(size + delta, total).round()
+    }
+}
+
+/// The three remembered sizes.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Splits {
+    pub left: f32,
+    pub unstaged: f32,
+    pub message: f32,
+}
+
+impl Default for Splits {
+    fn default() -> Self {
+        Splits {
+            left: Split::Left.default_size(),
+            unstaged: Split::Unstaged.default_size(),
+            message: Split::Message.default_size(),
+        }
+    }
+}
+
+impl Splits {
+    /// The remembered sizes (`get` reads a preference); a missing value, or one that is not a plain positive number, is the default.
+    pub fn from_prefs<'a>(get: impl Fn(&str) -> Option<&'a Value>) -> Splits {
+        // A size is a positive number; the stored one is rounded (the original stores whole pixels).
+        let read = |split: Split| {
+            get(split.key())
+                .and_then(Value::as_f64)
+                .filter(|n| *n > 0.0 && n.is_finite())
+                .map_or(split.default_size(), |n| (n as f32).round())
+        };
+        Splits {
+            left: read(Split::Left),
+            unstaged: read(Split::Unstaged),
+            message: read(Split::Message),
+        }
+    }
+
+    pub fn of(&self, split: Split) -> f32 {
+        match split {
+            Split::Left => self.left,
+            Split::Unstaged => self.unstaged,
+            Split::Message => self.message,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    /// Spec (`usePersistedState` initial values).
+    #[test]
+    fn each_split_starts_where_the_original_does() {
+        assert_eq!(Split::Left.key(), "commit.leftWidth");
+        assert_eq!(Split::Unstaged.key(), "commit.unstagedHeight");
+        assert_eq!(Split::Message.key(), "commit.messageHeight");
+        assert_eq!(
+            Splits::default(),
+            Splits {
+                left: 380.0,
+                unstaged: 260.0,
+                message: 210.0
+            }
+        );
+    }
+
+    /// Spec (`clamp`, `minFirst` / `minSecond` of the three `SplitContainer`s): the fixed pane keeps its minimum (200, 80, 140) and
+    /// leaves the other its own (360, 80, 120) and the splitter's 5.
+    #[test]
+    fn a_size_is_kept_between_the_minimums() {
+        // The body is 1080 wide and 640 high in the dialog.
+        assert_eq!(Split::Left.clamp(100.0, 1080.0), 200.0);
+        assert_eq!(Split::Left.clamp(900.0, 1080.0), 715.0);
+        assert_eq!(Split::Left.clamp(380.0, 1080.0), 380.0);
+        assert_eq!(Split::Unstaged.clamp(10.0, 640.0), 80.0);
+        assert_eq!(Split::Unstaged.clamp(600.0, 640.0), 555.0);
+        assert_eq!(Split::Message.clamp(50.0, 640.0), 140.0);
+        assert_eq!(Split::Message.clamp(600.0, 640.0), 515.0);
+        // A container too small for both minimums: the fixed pane's own minimum wins.
+        assert_eq!(Split::Left.clamp(300.0, 400.0), 200.0);
+    }
+
+    /// Spec (`handlePointerMove`: `pointer - splitterSize / 2`, or `total - pointer - splitterSize / 2` when the second pane is fixed,
+    /// then `Math.round(clamp(...))`).
+    #[test]
+    fn the_pointer_sets_the_size_the_way_the_original_does() {
+        assert_eq!(Split::Left.from_pointer(400.0, 1080.0), 398.0, "397.5 rounds up");
+        assert_eq!(Split::Unstaged.from_pointer(300.0, 640.0), 298.0, "297.5");
+        assert_eq!(Split::Message.from_pointer(400.0, 640.0), 238.0, "237.5");
+        assert_eq!(
+            Split::Message.from_pointer(500.0, 640.0),
+            140.0,
+            "137.5 is under the minimum"
+        );
+        assert_eq!(Split::Left.from_pointer(5.0, 1080.0), 200.0);
+        assert_eq!(Split::Left.from_pointer(1075.0, 1080.0), 715.0);
+    }
+
+    /// Spec (`getKeyboardDelta`): Right/Down move the splitter toward the end by 16: that grows the first pane and shrinks the second;
+    /// when the second pane is the fixed one (the message area) it shrinks.
+    #[test]
+    fn an_arrow_key_moves_the_splitter_by_sixteen() {
+        assert_eq!(Split::Left.after_key(true, 380.0, 1080.0), 396.0);
+        assert_eq!(Split::Left.after_key(false, 380.0, 1080.0), 364.0);
+        assert_eq!(Split::Unstaged.after_key(true, 260.0, 640.0), 276.0);
+        assert_eq!(
+            Split::Message.after_key(true, 210.0, 640.0),
+            194.0,
+            "down shrinks the bottom pane"
+        );
+        assert_eq!(Split::Message.after_key(false, 210.0, 640.0), 226.0);
+        assert_eq!(
+            Split::Left.after_key(false, 205.0, 1080.0),
+            200.0,
+            "never under the minimum"
+        );
+    }
+
+    /// A remembered size is a number, rounded; anything else is the default.
+    #[test]
+    fn remembered_sizes_are_read_and_junk_is_the_default() {
+        let stored =
+            json!({ "commit.leftWidth": 412.4, "commit.unstagedHeight": "tall", "commit.messageHeight": -5 });
+        let got = Splits::from_prefs(|k| stored.get(k));
+        assert_eq!(
+            got,
+            Splits {
+                left: 412.0,
+                unstaged: 260.0,
+                message: 210.0
+            }
+        );
+        let none = Splits::from_prefs(|_| None);
+        assert_eq!(none, Splits::default());
+    }
+}

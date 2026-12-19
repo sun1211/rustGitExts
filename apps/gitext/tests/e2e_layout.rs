@@ -5521,3 +5521,84 @@ fn ui_s15_23_the_row_menus_stage_reset_ignore_and_assume() {
     .unwrap();
     assert!(app.quit().unwrap());
 }
+
+/// UI-S15m: the Commit dialog's three splitters. A drag moves the line by the original's arithmetic (the pane is the pointer minus half
+/// the splitter's 5 px), the sizes keep the original's minimums, an arrow key on a focused splitter moves it 16 px, and what was set is
+/// still there after a restart.
+#[test]
+fn ui_s15_24_the_splitters_resize_the_dialog_and_remember_the_sizes() {
+    let data = temp_dir("layout-commit-splits").unwrap();
+    let (repo, _remote) = TempRepo::demo().unwrap();
+    let mut app = launch(&data);
+    open_commit_dialog(&mut app, &repo);
+    wait_for_commit_rows(&mut app, &["src", "app.ts", "notes.txt"]);
+    // The size now of what each split sets: the unstaged pane's width and height, and the message box's height.
+    let sizes = |app: &mut App| {
+        let nodes = app.inspect().unwrap().0;
+        let unstaged = rect_in(&nodes, "commit-unstaged");
+        let message = rect_in(&nodes, "commit-message");
+        (unstaged[2], unstaged[3], message[3])
+    };
+    // 1. The starting sizes (`commit.leftWidth` 380, `commit.unstagedHeight` 260, the message area's 210 with a 67 px box).
+    assert_eq!(sizes(&mut app), (380.0, 260.0, 67.0));
+    // 2. Left: a drag of 100 px puts the pane at the pointer minus 2.5 (the line's middle is at 380.5): 380.5 + 100 - 2.5 = 478.
+    app.drag_id("commit-split-left", 100.0, 0.0).unwrap();
+    assert_eq!(sizes(&mut app).0, 478.0);
+    // 3. The minimums: the left pane keeps 200, and the viewer column keeps its 360.
+    app.drag_id("commit-split-left", -1000.0, 0.0).unwrap();
+    assert_eq!(sizes(&mut app).0, 200.0);
+    app.drag_id("commit-split-left", 3000.0, 0.0).unwrap();
+    let nodes = app.inspect().unwrap().0;
+    let dialog = rect_in(&nodes, "commit-dialog");
+    let pane = rect_in(&nodes, "commit-unstaged");
+    let right = (dialog[0] + dialog[2]) - (pane[0] + pane[2] + 1.0);
+    assert!(
+        (360.0..=366.0).contains(&right),
+        "the viewer column is {right} wide"
+    );
+    app.drag_id("commit-split-left", -230.0, 0.0).unwrap();
+    // 4. Unstaged: the line is at y 260.5 of the column; +50 gives 260.5 + 50 - 2.5 = 308, and 80 is the least.
+    app.drag_id("commit-split-unstaged", 0.0, 50.0).unwrap();
+    assert_eq!(sizes(&mut app).1, 308.0);
+    app.drag_id("commit-split-unstaged", 0.0, -1000.0).unwrap();
+    assert_eq!(sizes(&mut app).1, 80.0);
+    // 5. Message: the line's middle is at 429.5 of the 640 px body; 100 up makes the area 640 - 329.5 - 2.5 = 308 high instead of 210: the
+    //    box gains 98 px. Dragged down as far as it goes, the area keeps its 140 and the box shrinks to its 60.
+    app.drag_id("commit-split-message", 0.0, -100.0).unwrap();
+    assert_eq!(sizes(&mut app).2, 67.0 + 98.0);
+    app.drag_id("commit-split-message", 0.0, 1000.0).unwrap();
+    assert_eq!(sizes(&mut app).2, 60.0);
+    // 6. The keyboard: the splitter is reached with Tab (`tabIndex={0}`; a press on it does not take the keyboard), then each arrow key
+    //    moves it 16 px (Right grows the left pane).
+    let before = sizes(&mut app).0;
+    let mut tabs = 0;
+    while !app
+        .inspect()
+        .unwrap()
+        .0
+        .iter()
+        .any(|n| n.id == "commit-split-left" && n.focused)
+    {
+        assert!(tabs < 60, "Tab never reached the splitter");
+        app.key("Tab", false, false, false).unwrap();
+        tabs += 1;
+    }
+    app.key("ArrowRight", false, false, false).unwrap();
+    assert_eq!(sizes(&mut app).0, before + 16.0);
+    app.key("ArrowLeft", false, false, false).unwrap();
+    app.key("ArrowLeft", false, false, false).unwrap();
+    assert_eq!(sizes(&mut app).0, before - 16.0);
+    // 7. Each split keeps what it was set to while the others are used: left 16 under where the keys started, unstaged at its least, the
+    //    message box at its least. A size not remembered when its splitter is let go would be back at the starting 260 / 67 by now.
+    let (width, height, box_height) = sizes(&mut app);
+    assert_eq!((width, height, box_height), (before - 16.0, 80.0, 60.0));
+    assert!(app.quit().unwrap());
+    // 8. Started again on the same data folder: the three sizes are as they were left.
+    let mut app = launch(&data);
+    open_demo(&mut app, &repo);
+    app.click_id("toolbar-commit").unwrap();
+    app.wait_for_id("commit-dialog").unwrap();
+    wait_for_commit_rows(&mut app, &["src", "app.ts", "notes.txt"]);
+    assert_eq!(sizes(&mut app), (width, height, box_height));
+    assert!(app.quit().unwrap());
+}

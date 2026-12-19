@@ -310,6 +310,13 @@ impl App {
         self.wait_settled()
     }
 
+    /// Drags the widget `id` by (`dx`, `dy`) points: press on its middle, move in steps, let go.
+    pub fn drag_id(&mut self, id: &str, dx: f64, dy: f64) -> Result<(), String> {
+        self.wait_for_id(id)?;
+        self.call("ui.dragId", json!({ "id": id, "dx": dx, "dy": dy }))?;
+        self.wait_settled()
+    }
+
     /// Presses a key chord with the Command key (the Mac's Cmd; `shift` too when asked).
     pub fn key_cmd(&mut self, key: &str, shift: bool) -> Result<(), String> {
         self.call("ui.key", json!({ "key": key, "cmd": true, "shift": shift }))?;

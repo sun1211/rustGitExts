@@ -46,6 +46,7 @@ use crate::file_grouping::{dense_key, menu_rows, mode_key, pref_of, Grouping};
 use crate::process_sheet::{self, SheetState};
 use crate::prompt_dialog::{Prompt, PromptState};
 use crate::push_dialog::{PushForm, PushInputs};
+use crate::splits::{Split, Splits};
 use crate::templates_dialog::TemplatesState;
 use crate::Intent;
 
@@ -54,12 +55,11 @@ const WIDTH: f32 = 1080.0;
 const HEIGHT: f32 = 720.0;
 /// The footer's strip.
 const STRIP_HEIGHT: f32 = 15.0;
-/// The left column and the unstaged list in it (`commit.leftWidth` and `commit.unstagedHeight` start at these).
-const LEFT_WIDTH: f32 = 380.0;
-const UNSTAGED_HEIGHT: f32 = 260.0;
+/// From the top of the unstaged pane to the top of the staged list: its height, the two rules and the staging strip (the strip's
+/// 8 px, 32 px buttons, ...; 300 at the default 260).
+const STAGED_GAP: f32 = 40.0;
 /// The staging strip between the lists: two rows of rule, then a 6 px padding and the 32 px buttons; the staged list starts under it.
 const STAGING_TOP: f32 = 8.0;
-const STAGED_TOP: f32 = 300.0;
 /// A list's rows, heading and summary.
 const ROW: f32 = 24.0;
 const HEADING_HEIGHT: f32 = 22.0;
@@ -76,10 +76,15 @@ const TWISTY: f32 = 12.0;
 const ROW_GAP: f32 = 6.0;
 const ROW_ICON: f32 = 14.0;
 const TWISTY_ICON: f32 = 10.0;
-/// The right column: the viewer's height, then two rules, then the message area.
-const VIEWER_HEIGHT: f32 = 428.0;
-/// The message box's height.
+/// The right column: the viewer, the rows of its bottom border and of the splitter, then the message area, which is
+/// `commit.messageHeight` high (210 at the start) and starts with its own top border: 428 + 2 + 210 is the body's 640.
+const RULES: f32 = 2.0;
+/// The message area's own top border, the first of its rows.
+const AREA_BORDER: f32 = 1.0;
+/// The message box's height at the starting message area; it takes what the area gains or loses (`.commit-message-box { flex: 1;
+/// min-height: 60px }`).
 const MESSAGE_HEIGHT: f32 = 67.0;
+const MESSAGE_BOX_MIN: f32 = 60.0;
 /// The viewer's empty hint: 13 px (the Diff tab's is 12; picture 020's sentence is 188 px wide, 6.8 % wider than at 12).
 const VIEWER_HINT_SIZE: f32 = 13.0;
 /// The headings' CSS letter spacing.
@@ -107,6 +112,15 @@ struct ListState {
     selected: BTreeSet<String>,
     /// How the list is grouped (remembered between runs, read from the preferences every frame).
     grouping: Grouping,
+}
+
+/// A split's size while the pointer holds the splitter, and after, until the preferences say the same.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Resize {
+    split: Split,
+    size: f32,
+    /// The pointer still holds the splitter.
+    held: bool,
 }
 
 /// The file whose diff the viewer shows.
@@ -168,6 +182,10 @@ pub struct CommitDialogState {
     sent: String,
     /// The Amend shortcut was pressed with an empty box: the last commit's message was asked for and its answer starts the amend.
     forcing: bool,
+    /// The sizes of the three splits as remembered (read from the preferences every frame).
+    splits: Splits,
+    /// A splitter being dragged, or just let go of and not yet remembered: its size shows meanwhile.
+    resize: Option<Resize>,
 }
 
 /// The three menus of the message area's row.
@@ -318,6 +336,13 @@ pub fn show(
         let prefs = view.slice::<UiPrefsState>();
         state.history = history_from_pref(prefs.and_then(|p| p.get(commit_messages::HISTORY_KEY)));
         state.templates = templates_from_pref(prefs.and_then(|p| p.get(commit_messages::TEMPLATES_KEY)));
+        // 0a4. The three splits' sizes; a dragged one shows its own until the preferences hold the same.
+        state.splits = Splits::from_prefs(|key| prefs.and_then(|p| p.get(key)));
+        if let Some(resize) = state.resize {
+            if !resize.held && state.splits.of(resize.split) == resize.size {
+                state.resize = None;
+            }
+        }
         // 0a3. Each list's grouping too (`<list>.groupBy`, `<list>.dense`).
         for (list, spec) in state.lists.iter_mut().zip([&UNSTAGED, &STAGED]) {
             list.grouping = Grouping::from_prefs(
@@ -1094,25 +1119,178 @@ fn draw_body(
     let body = ui.max_rect();
     // 1. The body is the content colour; its left column and the divider that ends it.
     ui.painter().rect_filled(body, 0.0, d.content);
-    let left = Rect::from_min_size(body.min, Vec2::new(LEFT_WIDTH, body.height()));
+    let sizes = current_sizes(state, body);
+    let left = Rect::from_min_size(body.min, Vec2::new(sizes.left, body.height()));
     let divider = Rect::from_min_size(left.right_top(), Vec2::new(1.0, body.height()));
     ui.painter().rect_filled(divider, 0.0, d.separator);
     // 2. The unstaged list, the two rules under it, the staging strip, the staged list.
-    let unstaged = Rect::from_min_size(left.min, Vec2::new(LEFT_WIDTH, UNSTAGED_HEIGHT));
+    let unstaged = Rect::from_min_size(left.min, Vec2::new(sizes.left, sizes.unstaged));
     draw_list(ui, &d, unstaged, &UNSTAGED, lists.unstaged, state, actions, 0);
-    for row in [UNSTAGED_HEIGHT, UNSTAGED_HEIGHT + 1.0] {
+    for row in [sizes.unstaged, sizes.unstaged + 1.0] {
         let rule = Rect::from_min_size(
             Pos2::new(left.min.x, left.min.y + row),
-            Vec2::new(LEFT_WIDTH, 1.0),
+            Vec2::new(sizes.left, 1.0),
         );
         ui.painter().rect_filled(rule, 0.0, d.separator);
     }
-    draw_staging(ui, &d, left, lists, state, actions);
-    let staged = Rect::from_min_max(Pos2::new(left.min.x, left.min.y + STAGED_TOP), left.max);
+    draw_staging(ui, &d, left, sizes.unstaged, lists, state, actions);
+    let staged = Rect::from_min_max(
+        Pos2::new(left.min.x, left.min.y + sizes.unstaged + STAGED_GAP),
+        left.max,
+    );
     draw_list(ui, &d, staged, &STAGED, lists.staged, state, actions, 1);
     // 3. The right column.
     let right = Rect::from_min_max(Pos2::new(divider.max.x, body.min.y), body.max);
-    draw_right(ui, &d, view, session, right, state, actions, out);
+    draw_right(ui, &d, view, session, right, sizes.message, state, actions, out);
+    // 4. The three splitters, over everything: the line between the panes with a grab area on both sides of it.
+    let viewer_bottom = right.min.y + right.height() - sizes.message - RULES;
+    let lines = [
+        (Split::Left, divider, body.min.x, body.width()),
+        (
+            Split::Unstaged,
+            Rect::from_min_size(
+                Pos2::new(left.min.x, left.min.y + sizes.unstaged),
+                Vec2::new(sizes.left, 1.0),
+            ),
+            body.min.y,
+            body.height(),
+        ),
+        (
+            Split::Message,
+            Rect::from_min_size(
+                Pos2::new(right.min.x, viewer_bottom + 1.0),
+                Vec2::new(right.width(), 1.0),
+            ),
+            body.min.y,
+            body.height(),
+        ),
+    ];
+    for (split, line, start, total) in lines {
+        let bar = Bar {
+            split,
+            line,
+            start,
+            total,
+        };
+        draw_splitter(ui, &d, state, out, &bar);
+    }
+}
+
+/// The three sizes as drawn: remembered (or being dragged), kept within the minimums of this window.
+fn current_sizes(state: &CommitDialogState, body: Rect) -> Splits {
+    let size = |split: Split, total: f32| {
+        let wanted = match state.resize {
+            Some(r) if r.split == split => r.size,
+            _ => state.splits.of(split),
+        };
+        split.clamp(wanted, total)
+    };
+    Splits {
+        left: size(Split::Left, body.width()),
+        unstaged: size(Split::Unstaged, body.height()),
+        message: size(Split::Message, body.height()),
+    }
+}
+
+/// Where a splitter is: the line between the panes, and the container it divides (where it starts along the splitter's axis, how long).
+#[derive(Clone, Copy)]
+struct Bar {
+    split: Split,
+    line: Rect,
+    start: f32,
+    total: f32,
+}
+
+/// A splitter (`.ui-splitter`): a 1 px line with a 4 px grab area on each side, accent while hovered, dragged or holding the keyboard,
+/// the pointer moves it (what is remembered is the size when it is let go), an arrow key moves it 16 px and is remembered at once.
+/// `start` is where the container starts along the splitter's axis and `total` its length.
+fn draw_splitter(ui: &mut Ui, d: &Design, state: &mut CommitDialogState, out: &mut Vec<Intent>, bar: &Bar) {
+    let Bar {
+        split,
+        line,
+        start,
+        total,
+    } = *bar;
+    // 1. A vertical line (the left column's) resizes sideways; the other two resize up and down.
+    let sideways = split == Split::Left;
+    let grab = if sideways {
+        line.expand2(Vec2::new(4.0, 0.0))
+    } else {
+        line.expand2(Vec2::new(0.0, 4.0))
+    };
+    let (test_id, cursor) = match split {
+        Split::Left => ("commit-split-left", egui::CursorIcon::ResizeHorizontal),
+        Split::Unstaged => ("commit-split-unstaged", egui::CursorIcon::ResizeVertical),
+        Split::Message => ("commit-split-message", egui::CursorIcon::ResizeVertical),
+    };
+    let response = ui.interact(grab, ui.id().with(test_id), Sense::click_and_drag());
+    tag(ui.ctx(), &response, Some(test_id));
+    // 2. The pointer: while it holds the splitter the size follows it.
+    if response.hovered() || response.dragged() {
+        ui.ctx().set_cursor_icon(cursor);
+    }
+    if let (true, Some(at)) = (response.dragged(), response.interact_pointer_pos()) {
+        let along = if sideways { at.x } else { at.y } - start;
+        state.resize = Some(Resize {
+            split,
+            size: split.from_pointer(along, total),
+            held: true,
+        });
+    }
+    if response.drag_stopped() {
+        if let Some(resize) = state.resize.as_mut().filter(|r| r.split == split) {
+            resize.held = false;
+            out.push(remember_split(split, resize.size));
+        }
+    }
+    // 3. The keyboard: an arrow key of the splitter's axis moves it by 16 px. egui moves the focus on an arrow key unless the focused
+    //    widget says it takes that axis, so the splitter takes its own.
+    if response.has_focus() {
+        ui.memory_mut(|m| {
+            m.set_focus_lock_filter(
+                response.id,
+                egui::EventFilter {
+                    horizontal_arrows: sideways,
+                    vertical_arrows: !sideways,
+                    ..Default::default()
+                },
+            );
+        });
+        let (toward_start, toward_end) = if sideways {
+            (egui::Key::ArrowLeft, egui::Key::ArrowRight)
+        } else {
+            (egui::Key::ArrowUp, egui::Key::ArrowDown)
+        };
+        for (key, end) in [(toward_start, false), (toward_end, true)] {
+            if ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, key)) {
+                let now = state
+                    .resize
+                    .filter(|r| r.split == split)
+                    .map_or(state.splits.of(split), |r| r.size);
+                let size = split.after_key(end, split.clamp(now, total), total);
+                state.resize = Some(Resize {
+                    split,
+                    size,
+                    held: false,
+                });
+                out.push(remember_split(split, size));
+            }
+        }
+    }
+    // 4. The line is already there in the separator colour (the panes drew it; the colour is translucent, so it is not drawn twice);
+    //    the accent goes over it while the splitter is the one in use.
+    if response.hovered() || response.dragged() || response.has_focus() {
+        ui.painter().rect_filled(line, 0.0, d.accent);
+    }
+}
+
+/// Remembers a split's size (`uiPrefs.set`).
+fn remember_split(split: Split, size: f32) -> Intent {
+    Intent::Run {
+        id: "uiPrefs.set".to_owned(),
+        params: serde_json::json!({ "key": split.key(), "value": size }),
+        repo: None,
+    }
 }
 
 /// What differs between the two lists.
@@ -1526,11 +1704,12 @@ fn draw_staging(
     ui: &mut Ui,
     d: &Design,
     left: Rect,
+    unstaged_height: f32,
     lists: &Lists<'_>,
     state: &CommitDialogState,
     actions: &mut Vec<Action>,
 ) {
-    let top = left.min.y + UNSTAGED_HEIGHT + STAGING_TOP;
+    let top = left.min.y + unstaged_height + STAGING_TOP;
     let mut x = left.min.x + 8.0;
     // 1. Each button: its test id, icon, label and the action it is.
     let stage_all = Action::Stage(lists.unstaged.iter().map(|i| i.name.clone()).collect());
@@ -1575,22 +1754,24 @@ fn draw_right(
     view: &ReadView<'_>,
     session: SessionId,
     right: Rect,
+    message_height: f32,
     state: &mut CommitDialogState,
     actions: &mut Vec<Action>,
     out: &mut Vec<Intent>,
 ) {
-    // 1. The viewer: the Diff tab's toolbar over the hint or the patch.
-    let viewer = Rect::from_min_size(right.min, Vec2::new(right.width(), VIEWER_HEIGHT));
+    // 1. The viewer: the Diff tab's toolbar over the hint or the patch; the message area keeps `message_height` under the rules.
+    let viewer_height = right.height() - RULES - message_height;
+    let viewer = Rect::from_min_size(right.min, Vec2::new(right.width(), viewer_height));
     draw_viewer(ui, d, view, session, viewer, state, out);
     // 2. The message area on the window colour, from the second rule's row on: `--separator` is translucent, so the same token reads
     //    (230,234,238) over the viewer's white (two rows: the viewer's bottom border and a row of the gap) and (226,230,235) over the
     //    window colour (the message area's own top border, picture 020 rows 494 to 496).
     let area = Rect::from_min_max(
-        Pos2::new(right.min.x, right.min.y + VIEWER_HEIGHT + 2.0),
+        Pos2::new(right.min.x, right.min.y + viewer_height + 2.0),
         right.max,
     );
     ui.painter().rect_filled(area, 0.0, d.window);
-    for row in [VIEWER_HEIGHT, VIEWER_HEIGHT + 1.0, VIEWER_HEIGHT + 2.0] {
+    for row in [viewer_height, viewer_height + 1.0, viewer_height + 2.0] {
         let rule = Rect::from_min_size(
             Pos2::new(right.min.x, right.min.y + row),
             Vec2::new(right.width(), 1.0),
@@ -1598,7 +1779,7 @@ fn draw_right(
         ui.painter().rect_filled(rule, 0.0, d.separator);
     }
     let content = Rect::from_min_max(
-        Pos2::new(right.min.x, right.min.y + VIEWER_HEIGHT + 3.0),
+        Pos2::new(right.min.x, right.min.y + viewer_height + 3.0),
         right.max,
     );
     draw_message_area(ui, d, content, state, actions);
@@ -1730,7 +1911,12 @@ fn draw_message_area(
     // 2. The box: 665 x 67, a mono font, 8 px / 10 px padding, 8 px corners.
     let boxed = Rect::from_min_size(
         Pos2::new(left, menus_top + 32.0 + 6.0),
-        Vec2::new(area.width() - 32.0, MESSAGE_HEIGHT),
+        Vec2::new(
+            area.width() - 32.0,
+            // The box takes what the area (with its border) gains or loses against its starting 210 px, down to 60.
+            (MESSAGE_HEIGHT + area.height() + AREA_BORDER - Split::Message.default_size())
+                .max(MESSAGE_BOX_MIN),
+        ),
     );
     draw_message_box(ui, d, boxed, state);
     // 3. The Amend row, 8 px under the box, wraps like the original's flex row (`.commit-buttons`): the Amend checkbox, its extras (only

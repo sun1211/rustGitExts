@@ -83,6 +83,8 @@ pub struct Pump {
     rx: Receiver<Request>,
     nodes: Vec<UiNode>,
     queued: Vec<Event>,
+    /// Input played one step per frame (a drag needs the pointer to move across frames before egui calls it a drag).
+    script: VecDeque<Vec<Event>>,
     frame: u64,
     quiet_frames: u32,
     fake_folders: VecDeque<String>,
@@ -107,6 +109,7 @@ impl Pump {
             rx,
             nodes: Vec::new(),
             queued: Vec::new(),
+            script: VecDeque::new(),
             frame: 0,
             quiet_frames: 0,
             fake_folders: VecDeque::new(),
@@ -118,7 +121,12 @@ impl Pump {
 
     /// Events to inject into the next frame's input (called from `raw_input_hook`).
     pub fn take_events(&mut self) -> Vec<Event> {
-        std::mem::take(&mut self.queued)
+        let mut events = std::mem::take(&mut self.queued);
+        // One step of a scripted gesture per frame.
+        if let Some(step) = self.script.pop_front() {
+            events.extend(step);
+        }
+        events
     }
 
     /// Next answer the fake folder picker gives.
@@ -154,7 +162,7 @@ impl Pump {
         }
         // 3. Answer every call that arrived; read-only calls (polling) do not count as activity, otherwise a
         //    client polling faster than two frames could never see the app settle on a vsync-paced display.
-        let mut busy = !self.queued.is_empty() || !self.screenshots.is_empty();
+        let mut busy = !self.queued.is_empty() || !self.script.is_empty() || !self.screenshots.is_empty();
         while let Ok(request) = self.rx.try_recv() {
             busy |= !READ_ONLY_METHODS.contains(&request.method.as_str());
             self.handle(ctx, shell, request);
@@ -172,7 +180,10 @@ impl Pump {
     }
 
     fn settled(&self, shell: &ShellApp) -> bool {
-        self.quiet_frames >= 2 && self.queued.is_empty() && shell.kernel.pending_jobs() == 0
+        self.quiet_frames >= 2
+            && self.queued.is_empty()
+            && self.script.is_empty()
+            && shell.kernel.pending_jobs() == 0
     }
 
     /// Centre of the widget `id`; with `label`, the first one carrying exactly that label (lists repeat ids).
@@ -203,6 +214,23 @@ impl Pump {
                 });
             }
         }
+    }
+
+    /// Presses at `from`, moves to `to` in four steps and lets go there: one step per frame.
+    fn queue_drag(&mut self, from: Pos2, to: Pos2) {
+        let button = |pos: Pos2, pressed: bool| Event::PointerButton {
+            pos,
+            button: PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        self.queued.push(Event::PointerMoved(from));
+        self.script.push_back(vec![button(from, true)]);
+        for step in 1..=4 {
+            let at = from + (to - from) * (step as f32 / 4.0);
+            self.script.push_back(vec![Event::PointerMoved(at)]);
+        }
+        self.script.push_back(vec![button(to, false)]);
     }
 
     fn handle(&mut self, ctx: &Context, shell: &mut ShellApp, request: Request) {
@@ -248,6 +276,14 @@ impl Pump {
                         _ => (PointerButton::Primary, 1),
                     };
                     self.queue_clicks(pos, button, count);
+                    Ok(json!(true))
+                }),
+            "ui.dragId" => str_param("id")
+                .ok_or_else(|| "missing id".to_owned())
+                .and_then(|id| {
+                    let from = self.center_of(&id, None)?;
+                    let delta = |name: &str| params.get(name).and_then(Value::as_f64).unwrap_or(0.0) as f32;
+                    self.queue_drag(from, from + egui::vec2(delta("dx"), delta("dy")));
                     Ok(json!(true))
                 }),
             "ui.text" => str_param("text")
