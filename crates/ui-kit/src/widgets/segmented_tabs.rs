@@ -99,20 +99,22 @@ pub fn segmented_tabs(
 ) -> (Option<usize>, Rect) {
     let widths = tab_widths(ui, tabs);
     let track = track_rect(pane_min, &widths);
-    (paint_group(ui, track, &widths, tabs, selected), track)
+    (paint_group(ui, track, &widths, tabs, selected, 0.0), track)
 }
 
 /// Draws a segmented group with its track's top-left corner at `min` (no pane margin); returns the index clicked, if any, and
-/// the track. A tab whose `icon` is empty has no glyph.
+/// the track. A tab whose `icon` is empty has no glyph. `label_dy` moves every title (a toolbar's strip sits its text a pixel apart from
+/// the pane strip's: the Commit dialog's viewer toolbar, picture 020).
 pub fn segmented_group(
     ui: &mut Ui,
     min: Pos2,
     tabs: &[SegTab<'_>],
     selected: usize,
+    label_dy: f32,
 ) -> (Option<usize>, Rect) {
     let widths = tab_widths(ui, tabs);
     let track = group_track(min, &widths);
-    (paint_group(ui, track, &widths, tabs, selected), track)
+    (paint_group(ui, track, &widths, tabs, selected, label_dy), track)
 }
 
 /// Each tab's width from its title and whether it has a glyph.
@@ -129,6 +131,7 @@ fn paint_group(
     widths: &[f32],
     tabs: &[SegTab<'_>],
     selected: usize,
+    label_dy: f32,
 ) -> Option<usize> {
     let d = Design::of(ui.visuals().dark_mode);
     ui.painter().rect_filled(track, TRACK_RADIUS, d.label_4);
@@ -156,7 +159,7 @@ fn paint_group(
             text_x += TAB_ICON + TAB_ICON_GAP;
         }
         ui.painter().text(
-            Pos2::new(text_x, rect.center().y),
+            Pos2::new(text_x, rect.center().y + label_dy),
             Align2::LEFT_CENTER,
             tab.title,
             FontId::new(TAB_FONT, weight_family(500)),

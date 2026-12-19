@@ -195,6 +195,8 @@ pub struct ToolbarState {
     pub push: crate::push_dialog::PushState,
     /// The Settings dialog the gear opens (UI-S14).
     pub settings: crate::settings_dialog::SettingsDialogState,
+    /// The Commit dialog the Commit button opens (UI-S15).
+    pub commit_dialog: crate::commit_dialog::CommitDialogState,
     /// Set when Refresh was pressed; the window takes it and tells the grid to jump back to HEAD once the reload arrives.
     pub refresh_pressed: bool,
     /// The search field has the focus, or one of the toggles inside it has (`:focus-within`): its border and ring show.
@@ -366,6 +368,15 @@ pub fn native_toolbar(
             );
             continue;
         }
+        // Commit opens its dialog and asks the core for the author the strip shows; no command of the button itself runs.
+        if id == "toolbar-commit" {
+            crate::commit_dialog::open(
+                &mut state.commit_dialog,
+                gx_feature_workspace::current_path(view).as_deref(),
+                out,
+            );
+            continue;
+        }
         // Refresh also jumps back to HEAD when its reload arrives; the window passes that on to the grid.
         if id == "toolbar-refresh" {
             state.refresh_pressed = true;
@@ -401,7 +412,9 @@ pub fn native_toolbar(
     crate::push_dialog::show(ui.ctx(), view, session, &mut state.push, &mut state.sheet, out);
     // 8. The Settings dialog.
     crate::settings_dialog::show(ui.ctx(), view, &mut state.settings);
-    // 9. The process sheet, over everything (its scrim dims the window and takes the presses).
+    // 9. The Commit dialog.
+    crate::commit_dialog::show(ui.ctx(), view, session, &mut state.commit_dialog, out);
+    // 10. The process sheet, over everything (its scrim dims the window and takes the presses).
     crate::process_sheet::show(ui.ctx(), view, session, &mut state.sheet, out);
 }
 

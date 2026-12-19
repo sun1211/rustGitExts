@@ -1,0 +1,1181 @@
+//! The Commit dialog (reference states 020 and 029; spec: `commit-dialog.tsx`, `file-status-list.tsx`, `file-viewer.tsx`, `styles.css`
+//! `.commit-*`, `mac.css` `.commit-*` / `.file-status-*` / `.ui-tree-row`; numbers from `020-toolbar-toolbar-commit.layout.json`).
+//!
+//! A panel of the kit (1080 x 720, a 15 px status strip as its footer) with two file lists on the left, the file viewer and the
+//! message area on the right. The lists are the status snapshot of the open repository; Stage and Unstage and the Commit button run
+//! core commands.
+
+use std::collections::BTreeSet;
+
+use egui::{Color32, Context, CornerRadius, FontId, Pos2, Rect, Sense, Stroke, Ui, UiBuilder, Vec2};
+use gx_feature_files::{FilesState, Output, Request};
+use gx_feature_settings::{ConfigView, SettingsState};
+use gx_feature_status::StatusState;
+use gx_kernel::{ReadView, SessionId};
+use gx_ui_kit::fonts::{designed_width, weight_family};
+use gx_ui_kit::theme::design::Design;
+use gx_ui_kit::widgets::a11y::{name, tag, tag_in};
+use gx_ui_kit::widgets::form::choice;
+use gx_ui_kit::widgets::native::{
+    button_auto_width, native_button_at, paint_icon_at, NativeButton, Tone, DIALOG_LABEL_DY, TEXT_NUDGE_Y,
+};
+use gx_ui_kit::widgets::panel::{show_panel_with_footer, PanelSpec};
+
+use crate::commit_model::{
+    caret_position, commit_problem, counter, heading, patch_summary, path_tree, split, summary, Item, Row,
+};
+use crate::diff_model::FileStatus;
+use crate::diff_tab::{
+    list_head, patch_view, pill_letter, put, viewer_toolbar, DiffState, HINT_SIZE, TOOLBAR_HEIGHT,
+};
+use crate::Intent;
+
+/// The panel's size.
+const WIDTH: f32 = 1080.0;
+const HEIGHT: f32 = 720.0;
+/// The footer's strip.
+const STRIP_HEIGHT: f32 = 15.0;
+/// The left column and the unstaged list in it (`commit.leftWidth` and `commit.unstagedHeight` start at these).
+const LEFT_WIDTH: f32 = 380.0;
+const UNSTAGED_HEIGHT: f32 = 260.0;
+/// The staging strip between the lists: two rows of rule, then a 6 px padding and the 32 px buttons; the staged list starts under it.
+const STAGING_TOP: f32 = 8.0;
+const STAGED_TOP: f32 = 300.0;
+/// A list's rows, heading and summary.
+const ROW: f32 = 24.0;
+const HEADING_HEIGHT: f32 = 22.0;
+const SUMMARY_HEIGHT: f32 = 36.0;
+/// The tree ends one pixel above the space it is given (its dump rectangles are 131 and 247 high in 132 and 248).
+const TREE_TRIM: f32 = 1.0;
+/// A row's text.
+const ROW_FONT: f32 = 12.5;
+const ROW_RADIUS: u8 = 5;
+const ROW_PAD_X: f32 = 8.0;
+const ROW_INDENT: f32 = 16.0;
+const ROW_LEAD: f32 = 4.0;
+const TWISTY: f32 = 12.0;
+const ROW_GAP: f32 = 6.0;
+const ROW_ICON: f32 = 14.0;
+const TWISTY_ICON: f32 = 10.0;
+/// The right column: the viewer's height, then two rules, then the message area.
+const VIEWER_HEIGHT: f32 = 428.0;
+/// The message box's height.
+const MESSAGE_HEIGHT: f32 = 67.0;
+/// The viewer's empty hint: 13 px (the Diff tab's is 12; picture 020's sentence is 188 px wide, 6.8 % wider than at 12).
+const VIEWER_HINT_SIZE: f32 = 13.0;
+/// The headings' CSS letter spacing.
+const HEADING_SPACING: f32 = 0.4;
+/// The viewer toolbar's top padding in the dialog (the Diff tab's is 8: the dialog's viewer starts one pixel under its rule, picture 020).
+const DIALOG_TOOLBAR_PAD: f32 = 7.0;
+/// The Amend checkbox's box.
+const AMEND_BOX: f32 = 15.0;
+/// The gap inside a toolstrip button (icon, label, chevron).
+const TOOLSTRIP_GAP: f32 = 6.0;
+/// The room a toolstrip dropdown's caret takes.
+const TOOLSTRIP_CARET: f32 = 11.0;
+/// The status strip's text.
+const STRIP_FONT: f32 = 11.0;
+const STRIP_GAP: f32 = 16.0;
+
+/// One list's UI state.
+#[derive(Clone, Debug, Default)]
+struct ListState {
+    /// What the filter field holds.
+    filter: String,
+    /// The folders folded away, by id.
+    collapsed: BTreeSet<String>,
+    /// The selected rows, by key.
+    selected: BTreeSet<String>,
+}
+
+/// The file whose diff the viewer shows.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Viewed {
+    name: String,
+    staged: bool,
+    untracked: bool,
+}
+
+/// UI-only state of the Commit dialog.
+#[derive(Clone, Debug, Default)]
+pub struct CommitDialogState {
+    pub open: bool,
+    /// The unstaged list (0) and the staged one (1).
+    lists: [ListState; 2],
+    /// The commit message.
+    pub message: String,
+    /// What the last Stage, Unstage or Commit said went wrong, for the strip.
+    pub error: Option<String>,
+    /// The file in the viewer and the viewer's own options (context lines, unified or split).
+    viewed: Option<Viewed>,
+    viewer: DiffState,
+    /// The first list's filter takes the keyboard when the dialog opens.
+    focus_filter: bool,
+    /// The message caret as `(line, column)`.
+    cursor: (usize, usize),
+    /// Which file diff was asked for last, so each is asked for once.
+    diff_asked: Option<String>,
+}
+
+/// What a frame of the dialog asks for.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Action {
+    /// Move these paths into the index.
+    Stage(Vec<String>),
+    /// Move these paths out of the index.
+    Unstage(Vec<String>),
+    /// Create the commit.
+    Commit,
+}
+
+/// Opens the dialog: everything starts empty, the first filter has the keyboard, and the merged config is asked for (the strip shows
+/// the author from it).
+pub fn open(state: &mut CommitDialogState, repo_path: Option<&str>, out: &mut Vec<Intent>) {
+    *state = CommitDialogState {
+        open: true,
+        focus_filter: true,
+        cursor: (1, 1),
+        ..CommitDialogState::default()
+    };
+    let mut params = serde_json::json!({ "scope": "effective" });
+    if let Some(path) = repo_path {
+        params["repoPath"] = serde_json::json!(path);
+    }
+    out.push(Intent::run("settings.loadConfig", params));
+}
+
+/// The author the strip shows: the identity git would commit with (`readIdentity`, the last value of a key wins).
+pub fn author_text(config: &ConfigView) -> String {
+    // 1. Only the merged view says who git would commit as.
+    let arrived = config.scope.as_deref() == Some("effective");
+    let value = |key: &str| -> String {
+        if !arrived {
+            return String::new();
+        }
+        config
+            .entries
+            .iter()
+            .rev()
+            .find(|e| e.key == key)
+            .map(|e| e.value.clone())
+            .unwrap_or_default()
+    };
+    format!("{} <{}>", value("user.name"), value("user.email"))
+}
+
+/// What the strip in the footer shows.
+struct StripInfo {
+    error: String,
+    author: String,
+    branch: String,
+    staged: usize,
+    cursor: (usize, usize),
+}
+
+/// What one frame needs from the repository.
+struct Lists<'a> {
+    unstaged: &'a [Item],
+    staged: &'a [Item],
+}
+
+/// Draws the dialog when it is open and applies what the user did.
+pub fn show(
+    ctx: &Context,
+    view: &ReadView<'_>,
+    session: SessionId,
+    state: &mut CommitDialogState,
+    out: &mut Vec<Intent>,
+) {
+    if !state.open {
+        return;
+    }
+    // 1. What the repository has: the status split in two lists, the branch and the author.
+    let status = view.session::<StatusState>(session);
+    let files = status
+        .and_then(|s| s.snapshot())
+        .map(|s| s.files.clone())
+        .unwrap_or_default();
+    let (unstaged, staged) = split(&files);
+    let branch = status
+        .and_then(|s| s.branch().map(str::to_owned))
+        .unwrap_or_else(|| "(detached)".to_owned());
+    let config = view
+        .slice::<SettingsState>()
+        .map(|s| s.config().clone())
+        .unwrap_or_default();
+    // 2. A file that left a list (staged, committed, discarded) is no longer selected there.
+    forget_gone(&mut state.lists[0], &unstaged);
+    forget_gone(&mut state.lists[1], &staged);
+    let strip = StripInfo {
+        error: state.error.clone().unwrap_or_default(),
+        author: author_text(&config),
+        branch,
+        staged: staged.len(),
+        cursor: state.cursor,
+    };
+    // 3. The panel: the body draws the lists, the viewer and the message area, the footer the strip.
+    let spec = PanelSpec {
+        test_id: "commit-dialog",
+        title: "Commit",
+        icon: "check",
+        width: WIDTH,
+        height: HEIGHT,
+        buttons: &[],
+        keys: false,
+        plain_body: true,
+        footer_strip: Some(STRIP_HEIGHT),
+    };
+    let lists = Lists {
+        unstaged: &unstaged,
+        staged: &staged,
+    };
+    let mut actions: Vec<Action> = Vec::new();
+    let outcome = show_panel_with_footer(
+        ctx,
+        &spec,
+        |ui| draw_body(ui, view, session, state, &lists, &mut actions, out),
+        |ui, rect| draw_strip(ui, rect, &strip),
+    );
+    // 4. Escape and the close control close it; Enter belongs to the message box.
+    let escape = ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape));
+    if outcome.close || escape {
+        state.open = false;
+    }
+    // 5. What was asked: each action becomes its command.
+    for action in actions {
+        apply(action, session, state, staged.len(), out);
+    }
+}
+
+/// Drops the selected keys that are not in `items` any more.
+fn forget_gone(list: &mut ListState, items: &[Item]) {
+    list.selected.retain(|key| items.iter().any(|i| &i.key == key));
+}
+
+/// Turns one action into the core command it is; a refusal the dialog can see itself goes to the strip.
+fn apply(
+    action: Action,
+    session: SessionId,
+    state: &mut CommitDialogState,
+    staged_count: usize,
+    out: &mut Vec<Intent>,
+) {
+    let on_repo = |id: &str, params: serde_json::Value| Intent::Run {
+        id: id.to_owned(),
+        params,
+        repo: Some(session.0),
+    };
+    match action {
+        // 1. Stage and Unstage send the paths; nothing to send is nothing to do.
+        Action::Stage(paths) => push_paths(
+            out,
+            on_repo("commit.stageFiles", serde_json::json!({ "paths": paths })),
+            &paths,
+        ),
+        Action::Unstage(paths) => push_paths(
+            out,
+            on_repo("commit.unstageFiles", serde_json::json!({ "paths": paths })),
+            &paths,
+        ),
+        // 2. Commit: a problem the dialog knows is said in the strip, otherwise the message is committed and the box empties.
+        Action::Commit => {
+            state.error = commit_problem(&state.message, staged_count).map(str::to_owned);
+            if state.error.is_none() {
+                out.push(on_repo(
+                    "commit.create",
+                    serde_json::json!({ "message": state.message }),
+                ));
+                state.message.clear();
+            }
+        }
+    }
+}
+
+/// Pushes `intent` unless there are no `paths`.
+fn push_paths(out: &mut Vec<Intent>, intent: Intent, paths: &[String]) {
+    if !paths.is_empty() {
+        out.push(intent);
+    }
+}
+
+/// The body: the two lists with the staging strip between them on the left, the viewer and the message area on the right.
+fn draw_body(
+    ui: &mut Ui,
+    view: &ReadView<'_>,
+    session: SessionId,
+    state: &mut CommitDialogState,
+    lists: &Lists<'_>,
+    actions: &mut Vec<Action>,
+    out: &mut Vec<Intent>,
+) {
+    let d = Design::of(ui.visuals().dark_mode);
+    let body = ui.max_rect();
+    // 1. The body is the content colour; its left column and the divider that ends it.
+    ui.painter().rect_filled(body, 0.0, d.content);
+    let left = Rect::from_min_size(body.min, Vec2::new(LEFT_WIDTH, body.height()));
+    let divider = Rect::from_min_size(left.right_top(), Vec2::new(1.0, body.height()));
+    ui.painter().rect_filled(divider, 0.0, d.separator);
+    // 2. The unstaged list, the two rules under it, the staging strip, the staged list.
+    let unstaged = Rect::from_min_size(left.min, Vec2::new(LEFT_WIDTH, UNSTAGED_HEIGHT));
+    draw_list(ui, &d, unstaged, &UNSTAGED, lists.unstaged, state, actions, 0);
+    for row in [UNSTAGED_HEIGHT, UNSTAGED_HEIGHT + 1.0] {
+        let rule = Rect::from_min_size(
+            Pos2::new(left.min.x, left.min.y + row),
+            Vec2::new(LEFT_WIDTH, 1.0),
+        );
+        ui.painter().rect_filled(rule, 0.0, d.separator);
+    }
+    draw_staging(ui, &d, left, lists, state, actions);
+    let staged = Rect::from_min_max(Pos2::new(left.min.x, left.min.y + STAGED_TOP), left.max);
+    draw_list(ui, &d, staged, &STAGED, lists.staged, state, actions, 1);
+    // 3. The right column.
+    let right = Rect::from_min_max(Pos2::new(divider.max.x, body.min.y), body.max);
+    draw_right(ui, &d, view, session, right, state, actions, out);
+}
+
+/// What differs between the two lists.
+struct ListSpec {
+    test_id: &'static str,
+    tree_id: &'static str,
+    filter_id: &'static str,
+    salt: &'static str,
+    title: &'static str,
+    empty: &'static str,
+    /// The unstaged list ends in "N files changed".
+    summary: bool,
+}
+
+const UNSTAGED: ListSpec = ListSpec {
+    test_id: "commit-unstaged",
+    tree_id: "commit-unstaged-tree",
+    filter_id: "commit-unstaged-filter",
+    salt: "commit-unstaged-filter",
+    title: "Unstaged changes",
+    empty: "No unstaged changes.",
+    summary: true,
+};
+
+const STAGED: ListSpec = ListSpec {
+    test_id: "commit-staged",
+    tree_id: "commit-staged-tree",
+    filter_id: "commit-staged-filter",
+    salt: "commit-staged-filter",
+    title: "Staged changes",
+    empty: "No staged changes.",
+    summary: false,
+};
+
+/// One file list: the group-by button and the filter, the heading, the tree of rows (or the empty sentence) and the summary.
+#[allow(clippy::too_many_arguments)]
+fn draw_list(
+    ui: &mut Ui,
+    d: &Design,
+    rect: Rect,
+    spec: &ListSpec,
+    items: &[Item],
+    state: &mut CommitDialogState,
+    actions: &mut Vec<Action>,
+    which: usize,
+) {
+    let node = ui.interact(rect, ui.id().with(spec.test_id), Sense::hover());
+    tag(ui.ctx(), &node, Some(spec.test_id));
+    // 1. The head: the group-by button and the filter field; the first list's field has the keyboard on opening.
+    let list_state = &mut state.lists[which];
+    let first_open = which == 0 && state.focus_filter;
+    let filter_bottom = list_head(
+        ui,
+        rect,
+        &mut list_state.filter,
+        spec.salt,
+        spec.filter_id,
+        first_open,
+    );
+    if first_open {
+        state.focus_filter = false;
+    }
+    // 2. The heading: the title with its count, in small capitals, 8 px under the field.
+    let heading_top = filter_bottom + 8.0;
+    draw_heading(ui, d, rect, heading_top, spec.title, items.len());
+    // 3. The tree and, under it, the summary.
+    let summary_height = if spec.summary && !items.is_empty() {
+        SUMMARY_HEIGHT
+    } else {
+        0.0
+    };
+    let tree_top = heading_top + HEADING_HEIGHT;
+    let tree = Rect::from_min_max(
+        Pos2::new(rect.min.x, tree_top),
+        Pos2::new(rect.max.x, rect.max.y - summary_height - TREE_TRIM),
+    );
+    let tree_node = ui.interact(tree, ui.id().with(spec.tree_id), Sense::hover());
+    tag(ui.ctx(), &tree_node, Some(spec.tree_id));
+    let rows = path_tree(items, &state.lists[which].filter, &state.lists[which].collapsed);
+    if rows.is_empty() {
+        draw_empty(ui, d, tree, spec.empty);
+    } else {
+        draw_rows(ui, d, tree, &rows, state, actions, which);
+    }
+    if let (true, Some(text)) = (spec.summary, summary(items.len())) {
+        draw_summary(ui, d, rect, &text);
+    }
+}
+
+/// The heading: 11 px, weight 600, 0.4 px between letters, the title in `label-3` and its count in `label-2`. egui draws the 11 px at
+/// its 10.7 px step (2.4 % small), so the letters get the missing width as extra spacing and the text spans what the design spans.
+fn draw_heading(ui: &mut Ui, d: &Design, list: Rect, top: f32, title: &str, count: usize) {
+    let text = heading(title, count);
+    let font = FontId::new(11.0, weight_family(600));
+    let job = |spacing: f32| {
+        egui::text::LayoutJob::single_section(
+            text.clone(),
+            egui::text::TextFormat {
+                font_id: font.clone(),
+                color: d.label_3,
+                extra_letter_spacing: spacing,
+                ..Default::default()
+            },
+        )
+    };
+    // 1. The width at the CSS spacing, and the width the design spans: the first scaled by size over drawn size.
+    let plain = ui.painter().layout_job(job(HEADING_SPACING)).size().x;
+    let designed = designed_width(plain, 11.0, ui.ctx().pixels_per_point());
+    // 2. The shortfall is shared by the gaps between the letters.
+    let gaps = text.chars().count().saturating_sub(1).max(1) as f32;
+    let galley = ui
+        .painter()
+        .layout_job(job(HEADING_SPACING + (designed - plain) / gaps));
+    let at = Pos2::new(
+        list.min.x + 14.0,
+        top + HEADING_HEIGHT / 2.0 - galley.size().y / 2.0,
+    );
+    ui.painter().galley(at, galley, d.label_3);
+}
+
+/// "No staged changes.": 12 px in `label-2`, 18 px in from the tree's edge and from its top (an 8 px padding and the sentence's 10).
+fn draw_empty(ui: &mut Ui, d: &Design, tree: Rect, text: &str) {
+    put(
+        ui,
+        tree.min.x + 18.0,
+        tree.min.y + 18.0 + TEXT_NUDGE_Y,
+        text,
+        FontId::new(HINT_SIZE, weight_family(400)),
+        d.label_2,
+    );
+}
+
+/// "2 files changed": 11 px in `label-2`, under a 1 px rule at the list's foot.
+fn draw_summary(ui: &mut Ui, d: &Design, list: Rect, text: &str) {
+    let top = list.max.y - SUMMARY_HEIGHT;
+    let node_rect = Rect::from_min_max(Pos2::new(list.min.x, top), list.max);
+    let node = ui.interact(node_rect, ui.id().with("file-status-summary"), Sense::hover());
+    tag(ui.ctx(), &node, Some("file-status-summary"));
+    // 1. The rule is the summary's own top border.
+    ui.painter().rect_filled(
+        Rect::from_min_size(node_rect.min, Vec2::new(node_rect.width(), 1.0)),
+        0.0,
+        d.separator,
+    );
+    // 2. The text: 14 px in, 10 px padding under the rule.
+    put(
+        ui,
+        node_rect.min.x + 14.0,
+        node_rect.min.y + 1.0 + 10.0 + 7.0,
+        text,
+        FontId::new(11.0, weight_family(400)),
+        d.label_2,
+    );
+}
+
+/// The rows of a tree from its top; the area scrolls when there are more than fit.
+fn draw_rows(
+    ui: &mut Ui,
+    d: &Design,
+    tree: Rect,
+    rows: &[Row],
+    state: &mut CommitDialogState,
+    actions: &mut Vec<Action>,
+    which: usize,
+) {
+    let mut inner = ui.new_child(UiBuilder::new().id_salt(("commit-rows", which)).max_rect(tree));
+    inner.set_clip_rect(tree.intersect(ui.clip_rect()));
+    inner.spacing_mut().item_spacing.y = 0.0;
+    egui::ScrollArea::vertical()
+        .id_salt(("commit-rows-scroll", which))
+        .auto_shrink([false, false])
+        .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
+        .show_rows(&mut inner, ROW, rows.len(), |ui, range| {
+            for position in range {
+                draw_row(ui, d, tree, &rows[position], state, actions, which);
+            }
+        });
+}
+
+/// One row: the selection or hover fill, the twisty (a folder's) or its empty column, the icon, the name, the status pill.
+fn draw_row(
+    ui: &mut Ui,
+    d: &Design,
+    tree: Rect,
+    row: &Row,
+    state: &mut CommitDialogState,
+    actions: &mut Vec<Action>,
+    which: usize,
+) {
+    let (rect, response) = ui.allocate_exact_size(Vec2::new(tree.width(), ROW), Sense::click());
+    let inset = Rect::from_min_max(
+        Pos2::new(rect.min.x + ROW_PAD_X, rect.min.y),
+        Pos2::new(rect.max.x - ROW_PAD_X, rect.max.y),
+    );
+    let (depth, label, key, status, expanded) = parts(row);
+    let selected = key.is_some_and(|k| state.lists[which].selected.contains(k));
+    // 1. The fill: selected is the selection tint, hovered the hover layer.
+    if selected {
+        ui.painter()
+            .rect_filled(inset, CornerRadius::same(ROW_RADIUS), d.selection_tint);
+    } else if response.hovered() {
+        ui.painter()
+            .rect_filled(inset, CornerRadius::same(ROW_RADIUS), d.control_hover);
+    }
+    // 2. The twisty column, the icon and the name.
+    let cy = rect.center().y;
+    let content = inset.min.x + ROW_LEAD + depth as f32 * ROW_INDENT;
+    if let Some(open) = expanded {
+        let icon = if open { "chevron-down" } else { "chevron-right" };
+        paint_icon_at(ui, icon, Pos2::new(content + 1.0, cy), TWISTY_ICON, d.label_3);
+    }
+    let icon_x = content + TWISTY + ROW_GAP;
+    let glyph = if expanded.is_some() { "folder" } else { "file" };
+    let tint = if selected { d.label_2 } else { d.label_3 };
+    paint_icon_at(ui, glyph, Pos2::new(icon_x, cy), ROW_ICON, tint);
+    let (weight, ink) = if selected {
+        (600, d.selection)
+    } else {
+        (400, d.label)
+    };
+    put(
+        ui,
+        icon_x + ROW_ICON + ROW_GAP,
+        cy + TEXT_NUDGE_Y,
+        label,
+        FontId::new(ROW_FONT, weight_family(weight)),
+        ink,
+    );
+    // 3. A file's pill at the row's right edge, 6 px in.
+    if let Some(status) = status {
+        pill_letter(ui, d, Pos2::new(inset.max.x - 6.0, cy), status);
+    }
+    name(ui.ctx(), &response, label);
+    tag(ui.ctx(), &response, Some("commit-row"));
+    // 4. What the press did.
+    on_row_pressed(&response, row, state, actions, which);
+}
+
+/// A row's depth, label, key, status pill and — for a folder — whether it is open.
+fn parts(row: &Row) -> (usize, &str, Option<&str>, Option<FileStatus>, Option<bool>) {
+    match row {
+        Row::Folder {
+            label,
+            depth,
+            expanded,
+            ..
+        } => (*depth, label, None, None, Some(*expanded)),
+        Row::File {
+            label,
+            depth,
+            key,
+            status,
+            ..
+        } => (*depth, label, Some(key), Some(*status), None),
+    }
+}
+
+/// A click selects a file (and shows its diff) or folds a folder; a double click moves the file across.
+fn on_row_pressed(
+    response: &egui::Response,
+    row: &Row,
+    state: &mut CommitDialogState,
+    actions: &mut Vec<Action>,
+    which: usize,
+) {
+    match row {
+        Row::Folder { id, expanded, .. } => {
+            if response.clicked() {
+                toggle_folder(&mut state.lists[which], id, *expanded);
+            }
+        }
+        Row::File {
+            key, name, status, ..
+        } => {
+            if response.clicked() {
+                select_file(state, which, key, name, *status);
+            }
+            if response.double_clicked() {
+                actions.push(move_action(which, name));
+            }
+        }
+    }
+}
+
+/// Folds an open folder, opens a folded one.
+fn toggle_folder(list: &mut ListState, id: &str, expanded: bool) {
+    if expanded {
+        list.collapsed.insert(id.to_owned());
+    } else {
+        list.collapsed.remove(id);
+    }
+}
+
+/// Selects exactly this file in its list and shows its diff.
+fn select_file(state: &mut CommitDialogState, which: usize, key: &str, file: &str, status: FileStatus) {
+    state.lists[which].selected = BTreeSet::from([key.to_owned()]);
+    state.viewed = Some(Viewed {
+        name: file.to_owned(),
+        staged: which == 1,
+        // A new file that is not tracked has nothing to compare with: its diff is the whole file.
+        untracked: which == 0 && status == FileStatus::Untracked,
+    });
+}
+
+/// The action a double click on a file of list `which` is: stage it from the first list, unstage it from the second.
+fn move_action(which: usize, file: &str) -> Action {
+    if which == 0 {
+        Action::Stage(vec![file.to_owned()])
+    } else {
+        Action::Unstage(vec![file.to_owned()])
+    }
+}
+
+/// The names of the selected files of a list, in the list's order.
+fn selected_names(items: &[Item], list: &ListState) -> Vec<String> {
+    items
+        .iter()
+        .filter(|i| list.selected.contains(&i.key))
+        .map(|i| i.name.clone())
+        .collect()
+}
+
+/// `text`'s width at its designed `size` and `weight` (egui's own is wider; layout that follows a text uses this one).
+fn designed_text_width(ui: &Ui, text: &str, size: f32, weight: u16) -> f32 {
+    let galley = ui.painter().layout_no_wrap(
+        text.to_owned(),
+        FontId::new(size, weight_family(weight)),
+        Color32::PLACEHOLDER,
+    );
+    designed_width(galley.size().x, size, ui.ctx().pixels_per_point())
+}
+
+/// What every labelled button of the dialog shares (`mac.css` `.ui-button` and `.ui-toolstrip-button`): 14 px / 500 text, 14 px side
+/// padding inside a 1 px border (the rect's 15), a 16 px icon and 6 px between the parts.
+fn skin_button() -> NativeButton<'static> {
+    NativeButton {
+        font_size: 14.0,
+        padding_x: 15.0,
+        icon_size: 16.0,
+        gap: TOOLSTRIP_GAP,
+        label_dy: DIALOG_LABEL_DY,
+        ..NativeButton::default()
+    }
+}
+
+/// The staging strip between the lists: Stage all, Stage, a rule, Unstage all, Unstage.
+fn draw_staging(
+    ui: &mut Ui,
+    d: &Design,
+    left: Rect,
+    lists: &Lists<'_>,
+    state: &CommitDialogState,
+    actions: &mut Vec<Action>,
+) {
+    let top = left.min.y + UNSTAGED_HEIGHT + STAGING_TOP;
+    let mut x = left.min.x + 8.0;
+    // 1. Each button: its test id, icon, label and the action it is.
+    let stage_all = Action::Stage(lists.unstaged.iter().map(|i| i.name.clone()).collect());
+    let stage = Action::Stage(selected_names(lists.unstaged, &state.lists[0]));
+    let unstage_all = Action::Unstage(lists.staged.iter().map(|i| i.name.clone()).collect());
+    let unstage = Action::Unstage(selected_names(lists.staged, &state.lists[1]));
+    let buttons: [(&str, &str, Option<&str>, Action); 5] = [
+        ("toolbar-stage-all", "circle-plus", None, stage_all),
+        ("toolbar-stage", "circle-plus", Some("Stage"), stage),
+        ("", "", None, Action::Commit),
+        ("toolbar-unstage-all", "circle-minus", None, unstage_all),
+        ("toolbar-unstage", "circle-minus", Some("Unstage"), unstage),
+    ];
+    for (test_id, icon, label, action) in buttons {
+        // 2. The rule between the two groups: a 9 px box (the 6 px gap before it is the button's own) with a 1 px line in its middle.
+        if test_id.is_empty() {
+            let rule = Rect::from_center_size(Pos2::new(x + 4.5, top + 16.0), Vec2::new(1.0, 14.0));
+            ui.painter().rect_filled(rule, 0.0, d.separator_strong);
+            x += 9.0 + 6.0;
+            continue;
+        }
+        let spec = NativeButton {
+            label,
+            icon: Some(icon),
+            test_id: Some(test_id),
+            ..skin_button()
+        };
+        let width = button_auto_width(ui, &spec);
+        let rect = Rect::from_min_size(Pos2::new(x, top), Vec2::new(width, 32.0));
+        if native_button_at(ui, rect, &spec).clicked() {
+            actions.push(action);
+        }
+        x = rect.max.x + 6.0;
+    }
+}
+
+/// The right column: the viewer, the rules under it and the message area.
+#[allow(clippy::too_many_arguments)]
+fn draw_right(
+    ui: &mut Ui,
+    d: &Design,
+    view: &ReadView<'_>,
+    session: SessionId,
+    right: Rect,
+    state: &mut CommitDialogState,
+    actions: &mut Vec<Action>,
+    out: &mut Vec<Intent>,
+) {
+    // 1. The viewer: the Diff tab's toolbar over the hint or the patch.
+    let viewer = Rect::from_min_size(right.min, Vec2::new(right.width(), VIEWER_HEIGHT));
+    draw_viewer(ui, d, view, session, viewer, state, out);
+    // 2. The message area on the window colour, from the second rule's row on: `--separator` is translucent, so the same token reads
+    //    (230,234,238) over the viewer's white (two rows: the viewer's bottom border and a row of the gap) and (226,230,235) over the
+    //    window colour (the message area's own top border, picture 020 rows 494 to 496).
+    let area = Rect::from_min_max(
+        Pos2::new(right.min.x, right.min.y + VIEWER_HEIGHT + 2.0),
+        right.max,
+    );
+    ui.painter().rect_filled(area, 0.0, d.window);
+    for row in [VIEWER_HEIGHT, VIEWER_HEIGHT + 1.0, VIEWER_HEIGHT + 2.0] {
+        let rule = Rect::from_min_size(
+            Pos2::new(right.min.x, right.min.y + row),
+            Vec2::new(right.width(), 1.0),
+        );
+        ui.painter().rect_filled(rule, 0.0, d.separator);
+    }
+    let content = Rect::from_min_max(
+        Pos2::new(right.min.x, right.min.y + VIEWER_HEIGHT + 3.0),
+        right.max,
+    );
+    draw_message_area(ui, d, content, state, actions);
+}
+
+/// The viewer: the toolbar, then "Select a file to see its changes." or the file's patch.
+fn draw_viewer(
+    ui: &mut Ui,
+    d: &Design,
+    view: &ReadView<'_>,
+    session: SessionId,
+    viewer: Rect,
+    state: &mut CommitDialogState,
+    out: &mut Vec<Intent>,
+) {
+    let node = ui.interact(viewer, ui.id().with("file-viewer"), Sense::hover());
+    tag(ui.ctx(), &node, Some("file-viewer"));
+    viewer_toolbar(ui, d, viewer, DIALOG_TOOLBAR_PAD, TEXT_NUDGE_Y, &mut state.viewer);
+    let body = Rect::from_min_max(Pos2::new(viewer.min.x, viewer.min.y + TOOLBAR_HEIGHT), viewer.max);
+    // 1. Without a file there is only the hint.
+    let Some(viewed) = state.viewed.clone() else {
+        put(
+            ui,
+            body.min.x + 12.0,
+            body.min.y + 20.0,
+            "Select a file to see its changes.",
+            FontId::new(VIEWER_HINT_SIZE, weight_family(400)),
+            d.label_2,
+        );
+        return;
+    };
+    // 2. The diff is asked for once per file, side and context setting.
+    let key = format!("{}|{}|{}", viewed.name, viewed.staged, state.viewer.context);
+    if state.diff_asked.as_deref() != Some(&key) {
+        state.diff_asked = Some(key);
+        out.push(Intent::Run {
+            id: "files.read".to_owned(),
+            params: serde_json::json!({ "request": {
+                "kind": "fileDiff",
+                "path": viewed.name,
+                "staged": viewed.staged,
+                "untracked": viewed.untracked,
+                "contextLines": state.viewer.context,
+            } }),
+            repo: Some(session.0),
+        });
+    }
+    // 3. The answer when it is the one for this file.
+    let patch = view
+        .session::<FilesState>(session)
+        .and_then(|s| s.answer("fileDiff"))
+        .and_then(|answer| match (&answer.request, &answer.result) {
+            (Request::FileDiff { path, staged, .. }, Ok(Output::Patch(text)))
+                if *path == viewed.name && *staged == viewed.staged =>
+            {
+                Some(text.text.clone())
+            }
+            _ => None,
+        });
+    match patch {
+        Some(text) => draw_patch(ui, d, body, &viewed.name, &text),
+        None => draw_loading(ui, d, body),
+    }
+}
+
+/// The file's patch, with a node over it (`commit-patch`) that names the file and its added and removed lines.
+fn draw_patch(ui: &mut Ui, d: &Design, body: Rect, name: &str, patch: &str) {
+    patch_view(ui, d, body, patch);
+    let node = ui.interact(body, ui.id().with("commit-patch"), Sense::hover());
+    tag(ui.ctx(), &node, Some("commit-patch"));
+    gx_ui_kit::widgets::a11y::name(ui.ctx(), &node, &patch_summary(name, patch));
+}
+
+/// "Loading…" in the viewer's body while the patch is on its way.
+fn draw_loading(ui: &mut Ui, d: &Design, body: Rect) {
+    put(
+        ui,
+        body.min.x + 12.0,
+        body.min.y + 20.0,
+        "Loading…",
+        FontId::new(HINT_SIZE, weight_family(400)),
+        d.label_2,
+    );
+}
+
+/// The message area: the three menus, the box, the Amend row and the Commit buttons.
+fn draw_message_area(
+    ui: &mut Ui,
+    d: &Design,
+    area: Rect,
+    state: &mut CommitDialogState,
+    actions: &mut Vec<Action>,
+) {
+    let left = area.min.x + 16.0;
+    // 1. The menus' row: a pencil, a clipboard and a plain one, each with a chevron (their menus are a later card).
+    let menus_top = area.min.y + 12.0;
+    let mut x = left;
+    for (test_id, icon, label) in [
+        ("toolbar-commit-message-menu", Some("pencil"), "Commit message"),
+        (
+            "toolbar-commit-templates",
+            Some("clipboard-list"),
+            "Commit templates",
+        ),
+        ("toolbar-commit-options", None, "Options"),
+    ] {
+        let spec = NativeButton {
+            label: Some(label),
+            icon,
+            trailing_icon: Some("chevron-down"),
+            trailing_size: TOOLSTRIP_CARET,
+            test_id: Some(test_id),
+            ..skin_button()
+        };
+        let width = button_auto_width(ui, &spec);
+        let rect = Rect::from_min_size(Pos2::new(x, menus_top), Vec2::new(width, 32.0));
+        native_button_at(ui, rect, &spec);
+        x = rect.max.x + 6.0;
+    }
+    // 2. The box: 665 x 67, a mono font, 8 px / 10 px padding, 8 px corners.
+    let boxed = Rect::from_min_size(
+        Pos2::new(left, menus_top + 32.0 + 6.0),
+        Vec2::new(area.width() - 32.0, MESSAGE_HEIGHT),
+    );
+    draw_message_box(ui, d, boxed, state);
+    // 3. The Amend row, 8 px under the box: the checkbox, the counter, Stash and Reset.
+    let row_top = boxed.max.y + 8.0;
+    let amend_top_left = Pos2::new(left, row_top + 8.0);
+    choice(
+        ui,
+        amend_top_left,
+        "Amend commit",
+        false,
+        false,
+        "commit-amend-field",
+    );
+    // The test id `commit-amend` names the checkbox itself (15 x 15), not its label.
+    let amend_box = ui.interact(
+        Rect::from_min_size(amend_top_left, Vec2::splat(AMEND_BOX)),
+        ui.id().with("commit-amend"),
+        Sense::hover(),
+    );
+    tag(ui.ctx(), &amend_box, Some("commit-amend"));
+    // The label's width at its design: egui lays 13 px text out wider (96.3 px for what Chrome sets in 93), and the counter follows the design.
+    let counter_x =
+        amend_top_left.x + AMEND_BOX + 7.0 + designed_text_width(ui, "Amend commit", 13.0, 400) + 12.0;
+    let counter_text = counter(&state.message);
+    let counter_rect = put_counter(ui, d, counter_x, row_top + 16.0, &counter_text);
+    let mut x = counter_rect.max.x + 12.0;
+    for (test_id, icon, label) in [
+        ("commit-stash", "stash", "Stash staged changes"),
+        ("commit-reset-all", "rotate-ccw", "Reset all changes"),
+    ] {
+        let spec = NativeButton {
+            label: Some(label),
+            icon: Some(icon),
+            test_id: Some(test_id),
+            ..skin_button()
+        };
+        let width = button_auto_width(ui, &spec);
+        native_button_at(
+            ui,
+            Rect::from_min_size(Pos2::new(x, row_top), Vec2::new(width, 32.0)),
+            &spec,
+        );
+        x += width + 12.0;
+    }
+    // 4. The Commit buttons on the next line, at the right edge: Commit and, primary, Commit & push.
+    let buttons_top = row_top + 32.0 + 8.0;
+    let mut right = area.max.x - 16.0;
+    for (test_id, icon, label, tone, commits) in [
+        (
+            "commit-push-button",
+            "push",
+            "Commit & push",
+            Tone::Primary,
+            false,
+        ),
+        ("commit-button", "check", "Commit", Tone::Default, true),
+    ] {
+        let spec = NativeButton {
+            label: Some(label),
+            icon: Some(icon),
+            tone,
+            test_id: Some(test_id),
+            ..skin_button()
+        };
+        let width = button_auto_width(ui, &spec);
+        let rect = Rect::from_min_size(Pos2::new(right - width, buttons_top), Vec2::new(width, 32.0));
+        if native_button_at(ui, rect, &spec).clicked() && commits {
+            actions.push(Action::Commit);
+        }
+        right = rect.min.x - 8.0;
+    }
+}
+
+/// The message box: a multi-line edit with the placeholder "Commit message"; it keeps the caret for the strip.
+fn draw_message_box(ui: &mut Ui, d: &Design, boxed: Rect, state: &mut CommitDialogState) {
+    // 1. The field: content fill, 1 px strong border, 8 px corners.
+    ui.painter().rect_filled(boxed, CornerRadius::same(8), d.content);
+    ui.painter().rect_stroke(
+        boxed,
+        CornerRadius::same(8),
+        Stroke::new(1.0_f32, d.separator_strong),
+        egui::StrokeKind::Inside,
+    );
+    // 2. The edit covers the whole field (a press anywhere in it focuses it); its margin is the field's padding, and its node is the field.
+    let mut child = ui.new_child(UiBuilder::new().id_salt("commit-message").max_rect(boxed));
+    let output = egui::TextEdit::multiline(&mut state.message)
+        .frame(false)
+        .desired_width(boxed.width())
+        .font(FontId::new(12.5, egui::FontFamily::Monospace))
+        .hint_text(egui::RichText::new("Commit message").color(d.label_3))
+        .margin(egui::Margin::symmetric(12, 10))
+        .show(&mut child);
+    tag_in(ui.ctx(), &output.response, boxed, Some("commit-message"));
+    name(ui.ctx(), &output.response, &state.message);
+    // 3. The caret for the strip.
+    if let Some(range) = output.cursor_range {
+        state.cursor = caret_position(&state.message, range.primary.ccursor.index);
+    }
+}
+
+/// The counter's text at `x`, centred on `cy`: 12 px in `label-2`. Returns its rectangle (the node `commit-subject-counter`).
+fn put_counter(ui: &mut Ui, d: &Design, x: f32, cy: f32, text: &str) -> Rect {
+    let font = FontId::new(12.0, weight_family(400));
+    let width = put(ui, x, cy + TEXT_NUDGE_Y, text, font, d.label_2);
+    let rect = Rect::from_min_size(Pos2::new(x, cy - 8.0), Vec2::new(width, 16.0));
+    let node = ui.interact(rect, ui.id().with("commit-subject-counter"), Sense::hover());
+    tag(ui.ctx(), &node, Some("commit-subject-counter"));
+    name(ui.ctx(), &node, text);
+    rect
+}
+
+/// The footer strip: the error (taking the space that is left, in `danger`), then the author, the branch, the staged count and the
+/// caret, 16 px apart, at the right edge.
+fn draw_strip(ui: &mut Ui, rect: Rect, info: &StripInfo) {
+    let d = Design::of(ui.visuals().dark_mode);
+    let node = ui.interact(rect, ui.id().with("commit-status-strip"), Sense::hover());
+    tag(ui.ctx(), &node, Some("commit-status-strip"));
+    // 1. The four texts from the right edge inwards.
+    let font = FontId::new(STRIP_FONT, weight_family(400));
+    let texts = [
+        format!("Ln {} Col {}", info.cursor.0, info.cursor.1),
+        format!("Staged: {}", info.staged),
+        format!("Branch: {}", info.branch),
+        info.author.clone(),
+    ];
+    // The strip's node says what it shows, left to right.
+    let said: Vec<&str> = texts.iter().rev().map(String::as_str).collect();
+    name(ui.ctx(), &node, &said.join(" | "));
+    let cy = rect.center().y;
+    let mut right = rect.max.x;
+    for text in &texts {
+        let galley = ui.painter().layout_no_wrap(text.clone(), font.clone(), d.label_2);
+        // The text ends at `right` (egui's glyphs are what they are); the next one ends where this one would begin at its design width,
+        // so the strip's texts do not drift by egui's 2.4 % step on 11 px.
+        let designed = designed_width(galley.size().x, STRIP_FONT, ui.ctx().pixels_per_point());
+        ui.painter().galley(
+            Pos2::new(right - galley.size().x, cy - galley.size().y / 2.0),
+            galley,
+            d.label_2,
+        );
+        right -= designed + STRIP_GAP;
+    }
+    // 2. The error, from the left edge to what the texts leave: its node is the span `commit-error`.
+    let error = Rect::from_min_max(rect.min, Pos2::new(right.max(rect.min.x), rect.min.y));
+    let error_node = ui.interact(error, ui.id().with("commit-error"), Sense::hover());
+    tag(ui.ctx(), &error_node, Some("commit-error"));
+    name(ui.ctx(), &error_node, &info.error);
+    put_error(ui, &d, rect, right, &info.error, &font);
+}
+
+/// The error sentence in `danger`, cut where the other texts begin.
+fn put_error(ui: &mut Ui, d: &Design, rect: Rect, limit: f32, text: &str, font: &FontId) {
+    if text.is_empty() {
+        return;
+    }
+    let clip = Rect::from_min_max(rect.min, Pos2::new(limit, rect.max.y));
+    let painter = ui.painter().with_clip_rect(clip);
+    let galley = painter.layout_no_wrap(text.to_owned(), font.clone(), d.danger);
+    painter.galley(
+        Pos2::new(rect.min.x, rect.center().y - galley.size().y / 2.0),
+        galley,
+        Color32::PLACEHOLDER,
+    );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use gx_feature_settings::ConfigEntryView;
+
+    fn entry(key: &str, value: &str) -> ConfigEntryView {
+        ConfigEntryView {
+            key: key.to_owned(),
+            value: value.to_owned(),
+            origin: None,
+        }
+    }
+
+    /// Spec (`readIdentity`, `renderStatusStrip`): the strip names the author as `name <email>` from the merged config, the last value of
+    /// a key winning; before the merged view has arrived it has nothing to say.
+    #[test]
+    fn the_author_comes_from_the_merged_config() {
+        let config = ConfigView {
+            scope: Some("effective".to_owned()),
+            entries: vec![
+                entry("user.name", "First"),
+                entry("user.email", "a@example.com"),
+                entry("user.name", "Demo Dev"),
+            ],
+            ..ConfigView::default()
+        };
+        assert_eq!(author_text(&config), "Demo Dev <a@example.com>");
+        let local = ConfigView {
+            scope: Some("local".to_owned()),
+            ..config
+        };
+        assert_eq!(author_text(&local), " <>");
+    }
+
+    /// Spec (`stagedToolbar`, `onActivate`): a double click moves a file to the other list.
+    #[test]
+    fn a_double_click_moves_the_file_across() {
+        assert_eq!(move_action(0, "a.txt"), Action::Stage(vec!["a.txt".to_owned()]));
+        assert_eq!(move_action(1, "a.txt"), Action::Unstage(vec!["a.txt".to_owned()]));
+    }
+
+    /// Spec (`commitNow`): a commit the dialog can refuse itself says why in the strip and sends nothing; a good one sends the message
+    /// and empties the box.
+    #[test]
+    fn a_commit_is_checked_before_it_is_sent() {
+        let session = SessionId(3);
+        let mut state = CommitDialogState {
+            open: true,
+            ..CommitDialogState::default()
+        };
+        let mut out = Vec::new();
+        apply(Action::Commit, session, &mut state, 1, &mut out);
+        assert_eq!(state.error.as_deref(), Some("Please enter a commit message."));
+        assert!(out.is_empty());
+        state.message = "Fix it".to_owned();
+        apply(Action::Commit, session, &mut state, 0, &mut out);
+        assert_eq!(
+            state.error.as_deref(),
+            Some("There are no staged changes to commit.")
+        );
+        assert!(out.is_empty());
+        apply(Action::Commit, session, &mut state, 2, &mut out);
+        assert_eq!(state.error, None);
+        assert_eq!(
+            out,
+            vec![Intent::Run {
+                id: "commit.create".to_owned(),
+                params: serde_json::json!({ "message": "Fix it" }),
+                repo: Some(3),
+            }]
+        );
+        assert!(state.message.is_empty());
+    }
+
+    /// Spec (`stagePaths`): Stage and Unstage send their paths to the repository's session; with none selected they send nothing.
+    #[test]
+    fn stage_and_unstage_send_their_paths() {
+        let session = SessionId(3);
+        let mut state = CommitDialogState::default();
+        let mut out = Vec::new();
+        apply(Action::Stage(vec![]), session, &mut state, 0, &mut out);
+        assert!(out.is_empty());
+        apply(
+            Action::Stage(vec!["a".to_owned(), "b/c".to_owned()]),
+            session,
+            &mut state,
+            0,
+            &mut out,
+        );
+        apply(
+            Action::Unstage(vec!["a".to_owned()]),
+            session,
+            &mut state,
+            0,
+            &mut out,
+        );
+        assert_eq!(
+            out,
+            vec![
+                Intent::Run {
+                    id: "commit.stageFiles".to_owned(),
+                    params: serde_json::json!({ "paths": ["a", "b/c"] }),
+                    repo: Some(3),
+                },
+                Intent::Run {
+                    id: "commit.unstageFiles".to_owned(),
+                    params: serde_json::json!({ "paths": ["a"] }),
+                    repo: Some(3),
+                },
+            ]
+        );
+    }
+
+    /// Spec (`FileStatusList`): selecting a file selects only it in its list; an untracked file's diff is asked for as a new file.
+    #[test]
+    fn selecting_a_file_shows_its_diff() {
+        let mut state = CommitDialogState::default();
+        select_file(&mut state, 0, "w:notes.txt", "notes.txt", FileStatus::Untracked);
+        assert_eq!(
+            state.lists[0].selected,
+            BTreeSet::from(["w:notes.txt".to_owned()])
+        );
+        assert_eq!(
+            state.viewed,
+            Some(Viewed {
+                name: "notes.txt".to_owned(),
+                staged: false,
+                untracked: true
+            })
+        );
+        select_file(&mut state, 1, "i:app.ts", "app.ts", FileStatus::Modified);
+        assert_eq!(
+            state.viewed.as_ref().map(|v| (v.staged, v.untracked)),
+            Some((true, false))
+        );
+    }
+}

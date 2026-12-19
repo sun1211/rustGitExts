@@ -3385,3 +3385,445 @@ fn ui_s14_04_settings_checklist_reads_the_repository_config() {
     );
     assert!(app.quit().unwrap());
 }
+
+/// Opens the demo repository and presses the toolbar's Commit button; waits for the Commit dialog. The pointer rests on the button,
+/// under the scrim, so nothing in the dialog is hovered.
+fn open_commit_dialog(app: &mut App, repo: &TempRepo) {
+    open_demo_with_refs(app, repo);
+    app.click_id("toolbar-commit").unwrap();
+    app.wait_for_id("commit-dialog").unwrap();
+    app.wait_idle().unwrap();
+}
+
+/// UI-S15: the toolbar's Commit button opens the Commit dialog (states 020 / 029): the box, both file lists with their toolbars, the
+/// summary, the staging strip, the viewer, the message area with its buttons and the status strip sit where the dump puts them.
+#[test]
+fn ui_s15_01_commit_dialog_rectangles() {
+    let data = temp_dir("layout-commit-dialog").unwrap();
+    let (repo, _remote) = TempRepo::demo().unwrap();
+    let mut app = launch(&data);
+    open_commit_dialog(&mut app, &repo);
+    assert_layout(
+        &mut app,
+        "020-toolbar-toolbar-commit",
+        &[
+            ("commit-dialog", 0),
+            ("commit-unstaged", 0),
+            ("toolbar-group-by", 0),
+            ("commit-unstaged-tree", 0),
+            ("file-status-summary", 0),
+            ("toolbar-stage-all", 0),
+            ("commit-staged", 0),
+            ("toolbar-group-by", 1),
+            ("commit-staged-tree", 0),
+            ("file-viewer", 0),
+            ("toolbar-context-less", 0),
+            ("toolbar-context-more", 0),
+            ("toolbar-entire-file", 0),
+            ("diff-layout", 0),
+            ("diff-layout-unified", 0),
+            ("diff-layout-split", 0),
+            ("toolbar-whitespace", 0),
+            ("toolbar-wrap", 0),
+            ("commit-message", 0),
+            ("commit-status-strip", 0),
+        ],
+    );
+    assert_layout_following_text(
+        &mut app,
+        "020-toolbar-toolbar-commit",
+        &[
+            ("toolbar-stage", 0),
+            ("toolbar-unstage-all", 0),
+            ("toolbar-unstage", 0),
+            ("toolbar-commit-message-menu", 0),
+            ("toolbar-commit-templates", 0),
+            ("toolbar-commit-options", 0),
+            ("commit-amend", 0),
+            ("commit-button", 0),
+            ("commit-push-button", 0),
+        ],
+        TEXT_WIDTH_TOLERANCE,
+    );
+    // What follows the "Amend commit" label starts after 93 px of 13 px text that egui lays out 3.3 px wider (96.3: its glyph advances are
+    // whole pixels, the 3.5 % the `TEXT_WIDTH_TOLERANCE` note counts for long 13 px text); the Stash label adds its own 1.3 to what
+    // follows it (Reset: 4.6 in all).
+    assert_layout_following_text(
+        &mut app,
+        "020-toolbar-toolbar-commit",
+        &[
+            ("commit-subject-counter", 0),
+            ("commit-stash", 0),
+            ("commit-reset-all", 0),
+        ],
+        AMEND_LABEL_TOLERANCE,
+    );
+    assert!(app.quit().unwrap());
+}
+
+/// How far what follows the Commit dialog's "Amend commit" label may sit from the reference: 3.3 px measured for the counter (egui's
+/// 96.3 px label against the browser's 93) and 4.6 for Reset (the Stash label adds 1.3), plus 0.4.
+const AMEND_LABEL_TOLERANCE: f64 = 5.0;
+
+/// UI-S15: pixels of the dialog against picture `020`, inside the box only (the window behind it shows another repository state): the
+/// fills of the lists, the viewer, the message area and the footer, every rule, the pills, the buttons' fills, the focused filter's ring,
+/// the resize grip, and the ink boxes of the title, headings, rows, buttons and strip texts.
+#[test]
+fn ui_s15_02_commit_dialog_pixels() {
+    let data = temp_dir("layout-commit-dialog-pixels").unwrap();
+    let (repo, _remote) = TempRepo::demo().unwrap();
+    let mut app = launch(&data);
+    open_commit_dialog(&mut app, &repo);
+    let shot = window_pixels(&mut app, "layout-commit-dialog");
+    let picture = reference_picture("020-toolbar-toolbar-commit");
+    let reference = |x: u32, y: u32| {
+        let p = picture.get_pixel(x, y);
+        [p[0], p[1], p[2]]
+    };
+    let mut failures: Vec<String> = Vec::new();
+    // 1. Single pixels: fills, rules, the pills, the buttons' fills, the focus ring, the resize grip.
+    for (what, x, y) in [
+        ("list fill", 300_u32, 270_u32),
+        ("staged list fill", 300, 600),
+        ("viewer fill", 800, 300),
+        ("message area fill", 700, 502),
+        ("footer fill", 300, 730),
+        ("title rule", 600, 65),
+        ("footer rule", 600, 706),
+        ("left border", 100, 300),
+        ("right border", 1179, 300),
+        ("top border", 600, 27),
+        ("bottom border", 600, 746),
+        ("divider", 481, 200),
+        ("rule under the lists, first row", 300, 326),
+        ("rule under the lists, second row", 300, 327),
+        ("summary rule", 300, 290),
+        ("viewer rule, first row", 800, 494),
+        ("viewer rule, second row", 800, 495),
+        ("viewer rule, third row", 800, 496),
+        ("modified pill fill", 451, 194),
+        ("untracked pill fill", 451, 218),
+        ("Stage button fill", 152, 350),
+        ("Unstage button fill", 302, 350),
+        ("Commit message menu fill", 505, 530),
+        ("Options fill", 890, 530),
+        ("message box fill", 700, 600),
+        ("message box top border", 700, 547),
+        ("Stash fill", 668, 640),
+        ("Reset fill", 884, 640),
+        ("Commit button fill", 903, 678),
+        ("Commit & push fill", 1015, 678),
+        ("filter ring", 110, 116),
+        ("filter border", 113, 116),
+        ("second filter border", 113, 416),
+        ("resize grip start", 1177, 738),
+        ("resize grip middle", 1174, 741),
+        ("resize grip end", 1171, 744),
+        ("resize grip short stroke", 1176, 743),
+    ] {
+        if !close(shot(x, y), reference(x, y)) {
+            failures.push(format!(
+                "{what} at ({x},{y}): Rust {:?}, Electron {:?}",
+                shot(x, y),
+                reference(x, y)
+            ));
+        }
+    }
+    // 2. Ink boxes (the bands of `ui_s14_02`): where a drawing's ink lies and how much of it there is.
+    #[derive(Clone, Copy, PartialEq)]
+    enum Ink {
+        Shape,
+        TextLeft,
+        /// Text set against the right edge: its free edge is the left one.
+        TextRight,
+        TextCentre,
+        /// A text after other texts in its row: its left edge carries what the earlier strings' widths add up to (measured 2 px for
+        /// the Options label, 2 for the counter, 3 for Reset), so it gets [`FOLLOWING`].
+        TextFollowing,
+        /// A drawing after other texts in its row, with the same allowance.
+        ShapeFollowing,
+        /// A 10 px chevron: its stroke is 0.8 px, which egui spreads over two pixel rows (darkest pixel 199 against the picture's one
+        /// crisp row at 161), so it carries 0.75 of the picture's ink; where it is must still match.
+        Faint,
+    }
+    use Ink::{Faint, Shape, ShapeFollowing, TextCentre, TextFollowing, TextLeft, TextRight};
+    const FOLLOWING: u32 = 3;
+    type InkCase = (&'static str, Ink, (u32, u32), (u32, u32), u8);
+    let inks: Vec<InkCase> = vec![
+        ("title icon", Shape, (600, 624), (36, 56), 200),
+        ("title text", TextCentre, (626, 690), (36, 56), 200),
+        ("unstaged group-by icon", Shape, (112, 134), (74, 94), 200),
+        ("unstaged group-by caret", Faint, (138, 152), (74, 94), 238),
+        ("staged group-by caret", Faint, (138, 152), (374, 394), 238),
+        // The band starts right of the field's blinking text caret (x 140 to 141, 19 px high while it is on; the picture caught it off).
+        ("unstaged filter hint", TextLeft, (142, 240), (106, 126), 225),
+        ("unstaged heading", TextLeft, (112, 270), (140, 156), 205),
+        ("src twisty", Shape, (113, 129), (160, 180), 225),
+        ("src folder icon", Shape, (129, 148), (160, 180), 200),
+        ("src label", TextLeft, (150, 190), (160, 180), 200),
+        ("app.ts icon", Shape, (145, 163), (184, 204), 200),
+        ("app.ts label", TextLeft, (165, 215), (184, 204), 200),
+        ("M pill letter", Shape, (446, 470), (184, 204), 190),
+        ("notes.txt icon", Shape, (129, 148), (208, 228), 200),
+        ("notes.txt label", TextLeft, (150, 230), (208, 228), 200),
+        ("? pill letter", Shape, (446, 470), (208, 228), 190),
+        ("summary text", TextLeft, (112, 220), (297, 319), 200),
+        ("Stage all icon", Shape, (112, 138), (340, 360), 200),
+        ("Stage icon", Shape, (160, 181), (340, 360), 200),
+        ("Stage label", TextLeft, (182, 232), (340, 360), 200),
+        ("Unstage all icon", Shape, (262, 288), (340, 360), 200),
+        ("Unstage icon", Shape, (310, 331), (340, 360), 200),
+        ("Unstage label", TextLeft, (332, 400), (340, 360), 200),
+        ("staged group-by icon", Shape, (112, 134), (374, 394), 200),
+        ("staged filter hint", TextLeft, (138, 240), (406, 426), 225),
+        ("staged heading", TextLeft, (112, 250), (440, 456), 205),
+        ("staged empty text", TextLeft, (112, 240), (466, 486), 205),
+        ("context less icon", Shape, (500, 530), (75, 105), 200),
+        ("context count", TextCentre, (538, 556), (80, 100), 200),
+        ("context more icon", Shape, (566, 596), (75, 105), 200),
+        ("entire file icon", Shape, (608, 638), (75, 105), 200),
+        ("Unified label", TextCentre, (940, 995), (80, 100), 200),
+        ("Split label", TextCentre, (1010, 1050), (80, 100), 200),
+        ("viewer hint", TextLeft, (490, 700), (124, 144), 205),
+        ("Commit message icon", Shape, (510, 532), (516, 536), 200),
+        ("Commit message label", TextLeft, (533, 655), (514, 536), 200),
+        ("Commit templates icon", Shape, (700, 722), (516, 536), 200),
+        ("Commit templates label", TextLeft, (724, 850), (514, 536), 200),
+        ("Options label", TextFollowing, (896, 955), (514, 536), 200),
+        ("message placeholder", TextLeft, (505, 640), (556, 576), 225),
+        ("Amend checkbox", Shape, (496, 516), (628, 647), 190),
+        ("Amend label", TextLeft, (517, 620), (626, 648), 200),
+        ("subject counter", TextFollowing, (622, 656), (626, 648), 200),
+        ("Stash icon", Shape, (676, 698), (630, 652), 200),
+        ("Stash label", TextLeft, (700, 858), (628, 650), 200),
+        ("Reset icon", ShapeFollowing, (888, 910), (630, 652), 200),
+        ("Reset label", TextFollowing, (912, 1040), (628, 650), 200),
+        ("Commit icon", Shape, (912, 931), (670, 690), 200),
+        ("Commit label", TextLeft, (938, 998), (668, 692), 200),
+        ("strip author", TextRight, (770, 955), (717, 736), 200),
+        ("strip branch", TextRight, (960, 1040), (717, 736), 200),
+        ("strip staged", TextRight, (1042, 1105), (717, 736), 200),
+        ("strip caret", TextRight, (1108, 1170), (717, 736), 200),
+    ];
+    for (what, kind, xs, ys, threshold) in inks {
+        let want = ink_box(&reference, xs, ys, threshold);
+        let got = ink_box(&shot, xs, ys, threshold);
+        let (Some(want), Some(got)) = (want, got) else {
+            failures.push(format!("{what}: no ink (Rust {got:?}, Electron {want:?})"));
+            continue;
+        };
+        // A long text's free edge moves with egui's glyph advances (see `ui_s12_02`): 4 % of the reference's width, at least 2 px.
+        let allowance = (f64::from(want.1 - want.0) * 0.04).ceil().max(2.0) as u32;
+        let (left_tolerance, right_tolerance) = match kind {
+            Shape | Faint => (1, 1),
+            TextLeft => (1, allowance),
+            TextRight => (allowance, 1),
+            TextCentre => (allowance, allowance),
+            TextFollowing => (FOLLOWING, allowance + FOLLOWING),
+            ShapeFollowing => (FOLLOWING, FOLLOWING),
+        };
+        let same_box = got.0.abs_diff(want.0) <= left_tolerance
+            && got.1.abs_diff(want.1) <= right_tolerance
+            && got.2.abs_diff(want.2) <= 1
+            && got.3.abs_diff(want.3) <= 1;
+        let ratio = f64::from(got.4) / f64::from(want.4);
+        let band = match kind {
+            Shape | ShapeFollowing => 0.75..=1.3,
+            Faint => 0.6..=1.3,
+            TextLeft | TextRight | TextCentre | TextFollowing => 0.8..=1.4,
+        };
+        if matches!(kind, TextLeft | TextRight | TextCentre | TextFollowing) {
+            let (got_y, want_y) = (ink_centre_y(&shot, xs, ys), ink_centre_y(&reference, xs, ys));
+            if let (Some(got_y), Some(want_y)) = (got_y, want_y) {
+                if (got_y - want_y).abs() > 0.5 {
+                    failures.push(format!(
+                        "{what} vertical ink centre: Rust {got_y:.2}, Electron {want_y:.2} (diff {:+.2})",
+                        got_y - want_y
+                    ));
+                }
+            }
+        }
+        if !same_box || !band.contains(&ratio) {
+            failures.push(format!(
+                "{what} ink box (x0, x1, y0, y1, ink): Rust {got:?}, Electron {want:?} (ratio {ratio:.2})"
+            ));
+        }
+    }
+    assert!(
+        failures.is_empty(),
+        "{} differences:\n{}",
+        failures.len(),
+        failures.join("\n")
+    );
+    assert!(app.quit().unwrap());
+}
+
+/// The labels of the Commit dialog's rows, top to bottom (the unstaged list first, then the staged one).
+fn commit_rows(nodes: &[Node]) -> Vec<String> {
+    let mut rows: Vec<&Node> = nodes.iter().filter(|n| n.id == "commit-row").collect();
+    rows.sort_by(|a, b| a.rect[1].total_cmp(&b.rect[1]));
+    rows.into_iter().filter_map(|n| n.label.clone()).collect()
+}
+
+/// Waits until the dialog's rows read `want`.
+fn wait_for_commit_rows(app: &mut App, want: &[&str]) {
+    let want: Vec<String> = want.iter().map(|s| (*s).to_owned()).collect();
+    app.wait_for(&format!("rows {want:?}"), |n| commit_rows(n) == want)
+        .unwrap();
+}
+
+/// Waits until the dialog's status strip says `text`.
+fn wait_for_commit_strip(app: &mut App, text: &str) {
+    let outcome = app.wait_for(&format!("the strip says {text}"), |n| {
+        n.iter()
+            .any(|x| x.id == "commit-status-strip" && x.label.as_deref().is_some_and(|l| l.contains(text)))
+    });
+    // A timeout names what the strip and its error said at the end.
+    if let Err(e) = outcome {
+        let nodes = app.inspect().unwrap().0;
+        let said = |id: &str| nodes.iter().find(|n| n.id == id).and_then(|n| n.label.clone());
+        panic!(
+            "{e}; strip {:?}, error {:?}",
+            said("commit-status-strip"),
+            said("commit-error")
+        );
+    }
+}
+
+/// What git itself says: the files with unstaged changes, the staged ones and the untracked ones, each sorted.
+fn git_state(repo: &TempRepo) -> [Vec<String>; 3] {
+    let lines = |args: &[&str]| -> Vec<String> {
+        let mut out: Vec<String> = repo.git(args).unwrap().lines().map(str::to_owned).collect();
+        out.sort();
+        out
+    };
+    [
+        lines(&["diff", "--name-only"]),
+        lines(&["diff", "--cached", "--name-only"]),
+        lines(&["ls-files", "--others", "--exclude-standard"]),
+    ]
+}
+
+/// Asserts `git_state`: unstaged, staged, untracked.
+fn assert_git_state(repo: &TempRepo, unstaged: &[&str], staged: &[&str], untracked: &[&str]) {
+    let want = [unstaged, staged, untracked].map(|l| l.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>());
+    assert_eq!(git_state(repo), want, "git's unstaged, staged, untracked");
+}
+
+/// UI-S15 behaviour 1/2: a press on a file selects it and the viewer shows its patch (the added and removed lines git itself counts);
+/// the Stage button moves the selected file to the staged list, Unstage moves it back, a double-click moves a file, Stage all moves
+/// everything. Every step is checked against what `git` reports for the real repository.
+#[test]
+fn ui_s15_03_commit_dialog_selecting_and_staging() {
+    let data = temp_dir("layout-commit-staging").unwrap();
+    let (repo, _remote) = TempRepo::demo().unwrap();
+    let mut app = launch(&data);
+    open_commit_dialog(&mut app, &repo);
+    // 1. What it lists when it opens: the folder, its file and the untracked file; no patch yet.
+    wait_for_commit_rows(&mut app, &["src", "app.ts", "notes.txt"]);
+    assert_git_state(&repo, &["src/app.ts"], &[], &["notes.txt"]);
+    assert!(
+        absent(&app.inspect().unwrap().0, "commit-patch"),
+        "a patch is shown with no file selected"
+    );
+    // 2. A press on app.ts shows its patch: the node names the file and the counts of `git diff --numstat`.
+    let numstat = repo.git(&["diff", "--numstat", "--", "src/app.ts"]).unwrap();
+    let mut counts = numstat.split_whitespace();
+    let (added, removed) = (counts.next().unwrap(), counts.next().unwrap());
+    let want = format!("Changes of src/app.ts: +{added} -{removed}");
+    app.click_id_with_label("commit-row", "app.ts").unwrap();
+    app.wait_for("the patch of app.ts", |n| {
+        n.iter()
+            .any(|x| x.id == "commit-patch" && x.label.as_deref() == Some(want.as_str()))
+    })
+    .unwrap();
+    // 3. Stage: the selected file goes to the staged list; git agrees.
+    app.click_id("toolbar-stage").unwrap();
+    wait_for_commit_rows(&mut app, &["notes.txt", "src", "app.ts"]);
+    wait_for_commit_strip(&mut app, "Staged: 1");
+    assert_git_state(&repo, &[], &["src/app.ts"], &["notes.txt"]);
+    // 4. Unstage with the file selected in the staged list puts it back.
+    app.click_id_with_label("commit-row", "app.ts").unwrap();
+    app.click_id("toolbar-unstage").unwrap();
+    wait_for_commit_rows(&mut app, &["src", "app.ts", "notes.txt"]);
+    assert_git_state(&repo, &["src/app.ts"], &[], &["notes.txt"]);
+    // 5. A double-click moves a file to the other list. egui counts a click that follows another within 0.6 s as the third of a triple
+    //    click, so the pause keeps this one a double click.
+    std::thread::sleep(std::time::Duration::from_millis(700));
+    app.call(
+        "ui.dblClickId",
+        json!({ "id": "commit-row", "label": "notes.txt" }),
+    )
+    .unwrap();
+    app.wait_settled().unwrap();
+    wait_for_commit_strip(&mut app, "Staged: 1");
+    assert_git_state(&repo, &["src/app.ts"], &["notes.txt"], &[]);
+    // 6. Stage all moves what is left; Unstage all moves everything back.
+    app.click_id("toolbar-stage-all").unwrap();
+    wait_for_commit_strip(&mut app, "Staged: 2");
+    assert_git_state(&repo, &[], &["notes.txt", "src/app.ts"], &[]);
+    app.click_id("toolbar-unstage-all").unwrap();
+    wait_for_commit_strip(&mut app, "Staged: 0");
+    assert_git_state(&repo, &["src/app.ts"], &[], &["notes.txt"]);
+    assert!(app.quit().unwrap());
+}
+
+/// UI-S15 behaviour 2/2: the dialog refuses a commit without a message and one without staged files (saying why in the strip and
+/// changing nothing in the repository), shows the subject's length and the caret, makes a real commit with the staged files and the
+/// typed message (checked with `git log`), and closes with Escape and with the × button.
+#[test]
+fn ui_s15_04_commit_dialog_message_checks_and_commit() {
+    let data = temp_dir("layout-commit-message").unwrap();
+    let (repo, _remote) = TempRepo::demo().unwrap();
+    let mut app = launch(&data);
+    open_commit_dialog(&mut app, &repo);
+    let commits = |repo: &TempRepo| -> usize {
+        repo.git(&["rev-list", "--count", "HEAD"])
+            .unwrap()
+            .parse()
+            .unwrap()
+    };
+    let before = commits(&repo);
+    let error = |app: &mut App| only_label(app, "commit-error");
+    // 1. With nothing typed the counter reads 0/72 and Commit says what is missing; the repository is untouched.
+    assert_eq!(only_label(&mut app, "commit-subject-counter"), "0/72");
+    app.click_id("commit-button").unwrap();
+    assert_eq!(error(&mut app), "Please enter a commit message.");
+    assert_eq!(commits(&repo), before);
+    // 2. Typing shows the subject's length and the caret; a message with nothing staged is refused for that.
+    app.type_into("commit-message", "Add the notes").unwrap();
+    app.wait_for("the counter follows the typing", |n| {
+        n.iter()
+            .any(|x| x.id == "commit-subject-counter" && x.label.as_deref() == Some("13/72"))
+    })
+    .unwrap();
+    wait_for_commit_strip(&mut app, "Ln 1 Col 14");
+    app.click_id("commit-button").unwrap();
+    assert_eq!(error(&mut app), "There are no staged changes to commit.");
+    assert_eq!(commits(&repo), before);
+    // 3. Stage everything and commit: git has the message and both files, the box and the lists are empty again.
+    app.click_id("toolbar-stage-all").unwrap();
+    wait_for_commit_strip(&mut app, "Staged: 2");
+    app.click_id("commit-button").unwrap();
+    wait_for_commit_rows(&mut app, &[]);
+    assert_eq!(commits(&repo), before + 1);
+    assert_eq!(repo.git(&["log", "-1", "--format=%s"]).unwrap(), "Add the notes");
+    let files = repo.git(&["show", "--name-only", "--format=", "HEAD"]).unwrap();
+    assert!(
+        files.contains("src/app.ts") && files.contains("notes.txt"),
+        "{files}"
+    );
+    assert_git_state(&repo, &[], &[], &[]);
+    assert_eq!(only_label(&mut app, "commit-subject-counter"), "0/72");
+    assert_eq!(error(&mut app), "");
+    // 4. Escape closes the dialog; opened again, the × closes it too.
+    app.key("Escape", false, false, false).unwrap();
+    app.wait_for("closed by Escape", |n| absent(n, "commit-dialog"))
+        .unwrap();
+    app.click_id("toolbar-commit").unwrap();
+    app.wait_for_id("commit-dialog").unwrap();
+    app.click_id("dialog-close").unwrap();
+    app.wait_for("closed by the x", |n| absent(n, "commit-dialog"))
+        .unwrap();
+    assert!(app.quit().unwrap());
+}

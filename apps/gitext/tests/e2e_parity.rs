@@ -123,14 +123,14 @@ fn photograph_the_reference_states() {
 
     // 009..033 are cumulative in the reference: its script clicked each toolbar control in turn without resetting, so from 009 on
     // the left panel stays hidden and from 016 on the Smart toggle is on. They start from the state of 008 (the first row, the
-    // stash, selected; the File tree tab open). Steps whose opener is not built yet (the pull/push/commit dialogs of 017-020, the
-    // Fetch menu 018, file explorer 022, filter options 023) leave no picture and change nothing here.
+    // stash, selected; the File tree tab open). Steps whose opener is not built yet (the Fetch menu 018, file explorer 022, filter
+    // options 023) leave no picture and change nothing here.
     if app.has_id("tab-tree").unwrap() {
         // 008: a right click on the first commit row selects it (the native menu is drawn by the OS and is not in the picture).
         app.right_click_id_with_label("row-commit", &labels[0]).unwrap();
         app.click_id("tab-tree").unwrap();
         capture(&mut app, "008-context-menu-commit-row");
-        let steps: [(&str, Step); 20] = [
+        let steps: [(&str, Step); 22] = [
             (
                 "009-toolbar-toolbar-toggle-left",
                 Step::Click("toolbar-toggle-left"),
@@ -162,6 +162,10 @@ fn photograph_the_reference_states() {
                 "019-toolbar-toolbar-push",
                 Step::Sheet("toolbar-push", "push-dialog"),
             ),
+            (
+                "020-toolbar-toolbar-commit",
+                Step::Sheet("toolbar-commit", "commit-dialog"),
+            ),
             ("021-toolbar-toolbar-refresh", Step::Click("toolbar-refresh")),
             (
                 "024-toolbar-toolbar-settings",
@@ -182,6 +186,10 @@ fn photograph_the_reference_states() {
             (
                 "028-toolbar-toolbar-push",
                 Step::Sheet("toolbar-push", "push-dialog"),
+            ),
+            (
+                "029-toolbar-toolbar-commit",
+                Step::Sheet("toolbar-commit", "commit-dialog"),
             ),
             ("030-toolbar-toolbar-search", Step::Click("toolbar-search")),
             (

@@ -185,6 +185,10 @@ pub struct NativeButton<'a> {
     pub icon_size: f32,
     /// A small icon after the label (the pills' chevron).
     pub trailing_icon: Option<&'a str>,
+    /// Space between the icon, the label and the trailing icon (8, a toolstrip's buttons use 6).
+    pub gap: f32,
+    /// The trailing icon's size and the room it takes (12; a toolstrip's caret takes 11).
+    pub trailing_size: f32,
     /// Colour of the leading icon when it is not the text colour (the branch pill's green).
     pub icon_color: Option<Color32>,
     /// A count drawn as a pill after the label (the Commit button's changed-files count).
@@ -211,6 +215,8 @@ impl Default for NativeButton<'_> {
             padding_x: PADDING_X,
             icon_size: ICON_SIZE,
             trailing_icon: None,
+            gap: ICON_GAP,
+            trailing_size: TRAILING_ICON_SIZE,
             icon_color: None,
             badge: None,
             enabled: true,
@@ -282,12 +288,12 @@ fn measure(ui: &Ui, spec: &NativeButton<'_>) -> Content {
         parts.push(label.size().x);
     }
     if spec.trailing_icon.is_some() {
-        parts.push(TRAILING_ICON_SIZE);
+        parts.push(spec.trailing_size);
     }
     if let Some(badge) = &badge {
         parts.push(badge.size().x + BADGE_PADDING);
     }
-    let gaps = parts.len().saturating_sub(1) as f32 * ICON_GAP;
+    let gaps = parts.len().saturating_sub(1) as f32 * spec.gap;
     Content {
         width: parts.iter().sum::<f32>() + gaps,
         label,
@@ -385,17 +391,17 @@ fn paint_button(ui: &mut Ui, rect: Rect, response: &Response, spec: &NativeButto
             spec.icon_size,
             spec.icon_color.unwrap_or(colors.text),
         );
-        x += spec.icon_size + ICON_GAP;
+        x += spec.icon_size + spec.gap;
     }
     if let Some(galley) = content.label {
         let width = galley.size().x;
         let pos = egui::pos2(x, cy - galley.size().y / 2.0 + TEXT_NUDGE_Y + spec.label_dy);
         ui.painter().galley(pos, galley, colors.text);
-        x += width + ICON_GAP;
+        x += width + spec.gap;
     }
     if let Some(icon) = spec.trailing_icon {
-        paint_icon(ui, icon, egui::pos2(x, cy), TRAILING_ICON_SIZE, d.label_3);
-        x += TRAILING_ICON_SIZE + ICON_GAP;
+        paint_icon(ui, icon, egui::pos2(x, cy), spec.trailing_size, d.label_3);
+        x += spec.trailing_size + spec.gap;
     }
     if let Some(badge) = content.badge {
         let pill = Rect::from_min_size(

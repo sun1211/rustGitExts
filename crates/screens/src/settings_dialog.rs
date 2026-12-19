@@ -374,6 +374,7 @@ pub fn show(ctx: &Context, view: &ReadView<'_>, state: &mut SettingsDialogState)
         buttons: &FOOTER_BUTTONS,
         keys: true,
         plain_body: true,
+        footer_strip: None,
     };
     let outcome = show_panel(ctx, &spec, |ui| draw_body(ui, state, &config));
     // 1. Every way out closes: OK and Enter would save the changed settings first, and none can change yet.

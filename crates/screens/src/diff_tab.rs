@@ -10,7 +10,7 @@ use gx_kernel::{ReadView, SessionId};
 use gx_ui_kit::fonts::{designed_width, weight_family};
 use gx_ui_kit::theme::design::{css_color, token_rgba, Design};
 use gx_ui_kit::widgets::a11y::{name, tag};
-use gx_ui_kit::widgets::native::{native_button_at, search_input_sized, NativeButton};
+use gx_ui_kit::widgets::native::{native_button_at, search_input_boxed, EditBox, NativeButton};
 use gx_ui_kit::widgets::segmented_tabs::{segmented_group, SegTab};
 
 use crate::diff_model::{
@@ -23,8 +23,14 @@ use crate::Intent;
 /// The file list's width; the viewer takes the rest after the 1 px divider.
 pub const LIST_WIDTH: f32 = 280.0;
 /// The viewer's toolbar: 8 px padding around 32 px buttons, a 1 px rule under it.
-const TOOLBAR_HEIGHT: f32 = 48.0;
+pub(crate) const TOOLBAR_HEIGHT: f32 = 48.0;
 const TOOLBAR_PAD: f32 = 8.0;
+/// A changed-files list's filter: the hint's ink starts 29 px in (pictures 005 and 020), two pixels before the left panel's field.
+const FILTER_EDIT: EditBox = EditBox {
+    left: 28.0,
+    right: 8.0,
+    height: 18.0,
+};
 /// Space between the toolbar's buttons.
 const BUTTON_GAP: f32 = 10.0;
 /// A file row's height.
@@ -32,7 +38,7 @@ const ROW_HEIGHT: f32 = 24.0;
 /// A patch line's height.
 const LINE_HEIGHT: f32 = 18.0;
 /// The size of the empty-state hints and the context count (the reference draws them at 12 px; egui's step makes 12 and 12.5 equal).
-const HINT_SIZE: f32 = 12.0;
+pub(crate) const HINT_SIZE: f32 = 12.0;
 
 /// UI-only state of the Diff tab.
 #[derive(Clone, Debug)]
@@ -154,40 +160,17 @@ fn read_request(session: SessionId, request: serde_json::Value) -> Intent {
 fn file_list(ui: &mut Ui, d: &Design, list: Rect, entries: &[Entry], state: &mut DiffState) {
     let node = ui.interact(list, ui.id().with("diff-file-list"), Sense::hover());
     tag(ui.ctx(), &node, Some("diff-file-list"));
-    // 1. The toolbar's one button: the group-by menu (its menu is a later card), 49 x 24 at the toolbar's 8 px / 6 px padding.
-    let group_by = Rect::from_min_size(
-        Pos2::new(list.min.x + 8.0, list.min.y + 6.0),
-        Vec2::new(49.0, 24.0),
-    );
-    native_button_at(
+    // 1. The group-by button and the filter field.
+    let filter_bottom = list_head(
         ui,
-        group_by,
-        &NativeButton {
-            icon: Some("file-text"),
-            trailing_icon: Some("chevron-down"),
-            tone: gx_ui_kit::widgets::native::Tone::Ghost,
-            width: Some(49.0),
-            height: 24.0,
-            icon_size: 14.0,
-            test_id: Some("toolbar-group-by"),
-            ..NativeButton::default()
-        },
-    );
-    // 2. The filter field: 24 px high with 12 px side margins, 8 px under the toolbar.
-    let filter = Rect::from_min_size(
-        Pos2::new(list.min.x + 12.0, group_by.max.y + 8.0),
-        Vec2::new(list.width() - 24.0, 24.0),
-    );
-    let mut child = ui.new_child(UiBuilder::new().id_salt("diff-filter").max_rect(filter));
-    search_input_sized(
-        &mut child,
+        list,
         &mut state.filter,
-        "Filter files…",
-        filter.size(),
-        Some("diff-file-filter"),
+        "diff-filter",
+        "diff-file-filter",
+        false,
     );
-    // 3. The tree area under the filter, 8 px below it.
-    let area = Rect::from_min_max(Pos2::new(list.min.x, filter.max.y + 8.0), list.max);
+    // 2. The tree area under the filter, 8 px below it.
+    let area = Rect::from_min_max(Pos2::new(list.min.x, filter_bottom + 8.0), list.max);
     let tree = ui.interact(area, ui.id().with("diff-file-list-tree"), Sense::hover());
     tag(ui.ctx(), &tree, Some("diff-file-list-tree"));
     let names: Vec<&str> = entries.iter().map(|e| e.name.as_str()).collect();
@@ -222,6 +205,63 @@ fn file_list(ui: &mut Ui, d: &Design, list: Rect, entries: &[Entry], state: &mut
             }
         },
     );
+}
+
+/// The head of a changed-files list: the group-by button (its menu is a later card) and the filter field. Returns the filter's bottom
+/// edge. `salt` keeps both widgets' egui ids apart from another list's; `filter_id` is the field's test id; `focus` gives the field the
+/// keyboard (the Commit dialog's first list has it on opening).
+pub(crate) fn list_head(
+    ui: &mut Ui,
+    list: Rect,
+    filter: &mut String,
+    salt: &str,
+    filter_id: &str,
+    focus: bool,
+) -> f32 {
+    // 1. The toolbar's one button: 49 x 24 at the toolbar's 8 px / 6 px padding.
+    let group_by = Rect::from_min_size(
+        Pos2::new(list.min.x + 8.0, list.min.y + 6.0),
+        Vec2::new(49.0, 24.0),
+    );
+    // Why: the button's id comes from its test id and position, so two lists at the same x would share it; a child with the list's salt
+    // keeps them apart.
+    let mut head = ui.new_child(UiBuilder::new().id_salt((salt, "group-by")).max_rect(list));
+    native_button_at(
+        &mut head,
+        group_by,
+        &NativeButton {
+            icon: Some("file-text"),
+            trailing_icon: Some("chevron-down"),
+            tone: gx_ui_kit::widgets::native::Tone::Ghost,
+            width: Some(49.0),
+            height: 24.0,
+            icon_size: 14.0,
+            // 14 px icon at 9 px, a 10 px caret at 30 px (pictures 005 and 020: ink at 10 and 32 from the button's edge).
+            gap: 7.0,
+            trailing_size: 10.0,
+            test_id: Some("toolbar-group-by"),
+            ..NativeButton::default()
+        },
+    );
+    // 2. The filter field: 24 px high with 12 px side margins, 8 px under the toolbar.
+    let field = Rect::from_min_size(
+        Pos2::new(list.min.x + 12.0, group_by.max.y + 8.0),
+        Vec2::new(list.width() - 24.0, 24.0),
+    );
+    let mut child = ui.new_child(UiBuilder::new().id_salt(salt).max_rect(field));
+    let response = search_input_boxed(
+        &mut child,
+        filter,
+        "Filter files…",
+        field.size(),
+        FILTER_EDIT,
+        Some(filter_id),
+    );
+    // 3. The keyboard goes to the field once, when asked.
+    if focus {
+        response.request_focus();
+    }
+    field.max.y
 }
 
 /// One file row: status icon, name, folder, letter pill; a click selects the file.
@@ -265,7 +305,7 @@ fn file_row(ui: &mut Ui, d: &Design, area: Rect, entry: &Entry, position: usize,
 }
 
 /// The M / A / D pill (`.file-badge`): 16 px high, 10 px bold, tinted by the status' tone; right edge at `right_centre`.
-fn pill_letter(ui: &Ui, d: &Design, right_centre: Pos2, status: FileStatus) {
+pub(crate) fn pill_letter(ui: &Ui, d: &Design, right_centre: Pos2, status: FileStatus) {
     let dark = ui.visuals().dark_mode;
     let tint =
         |token: &str| token_rgba(dark, token).map_or(Color32::TRANSPARENT, |c| css_color(c.r, c.g, c.b, c.a));
@@ -290,7 +330,7 @@ fn pill_letter(ui: &Ui, d: &Design, right_centre: Pos2, status: FileStatus) {
 }
 
 /// Draws `text` with its left edge at `x`, centred on `cy`; returns the width the design gives it.
-fn put(ui: &Ui, x: f32, cy: f32, text: &str, font: FontId, color: Color32) -> f32 {
+pub(crate) fn put(ui: &Ui, x: f32, cy: f32, text: &str, font: FontId, color: Color32) -> f32 {
     let galley = ui.painter().layout_no_wrap(text.to_owned(), font.clone(), color);
     let width = designed_width(galley.size().x, font.size, ui.ctx().pixels_per_point());
     ui.painter()
@@ -312,7 +352,7 @@ fn file_viewer(
 ) {
     let node = ui.interact(viewer, ui.id().with("file-viewer"), Sense::hover());
     tag(ui.ctx(), &node, Some("file-viewer"));
-    viewer_toolbar(ui, d, viewer, state);
+    viewer_toolbar(ui, d, viewer, TOOLBAR_PAD, 0.0, state);
     let body = Rect::from_min_max(Pos2::new(viewer.min.x, viewer.min.y + TOOLBAR_HEIGHT), viewer.max);
     // 1. Without a selected file there is only the hint.
     let (Some(path), Some(commit)) = (state.selected.clone(), commit) else {
@@ -359,18 +399,26 @@ fn file_viewer(
 }
 
 /// The toolbar: context buttons and count on the left; layout, whitespace and wrap on the right; a rule under it.
-fn viewer_toolbar(ui: &mut Ui, d: &Design, viewer: Rect, state: &mut DiffState) {
+pub(crate) fn viewer_toolbar(
+    ui: &mut Ui,
+    d: &Design,
+    viewer: Rect,
+    pad: f32,
+    label_dy: f32,
+    state: &mut DiffState,
+) {
     let rule = Rect::from_min_size(
         Pos2::new(viewer.min.x, viewer.min.y + TOOLBAR_HEIGHT - 1.0),
         Vec2::new(viewer.width(), 1.0),
     );
     ui.painter().rect_filled(rule, 0.0, d.separator);
-    let top = viewer.min.y + TOOLBAR_PAD;
+    let top = viewer.min.y + pad;
     let square = |id: &'static str, icon: &'static str| NativeButton {
         icon: Some(icon),
         width: Some(32.0),
         height: 32.0,
-        icon_size: 14.0,
+        // `.ui-toolstrip-button-icon .ui-icon` is 15 px (mac.css).
+        icon_size: 15.0,
         test_id: Some(id),
         ..NativeButton::default()
     };
@@ -388,7 +436,7 @@ fn viewer_toolbar(ui: &mut Ui, d: &Design, viewer: Rect, state: &mut DiffState) 
     x += 32.0;
     put_centered(
         ui,
-        Rect::from_min_size(Pos2::new(x, top), Vec2::new(34.0, 32.0)),
+        Rect::from_min_size(Pos2::new(x, top + label_dy), Vec2::new(34.0, 32.0)),
         &context_label(state.context),
         d.label_2,
     );
@@ -448,7 +496,13 @@ fn viewer_toolbar(ui: &mut Ui, d: &Design, viewer: Rect, state: &mut DiffState) 
         },
     ];
     let track_left = right - BUTTON_GAP - 130.0;
-    let (clicked, track) = segmented_group(ui, Pos2::new(track_left, top + 1.0), &tabs, state.layout);
+    let (clicked, track) = segmented_group(
+        ui,
+        Pos2::new(track_left, top + 1.0),
+        &tabs,
+        state.layout,
+        label_dy,
+    );
     if let Some(index) = clicked {
         state.layout = index;
     }
@@ -468,7 +522,7 @@ fn put_centered(ui: &Ui, rect: Rect, text: &str, color: Color32) {
 }
 
 /// The patch as coloured monospace lines in a scroll area (unified layout; the split layout is a later step).
-fn patch_view(ui: &mut Ui, d: &Design, body: Rect, patch: &str) {
+pub(crate) fn patch_view(ui: &mut Ui, d: &Design, body: Rect, patch: &str) {
     let lines = patch_lines(patch);
     let dark = ui.visuals().dark_mode;
     let tint =

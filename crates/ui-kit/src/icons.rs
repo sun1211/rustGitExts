@@ -152,6 +152,20 @@ const ICONS: &[(&str, &str)] = &[
     ),
     ("key", include_str!("../../../assets/icons/key.svg")),
     (
+        "circle-plus",
+        include_str!("../../../assets/icons/circle-plus.svg"),
+    ),
+    (
+        "circle-minus",
+        include_str!("../../../assets/icons/circle-minus.svg"),
+    ),
+    ("pencil", include_str!("../../../assets/icons/pencil.svg")),
+    (
+        "clipboard-list",
+        include_str!("../../../assets/icons/clipboard-list.svg"),
+    ),
+    ("rotate-ccw", include_str!("../../../assets/icons/rotate-ccw.svg")),
+    (
         "settings-gear",
         include_str!("../../../assets/icons/settings-gear.svg"),
     ),

@@ -370,6 +370,7 @@ pub fn show(
         buttons: &buttons,
         keys: state.list.is_none(),
         plain_body: false,
+        footer_strip: None,
     };
     let opening = state.opening;
     let outcome = show_panel(ctx, &spec, |ui| draw_body(ui, state, opening));

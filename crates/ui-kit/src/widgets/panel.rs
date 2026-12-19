@@ -27,7 +27,10 @@ pub const BODY_PAD_RIGHT: f32 = 24.0;
 /// The footer: its 1 px rule, 12 px, the 32 px buttons, 12 px; the buttons end 16 px from the box's inner right edge.
 const FOOTER_PAD: f32 = 12.0;
 const FOOTER_SIDE: f32 = 16.0;
-const FOOTER_HEIGHT: f32 = 1.0 + FOOTER_PAD + BUTTON_HEIGHT + FOOTER_PAD;
+/// A footer's height around content `content` px high: the rule, the padding, the content, the padding.
+fn footer_height(content: f32) -> f32 {
+    1.0 + FOOTER_PAD + content + FOOTER_PAD
+}
 const BUTTON_FONT: f32 = 14.0;
 const BUTTON_PAD: f32 = 15.0;
 const BUTTON_GAP: f32 = 8.0;
@@ -49,6 +52,8 @@ pub struct PanelRects {
     /// The buttons' top edge and the right edge of the last one.
     pub buttons_top: f32,
     pub buttons_right: f32,
+    /// Where a strip footer's content goes: 16 px from both inner edges, the strip's height high.
+    pub footer_content: Rect,
     /// The round close control.
     pub close: Rect,
     /// The content's left and right edge (inside the body's padding).
@@ -57,12 +62,19 @@ pub struct PanelRects {
 
 /// The rectangles of a `width` x `height` panel centred in `window`, on whole pixels (a half pixel rounds up, as the reference's).
 pub fn panel_rects(window: Rect, width: f32, height: f32) -> PanelRects {
+    panel_rects_with(window, width, height, None)
+}
+
+/// [`panel_rects`] for a footer that holds a strip `strip` px high instead of the buttons.
+pub fn panel_rects_with(window: Rect, width: f32, height: f32, strip: Option<f32>) -> PanelRects {
+    // 1. The footer is as high as its content: the buttons' height, or the strip's.
+    let content = strip.unwrap_or(BUTTON_HEIGHT);
     let size = Vec2::new(width, height);
     let centred = Rect::from_center_size(window.center(), size);
     let panel = Rect::from_min_size(Pos2::new(centred.min.x.round(), centred.min.y.round()), size);
     let inner = panel.shrink(BORDER);
     let title_rule_y = panel.min.y + TITLE_BAR;
-    let footer_rule_y = inner.max.y - FOOTER_HEIGHT;
+    let footer_rule_y = inner.max.y - footer_height(content);
     let body = Rect::from_min_max(
         Pos2::new(inner.min.x, title_rule_y + 1.0),
         Pos2::new(inner.max.x, footer_rule_y),
@@ -82,6 +94,10 @@ pub fn panel_rects(window: Rect, width: f32, height: f32) -> PanelRects {
         footer_rule_y,
         buttons_top: footer_rule_y + 1.0 + FOOTER_PAD,
         buttons_right: inner.max.x - FOOTER_SIDE,
+        footer_content: Rect::from_min_size(
+            Pos2::new(inner.min.x + FOOTER_SIDE, footer_rule_y + 1.0 + FOOTER_PAD),
+            Vec2::new(inner.width() - 2.0 * FOOTER_SIDE, content),
+        ),
         close,
         content_x: (inner.min.x + BODY_PAD, inner.max.x - BODY_PAD_RIGHT),
     }
@@ -119,6 +135,8 @@ pub struct PanelSpec<'a> {
     pub keys: bool,
     /// The body is the caller's to lay out edge to edge (the Settings dialog's two panes): no padding and no scrolling.
     pub plain_body: bool,
+    /// The footer holds a strip this many pixels high that the caller draws (the Commit dialog's status line) instead of buttons.
+    pub footer_strip: Option<f32>,
 }
 
 /// What the user did this frame.
@@ -134,10 +152,20 @@ pub struct PanelOutcome {
 /// Draws the panel over a scrim and reports what was done. `body` draws the content into a child `Ui` that starts at the content's
 /// top-left corner and is 622 px wide in a 660 px panel; the body scrolls when the content is taller than it.
 pub fn show_panel(ctx: &Context, spec: &PanelSpec<'_>, body: impl FnOnce(&mut Ui)) -> PanelOutcome {
+    show_panel_with_footer(ctx, spec, body, |_, _| {})
+}
+
+/// [`show_panel`] whose footer strip (`spec.footer_strip`) is drawn by `footer`, given the strip's rectangle.
+pub fn show_panel_with_footer(
+    ctx: &Context,
+    spec: &PanelSpec<'_>,
+    body: impl FnOnce(&mut Ui),
+    footer: impl FnOnce(&mut Ui, Rect),
+) -> PanelOutcome {
     let mut outcome = PanelOutcome::default();
     let window = ctx.screen_rect();
     let d = Design::of(ctx.style().visuals.dark_mode);
-    let at = panel_rects(window, spec.width, spec.height);
+    let at = panel_rects_with(window, spec.width, spec.height, spec.footer_strip);
     // 1. Keys: Escape and Enter belong to the panel while it is open.
     if spec.keys {
         outcome.escape = ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape));
@@ -154,7 +182,7 @@ pub fn show_panel(ctx: &Context, spec: &PanelSpec<'_>, body: impl FnOnce(&mut Ui
             tag(ui.ctx(), &node, Some(spec.test_id));
             paint_title_bar(ui, &d, &at, spec, &mut outcome);
             paint_body(ui, &d, &at, spec, body);
-            paint_footer(ui, &d, &at, spec, &mut outcome);
+            paint_footer(ui, &d, &at, spec, &mut outcome, footer);
         });
     outcome
 }
@@ -264,12 +292,23 @@ fn paint_body(ui: &mut Ui, d: &Design, at: &PanelRects, spec: &PanelSpec<'_>, bo
 }
 
 /// The footer: its rule, the buttons from the right edge inwards, and the resize corner.
-fn paint_footer(ui: &mut Ui, d: &Design, at: &PanelRects, spec: &PanelSpec<'_>, outcome: &mut PanelOutcome) {
+fn paint_footer(
+    ui: &mut Ui,
+    d: &Design,
+    at: &PanelRects,
+    spec: &PanelSpec<'_>,
+    outcome: &mut PanelOutcome,
+    footer: impl FnOnce(&mut Ui, Rect),
+) {
     ui.painter().hline(
         at.panel.min.x + BORDER..=at.panel.max.x - BORDER,
         at.footer_rule_y + 0.5,
         Stroke::new(1.0_f32, d.separator),
     );
+    // A strip footer is the caller's; it has no buttons.
+    if spec.footer_strip.is_some() {
+        footer(ui, at.footer_content);
+    }
     let mut right = at.buttons_right;
     for button in spec.buttons.iter().rev() {
         let draw = NativeButton {
@@ -336,6 +375,23 @@ mod tests {
 
     fn window() -> Rect {
         Rect::from_min_size(pos2(0.0, 0.0), vec2(1280.0, 773.0))
+    }
+
+    /// Picture `020`: a panel whose footer holds a 15 px strip (the Commit dialog's status line) has a 40 px footer, so its body ends at
+    /// the row 706 and the strip sits at (117, 719), 16 px from both inner edges.
+    #[test]
+    fn a_strip_footer_is_forty_pixels_high() {
+        let at = panel_rects_with(window(), 1080.0, 720.0, Some(15.0));
+        assert_eq!(at.panel.min, pos2(100.0, 27.0));
+        assert_eq!(at.footer_rule_y, 706.0);
+        assert_eq!(at.body.max.y, 706.0);
+        assert_eq!(
+            at.footer_content,
+            Rect::from_min_size(pos2(117.0, 719.0), vec2(1046.0, 15.0))
+        );
+        // The footer with buttons is unchanged.
+        let with_buttons = panel_rects(window(), 1080.0, 720.0);
+        assert_eq!(with_buttons.footer_rule_y, 746.0 - 57.0);
     }
 
     /// `.ui-dialog-titlebar { padding: 0 4px 0 8px }` (styles.css) with the panel's 1 px border: the icon-and-title group is centred

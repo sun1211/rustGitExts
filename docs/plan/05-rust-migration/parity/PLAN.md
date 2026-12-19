@@ -266,6 +266,24 @@ Numbers are `x,y w×h` from `electron-native/003-…layout.json` (window content
   check and cross.
 - **Tests first / done when:** the cases of STATUS UI-S14; `cargo xtask parity` has 024 and 031 rows (the capture suite opens them with the gear); the evidence picture is looked at.
 
+### UI-S15 · Commit dialog: frame, both file lists, viewer, message area (states 020 / 029)
+- **Evidence:** the toolbar's Commit button only shows a count; the reference opens a 1080×720 panel (dump/picture `020`, identical in `029`: `020` and `029` differ in no node). Spec: `dialogs/commit-dialog.tsx`
+  (`CommitDialog`, `stagedToolbar`, `messageEditor`, `renderStatusStrip`), `browse/file-status/file-status-list.tsx` (`FileStatusList`, `buildNodes`, `renderHeading`, `renderSummary`), the file viewer of the Diff
+  tab, `styles.css` `.commit-*`, `mac.css` `.commit-*` / `.file-status-*` / `.file-viewer-*`.
+- **Expected (dump `020`):** `commit-dialog` 100,27 1080×720 (the kit's panel: centred check icon and "Commit", close ×, resize grip); left column 380 wide, a 1 px rule, right column 697: `commit-unstaged` 101,66 380×260
+  (group-by button 109,72 49×24, filter 24 px high with 12 px sides, heading "UNSTAGED CHANGES (2)" at 11 px/600 upper case, `commit-unstaged-tree` 101,158 380×131 with 24 px rows: a folder row "src" with its twisty, `app.ts` under it with an
+  "M" pill, `notes.txt` with a "?" pill, `file-status-summary` 101,290 380×36 "2 files changed"); the staging strip 109,334 (`toolbar-stage-all` 32×32, `toolbar-stage` 91×32 "Stage", `toolbar-unstage-all`, `toolbar-unstage` 108×32);
+  `commit-staged` 101,366 380×340 (heading "STAGED CHANGES (0)", `commit-staged-tree` 101,458 380×247 "No staged changes."); `file-viewer` 482,66 697×428 (the Diff tab's viewer toolbar, "Select a file to see its changes.");
+  the message area from y 494 (1 px rule, window colour): `toolbar-commit-message-menu` 498,509 184×32, `toolbar-commit-templates` 688,509 189×32, `toolbar-commit-options` 884,509 98×32, `commit-message` 498,547 665×67 (placeholder "Commit message"),
+  `commit-amend` 498,630 15×15 "Amend commit", `commit-subject-counter` 625,630 "0/72", `commit-stash` 663,622 200×32, `commit-reset-all` 875,622 169×32, `commit-button` 898,662 104×32, `commit-push-button` 1009,662 154×32 (primary);
+  footer: `commit-status-strip` 117,719 1046×15 "Demo Dev <dev@example.com>", "Branch: main", "Staged: 0", "Ln 1 Col 1" right aligned.
+- **Behaviour (spec, this card):** the button opens the dialog; the lists are the status snapshot split into unstaged (not in the index) and staged (in the index), as a path tree; a click selects a file and shows its diff in the viewer (unstaged
+  untracked files with a plain diff of the new file); Stage / Unstage and a double-click move the selected files (all with the "all" buttons) through the core; the counter shows the subject length against 72; Commit with an empty message says
+  "Please enter a commit message.", with nothing staged "There are no staged changes to commit." (both in `commit-error`); otherwise `commit.create`, the message clears; Escape and × close.
+- **Not in this card (NOT STARTED, recorded in STATUS):** Commit & push, Amend and its extras, Stash staged changes, Reset all changes, the message/templates/options menus, group-by menu, context menus, applying single lines, persisted split
+  sizes and resizing, the conflict button, keyboard shortcuts of the dialog, the regular-expression filter (029 differs in nothing; the strip's Ln/Col follow the caret in this card).
+- **Tests first / done when:** the cases of STATUS UI-S15; `cargo xtask parity` has 020 and 029 rows; the evidence picture is looked at.
+
 ### Later (NOT STARTED in this round): states 008 context menu items (the menu itself is native and not in the picture), 017-020/022-024/027-029/031 other toolbar states, 034 find bar, 035-042 native menu dialogs,
 the dark theme, native macOS menu bar and sheets (P8-04), every dialog of P6/P7.
 
