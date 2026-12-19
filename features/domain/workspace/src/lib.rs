@@ -74,6 +74,7 @@ impl Feature for WorkspaceFeature {
         installer.slice(WorkspaceState {
             parking: Parking::new(PARK_RELEASE_MS, IDLE_RELEASE_MS),
             last_error: None,
+            failures: 0,
             scan: None,
             dashboard: None,
             init: None,
@@ -264,7 +265,9 @@ impl Command for Opened {
     fn run(ctx: &mut Ctx<'_>, p: OpenedParams) -> Result<(), CommandError> {
         // 1. Refused: keep the reason for the UI, change nothing else.
         if let Some(key) = p.error {
-            ctx.slice_mut::<WorkspaceState>()?.last_error = Some(OpenFailure {
+            let state = ctx.slice_mut::<WorkspaceState>()?;
+            state.failures += 1;
+            state.last_error = Some(OpenFailure {
                 path: p.path.clone(),
                 key: key.clone(),
             });

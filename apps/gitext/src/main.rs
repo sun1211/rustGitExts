@@ -9,6 +9,8 @@ struct GitExtApp {
     shell: ShellApp,
     dashboard: gx_screens::dashboard::DashboardState,
     browse: gx_screens::browse::BrowseState,
+    /// The alert that tells the person an open was refused; it belongs to the window, not to a screen (the Dashboard has no toolbar).
+    alert: gx_screens::alert_dialog::AlertState,
     exit_after_first_frame: bool,
     /// The native layout (the default); `GITEXT_INTERFACE_STYLE=classic` keeps the menu strip and flat toolbar.
     native: bool,
@@ -33,7 +35,10 @@ impl eframe::App for GitExtApp {
     fn update(&mut self, ctx: &eframe::egui::Context, _frame: &mut eframe::Frame) {
         // 1. The shell polls the kernel and draws banners.
         self.shell.update(ctx);
-        // 2. The central area shows the browse window of the current repository, or the dashboard.
+        // 2. An alert takes Escape and Enter before any screen below it can; a new refusal of the workspace opens one.
+        gx_screens::alert_dialog::watch(&self.shell.kernel.view(), &mut self.alert);
+        let alert_keys = gx_screens::alert_dialog::take_keys(ctx, &mut self.alert);
+        // 3. The central area shows the browse window of the current repository, or the dashboard.
         let mut intents = Vec::new();
         // The native layout draws edge to edge; the classic one keeps egui's panel margin.
         let frame = if self.native {
@@ -80,7 +85,9 @@ impl eframe::App for GitExtApp {
                     pump.draw_harness(ui);
                 }
             });
-        // 3. Apply what the screens asked for; folder pickers answer from the fake queue in e2e builds, else cancel.
+        // 4. The alert is drawn above the screens.
+        gx_screens::alert_dialog::show(ctx, &mut self.alert, alert_keys);
+        // 5. Apply what the screens asked for; folder pickers answer from the fake queue in e2e builds, else cancel.
         #[cfg(feature = "e2e")]
         let mut pick = || {
             self.control
@@ -106,7 +113,7 @@ impl eframe::App for GitExtApp {
         if let Some((_, pump)) = self.control.as_mut() {
             pump.pump(ctx, &mut self.shell);
         }
-        // 4. A smoke run closes after the first frame.
+        // 6. A smoke run closes after the first frame.
         if self.exit_after_first_frame {
             ctx.send_viewport_cmd(eframe::egui::ViewportCommand::Close);
         }
@@ -153,6 +160,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         shell: ShellApp::new(composed.kernel),
                         dashboard: Default::default(),
                         browse: Default::default(),
+                        alert: Default::default(),
                         exit_after_first_frame: smoke_exit,
                         native: env("GITEXT_INTERFACE_STYLE").as_deref() != Some("classic"),
                         #[cfg(feature = "e2e")]

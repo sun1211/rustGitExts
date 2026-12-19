@@ -298,6 +298,26 @@ fn a_folder_that_is_not_a_repository_is_refused() {
     assert!(k.kernel.view().sessions().is_empty());
 }
 
+/// A screen tells the person about each refusal once: the count goes up for every refused open, the same folder twice included, and a
+/// successful open leaves it alone.
+#[test]
+fn every_refused_open_is_counted() {
+    let dir = tempfile::tempdir().unwrap();
+    let a = repo();
+    let mut k = kernel();
+    assert_eq!(state(&k).open_failures(), 0);
+    open(&mut k, dir.path());
+    assert_eq!(state(&k).open_failures(), 1);
+    open(&mut k, dir.path());
+    assert_eq!(
+        state(&k).open_failures(),
+        2,
+        "the same folder again is a new refusal"
+    );
+    open(&mut k, a.path());
+    assert_eq!(state(&k).open_failures(), 2, "an open that worked is not one");
+}
+
 #[test]
 fn a_successful_open_clears_the_last_error() {
     let dir = tempfile::tempdir().unwrap();

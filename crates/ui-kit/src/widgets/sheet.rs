@@ -154,6 +154,8 @@ fn snap(rect: Rect) -> Rect {
 pub enum Tint {
     Accent,
     Success,
+    /// `.ui-dialog-icon-warning`: the title icon of a warning (the Alert).
+    Warning,
     Danger,
 }
 
@@ -288,6 +290,10 @@ pub fn show_sheet(ctx: &Context, spec: &SheetSpec<'_>, body: impl FnOnce(&mut Ui
             paint_box(ui, &d, at.sheet);
             let node = ui.interact(at.sheet, ui.id().with("box"), Sense::hover());
             tag(ui.ctx(), &node, Some(spec.test_id));
+            // The box is named by its title, as a dialog is for a screen reader (a titleless sheet has none).
+            if !spec.titleless {
+                name(ui.ctx(), &node, spec.title);
+            }
             // Without a title bar there is nothing to draw above the body.
             if !spec.titleless {
                 paint_title_bar(ui, &d, &at, spec, &mut outcome);
@@ -365,6 +371,7 @@ fn paint_title_bar(
     let tint = match spec.tint {
         Tint::Accent => d.accent,
         Tint::Success => d.success,
+        Tint::Warning => d.warning,
         Tint::Danger => d.danger,
     };
     paint_icon_at(

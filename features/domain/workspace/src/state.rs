@@ -63,6 +63,8 @@ pub struct InitView {
 pub struct WorkspaceState {
     pub(crate) parking: Parking,
     pub(crate) last_error: Option<OpenFailure>,
+    /// How many opens were refused so far (a screen tells the person once per refusal, also for the same folder).
+    pub(crate) failures: u64,
     pub(crate) scan: Option<ScanView>,
     pub(crate) dashboard: Option<DashboardView>,
     pub(crate) init: Option<InitView>,
@@ -74,6 +76,10 @@ impl WorkspaceState {
     /// The last open failure; cleared by the next successful open.
     pub fn last_error(&self) -> Option<&OpenFailure> {
         self.last_error.as_ref()
+    }
+    /// The number of refused opens since the app started.
+    pub fn open_failures(&self) -> u64 {
+        self.failures
     }
     /// The last scan.
     pub fn scan(&self) -> Option<&ScanView> {

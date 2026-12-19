@@ -5949,3 +5949,136 @@ fn ui_s15_26_single_lines_and_hunks_are_staged_and_unstaged() {
     );
     assert!(app.quit().unwrap());
 }
+
+/// P6-01 (Alert dialog; spec `basic-dialogs.tsx` `AlertDialog`, `App.tsx` `openRepository`, `service-map.ts` `assertGitRepository`):
+/// opening a folder that is not a repository, or is gone, is told in an alert of the original's words: titled "Open repository", 440 px
+/// wide, with a warning icon, the message and one OK button (the close control stands in for Cancel). OK, Enter, Escape and the close
+/// control each close it; it is modal (a click on the Dashboard behind it opens nothing); the same folder refused again is told again;
+/// and with a repository open it appears over the browse window and Escape closes it alone.
+#[test]
+fn p6_01_01_a_refused_open_is_told_in_an_alert() {
+    let data = temp_dir("layout-alert").unwrap();
+    let plain = temp_dir("layout-alert-plain").unwrap();
+    let gone = plain.join("gone");
+    let (repo, _remote) = TempRepo::demo().unwrap();
+    let mut app = launch(&data);
+    app.wait_for_id("dashboard").unwrap();
+    assert!(
+        absent(&app.inspect().unwrap().0, "alert-dialog"),
+        "no alert before anything is refused"
+    );
+    // 1. A folder that is not a repository: the alert states it in the original's words.
+    app.fake_pick_folder(&plain).unwrap();
+    app.click_id("dashboard-open").unwrap();
+    app.wait_for_id("alert-dialog").unwrap();
+    app.wait_idle().unwrap();
+    assert_eq!(only_label(&mut app, "alert-dialog"), "Open repository");
+    assert_eq!(
+        only_label(&mut app, "alert-message"),
+        format!("\"{}\" is not a git repository.", plain.display())
+    );
+    let nodes = app.inspect().unwrap().0;
+    let sheet = rect_in(&nodes, "alert-dialog");
+    assert!(
+        (sheet[2] - 440.0).abs() < 1.5,
+        "the sheet is 440 px wide: {sheet:?}"
+    );
+    assert!(
+        absent(&nodes, "dialog-cancel"),
+        "an alert has one button (hideCancel)"
+    );
+    assert!(!absent(&nodes, "dialog-ok") && !absent(&nodes, "dialog-close"));
+    let message = rect_in(&nodes, "alert-message");
+    assert!(
+        message[0] >= sheet[0] && message[0] + message[2] <= sheet[0] + sheet[2],
+        "the message is inside the sheet: {message:?} / {sheet:?}"
+    );
+    // The title icon is the warning colour (#9a6700), not the accent.
+    let pixels = window_pixels(&mut app, "layout-alert-icon");
+    let (x0, y0) = (sheet[0] as u32 + 20, sheet[1] as u32 + 20);
+    let mut warm = 0;
+    for y in y0..y0 + 20 {
+        for x in x0..x0 + 18 {
+            let p = pixels(x, y);
+            if (i32::from(p[0]) - 154).abs() <= 14 && (i32::from(p[1]) - 103).abs() <= 14 && p[2] <= 24 {
+                warm += 1;
+            }
+        }
+    }
+    assert!(
+        warm >= 8,
+        "the title icon is warning-coloured: {warm} pixels near #9a6700"
+    );
+    // 2. Modal: a click on the Dashboard behind it picks nothing. A second plain folder waits in the picker's queue; had the click gone
+    // through, the alert would now name it.
+    let other = temp_dir("layout-alert-other").unwrap();
+    app.fake_pick_folder(&other).unwrap();
+    app.click_id("dashboard-open").unwrap();
+    std::thread::sleep(std::time::Duration::from_millis(500));
+    app.wait_idle().unwrap();
+    assert_eq!(
+        only_label(&mut app, "alert-message"),
+        format!("\"{}\" is not a git repository.", plain.display()),
+        "the click went through the alert"
+    );
+    // 3. OK closes it; the next pick (the folder that waited) is refused and told in a new alert.
+    app.click_id("dialog-ok").unwrap();
+    app.wait_for("the alert closed", |n| absent(n, "alert-dialog"))
+        .unwrap();
+    app.click_id("dashboard-open").unwrap();
+    app.wait_for_id("alert-dialog").unwrap();
+    assert_eq!(
+        only_label(&mut app, "alert-message"),
+        format!("\"{}\" is not a git repository.", other.display())
+    );
+    app.click_id("dialog-ok").unwrap();
+    app.wait_for("the alert closed", |n| absent(n, "alert-dialog"))
+        .unwrap();
+    // The same folder refused again is told again.
+    app.fake_pick_folder(&plain).unwrap();
+    app.click_id("dashboard-open").unwrap();
+    app.wait_for_id("alert-dialog").unwrap();
+    assert_eq!(
+        only_label(&mut app, "alert-message"),
+        format!("\"{}\" is not a git repository.", plain.display())
+    );
+    // 4. Escape closes it.
+    app.key("Escape", false, false, false).unwrap();
+    app.wait_for("the alert closed", |n| absent(n, "alert-dialog"))
+        .unwrap();
+    // 5. A folder that is gone: the other message; Enter closes it.
+    app.fake_pick_folder(&gone).unwrap();
+    app.click_id("dashboard-open").unwrap();
+    app.wait_for_id("alert-dialog").unwrap();
+    assert_eq!(
+        only_label(&mut app, "alert-message"),
+        format!("The folder \"{}\" does not exist.", gone.display())
+    );
+    app.key("Enter", false, false, false).unwrap();
+    app.wait_for("the alert closed", |n| absent(n, "alert-dialog"))
+        .unwrap();
+    // 6. The close control closes it.
+    app.fake_pick_folder(&plain).unwrap();
+    app.click_id("dashboard-open").unwrap();
+    app.wait_for_id("alert-dialog").unwrap();
+    app.click_id("dialog-close").unwrap();
+    app.wait_for("the alert closed", |n| absent(n, "alert-dialog"))
+        .unwrap();
+    // 7. Over a browse window: open the demo repository, refuse a folder from the tab strip's "Open another repo…", Escape closes only
+    // the alert.
+    app.fake_pick_folder(repo.path()).unwrap();
+    app.click_id("dashboard-open").unwrap();
+    app.wait_for_id("toolbar-commit").unwrap();
+    app.wait_idle().unwrap();
+    app.fake_pick_folder(&plain).unwrap();
+    app.click_id("repo-tab-add").unwrap();
+    app.wait_for_id("alert-dialog").unwrap();
+    app.key("Escape", false, false, false).unwrap();
+    app.wait_for("the alert closed", |n| absent(n, "alert-dialog"))
+        .unwrap();
+    assert!(
+        !absent(&app.inspect().unwrap().0, "toolbar-commit"),
+        "the repository stays open under the alert"
+    );
+    app.quit().unwrap();
+}

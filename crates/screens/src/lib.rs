@@ -3,6 +3,7 @@
 
 use serde_json::Value;
 
+pub mod alert_dialog;
 pub mod browse;
 pub mod browse_filter;
 pub mod clone_dialog;
