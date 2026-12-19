@@ -92,6 +92,9 @@ fn photograph_the_reference_states() {
         nodes.iter().any(|n| n.id == "row-commit")
     })
     .unwrap();
+    // The reference picture was taken with the pointer elsewhere; the click on "open" left it over a grid row, which then shows the
+    // hover tint (`.ui-grid-row:hover`) instead of its own. A click on the lower pane's blank area moves it off the grid.
+    app.click_id("browse-split-bottom").unwrap();
     capture(&mut app, "002-browse-no-selection");
 
     // 003: the second row (the stash's index commit) selected, as in the reference picture.
