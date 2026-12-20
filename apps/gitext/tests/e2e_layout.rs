@@ -8720,3 +8720,711 @@ fn p6_04_06_delete_tag_dialog() {
         .unwrap();
     assert!(app.quit().unwrap());
 }
+
+/// A second working copy of the demo's remote: what "someone else" pushes from (the app's repository does not see it until it fetches).
+fn second_clone(remote: &std::path::Path) -> TempRepo {
+    let other = TempRepo::new().unwrap();
+    let url = remote.to_string_lossy().into_owned();
+    other.git(&["remote", "add", "origin", &url]).unwrap();
+    other.git(&["fetch", "-q", "origin"]).unwrap();
+    other
+        .git(&["checkout", "-q", "-B", "main", "origin/main"])
+        .unwrap();
+    other
+}
+
+/// Opens the Fetch button's drop-down, picks `row` (a `pull-menu-*` test id) and waits for the process sheet to end; returns its status
+/// line and closes the sheet.
+fn pick_pull_row(app: &mut App, row: &str) -> String {
+    app.click_id("toolbar-pull-menu").unwrap();
+    app.wait_for_id(row).unwrap();
+    app.click_id(row).unwrap();
+    app.wait_for("the menu closed", |n| absent(n, "pull-menu"))
+        .unwrap();
+    app.wait_for_id("process-dialog").unwrap();
+    let status = process_ends(app);
+    app.click_id("dialog-ok").unwrap();
+    app.wait_for("the process sheet closed", |n| absent(n, "process-dialog"))
+        .unwrap();
+    status
+}
+
+/// P6-06a (the Fetch button's drop-down; spec `toolbars.tsx` split item `pull`, `tool-strip.tsx`): the arrow opens a menu 4 px under the
+/// whole split button, its left edge on the button's, with the original's rows in the original's order; a second press on the arrow
+/// closes it, so do Escape and a press on the main button (which also fetches); the "Open pull dialog…" row opens the dialog.
+#[test]
+fn p6_06_01_fetch_menu_rows_and_place() {
+    let data = temp_dir("layout-fetch-menu").unwrap();
+    let (repo, _remote) = TempRepo::demo().unwrap();
+    let mut app = launch(&data);
+    open_demo_with_refs(&mut app, &repo);
+    assert!(
+        absent(&app.inspect().unwrap().0, "pull-menu"),
+        "closed to begin with"
+    );
+    // 1. The arrow opens it; the rows are the original's, top to bottom.
+    app.click_id("toolbar-pull-menu").unwrap();
+    app.wait_for_id("pull-menu").unwrap();
+    let nodes = app.inspect().unwrap().0;
+    let rows = [
+        ("pull-menu-dialog", "Open pull dialog…"),
+        ("pull-menu-merge", "Pull - merge"),
+        ("pull-menu-rebase", "Pull - rebase"),
+        ("pull-menu-fetch", "Fetch"),
+        ("pull-menu-fetch-all", "Fetch all"),
+        ("pull-menu-fetch-prune", "Fetch and prune all"),
+    ];
+    let mut last_bottom = 0.0_f64;
+    for (id, label) in rows {
+        assert_eq!(only_label(&mut app, id), label, "{id}");
+        let r = rect_in(&nodes, id);
+        assert!(
+            r[1] >= last_bottom - 0.5,
+            "{id} is below the row before it: {r:?}"
+        );
+        last_bottom = r[1] + r[3];
+    }
+    // 2. Its place: the button's frame is one pixel left of the main button and 10..42 high.
+    let (menu, main) = (rect_in(&nodes, "pull-menu"), rect_in(&nodes, "toolbar-pull"));
+    assert!(
+        (menu[0] - (main[0] - 1.0)).abs() < 1.5,
+        "the menu's left edge is the button's: {menu:?} / {main:?}"
+    );
+    assert!(
+        (menu[1] - 46.0).abs() < 1.5,
+        "the menu is 4 px under the button's bottom edge (42): {menu:?}"
+    );
+    // 3. The arrow again closes it; it opens once more; Escape closes it.
+    app.click_id("toolbar-pull-menu").unwrap();
+    app.wait_for("the arrow closes it", |n| absent(n, "pull-menu"))
+        .unwrap();
+    app.click_id("toolbar-pull-menu").unwrap();
+    app.wait_for_id("pull-menu").unwrap();
+    app.key("Escape", false, false, false).unwrap();
+    app.wait_for("Escape closes it", |n| absent(n, "pull-menu"))
+        .unwrap();
+    // 4. The main button closes it and runs its own fetch.
+    app.click_id("toolbar-pull-menu").unwrap();
+    app.wait_for_id("pull-menu").unwrap();
+    app.click_id("toolbar-pull").unwrap();
+    app.wait_for("the main button closes it", |n| absent(n, "pull-menu"))
+        .unwrap();
+    app.wait_for_id("process-dialog").unwrap();
+    assert_eq!(process_ends(&mut app), "Done");
+    app.click_id("dialog-ok").unwrap();
+    app.wait_for("the sheet closed", |n| absent(n, "process-dialog"))
+        .unwrap();
+    assert!(app.quit().unwrap());
+}
+
+/// P6-06a (spec `commands.tsx` `pullWith`, `fetch`, `fetchAll`, `fetchPruneAll`): every row runs its command in the process sheet and git
+/// is the witness. Someone else pushes to the remote: Fetch moves `origin/main` and leaves HEAD and the working tree alone; Pull - merge
+/// moves HEAD there without touching the person's own changes; Pull - rebase puts a local commit on top of what came in, with no merge
+/// commit; Fetch reaches only the branch's own remote, Fetch all reaches every remote, Fetch and prune all also drops a tracking branch
+/// the remote no longer has (Fetch all keeps it).
+#[test]
+fn p6_06_02_fetch_menu_rows_run_git() {
+    let data = temp_dir("layout-fetch-menu-runs").unwrap();
+    let (repo, remote) = TempRepo::demo().unwrap();
+    let other = second_clone(remote.path());
+    // 1. The branch tracks origin/main, as a cloned repository does (the menu pulls from the upstream).
+    repo.git(&["branch", "--set-upstream-to=origin/main", "main"])
+        .unwrap();
+    let mut app = launch(&data);
+    open_demo_with_refs(&mut app, &repo);
+    let head_before = repo.git(&["rev-parse", "HEAD"]).unwrap();
+    // 2. Fetch: the remote branch moves, nothing else does.
+    let first = other.commit_file("b.txt", "b\n", "From elsewhere").unwrap();
+    other.git(&["push", "-q", "origin", "main"]).unwrap();
+    assert_ne!(repo.git(&["rev-parse", "origin/main"]).unwrap(), first);
+    assert_eq!(pick_pull_row(&mut app, "pull-menu-fetch"), "Done");
+    assert_eq!(
+        repo.git(&["rev-parse", "origin/main"]).unwrap(),
+        first,
+        "Fetch brought the new commit"
+    );
+    assert_eq!(
+        repo.git(&["rev-parse", "HEAD"]).unwrap(),
+        head_before,
+        "HEAD stayed"
+    );
+    // 3. Pull - merge: HEAD follows, and the person's modified and untracked files are still there.
+    assert_eq!(pick_pull_row(&mut app, "pull-menu-merge"), "Done");
+    assert_eq!(
+        repo.git(&["rev-parse", "HEAD"]).unwrap(),
+        first,
+        "Pull - merge moved HEAD"
+    );
+    let status = repo.git(&["status", "--porcelain"]).unwrap();
+    assert!(
+        status.contains("M src/app.ts") && status.contains("?? notes.txt"),
+        "the person's changes survived the pull: {status}"
+    );
+    // 4. Pull - rebase: a local commit goes on top of what came in; no merge commit appears. The working tree is cleaned first (git
+    //    refuses to rebase over local changes, the original does not auto-stash here).
+    repo.git(&["checkout", "--", "src/app.ts"]).unwrap();
+    std::fs::remove_file(repo.path().join("notes.txt")).unwrap();
+    repo.git(&["commit", "--allow-empty", "-q", "-m", "Local work"])
+        .unwrap();
+    let third = other.commit_file("b.txt", "b2\n", "Third").unwrap();
+    other.git(&["push", "-q", "origin", "main"]).unwrap();
+    assert_eq!(pick_pull_row(&mut app, "pull-menu-rebase"), "Done");
+    assert_eq!(
+        repo.git(&["log", "--format=%s", "-3"]).unwrap(),
+        "Local work\nThird\nFrom elsewhere",
+        "the local commit sits on top of the pulled ones"
+    );
+    assert_eq!(repo.git(&["rev-parse", "origin/main"]).unwrap(), third);
+    assert_eq!(
+        repo.git(&["rev-list", "--merges", "origin/main..HEAD"]).unwrap(),
+        "",
+        "a rebase leaves no merge commit"
+    );
+    // 5. A second remote with a branch: Fetch (the upstream's remote only) does not reach it, Fetch all does.
+    let backup_path = data.join("backup.git").to_string_lossy().into_owned();
+    other
+        .git(&["init", "-q", "--bare", "-b", "main", &backup_path])
+        .unwrap();
+    other.git(&["remote", "add", "backup", &backup_path]).unwrap();
+    other
+        .git(&["push", "-q", "backup", "HEAD:refs/heads/topic"])
+        .unwrap();
+    repo.git(&["remote", "add", "backup", &backup_path]).unwrap();
+    assert_eq!(pick_pull_row(&mut app, "pull-menu-fetch"), "Done");
+    assert!(
+        repo.git(&["rev-parse", "--verify", "-q", "refs/remotes/backup/topic"])
+            .is_err(),
+        "Fetch stays on the upstream's remote"
+    );
+    assert_eq!(pick_pull_row(&mut app, "pull-menu-fetch-all"), "Done");
+    assert!(
+        repo.git(&["rev-parse", "--verify", "-q", "refs/remotes/backup/topic"])
+            .is_ok(),
+        "Fetch all reached the other remote"
+    );
+    // 6. The remote drops the branch: Fetch all keeps the stale tracking branch, Fetch and prune all removes it.
+    other.git(&["push", "-q", "backup", ":refs/heads/topic"]).unwrap();
+    assert_eq!(pick_pull_row(&mut app, "pull-menu-fetch-all"), "Done");
+    assert!(
+        repo.git(&["rev-parse", "--verify", "-q", "refs/remotes/backup/topic"])
+            .is_ok(),
+        "Fetch all does not prune"
+    );
+    assert_eq!(pick_pull_row(&mut app, "pull-menu-fetch-prune"), "Done");
+    assert!(
+        repo.git(&["rev-parse", "--verify", "-q", "refs/remotes/backup/topic"])
+            .is_err(),
+        "Fetch and prune all removed the stale tracking branch"
+    );
+    assert!(app.quit().unwrap());
+}
+
+/// P6-06a (spec `pullWith`): a branch with no upstream pulls from the first remote with no branch named, and git refuses ("you must
+/// specify a branch"): the sheet says Failed, HEAD and the person's changes stay as they were.
+#[test]
+fn p6_06_03_pull_without_an_upstream_fails_visibly() {
+    let data = temp_dir("layout-pull-no-upstream").unwrap();
+    let (repo, remote) = TempRepo::demo().unwrap();
+    let other = second_clone(remote.path());
+    let mut app = launch(&data);
+    open_demo_with_refs(&mut app, &repo);
+    other.commit_file("b.txt", "b\n", "From elsewhere").unwrap();
+    other.git(&["push", "-q", "origin", "main"]).unwrap();
+    let head = repo.git(&["rev-parse", "HEAD"]).unwrap();
+    let status = pick_pull_row(&mut app, "pull-menu-merge");
+    assert!(status.starts_with("Failed"), "git refuses the pull: {status}");
+    assert_eq!(repo.git(&["rev-parse", "HEAD"]).unwrap(), head, "HEAD stayed");
+    assert!(
+        repo.git(&["status", "--porcelain"])
+            .unwrap()
+            .contains("?? notes.txt"),
+        "the person's files stayed"
+    );
+    assert!(app.quit().unwrap());
+}
+
+/// Opens the Pull dialog from the Fetch button's drop-down.
+fn open_pull_dialog(app: &mut App) {
+    app.click_id("toolbar-pull-menu").unwrap();
+    app.wait_for_id("pull-menu-dialog").unwrap();
+    app.click_id("pull-menu-dialog").unwrap();
+    app.wait_for_id("pull-dialog").unwrap();
+    app.wait_idle().unwrap();
+}
+
+/// Opens the Pull dialog, presses each of `clicks` (test ids), presses its OK button and waits for the process sheet to end; returns the
+/// sheet's status line and closes the sheet.
+fn pull_with(app: &mut App, clicks: &[&str]) -> String {
+    pull_with_branch(app, true, clicks)
+}
+
+/// [`pull_with`]; `keep_branch` false first empties the remote branch box, so the pull covers every branch of the remote.
+fn pull_with_branch(app: &mut App, keep_branch: bool, clicks: &[&str]) -> String {
+    open_pull_dialog(app);
+    if !keep_branch {
+        app.click_id("pull-branch").unwrap();
+        app.key("A", true, false, false).unwrap();
+        app.key("Backspace", false, false, false).unwrap();
+        app.wait_for("the box is empty", |n| {
+            n.iter()
+                .any(|x| x.id == "pull-branch" && x.label.as_deref().unwrap_or("").is_empty())
+        })
+        .unwrap();
+    }
+    for id in clicks {
+        app.click_id(id).unwrap();
+    }
+    app.click_id("dialog-ok").unwrap();
+    app.wait_for("the dialog closed", |n| absent(n, "pull-dialog"))
+        .unwrap();
+    app.wait_for_id("process-dialog").unwrap();
+    let status = process_ends(app);
+    app.click_id("dialog-ok").unwrap();
+    app.wait_for("the process sheet closed", |n| absent(n, "process-dialog"))
+        .unwrap();
+    status
+}
+
+/// The ids of the refs `git for-each-ref` lists under `pattern`.
+fn refs_under(repo: &TempRepo, pattern: &str) -> Vec<String> {
+    repo.git(&["for-each-ref", "--format=%(refname)", pattern])
+        .unwrap()
+        .lines()
+        .map(str::to_owned)
+        .collect()
+}
+
+/// P6-06b (the Pull dialog; spec `remote-dialogs.tsx` `PullDialog`, drawn as the original renders it: its markup under its CSS in headless
+/// Chromium, which also reproduces reference dumps `019` and `039`): a 640 px sheet whose boxes sit where that render puts them (offsets from
+/// the sheet's corner); it starts on the upstream (`origin`, branch `main`, merge, default tags, nothing ticked); the URL box is off until
+/// the URL radio is on and then the remote select is; "Prune remote branches and tags" is off until prune is ticked; "only fetch" turns the
+/// button into Fetch; a URL target with no URL says so in the red box and the sheet stays; Escape closes it; it opens afresh.
+#[test]
+fn p6_06_04_pull_dialog_layout_and_fields() {
+    let data = temp_dir("layout-pull-dialog").unwrap();
+    let (repo, _remote) = TempRepo::demo().unwrap();
+    repo.git(&["branch", "--set-upstream-to=origin/main", "main"])
+        .unwrap();
+    let mut app = launch(&data);
+    open_demo_with_refs(&mut app, &repo);
+    open_pull_dialog(&mut app);
+    // 1. The boxes, from the sheet's corner (the original's render: dialog 640 x 688.64, content 598 wide from x 21).
+    let nodes = app.inspect().unwrap().0;
+    let dialog = rect_in(&nodes, "pull-dialog");
+    assert!(
+        (dialog[2] - 640.0).abs() < 1.0 && (dialog[3] - 688.64).abs() < 1.5,
+        "the sheet is 640 x 688.6: {dialog:?}"
+    );
+    let rel = |id: &str| {
+        let r = rect_in(&nodes, id);
+        [r[0] - dialog[0], r[1] - dialog[1], r[2], r[3]]
+    };
+    let at = |id: &str, y: f64, h: f64| {
+        let r = rel(id);
+        assert!(
+            (r[0] - 21.0).abs() < 1.0 && (r[1] - y).abs() < 1.0 && (r[3] - h).abs() < 0.6,
+            "{id}: x 21, y {y}, h {h} wanted, got {r:?}"
+        );
+        r
+    };
+    let select = at("pull-remote", 137.94, 24.0);
+    let url = at("pull-url", 184.78, 24.0);
+    at("pull-branch", 286.17, 24.0);
+    assert!(
+        (url[2] - 598.0).abs() < 1.0,
+        "the URL box takes the 598 px: {url:?}"
+    );
+    let manage = rel("pull-manage-remotes");
+    assert!(
+        (manage[1] - 133.94).abs() < 1.0 && (manage[3] - 32.0).abs() < 0.6,
+        "{manage:?}"
+    );
+    assert!(
+        ((manage[0] + manage[2]) - 619.0).abs() < 1.0
+            && (manage[0] - (select[0] + select[2] + 6.0)).abs() < 1.0,
+        "Manage remotes ends at the content's edge, 6 px after the select: {select:?} {manage:?}"
+    );
+    for (id, y) in [
+        ("pull-mode-merge", 369.99),
+        ("pull-mode-rebase", 391.54),
+        ("pull-mode-fetch", 413.08),
+        ("pull-tags-default", 489.19),
+        ("pull-tags-none", 510.74),
+        ("pull-tags-all", 532.28),
+        ("pull-prune", 565.81),
+        ("pull-prune-tags", 595.36),
+        ("pull-autostash", 646.13),
+    ] {
+        at(id, y, 15.0);
+    }
+    let (ok, cancel) = (rel("dialog-ok"), rel("dialog-cancel"));
+    assert!(
+        (ok[1] - 637.64).abs() < 1.0 && (ok[3] - 32.0).abs() < 0.6 && ((ok[0] + ok[2]) - 619.0).abs() < 1.0,
+        "OK ends at the content's edge, 14 px under the body: {ok:?}"
+    );
+    assert!(
+        ((cancel[0] + cancel[2] + 8.0) - ok[0]).abs() < 1.0,
+        "Cancel is 8 px left of OK: {cancel:?} {ok:?}"
+    );
+    // 2. It starts on the upstream: origin, main, "Pull"; the URL box is off.
+    assert_eq!(only_label(&mut app, "pull-remote"), "origin");
+    assert_eq!(only_label(&mut app, "pull-branch"), "main");
+    assert_eq!(only_label(&mut app, "dialog-ok"), "Pull");
+    let url_node = nodes.iter().find(|n| n.id == "pull-url").unwrap();
+    assert!(!url_node.enabled, "the URL box is off while Remote is on");
+    assert!(
+        !nodes.iter().find(|n| n.id == "pull-prune-tags").unwrap().enabled,
+        "the second prune box is off until prune is ticked"
+    );
+    // 3. Only fetching says Fetch; merge says Pull again.
+    app.click_id("pull-mode-fetch").unwrap();
+    app.wait_for("the button says Fetch", |n| {
+        n.iter()
+            .any(|x| x.id == "dialog-ok" && x.label.as_deref() == Some("Fetch"))
+    })
+    .unwrap();
+    app.click_id("pull-mode-merge").unwrap();
+    app.wait_for("the button says Pull", |n| {
+        n.iter()
+            .any(|x| x.id == "dialog-ok" && x.label.as_deref() == Some("Pull"))
+    })
+    .unwrap();
+    // 4. Prune switches the second box on.
+    app.click_id("pull-prune").unwrap();
+    app.wait_for("the second prune box is on", |n| {
+        n.iter().any(|x| x.id == "pull-prune-tags" && x.enabled)
+    })
+    .unwrap();
+    // 5. The URL radio turns the URL box on and the remote select off (its list does not open); an empty URL is refused in the red box.
+    app.click_id("pull-target-url").unwrap();
+    app.wait_for("the URL box is on", |n| {
+        n.iter().any(|x| x.id == "pull-url" && x.enabled)
+    })
+    .unwrap();
+    app.click_id("pull-remote").unwrap();
+    app.wait_idle().unwrap();
+    assert!(
+        absent(&app.inspect().unwrap().0, "pull-remote-option"),
+        "the select is off while URL is on"
+    );
+    app.click_id("dialog-ok").unwrap();
+    app.wait_for("the empty URL is refused", |n| {
+        n.iter().any(|x| {
+            x.id == "dialog-error" && x.label.as_deref() == Some("Specify a remote or URL to pull from.")
+        })
+    })
+    .unwrap();
+    assert!(
+        !absent(&app.inspect().unwrap().0, "pull-dialog"),
+        "the sheet stays"
+    );
+    assert!(
+        absent(&app.inspect().unwrap().0, "process-dialog"),
+        "nothing started"
+    );
+    // 6. Escape closes it; it opens afresh: URL radio off, prune off, merge, "Pull".
+    app.key("Escape", false, false, false).unwrap();
+    app.wait_for("Escape closed it", |n| absent(n, "pull-dialog"))
+        .unwrap();
+    open_pull_dialog(&mut app);
+    assert_eq!(only_label(&mut app, "dialog-ok"), "Pull");
+    let nodes = app.inspect().unwrap().0;
+    assert!(
+        !nodes.iter().find(|n| n.id == "pull-url").unwrap().enabled
+            && !nodes.iter().find(|n| n.id == "pull-prune-tags").unwrap().enabled,
+        "a new dialog is a new form"
+    );
+    app.click_id("dialog-cancel").unwrap();
+    app.wait_for("Cancel closed it", |n| absent(n, "pull-dialog"))
+        .unwrap();
+    assert!(absent(&app.inspect().unwrap().0, "process-dialog"));
+    assert!(app.quit().unwrap());
+}
+
+/// P6-06b (spec `PullDialog` `submit`; git is the witness): the dialog's default pulls (merge) the upstream branch; "only fetch" with "Fetch
+/// all tags" brings the new tag and leaves HEAD, with "Fetch no tag" brings the commit and no tag; prune drops a tracking branch the remote no
+/// longer has (without it the branch stays); a rebase over local changes is refused by git (Failed, HEAD stays) and goes through with Auto
+/// stash, which gives the changes back and leaves the stash list as it was.
+#[test]
+fn p6_06_05_pull_dialog_runs_git() {
+    let data = temp_dir("layout-pull-dialog-runs").unwrap();
+    let (repo, remote) = TempRepo::demo().unwrap();
+    let other = second_clone(remote.path());
+    repo.git(&["branch", "--set-upstream-to=origin/main", "main"])
+        .unwrap();
+    let mut app = launch(&data);
+    open_demo_with_refs(&mut app, &repo);
+    // 1. The default: Pull from origin, main: HEAD moves to what came in, the person's changes stay.
+    let first = other.commit_file("b.txt", "b\n", "From elsewhere").unwrap();
+    other.git(&["push", "-q", "origin", "main"]).unwrap();
+    assert_eq!(pull_with(&mut app, &[]), "Done");
+    assert_eq!(
+        repo.git(&["rev-parse", "HEAD"]).unwrap(),
+        first,
+        "Pull merged the upstream"
+    );
+    let status = repo.git(&["status", "--porcelain"]).unwrap();
+    assert!(
+        status.contains("M src/app.ts") && status.contains("?? notes.txt"),
+        "the person's changes survived: {status}"
+    );
+    // 2. Only fetch + all tags: the commit and the tag come, HEAD stays.
+    let second = other.commit_file("b.txt", "b2\n", "Second").unwrap();
+    other.git(&["tag", "t-all"]).unwrap();
+    other.git(&["push", "-q", "origin", "main", "t-all"]).unwrap();
+    assert_eq!(pull_with(&mut app, &["pull-mode-fetch", "pull-tags-all"]), "Done");
+    assert_eq!(
+        repo.git(&["rev-parse", "origin/main"]).unwrap(),
+        second,
+        "the fetch brought it"
+    );
+    assert_eq!(
+        repo.git(&["rev-parse", "HEAD"]).unwrap(),
+        first,
+        "only fetching leaves HEAD"
+    );
+    assert!(
+        refs_under(&repo, "refs/tags/t-all").len() == 1,
+        "Fetch all tags brought t-all"
+    );
+    // 3. Only fetch + no tags, the whole remote (git follows a new tag by itself only when no branch is named): the commit comes, the tag
+    //    that points at it does not. With the default tag option the next tag does come, which shows the first absence is the option's.
+    let third = other.commit_file("b.txt", "b3\n", "Third").unwrap();
+    other.git(&["tag", "t-none"]).unwrap();
+    other.git(&["push", "-q", "origin", "main", "t-none"]).unwrap();
+    assert_eq!(
+        pull_with_branch(&mut app, false, &["pull-mode-fetch", "pull-tags-none"]),
+        "Done"
+    );
+    assert_eq!(repo.git(&["rev-parse", "origin/main"]).unwrap(), third);
+    assert!(
+        refs_under(&repo, "refs/tags/t-none").is_empty(),
+        "Fetch no tag brought no tag"
+    );
+    let third_b = other.commit_file("b.txt", "b3b\n", "Third b").unwrap();
+    other.git(&["tag", "t-default"]).unwrap();
+    other.git(&["push", "-q", "origin", "main", "t-default"]).unwrap();
+    assert_eq!(pull_with_branch(&mut app, false, &["pull-mode-fetch"]), "Done");
+    assert_eq!(repo.git(&["rev-parse", "origin/main"]).unwrap(), third_b);
+    assert_eq!(
+        refs_under(&repo, "refs/tags/t-default").len(),
+        1,
+        "the default tag option follows the new tag"
+    );
+    // 4. Prune: a branch the remote dropped stays without it and goes with it. With a branch named only that branch is fetched, so the box
+    //    is emptied for these pulls (the whole remote).
+    other
+        .git(&["push", "-q", "origin", "main:refs/heads/topic"])
+        .unwrap();
+    assert_eq!(pull_with_branch(&mut app, false, &["pull-mode-fetch"]), "Done");
+    assert_eq!(
+        refs_under(&repo, "refs/remotes/origin/topic").len(),
+        1,
+        "origin/topic arrived"
+    );
+    other.git(&["push", "-q", "origin", ":refs/heads/topic"]).unwrap();
+    assert_eq!(pull_with_branch(&mut app, false, &["pull-mode-fetch"]), "Done");
+    assert_eq!(
+        refs_under(&repo, "refs/remotes/origin/topic").len(),
+        1,
+        "without prune the stale branch stays"
+    );
+    assert_eq!(
+        pull_with_branch(&mut app, false, &["pull-mode-fetch", "pull-prune"]),
+        "Done"
+    );
+    assert!(
+        refs_under(&repo, "refs/remotes/origin/topic").is_empty(),
+        "with prune it is gone"
+    );
+    // 5. Rebase over local changes: refused by git; with Auto stash it goes through and the changes come back.
+    repo.git(&["commit", "--allow-empty", "-q", "-m", "Local work"])
+        .unwrap();
+    let fourth = other.commit_file("b.txt", "b4\n", "Fourth").unwrap();
+    other.git(&["push", "-q", "origin", "main"]).unwrap();
+    let local_head = repo.git(&["rev-parse", "HEAD"]).unwrap();
+    let stashes = repo.git(&["stash", "list"]).unwrap();
+    let status = pull_with(&mut app, &["pull-mode-rebase"]);
+    assert!(
+        status.starts_with("Failed"),
+        "git refuses to rebase over changes: {status}"
+    );
+    assert_eq!(
+        repo.git(&["rev-parse", "HEAD"]).unwrap(),
+        local_head,
+        "HEAD stayed"
+    );
+    assert_eq!(
+        pull_with(&mut app, &["pull-mode-rebase", "pull-autostash"]),
+        "Done"
+    );
+    assert_eq!(
+        repo.git(&["log", "--format=%s", "-2"]).unwrap(),
+        "Local work\nFourth",
+        "the local commit sits on top of what came in"
+    );
+    assert_eq!(repo.git(&["rev-parse", "origin/main"]).unwrap(), fourth);
+    let status = repo.git(&["status", "--porcelain"]).unwrap();
+    assert!(
+        status.contains("M src/app.ts") && status.contains("?? notes.txt"),
+        "Auto stash gave the changes back: {status}"
+    );
+    assert_eq!(
+        repo.git(&["stash", "list"]).unwrap(),
+        stashes,
+        "the stash list is as it was"
+    );
+    assert!(app.quit().unwrap());
+}
+
+/// P6-06b (spec `PullDialog` effects and `isPullRebaseConfigured`): `pull.rebase` in git's config makes a plain pull rebase until the
+/// person picks a mode (a picked merge stays a merge); the settings `git.defaultPullAction` (here "fetch") and `git.pruneOnFetch` seed the
+/// button's word and the prune box; the URL radio pulls from a URL; the branch box offers the remote's branches while it is typed in.
+#[test]
+fn p6_06_06_pull_dialog_defaults_urls_and_branch_list() {
+    let data = temp_dir("layout-pull-dialog-seeds").unwrap();
+    let (repo, remote) = TempRepo::demo().unwrap();
+    let other = second_clone(remote.path());
+    repo.git(&["branch", "--set-upstream-to=origin/main", "main"])
+        .unwrap();
+    // 1. `pull.rebase` is true in the repository; the app's settings say: fetch only, prune.
+    repo.git(&["config", "pull.rebase", "true"]).unwrap();
+    // Two more remote branches for the list.
+    let head = repo.git(&["rev-parse", "HEAD"]).unwrap();
+    repo.git(&["update-ref", "refs/remotes/origin/feature/zeta", &head])
+        .unwrap();
+    repo.git(&["update-ref", "refs/remotes/origin/release", &head])
+        .unwrap();
+    let store = data.join("config").join("GitExt");
+    std::fs::create_dir_all(&store).unwrap();
+    std::fs::write(
+        store.join("settings.json"),
+        r#"{"gitext.settings": "{\"git\":{\"defaultPullAction\":\"fetch\",\"pruneOnFetch\":true}}"}"#,
+    )
+    .unwrap();
+    let mut app = launch(&data);
+    open_demo_with_refs(&mut app, &repo);
+    open_pull_dialog(&mut app);
+    // 2. The settings: "Fetch" on the button (pull.rebase does not turn "only fetch" into a rebase); prune ticked, so its pair is on.
+    assert_eq!(only_label(&mut app, "dialog-ok"), "Fetch");
+    app.wait_for("prune is ticked by the setting", |n| {
+        n.iter().any(|x| x.id == "pull-prune-tags" && x.enabled)
+    })
+    .unwrap();
+    // 3. The branch box offers the remote's branches that contain what was typed; a press on one fills it.
+    retype(&mut app, "pull-branch", "zet");
+    app.wait_for_id("pull-branch-option").unwrap();
+    assert_eq!(app.labels_of_all("pull-branch-option").unwrap(), ["feature/zeta"]);
+    app.click_id_with_label("pull-branch-option", "feature/zeta")
+        .unwrap();
+    app.wait_for("the box holds the branch", |n| {
+        n.iter()
+            .any(|x| x.id == "pull-branch" && x.label.as_deref() == Some("feature/zeta"))
+    })
+    .unwrap();
+    // 4. The URL radio: the target is the typed URL, a repository that is not `origin` and holds a commit of its own; "only fetch" of its
+    //    branch main brings that commit (and not the commit `origin` has).
+    let alt = data.join("alt.git");
+    let alt_text = alt.to_string_lossy().into_owned();
+    other
+        .git(&["init", "-q", "--bare", "-b", "main", &alt_text])
+        .unwrap();
+    let first = other
+        .commit_file("only-on-alt.txt", "a\n", "Only on the URL")
+        .unwrap();
+    other
+        .git(&["push", "-q", &alt_text, "HEAD:refs/heads/main"])
+        .unwrap();
+    app.click_id("pull-target-url").unwrap();
+    app.wait_for("the URL box is on", |n| {
+        n.iter().any(|x| x.id == "pull-url" && x.enabled)
+    })
+    .unwrap();
+    retype(&mut app, "pull-url", &alt_text);
+    retype(&mut app, "pull-branch", "main");
+    app.click_id("dialog-ok").unwrap();
+    app.wait_for("the dialog closed", |n| absent(n, "pull-dialog"))
+        .unwrap();
+    app.wait_for_id("process-dialog").unwrap();
+    assert_eq!(process_ends(&mut app), "Done");
+    app.click_id("dialog-ok").unwrap();
+    app.wait_for("the sheet closed", |n| absent(n, "process-dialog"))
+        .unwrap();
+    assert_eq!(
+        repo.git(&["rev-parse", "FETCH_HEAD"]).unwrap(),
+        first,
+        "git fetched the URL's main, not origin's"
+    );
+    assert_ne!(
+        repo.git(&["rev-parse", "HEAD"]).unwrap(),
+        first,
+        "only fetching leaves HEAD"
+    );
+    assert!(app.quit().unwrap());
+}
+
+/// P6-06b (spec `PullDialog` effects): `pull.rebase` makes a plain pull rebase, and a merge the person picked stays a merge. Both
+/// pulls go over diverged history: rebase leaves no merge commit, merge leaves one.
+#[test]
+fn p6_06_07_pull_rebase_config_and_a_picked_merge() {
+    let data = temp_dir("layout-pull-dialog-rebase-config").unwrap();
+    let (repo, remote) = TempRepo::demo().unwrap();
+    let other = second_clone(remote.path());
+    repo.git(&["branch", "--set-upstream-to=origin/main", "main"])
+        .unwrap();
+    repo.git(&["config", "pull.rebase", "true"]).unwrap();
+    // The working tree is clean, so a rebase needs no stash.
+    repo.git(&["checkout", "--", "src/app.ts"]).unwrap();
+    std::fs::remove_file(repo.path().join("notes.txt")).unwrap();
+    let mut app = launch(&data);
+    open_demo_with_refs(&mut app, &repo);
+    // 1. Diverged: one local commit, one from elsewhere. The dialog's default (no radio pressed) rebases because of `pull.rebase`.
+    repo.git(&["commit", "--allow-empty", "-q", "-m", "Local one"])
+        .unwrap();
+    other.commit_file("b.txt", "b\n", "Remote one").unwrap();
+    other.git(&["push", "-q", "origin", "main"]).unwrap();
+    // The config answer arrives after the dialog opened; the first frames show the settings' mode, so wait for it before pressing OK.
+    open_pull_dialog(&mut app);
+    std::thread::sleep(std::time::Duration::from_millis(800));
+    app.click_id("dialog-ok").unwrap();
+    app.wait_for("the dialog closed", |n| absent(n, "pull-dialog"))
+        .unwrap();
+    app.wait_for_id("process-dialog").unwrap();
+    assert_eq!(process_ends(&mut app), "Done");
+    app.click_id("dialog-ok").unwrap();
+    app.wait_for("the sheet closed", |n| absent(n, "process-dialog"))
+        .unwrap();
+    assert_eq!(
+        repo.git(&["log", "--format=%s", "-2"]).unwrap(),
+        "Local one\nRemote one",
+        "the local commit was rebased onto the remote's"
+    );
+    assert_eq!(
+        repo.git(&["rev-list", "--merges", "origin/main..HEAD"]).unwrap(),
+        "",
+        "a rebase leaves no merge commit"
+    );
+    // 2. Diverged again; this time the person picks Merge: git makes a merge commit although `pull.rebase` is set.
+    repo.git(&["commit", "--allow-empty", "-q", "-m", "Local two"])
+        .unwrap();
+    other.commit_file("b.txt", "b2\n", "Remote two").unwrap();
+    other.git(&["push", "-q", "origin", "main"]).unwrap();
+    open_pull_dialog(&mut app);
+    std::thread::sleep(std::time::Duration::from_millis(800));
+    app.click_id("pull-mode-merge").unwrap();
+    app.click_id("dialog-ok").unwrap();
+    app.wait_for("the dialog closed", |n| absent(n, "pull-dialog"))
+        .unwrap();
+    app.wait_for_id("process-dialog").unwrap();
+    assert_eq!(process_ends(&mut app), "Done");
+    app.click_id("dialog-ok").unwrap();
+    app.wait_for("the sheet closed", |n| absent(n, "process-dialog"))
+        .unwrap();
+    assert_eq!(
+        repo.git(&["rev-list", "--merges", "--count", "origin/main..HEAD"])
+            .unwrap(),
+        "1",
+        "a picked Merge makes a merge commit"
+    );
+    assert!(app.quit().unwrap());
+}

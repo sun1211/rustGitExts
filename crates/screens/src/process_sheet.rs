@@ -267,6 +267,7 @@ pub fn show(
             test_id: "process-details-toggle",
             label: toggle_label,
             open: state.details,
+            check: None,
         }),
         buttons: if running_now { &stop } else { &close },
         footer_label_dy: 0.0,

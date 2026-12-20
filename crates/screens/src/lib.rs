@@ -43,6 +43,8 @@ pub mod patch_apply;
 pub mod popovers;
 pub mod process_sheet;
 pub mod prompt_dialog;
+pub mod pull_dialog;
+pub mod pull_menu;
 pub mod push_dialog;
 pub mod rename_dialog;
 pub mod revision_grid;

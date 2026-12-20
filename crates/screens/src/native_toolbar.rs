@@ -194,6 +194,8 @@ pub struct ToolbarState {
     pub sheet: crate::process_sheet::SheetState,
     /// The Push dialog the Push button opens (UI-S11).
     pub push: crate::push_dialog::PushState,
+    /// The Pull dialog the Fetch button's drop-down opens (P6-06).
+    pub pull: crate::pull_dialog::PullState,
     /// The Settings dialog the gear opens (UI-S14).
     pub settings: crate::settings_dialog::SettingsDialogState,
     /// The Commit dialog the Commit button opens (UI-S15).
@@ -366,6 +368,8 @@ pub fn native_toolbar(
         // Fetch shows what git does in a sheet; it must be opened before the command starts, so the operation is its own.
         if id == "toolbar-pull" {
             crate::process_sheet::begin(&mut state.sheet, view, session, "Fetch");
+            // The drop-down closes when the button next to its arrow is pressed (a press outside the menu).
+            state.popover.close();
         }
         // Push asks where to push first: it opens the dialog and runs nothing.
         if id == "toolbar-push" {
@@ -411,6 +415,7 @@ pub fn native_toolbar(
         repo: at.repo,
         branch: at.branch,
         more: at.more,
+        fetch: at.fetch_frame,
     };
     crate::popovers::show_open(
         ui.ctx(),
@@ -425,8 +430,25 @@ pub fn native_toolbar(
     if let Some(request) = state.popover.request.take() {
         state.branch_dialogs.open(request);
     }
+    // 6c. A row of the Fetch drop-down: "Open pull dialog…" opens the dialog; the others run their command in the process sheet.
+    if let Some(choice) = state.popover.pull.take() {
+        if choice == crate::pull_menu::Choice::Dialog {
+            let repo_path = gx_feature_workspace::current_path(view);
+            crate::pull_dialog::open(&mut state.pull, view, session, None, repo_path.as_deref(), out);
+        }
+        let tracking = crate::pull_menu::Tracking::read(view, session);
+        if let Some(op) = crate::pull_menu::operation(choice, &tracking) {
+            crate::process_sheet::begin(&mut state.sheet, view, session, &op.label);
+            out.push(Intent::Run {
+                id: op.command.to_owned(),
+                params: op.params,
+                repo: Some(session.0),
+            });
+        }
+    }
     // 7. The Push dialog; its Push button hands the operation to the process sheet below.
     crate::push_dialog::show(ui.ctx(), view, session, &mut state.push, &mut state.sheet, out);
+    crate::pull_dialog::show(ui.ctx(), view, session, &mut state.pull, &mut state.sheet, out);
     // 7b. The branch dialogs.
     crate::branch_dialogs::show(
         ui.ctx(),
@@ -467,6 +489,8 @@ fn popover_of(test_id: &str) -> Option<Which> {
         "toolbar-repo" => Some(Which::Repo),
         "toolbar-branch" => Some(Which::Branch),
         "toolbar-more" => Some(Which::More),
+        // The arrow of the Fetch split button.
+        "toolbar-pull-menu" => Some(Which::Pull),
         _ => None,
     }
 }

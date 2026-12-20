@@ -27,6 +27,8 @@ pub enum Which {
     Repo,
     Branch,
     More,
+    /// The Fetch button's drop-down (`pull_menu`).
+    Pull,
 }
 
 /// UI-only state of the popovers.
@@ -39,6 +41,8 @@ pub struct PopoverState {
     pub opening: bool,
     /// A dialog a chosen row asks the window to open; the window takes it.
     pub request: Option<crate::branch_dialogs::Request>,
+    /// A row of the Fetch drop-down that was chosen; the window starts what it runs (it owns the process sheet).
+    pub pull: Option<crate::pull_menu::Choice>,
 }
 
 impl PopoverState {
@@ -67,6 +71,8 @@ pub struct Anchors {
     pub repo: Rect,
     pub branch: Rect,
     pub more: Rect,
+    /// The whole Fetch split button: the original anchors its drop-down to it, not to the arrow.
+    pub fetch: Rect,
 }
 
 /// The shortcut texts the rows show ("⇧⌘D"); `None` when the command is unbound.
@@ -440,6 +446,11 @@ pub fn show_open(
             (entries, anchors.branch, BRANCH_WIDTH, "branch-popover")
         }
         Which::More => (more_entries(), anchors.more, MORE_WIDTH, "more-menu"),
+        Which::Pull => {
+            let entries = crate::pull_menu::entries();
+            let width = crate::commit_dialog::menu_width(ctx, &entries);
+            (entries, anchors.fetch, width, "pull-menu")
+        }
     };
     // 3. Draw it; the two search fields edit the popover's query and the filter's branch name.
     let before = filter.branch_filter.clone();
@@ -470,6 +481,8 @@ pub fn show_open(
     // 5. A chosen row acts; Escape or a press outside closes.
     let mut close = outcome.close;
     if let Some(row) = outcome.chosen {
+        // A row of the Fetch drop-down is the window's to run; the popover only closes.
+        popover.pull = crate::pull_menu::choice_of(&row);
         let action = action_of(&row);
         // "New Branch…" asks the window to open the Create branch sheet at HEAD (`createBranchDialog()` with no start point).
         if action == Action::NewBranch {

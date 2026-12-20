@@ -16,6 +16,20 @@ const ICONS: &[(&str, &str)] = &[
         include_str!("../../../assets/icons/dialog-close.svg"),
     ),
     ("pull-fetch", include_str!("../../../assets/icons/pull-fetch.svg")),
+    (
+        "pull-fetch-all",
+        include_str!("../../../assets/icons/pull-fetch-all.svg"),
+    ),
+    (
+        "pull-fetch-prune-all",
+        include_str!("../../../assets/icons/pull-fetch-prune-all.svg"),
+    ),
+    ("pull-merge", include_str!("../../../assets/icons/pull-merge.svg")),
+    (
+        "pull-rebase",
+        include_str!("../../../assets/icons/pull-rebase.svg"),
+    ),
+    ("pull", include_str!("../../../assets/icons/pull.svg")),
     ("push", include_str!("../../../assets/icons/push.svg")),
     (
         "status-waiting",
@@ -325,6 +339,11 @@ mod tests {
             "sparkles",
             "case-sensitive",
             "pull-fetch",
+            "pull-fetch-all",
+            "pull-fetch-prune-all",
+            "pull-merge",
+            "pull-rebase",
+            "pull",
             "push",
             "clone",
             "status-waiting",

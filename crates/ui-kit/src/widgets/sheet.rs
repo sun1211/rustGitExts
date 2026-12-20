@@ -4,6 +4,7 @@
 use egui::{Align2, Color32, Context, CornerRadius, FontId, Id, Order, Pos2, Rect, Sense, Stroke, Ui, Vec2};
 
 use super::a11y::{name, tag};
+use super::form::{choice_enabled, CHOICE_SIZE};
 use super::native::{
     button_auto_width, native_button_at, paint_icon_at, NativeButton, Tone, DIALOG_LABEL_DY,
 };
@@ -32,6 +33,9 @@ pub const FOOTER_BOTTOM: f32 = 18.0;
 pub const BUTTON_HEIGHT: f32 = 32.0;
 const BUTTON_FONT: f32 = 14.0;
 const BUTTON_PAD: f32 = 15.0;
+/// A leading checkbox's line: 13 px text on the page's 1.35 line height.
+const LEADING_LINE: f32 = 17.55;
+const CHECK_SIZE: f32 = CHOICE_SIZE;
 
 /// The title bar's height: its padding around the 22 px line.
 pub fn title_bar_height() -> f32 {
@@ -179,6 +183,8 @@ pub struct Leading<'a> {
     pub test_id: &'a str,
     pub label: &'a str,
     pub open: bool,
+    /// A checkbox (its state) in place of the text button: `DialogButtons leading={<CheckBox …/>}`.
+    pub check: Option<bool>,
 }
 
 /// What a sheet is.
@@ -461,7 +467,23 @@ fn paint_footer(ui: &mut Ui, d: &Design, at: &SheetRects, spec: &SheetSpec<'_>, 
         }
         right = rect.min.x - 8.0;
     }
-    // 2. The leading text button, 11 px in `--label-2`, vertically centred in the row.
+    // 2. A leading checkbox: the 13 px label on its 17.55 px line, centred in the 32 px row, the 15 px box centred on the line.
+    if let Some(leading) = spec.leading.filter(|l| l.check.is_some()) {
+        let top = at.footer.min.y + (BUTTON_HEIGHT - LEADING_LINE) / 2.0 + (LEADING_LINE - CHECK_SIZE) / 2.0;
+        let response = choice_enabled(
+            ui,
+            Pos2::new(at.footer.min.x, top),
+            leading.label,
+            leading.check == Some(true),
+            leading.test_id,
+            true,
+        );
+        if response.clicked() {
+            outcome.leading = true;
+        }
+        return;
+    }
+    // 2b. The leading text button, 11 px in `--label-2`, vertically centred in the row.
     if let Some(leading) = spec.leading {
         let font = FontId::new(11.0, weight_family(400));
         let galley = ui
