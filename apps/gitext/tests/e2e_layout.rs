@@ -2014,8 +2014,9 @@ fn ui_s11_03_push_dialog_opens_filled_and_closes() {
     assert!(app.quit().unwrap());
 }
 
-/// UI-S11: the form's controls: the radios enable one field each, the branch list sets both branch fields, the tabs, the options and
-/// the refusals (no destination, a tab without a body yet, a plain force push) leave the dialog open with the message.
+/// UI-S11: the form's controls: the radios enable one field each, the branch list sets both branch fields, the tabs and the options;
+/// the refusal (no destination) leaves the dialog open with the message. (Until P6-06 the other tabs and a plain force push were refused
+/// as "not available yet"; the original has bodies for both tabs and asks a question before a force, so those refusals are gone.)
 #[test]
 fn ui_s11_04_push_dialog_form_behaviour() {
     let data = temp_dir("layout-push-form").unwrap();
@@ -2096,39 +2097,20 @@ fn ui_s11_04_push_dialog_form_behaviour() {
         app.has_id("push-dialog").unwrap(),
         "Escape closed the dialog as well as the list"
     );
-    // 5. The other tabs have no body yet: the branch fields go, and Push says so instead of pushing the branch tab's values.
+    // 5. The other tabs have a body of their own: the branch fields go and the tags select comes; back on the first tab the branch
+    //    fields return.
     app.click_id("tab-tags").unwrap();
     app.wait_for("the branch fields are gone", |n| absent(n, "push-local-branch"))
         .unwrap();
-    app.click_id("dialog-ok").unwrap();
-    app.wait_for_id("push-error").unwrap();
-    assert_eq!(
-        only_label(&mut app, "push-error"),
-        "This tab is not available yet."
-    );
-    assert!(!app.has_id("process-dialog").unwrap());
+    app.wait_for_id("push-tag").unwrap();
     app.click_id("tab-branch").unwrap();
     app.wait_for_id("push-local-branch").unwrap();
-    // 6. Options: the button toggles them; a plain force push is refused (it needs the confirmation, which is not built yet).
+    // 6. Options: the button toggles them, and the three boxes are there.
     assert_eq!(only_label(&mut app, "push-show-options"), "Show options");
     app.click_id("push-show-options").unwrap();
     app.wait_for_id("push-force").unwrap();
     assert_eq!(only_label(&mut app, "push-show-options"), "Hide options");
     assert!(app.has_id("push-track").unwrap() && app.has_id("push-force-lease").unwrap());
-    app.click_id("push-force").unwrap();
-    app.click_id("dialog-ok").unwrap();
-    app.wait_for("the refusal is shown", |n| {
-        n.iter().any(|x| {
-            x.id == "push-error"
-                && x.label.as_deref()
-                    == Some("A force push needs a confirmation, which is not available yet.")
-        })
-    })
-    .unwrap();
-    assert!(
-        !app.has_id("process-dialog").unwrap(),
-        "a refused force push still ran"
-    );
     assert!(app.quit().unwrap());
 }
 
@@ -9425,6 +9407,504 @@ fn p6_06_07_pull_rebase_config_and_a_picked_merge() {
             .unwrap(),
         "1",
         "a picked Merge makes a merge commit"
+    );
+    assert!(app.quit().unwrap());
+}
+
+/// Opens the Push dialog from the toolbar (a repository is open) and waits until it has drawn.
+fn open_push(app: &mut App) {
+    app.click_id("toolbar-push").unwrap();
+    app.wait_for_id("push-dialog").unwrap();
+    app.wait_idle().unwrap();
+}
+
+/// Waits for the process sheet a push opens, returns its status line and closes the sheet.
+fn push_ends(app: &mut App) -> String {
+    app.wait_for_id("process-dialog").unwrap();
+    let status = process_ends(app);
+    app.click_id("dialog-ok").unwrap();
+    app.wait_for("the process sheet closed", |n| absent(n, "process-dialog"))
+        .unwrap();
+    status
+}
+
+/// The question about a push is open: checks its words, then answers it (`yes` presses its OK, otherwise Cancel).
+fn answer_push_question(app: &mut App, question: &str, message: &str, ok: &str, yes: bool) {
+    app.wait_for_id("confirm-dialog").unwrap();
+    assert_eq!(only_label(app, "confirm-question"), question);
+    assert_eq!(only_label(app, "confirm-message"), message);
+    let nodes = app.inspect().unwrap().0;
+    assert!(
+        nodes
+            .iter()
+            .any(|n| n.id == "dialog-ok" && n.label.as_deref() == Some(ok)),
+        "the button says {ok}"
+    );
+    // The Push dialog under the question has buttons with the same ids (and "Push" as a label), so a press by id would land on it: the
+    // question is answered by its own label ("Force Push"), by Enter (a plain question's default is OK) or by Escape (No).
+    if !yes {
+        app.key("Escape", false, false, false).unwrap();
+    } else if ok == "Force Push" {
+        app.click_id_with_label("dialog-ok", ok).unwrap();
+    } else {
+        app.key("Enter", false, false, false).unwrap();
+    }
+    app.wait_for("the question closed", |n| absent(n, "confirm-dialog"))
+        .unwrap();
+}
+
+/// The force question's words.
+const FORCE_MESSAGE: &str = "This can overwrite commits on the remote that aren't in your local history. Anyone else's work not yet fetched could be lost.";
+
+/// The commit `refname` points at on `origin` (empty when it does not exist).
+fn remote_ref(repo: &TempRepo, refname: &str) -> String {
+    let line = repo.git(&["ls-remote", "origin", refname]).unwrap();
+    line.split_whitespace().next().unwrap_or("").to_owned()
+}
+
+/// Seeds the app's settings file in the data folder (`gitext.settings` holds the JSON as a string).
+fn seed_settings(data: &std::path::Path, settings_json: &str) {
+    let store = data.join("config").join("GitExt");
+    std::fs::create_dir_all(&store).unwrap();
+    let value = serde_json::json!({ "gitext.settings": settings_json });
+    std::fs::write(store.join("settings.json"), value.to_string()).unwrap();
+}
+
+/// P6-06b (the Push dialog's other tabs; spec `remote-dialogs.tsx` `PushDialog`, drawn as the original renders it: its markup under its CSS
+/// in headless Chromium, which also reproduces dumps `019` and `039`; the body is 12 px narrower because of the real one's scrollbar):
+/// "Push tags" has the select (x 224.9, y 226.1, 402 x 24) and the "Force push" box under it; "Push multiple branches" has the table
+/// (606 x 105.7 for two rows) with a text box and three boxes per row, rows 33 px apart, and three buttons 17 px under it.
+#[test]
+fn p6_06_08_push_tabs_layout() {
+    let data = temp_dir("layout-push-tabs").unwrap();
+    let (repo, _remote) = TempRepo::demo().unwrap();
+    let mut app = launch(&data);
+    open_push_dialog(&mut app, &repo);
+    let dialog = rect_in(&app.inspect().unwrap().0, "push-dialog");
+    let rel = |nodes: &[Node], id: &str| {
+        let r = rect_in(nodes, id);
+        [r[0] - dialog[0], r[1] - dialog[1], r[2], r[3]]
+    };
+    let near = |what: &str, got: f64, want: f64, tolerance: f64| {
+        assert!(
+            (got - want).abs() <= tolerance,
+            "{what}: wanted {want} (+-{tolerance}), got {got}"
+        );
+    };
+    // 1. Tags: the select and the box under it; the select starts on "All tags".
+    app.click_id("tab-tags").unwrap();
+    app.wait_for_id("push-tag").unwrap();
+    app.wait_idle().unwrap();
+    let nodes = app.inspect().unwrap().0;
+    let select = rel(&nodes, "push-tag");
+    near("tag select x", select[0], 224.91, 1.0);
+    near("tag select y", select[1], 226.09, 1.0);
+    near("tag select width", select[2], 402.09, 1.5);
+    near("tag select height", select[3], 24.0, 0.6);
+    let force = rel(&nodes, "push-tag-force");
+    near("tag force x", force[0], 21.0, 1.0);
+    near("tag force y", force[1], 258.36, 1.0);
+    near("tag force height", force[3], 15.0, 0.6);
+    assert_eq!(only_label(&mut app, "push-tag"), "All tags");
+    // 2. Multiple: the table and a row each for the two local branches (git lists them in order: feature/login, main).
+    app.click_id("tab-multiple").unwrap();
+    app.wait_for_id("push-grid").unwrap();
+    app.wait_idle().unwrap();
+    let nodes = app.inspect().unwrap().0;
+    let table = rel(&nodes, "push-grid");
+    near("table x", table[0], 21.0, 1.0);
+    near("table y", table[1], 223.09, 1.0);
+    near("table width", table[2], 606.0, 1.0);
+    near("table height (two rows)", table[3], 105.69, 1.0);
+    for (index, name) in ["feature/login", "main"].into_iter().enumerate() {
+        let top = 33.0 * index as f64;
+        let text = rel(&nodes, &format!("push-row-{name}-remote"));
+        near(&format!("{name} text box x"), text[0], 128.88, 1.0);
+        near(&format!("{name} text box y"), text[1], 266.78 + top, 1.0);
+        near(&format!("{name} text box width"), text[2], 164.0, 1.0);
+        near(&format!("{name} text box height"), text[3], 24.0, 0.6);
+        for (kind, x) in [("push", 414.09), ("force", 462.86), ("delete", 518.06)] {
+            let check = rel(&nodes, &format!("push-row-{name}-{kind}"));
+            near(&format!("{name} {kind} x"), check[0], x, 1.0);
+            near(&format!("{name} {kind} y"), check[1], 268.84 + top, 1.0);
+        }
+    }
+    for (id, x, width) in [
+        ("push-select-all", 21.0, 90.22),
+        ("push-select-tracked", 119.22, 125.36),
+        ("push-unselect-all", 252.58, 107.16),
+    ] {
+        let button = rel(&nodes, id);
+        near(&format!("{id} x"), button[0], x, 1.0);
+        near(&format!("{id} y"), button[1], 345.78, 1.0);
+        near(&format!("{id} width"), button[2], width, 1.5);
+        near(&format!("{id} height"), button[3], 32.0, 0.6);
+    }
+    // 3. The rows start as the original seeds them: the remote name is the branch's own (no upstream), nothing ticked but main.
+    assert_eq!(only_label(&mut app, "push-row-main-remote"), "main");
+    assert_eq!(
+        only_label(&mut app, "push-row-feature/login-remote"),
+        "feature/login"
+    );
+    assert!(app.quit().unwrap());
+}
+
+/// P6-06b (spec `PushDialog` `confirmAndPush`, `runPush`; git is the witness): the remote has a commit the local branch lacks, so a plain
+/// push is refused by git (`Failed`); "Force with lease" asks the force question, Cancel leaves the dialog open and the remote alone, Force
+/// Push runs the lease, which git refuses while the tracking branch is stale; "Force push" asks again and its yes overwrites the remote.
+#[test]
+fn p6_06_09_push_branch_force_modes_ask_first() {
+    let data = temp_dir("layout-push-force").unwrap();
+    let (repo, remote) = TempRepo::demo().unwrap();
+    let other = second_clone(remote.path());
+    let mut app = launch(&data);
+    open_demo_with_refs(&mut app, &repo);
+    app.wait_for_id("row-worktree").unwrap();
+    // 1. Diverged: the remote's main has a commit the local one lacks, and the local one has a commit the remote lacks.
+    let theirs = other.commit_file("theirs.txt", "t\n", "Theirs").unwrap();
+    other.git(&["push", "-q", "origin", "main"]).unwrap();
+    let mine = repo.commit_file("mine.txt", "m\n", "Mine").unwrap();
+    assert_ne!(theirs, mine);
+    // 2. A plain push is not asked (`confirmations.push` is off) and git refuses it; the remote stays.
+    open_push(&mut app);
+    app.click_id("dialog-ok").unwrap();
+    assert!(
+        push_ends(&mut app).starts_with("Failed"),
+        "git refuses a push that is not a fast-forward"
+    );
+    assert_eq!(
+        remote_tip(&repo, "main"),
+        theirs,
+        "the plain push changed the remote"
+    );
+    // 3. Force with lease: the question; Cancel keeps the dialog open and nothing runs.
+    open_push(&mut app);
+    app.click_id("push-show-options").unwrap();
+    app.click_id("push-force-lease").unwrap();
+    app.click_id("dialog-ok").unwrap();
+    answer_push_question(
+        &mut app,
+        "Force-push to \"origin\"?",
+        FORCE_MESSAGE,
+        "Force Push",
+        false,
+    );
+    assert!(app.has_id("push-dialog").unwrap(), "Cancel closed the dialog");
+    assert!(!app.has_id("process-dialog").unwrap(), "Cancel still pushed");
+    assert_eq!(remote_tip(&repo, "main"), theirs);
+    // 4. The same with yes: the lease is checked against the stale tracking branch and git refuses it.
+    app.click_id("dialog-ok").unwrap();
+    answer_push_question(
+        &mut app,
+        "Force-push to \"origin\"?",
+        FORCE_MESSAGE,
+        "Force Push",
+        true,
+    );
+    assert!(
+        push_ends(&mut app).starts_with("Failed"),
+        "the lease is stale: the remote moved since the last fetch"
+    );
+    assert_eq!(
+        remote_tip(&repo, "main"),
+        theirs,
+        "a stale lease overwrote the remote"
+    );
+    // 5. Force push: the same question, and its yes overwrites the remote's main with the local one.
+    open_push(&mut app);
+    app.click_id("push-show-options").unwrap();
+    app.click_id("push-force").unwrap();
+    app.click_id("dialog-ok").unwrap();
+    answer_push_question(
+        &mut app,
+        "Force-push to \"origin\"?",
+        FORCE_MESSAGE,
+        "Force Push",
+        true,
+    );
+    assert_eq!(push_ends(&mut app), "Done");
+    assert_eq!(
+        remote_tip(&repo, "main"),
+        mine,
+        "the forced push did not reach the remote"
+    );
+    assert!(app.quit().unwrap());
+}
+
+/// P6-06b (spec `confirmAndPush`, `settings.confirmations.push` and `.forcePush`): with `push` on and `forcePush` off, a plain push asks
+/// "Push to …?" (Cancel pushes nothing, Push does) and a force push is not asked at all.
+#[test]
+fn p6_06_10_push_questions_follow_the_settings() {
+    let data = temp_dir("layout-push-settings").unwrap();
+    seed_settings(&data, r#"{"confirmations":{"push":true,"forcePush":false}}"#);
+    let (repo, remote) = TempRepo::demo().unwrap();
+    let other = second_clone(remote.path());
+    let mut app = launch(&data);
+    open_demo_with_refs(&mut app, &repo);
+    app.wait_for_id("row-worktree").unwrap();
+    // 1. A plain push asks; Cancel leaves the dialog open and the remote alone, Push pushes.
+    let first = repo.commit_file("one.txt", "1\n", "One").unwrap();
+    open_push(&mut app);
+    app.click_id("dialog-ok").unwrap();
+    answer_push_question(
+        &mut app,
+        "Push to \"origin\"?",
+        "This uploads your local commits to the remote.",
+        "Push",
+        false,
+    );
+    assert!(app.has_id("push-dialog").unwrap() && !app.has_id("process-dialog").unwrap());
+    assert_ne!(remote_tip(&repo, "main"), first, "Cancel pushed");
+    app.click_id("dialog-ok").unwrap();
+    answer_push_question(
+        &mut app,
+        "Push to \"origin\"?",
+        "This uploads your local commits to the remote.",
+        "Push",
+        true,
+    );
+    assert_eq!(push_ends(&mut app), "Done");
+    assert_eq!(remote_tip(&repo, "main"), first);
+    // 2. A force push is not asked when the setting is off: no sheet at all, the push just runs and overwrites.
+    other.git(&["fetch", "-q", "origin"]).unwrap();
+    other.git(&["reset", "-q", "--hard", "origin/main"]).unwrap();
+    other.commit_file("theirs.txt", "t\n", "Theirs").unwrap();
+    other.git(&["push", "-q", "origin", "main"]).unwrap();
+    let mine = repo.commit_file("two.txt", "2\n", "Two").unwrap();
+    open_push(&mut app);
+    app.click_id("push-show-options").unwrap();
+    app.click_id("push-force").unwrap();
+    app.click_id("dialog-ok").unwrap();
+    app.wait_for_id("process-dialog").unwrap();
+    assert!(
+        !app.has_id("confirm-dialog").unwrap(),
+        "the force question was asked although `forcePush` is off"
+    );
+    assert_eq!(push_ends(&mut app), "Done");
+    assert_eq!(
+        remote_tip(&repo, "main"),
+        mine,
+        "the forced push did not reach the remote"
+    );
+    assert!(app.quit().unwrap());
+}
+
+/// P6-06b (spec `PushDialog` tags tab; git is the witness): the select offers "All tags" and then the tags; a tag chosen from the list
+/// sends only it; "All tags" sends every tag; a tag moved after it was pushed is refused by git until "Force push" is ticked, which asks
+/// the force question first. (The tags are made before the app starts: it does not see refs made behind its back until P5-05.)
+#[test]
+fn p6_06_11_push_tags_tab() {
+    let data = temp_dir("layout-push-tags").unwrap();
+    let (repo, _remote) = TempRepo::demo().unwrap();
+    assert_eq!(
+        remote_tags(&repo, "origin"),
+        Vec::<String>::new(),
+        "the demo remote starts without tags"
+    );
+    repo.git(&["tag", "t-light"]).unwrap();
+    repo.git(&["tag", "-a", "t-ann", "-m", "annotated"]).unwrap();
+    repo.git(&["tag", "t-two"]).unwrap();
+    repo.git(&["tag", "t-three"]).unwrap();
+    let mut app = launch(&data);
+    open_demo_with_refs(&mut app, &repo);
+    app.wait_for_id("row-worktree").unwrap();
+    // 1. One tag: the list offers "All tags" first, then the tags; a press picks one; only it goes.
+    open_push(&mut app);
+    app.click_id("tab-tags").unwrap();
+    assert_eq!(only_label(&mut app, "push-tag"), "All tags");
+    app.click_id("push-tag").unwrap();
+    app.wait_for_id("push-tag-option").unwrap();
+    let options = app.labels_of_all("push-tag-option").unwrap();
+    assert_eq!(options[0], "All tags");
+    let mut tags = options[1..].to_vec();
+    tags.sort();
+    assert_eq!(tags, ["t-ann", "t-light", "t-three", "t-two", "v1.0", "v1.1"]);
+    app.click_id_with_label("push-tag-option", "t-two").unwrap();
+    assert_eq!(only_label(&mut app, "push-tag"), "t-two");
+    app.click_id("dialog-ok").unwrap();
+    assert_eq!(push_ends(&mut app), "Done");
+    assert_eq!(
+        remote_tags(&repo, "origin"),
+        ["t-two"],
+        "only the chosen tag should go"
+    );
+    // 2. "All tags" (the select's first row, which a new dialog starts on) sends the other five; nothing is asked.
+    open_push(&mut app);
+    app.click_id("tab-tags").unwrap();
+    app.wait_for_id("push-tag").unwrap();
+    assert_eq!(only_label(&mut app, "push-tag"), "All tags");
+    app.click_id("dialog-ok").unwrap();
+    assert_eq!(push_ends(&mut app), "Done");
+    assert_eq!(
+        remote_tags(&repo, "origin"),
+        ["t-ann", "t-light", "t-three", "t-two", "v1.0", "v1.1"],
+        "All tags did not push every tag"
+    );
+    // 3. t-two moves to another commit: git refuses to replace it, so the push Fails and the remote's tag stays.
+    let before = remote_ref(&repo, "refs/tags/t-two");
+    repo.git(&["tag", "-f", "t-two", "HEAD~1"]).unwrap();
+    let moved = repo.git(&["rev-parse", "HEAD~1"]).unwrap();
+    assert_ne!(before, moved);
+    open_push(&mut app);
+    app.click_id("tab-tags").unwrap();
+    app.click_id("push-tag").unwrap();
+    app.click_id_with_label("push-tag-option", "t-two").unwrap();
+    app.click_id("dialog-ok").unwrap();
+    assert!(push_ends(&mut app).starts_with("Failed"));
+    assert_eq!(remote_ref(&repo, "refs/tags/t-two"), before);
+    // 4. With "Force push": the force question; No leaves the dialog and the remote's tag alone, its yes moves the tag.
+    open_push(&mut app);
+    app.click_id("tab-tags").unwrap();
+    app.click_id("push-tag").unwrap();
+    app.click_id_with_label("push-tag-option", "t-two").unwrap();
+    app.click_id("push-tag-force").unwrap();
+    app.click_id("dialog-ok").unwrap();
+    answer_push_question(
+        &mut app,
+        "Force-push to \"origin\"?",
+        FORCE_MESSAGE,
+        "Force Push",
+        false,
+    );
+    assert!(app.has_id("push-dialog").unwrap() && !app.has_id("process-dialog").unwrap());
+    assert_eq!(remote_ref(&repo, "refs/tags/t-two"), before, "No moved the tag");
+    app.click_id("dialog-ok").unwrap();
+    answer_push_question(
+        &mut app,
+        "Force-push to \"origin\"?",
+        FORCE_MESSAGE,
+        "Force Push",
+        true,
+    );
+    assert_eq!(push_ends(&mut app), "Done");
+    assert_eq!(
+        remote_ref(&repo, "refs/tags/t-two"),
+        moved,
+        "Force push did not move the tag"
+    );
+    assert!(app.quit().unwrap());
+}
+
+/// P6-06b (spec `PushDialog` multiple tab; git is the witness): with none ticked Push says what to do; "Select tracked" ticks only the
+/// branch that follows an upstream and is not `0 / 0` away (main, one ahead; feature/login is ahead too but follows nothing); "Select all"
+/// ticks every row and a renamed remote branch creates that branch; "Delete Remote Branch" deletes it on the remote and keeps the local
+/// one; a Force tick asks the force question and its yes overwrites. (The branches are made before the app starts: it does not see refs
+/// made behind its back until P5-05.)
+#[test]
+fn p6_06_12_push_multiple_branches_tab() {
+    let data = temp_dir("layout-push-multiple").unwrap();
+    let (repo, remote) = TempRepo::demo().unwrap();
+    let other = second_clone(remote.path());
+    // 1. main follows origin/main and is one commit ahead; feature/login gets a commit of its own and follows nothing; `topic` is on both.
+    repo.git(&["branch", "--set-upstream-to=origin/main", "main"])
+        .unwrap();
+    let main_new = repo.commit_file("ahead.txt", "a\n", "Ahead on main").unwrap();
+    let tree = repo.git(&["rev-parse", "feature/login^{tree}"]).unwrap();
+    let feature_old = repo.git(&["rev-parse", "feature/login"]).unwrap();
+    let feature_new = repo
+        .git(&[
+            "commit-tree",
+            &tree,
+            "-p",
+            "feature/login",
+            "-m",
+            "Ahead on feature",
+        ])
+        .unwrap();
+    repo.git(&["update-ref", "refs/heads/feature/login", &feature_new])
+        .unwrap();
+    repo.git(&["branch", "topic"]).unwrap();
+    repo.git(&["push", "-q", "origin", "topic"]).unwrap();
+    assert_eq!(remote_heads(&repo, "origin"), ["main", "topic"]);
+    let mut app = launch(&data);
+    open_demo_with_refs(&mut app, &repo);
+    // 2. Nothing ticked: Push says so and runs nothing.
+    open_push(&mut app);
+    app.click_id("tab-multiple").unwrap();
+    app.wait_for_id("push-grid").unwrap();
+    app.click_id("push-unselect-all").unwrap();
+    app.click_id("dialog-ok").unwrap();
+    app.wait_for_id("push-error").unwrap();
+    assert_eq!(
+        only_label(&mut app, "push-error"),
+        "Select at least one branch to push."
+    );
+    assert!(
+        !app.has_id("process-dialog").unwrap(),
+        "a push with no rows still ran"
+    );
+    // 3. "Select tracked": main goes to its upstream's name; feature/login, which follows nothing, stays home.
+    app.click_id("push-select-tracked").unwrap();
+    app.click_id("dialog-ok").unwrap();
+    assert_eq!(push_ends(&mut app), "Done");
+    assert_eq!(remote_tip(&repo, "main"), main_new, "the tracked main did not go");
+    assert_eq!(
+        remote_tip(&repo, "feature/login"),
+        "",
+        "Select tracked pushed feature/login, which follows nothing"
+    );
+    // 4. "Select all" and a new name for feature/login: it reaches the remote as `login-remote`, at its own tip.
+    open_push(&mut app);
+    app.click_id("tab-multiple").unwrap();
+    app.wait_for_id("push-grid").unwrap();
+    app.click_id("push-select-all").unwrap();
+    retype(&mut app, "push-row-feature/login-remote", "login-remote");
+    app.click_id("dialog-ok").unwrap();
+    assert_eq!(push_ends(&mut app), "Done");
+    assert_eq!(remote_heads(&repo, "origin"), ["login-remote", "main", "topic"]);
+    assert_eq!(remote_tip(&repo, "login-remote"), feature_new);
+    assert_ne!(feature_old, feature_new);
+    // 5. Delete Remote Branch: `topic` goes from the remote and stays here; nothing else is pushed.
+    open_push(&mut app);
+    app.click_id("tab-multiple").unwrap();
+    app.wait_for_id("push-grid").unwrap();
+    app.click_id("push-unselect-all").unwrap();
+    app.click_id("push-row-topic-delete").unwrap();
+    app.click_id("dialog-ok").unwrap();
+    assert_eq!(push_ends(&mut app), "Done");
+    assert_eq!(
+        remote_heads(&repo, "origin"),
+        ["login-remote", "main"],
+        "topic is still on the remote"
+    );
+    assert!(
+        repo.git(&["rev-parse", "--verify", "-q", "refs/heads/topic"])
+            .is_ok(),
+        "the local topic went too"
+    );
+    // 6. Force on a row: the remote moved, so the plain push is refused; with Force ticked the question comes and its yes overwrites.
+    other.git(&["fetch", "-q", "origin"]).unwrap();
+    other.git(&["reset", "-q", "--hard", "origin/main"]).unwrap();
+    other.commit_file("theirs.txt", "t\n", "Theirs").unwrap();
+    other.git(&["push", "-q", "origin", "main"]).unwrap();
+    let mine = repo.commit_file("mine.txt", "m\n", "Mine").unwrap();
+    open_push(&mut app);
+    app.click_id("tab-multiple").unwrap();
+    app.wait_for_id("push-grid").unwrap();
+    app.click_id("push-unselect-all").unwrap();
+    app.click_id("push-row-main-push").unwrap();
+    app.click_id("dialog-ok").unwrap();
+    assert!(push_ends(&mut app).starts_with("Failed"));
+    assert_ne!(remote_tip(&repo, "main"), mine);
+    open_push(&mut app);
+    app.click_id("tab-multiple").unwrap();
+    app.wait_for_id("push-grid").unwrap();
+    app.click_id("push-unselect-all").unwrap();
+    app.click_id("push-row-main-push").unwrap();
+    app.click_id("push-row-main-force").unwrap();
+    app.click_id("dialog-ok").unwrap();
+    answer_push_question(
+        &mut app,
+        "Force-push to \"origin\"?",
+        FORCE_MESSAGE,
+        "Force Push",
+        true,
+    );
+    assert_eq!(push_ends(&mut app), "Done");
+    assert_eq!(
+        remote_tip(&repo, "main"),
+        mine,
+        "the forced row did not overwrite the remote"
     );
     assert!(app.quit().unwrap());
 }

@@ -14,6 +14,7 @@ use gx_ui_kit::widgets::panel::{show_panel, PanelSpec};
 use gx_ui_kit::widgets::popover_menu::{self, Entry, Lead, Row};
 use gx_ui_kit::widgets::sheet::FooterButton;
 
+use crate::confirm_dialog::{is_asked, Answer, Asking, ConfirmState, Confirmation};
 use crate::process_sheet::{self, SheetState};
 use crate::Intent;
 
@@ -52,6 +53,46 @@ const CHECK_X: f32 = 12.0;
 const CHECK_Y: f32 = 244.0;
 const CHECK_STEP: f32 = 21.0;
 
+/// "Push tags": the select takes what the branch row leaves of the page (x 212 to 614); "Force push" sits 6 px under the row.
+const TAG_SELECT_W: f32 = 402.0;
+const TAG_FORCE_X: f32 = 8.0;
+const TAG_FORCE_Y: f32 = 207.36;
+
+/// "Push multiple branches": the page (strip 33 px under the tabs' top) holds the table and the three buttons and scrolls when they
+/// are taller than its 217 px. Offsets below are from the page's top-left corner.
+const PAGE_Y: f32 = 164.09;
+const PAGE_HEIGHT: f32 = 217.0;
+const TABLE_X: f32 = 8.0;
+const TABLE_Y: f32 = 8.0;
+const TABLE_WIDTH: f32 = 606.0;
+/// `border-collapse: collapse` gives each side half of the 1 px border to the cells.
+const TABLE_EDGE: f32 = 0.5;
+const HEADER_HEIGHT: f32 = 38.69;
+const ROW_HEIGHT: f32 = 33.0;
+/// `padding: 4px 8px` of a cell.
+const CELL_PAD_X: f32 = 8.0;
+/// The text box of a row is 164 px wide (an input's own width) and 24 high, 4.5 px under the row's top; a checkbox is 6.56 px under it.
+const ROW_BOX_WIDTH: f32 = 164.0;
+const ROW_BOX_Y: f32 = 4.5;
+const ROW_CHECK_Y: f32 = 6.56;
+/// The columns' widths (the table sizes itself from its content; these are the widths the original gives it for the demo repository,
+/// whose longest branch name is `feature/login`).
+const COLUMNS: [(&str, f32); 6] = [
+    ("Local Branch", 99.38),
+    ("Remote Branch", 180.0),
+    ("Ahead/Behind", 105.22),
+    ("Push", 48.77),
+    ("Force", 55.2),
+    ("Delete Remote Branch", 116.44),
+];
+/// The buttons under the table: 17 px below it (4 px gap, 4 px margin, 9 px of the row), 32 px high; their x and width.
+const BUTTONS_BELOW: f32 = 17.0;
+const BUTTONS: [(&str, &str, f32, f32); 3] = [
+    ("Select all", "push-select-all", 8.0, 90.22),
+    ("Select tracked", "push-select-tracked", 106.22, 125.36),
+    ("Unselect all", "push-unselect-all", 239.58, 107.16),
+];
+
 /// The error line under the tab block: 8 px below it, 16 px high.
 const ERROR_GAP: f32 = 8.0;
 const ERROR_LINE: f32 = 16.0;
@@ -84,6 +125,19 @@ pub struct PushInputs {
     /// The remote the current branch's upstream lives on.
     pub upstream_remote: Option<String>,
     pub local_branches: Vec<String>,
+    /// The repository's tags (the "Push tags" select offers them after "All tags").
+    pub tags: Vec<String>,
+    /// One entry per local branch with its upstream and its distance from it (the rows of "Push multiple branches").
+    pub tracking: Vec<Tracked>,
+}
+
+/// A local branch, its upstream (`origin/main`) and how far apart they are.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Tracked {
+    pub name: String,
+    pub upstream: Option<String>,
+    pub ahead: u32,
+    pub behind: u32,
 }
 
 impl PushInputs {
@@ -93,9 +147,11 @@ impl PushInputs {
             return Self::default();
         };
         let local_branches = refs.branches().iter().map(|r| r.name.clone()).collect();
+        let tags = refs.tags().iter().map(|r| r.name.clone()).collect();
         let Some(overview) = refs.overview() else {
             return Self {
                 local_branches,
+                tags,
                 ..Self::default()
             };
         };
@@ -112,8 +168,56 @@ impl PushInputs {
             current_branch: overview.current_branch.clone(),
             upstream_remote,
             local_branches,
+            tags,
+            tracking: overview
+                .tracking
+                .iter()
+                .map(|t| Tracked {
+                    name: t.name.clone(),
+                    upstream: t.upstream.clone(),
+                    ahead: t.ahead,
+                    behind: t.behind,
+                })
+                .collect(),
         }
     }
+}
+
+/// One row of "Push multiple branches" (`MultiRow`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MultiRow {
+    pub local: String,
+    pub remote_branch: String,
+    pub push: bool,
+    pub force: bool,
+    pub delete: bool,
+    /// `ahead / behind`, as the table shows it.
+    pub ahead_behind: String,
+}
+
+/// The rows the table opens with: a row per local branch aiming at its upstream's name (its own name without an upstream); only the
+/// current branch is ticked.
+pub fn multi_rows(inputs: &PushInputs) -> Vec<MultiRow> {
+    inputs
+        .tracking
+        .iter()
+        .map(|entry| MultiRow {
+            local: entry.name.clone(),
+            // 1. The upstream is `remote/branch`: the branch is what follows the first slash (it may hold slashes itself).
+            remote_branch: match &entry.upstream {
+                Some(upstream) => upstream
+                    .split_once('/')
+                    .map_or(upstream.as_str(), |(_, branch)| branch)
+                    .to_owned(),
+                None => entry.name.clone(),
+            },
+            // 2. Only the branch that is checked out starts ticked.
+            push: inputs.current_branch.as_deref() == Some(entry.name.as_str()),
+            force: false,
+            delete: false,
+            ahead_behind: format!("{} / {}", entry.ahead, entry.behind),
+        })
+        .collect()
 }
 
 /// `getDefaultRemote`: the current branch's upstream remote when it is a configured one, else `origin`, else the first remote.
@@ -202,8 +306,60 @@ impl PushOption {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Submit {
     pub label: String,
+    /// The core command: `remote.push`, `remote.pushTags` or `remote.pushRefs`.
+    pub command: &'static str,
     pub params: serde_json::Value,
+    /// Whether the question is the force one (`isForcing`).
+    pub forcing: bool,
+    /// The remote name or URL, trimmed (the question names it).
+    pub destination: String,
 }
+
+impl Submit {
+    /// The parameters once the person has agreed (or turned the question off): a plain force push also carries `confirmed`, which
+    /// core demands before it runs one.
+    pub fn consented(&self) -> serde_json::Value {
+        let mut params = self.params.clone();
+        if self.forcing {
+            params["confirmed"] = serde_json::Value::Bool(true);
+        }
+        params
+    }
+}
+
+/// The question asked before a push (`confirmAndPush`): the force one while `confirmations.forcePush` is on, the plain one while
+/// `confirmations.push` is on. `on_ok` is empty: the dialog starts the push itself when the answer is yes.
+pub fn question(forcing: bool, destination: &str) -> Confirmation {
+    // 1. The force question names what is at stake; the plain one is short.
+    let (question, message, ok_label, asking) = if forcing {
+        (
+            format!("Force-push to \"{destination}\"?"),
+            "This can overwrite commits on the remote that aren't in your local history. Anyone else's work not yet fetched could be lost.",
+            "Force Push",
+            Asking::ForcePush,
+        )
+    } else {
+        (
+            format!("Push to \"{destination}\"?"),
+            "This uploads your local commits to the remote.",
+            "Push",
+            Asking::Push,
+        )
+    };
+    Confirmation {
+        question,
+        message: message.to_owned(),
+        ok_label: ok_label.to_owned(),
+        cancel_label: "Cancel".to_owned(),
+        danger: forcing,
+        asking,
+        on_ok: Vec::new(),
+        token: Some(TOKEN),
+    }
+}
+
+/// The question's token: the dialog is told how it ended and starts the push itself.
+const TOKEN: &str = "push-dialog";
 
 /// The form's values.
 #[derive(Clone, Debug, Default)]
@@ -219,6 +375,12 @@ pub struct PushForm {
     pub track: bool,
     pub force_lease: bool,
     pub force: bool,
+    /// "Tag to push": a tag's name, or empty for "All tags".
+    pub tag: String,
+    /// The tags tab's "Force push".
+    pub force_tag: bool,
+    /// The rows of "Push multiple branches".
+    pub rows: Vec<MultiRow>,
     pub error: Option<String>,
 }
 
@@ -230,7 +392,37 @@ impl PushForm {
             remote: default_remote(inputs),
             local_branch: branch.clone(),
             remote_branch: branch,
+            rows: multi_rows(inputs),
             ..Self::default()
+        }
+    }
+
+    /// "Select all": every row is pushed.
+    pub fn select_all(&mut self) {
+        self.rows.iter_mut().for_each(|row| row.push = true);
+    }
+
+    /// "Select tracked": the rows that are not `0 / 0` away from their upstream.
+    pub fn select_tracked(&mut self) {
+        // The original compares the text of the column with "0 / 0".
+        self.rows
+            .iter_mut()
+            .for_each(|row| row.push = row.ahead_behind != "0 / 0");
+    }
+
+    /// "Unselect all": no row is pushed (their Force and Delete ticks stay).
+    pub fn unselect_all(&mut self) {
+        self.rows.iter_mut().for_each(|row| row.push = false);
+    }
+
+    /// `isForcing`: whether the push of the shown tab overwrites what the remote has (or may), which is what the question is asked about.
+    pub fn forcing(&self) -> bool {
+        match self.tab {
+            PushTab::Tags => self.force_tag,
+            // Only a row that is pushed counts; a Force tick on any other row is ignored.
+            PushTab::Multiple => self.rows.iter().any(|row| row.push && row.force),
+            // The lease is a force for the question, though not for core.
+            PushTab::Branch => self.force || self.force_lease,
         }
     }
 
@@ -274,15 +466,26 @@ impl PushForm {
         if to.is_empty() {
             return Err("Specify a remote or URL to push to.".to_owned());
         }
-        // 2. Only the branch tab has a body; the others must not push its values.
-        if self.tab != PushTab::Branch {
-            return Err("This tab is not available yet.".to_owned());
-        }
-        // 3. A plain force push needs the confirmation dialog (core refuses it unconfirmed); there is none yet.
-        if self.force {
-            return Err("A force push needs a confirmation, which is not available yet.".to_owned());
-        }
-        let force = if self.force_lease {
+        // 2. The shown tab decides the command and its parameters.
+        let (command, params) = match self.tab {
+            PushTab::Branch => ("remote.push", self.branch_params(to)),
+            PushTab::Tags => ("remote.pushTags", self.tag_params(to)),
+            PushTab::Multiple => ("remote.pushRefs", self.refs_params(to)?),
+        };
+        Ok(Submit {
+            label: format!("Push {to}"),
+            command,
+            params,
+            forcing: self.forcing(),
+            destination: to.to_owned(),
+        })
+    }
+
+    /// "Push branches": one branch, optionally under another name, with the option boxes (`force` wins over the lease).
+    fn branch_params(&self, to: &str) -> serde_json::Value {
+        let force = if self.force {
+            "force"
+        } else if self.force_lease {
             "force-with-lease"
         } else {
             "none"
@@ -293,14 +496,45 @@ impl PushForm {
             "force": force,
             "track": self.track,
         });
-        // 4. `toBranch` only when it names something else than the source.
+        // `toBranch` only when it names something else than the source.
         if !self.remote_branch.is_empty() && self.remote_branch != self.local_branch {
             params["toBranch"] = serde_json::Value::String(self.remote_branch.clone());
         }
-        Ok(Submit {
-            label: format!("Push {to}"),
-            params,
-        })
+        params
+    }
+
+    /// "Push tags": every tag, or the one chosen; Force push is a plain force.
+    fn tag_params(&self, to: &str) -> serde_json::Value {
+        let force = if self.force_tag { "force" } else { "none" };
+        if self.tag.is_empty() {
+            serde_json::json!({ "remote": to, "all": true, "force": force })
+        } else {
+            serde_json::json!({ "remote": to, "tag": self.tag, "force": force })
+        }
+    }
+
+    /// "Push multiple branches": the rows that are pushed or deleted.
+    fn refs_params(&self, to: &str) -> Result<serde_json::Value, String> {
+        let refs: Vec<serde_json::Value> = self
+            .rows
+            .iter()
+            .filter(|row| row.push || row.delete)
+            .map(|row| {
+                // A deleting ref (`git push <remote> :<branch>`) has no force, and core would ask for a consent it does not need.
+                let force = row.force && !row.delete;
+                serde_json::json!({
+                    "localBranch": row.local,
+                    "remoteBranch": row.remote_branch,
+                    "force": if force { "force" } else { "none" },
+                    "delete": row.delete,
+                })
+            })
+            .collect();
+        // The original would run `git push` with no refs; core refuses that, so the person is told what to do.
+        if refs.is_empty() {
+            return Err("Select at least one branch to push.".to_owned());
+        }
+        Ok(serde_json::json!({ "remote": to, "refs": refs }))
     }
 }
 
@@ -309,7 +543,11 @@ impl PushForm {
 enum ListOf {
     Remote,
     Branch,
+    Tag,
 }
+
+/// The id of the "All tags" row in the tag list (a git ref cannot hold `*`, so no tag has this name).
+const ALL_TAGS: &str = "*";
 
 /// UI-only state of the dialog.
 #[derive(Clone, Debug, Default)]
@@ -320,8 +558,10 @@ pub struct PushState {
     /// The first frame: the first field takes the keyboard.
     opening: bool,
     list: Option<ListOf>,
-    /// Where each select sat last frame (the list opens under it).
-    anchors: [Option<Rect>; 2],
+    /// Where each select sat last frame (the list opens under it): remote, branch, tag.
+    anchors: [Option<Rect>; 3],
+    /// The push the person asked for while the question about it is open; the answer starts it or drops it.
+    pending: Option<Submit>,
 }
 
 /// Opens the dialog with the repository's remotes and branches.
@@ -332,6 +572,7 @@ pub fn open(state: &mut PushState, view: &ReadView<'_>, session: SessionId) {
     state.open = true;
     state.opening = true;
     state.list = None;
+    state.pending = None;
 }
 
 /// Draws the dialog when it is open and applies what the user did: Push runs the command and opens the process sheet, Cancel, the
@@ -342,10 +583,23 @@ pub fn show(
     session: SessionId,
     state: &mut PushState,
     sheet: &mut SheetState,
+    confirm: &mut ConfirmState,
     out: &mut Vec<Intent>,
 ) {
     if !state.open {
         return;
+    }
+    // 0. The question about a push is answered: yes starts the push (which closes the dialog), no leaves the dialog as it was.
+    if let Some(go) = state.pending.clone() {
+        match confirm.take_answer(TOKEN) {
+            Some(Answer::Yes) => {
+                state.pending = None;
+                start(state, &go, view, session, sheet, out);
+                return;
+            }
+            Some(Answer::No) => state.pending = None,
+            None => {}
+        }
     }
     let buttons = [
         FooterButton {
@@ -368,7 +622,7 @@ pub fn show(
         width: WIDTH,
         height: HEIGHT,
         buttons: &buttons,
-        keys: state.list.is_none(),
+        keys: state.list.is_none() && state.pending.is_none(),
         plain_body: false,
         footer_strip: None,
     };
@@ -383,50 +637,86 @@ pub fn show(
         state.open = false;
         return;
     }
-    if outcome.enter || outcome.pressed.as_deref() == Some("dialog-ok") {
+    // 1. Push (the button or Enter), unless a question about the last press is still open.
+    if state.pending.is_none() && (outcome.enter || outcome.pressed.as_deref() == Some("dialog-ok")) {
         match state.form.submit() {
             Ok(go) => {
-                state.open = false;
-                process_sheet::begin(sheet, view, session, &go.label);
-                out.push(Intent::Run {
-                    id: "remote.push".to_owned(),
-                    params: go.params,
-                    repo: Some(session.0),
-                });
+                state.form.error = None;
+                let asked = question(go.forcing, &go.destination);
+                // 2. The settings decide whether the person is asked; when not, the push starts at once.
+                if is_asked(view, asked.asking) {
+                    confirm.ask(asked);
+                    state.pending = Some(go);
+                } else {
+                    start(state, &go, view, session, sheet, out);
+                }
             }
             Err(message) => state.form.error = Some(message),
         }
     }
 }
 
+/// Starts the push: the dialog closes, the process sheet waits for the operation and the command runs with the person's consent.
+fn start(
+    state: &mut PushState,
+    go: &Submit,
+    view: &ReadView<'_>,
+    session: SessionId,
+    sheet: &mut SheetState,
+    out: &mut Vec<Intent>,
+) {
+    state.open = false;
+    process_sheet::begin(sheet, view, session, &go.label);
+    out.push(Intent::Run {
+        id: go.command.to_owned(),
+        params: go.consented(),
+        repo: Some(session.0),
+    });
+}
+
 /// The list of the select that is open: its values, the current one checked; a press elsewhere or Escape closes it.
 fn show_list(ctx: &Context, state: &mut PushState, list: ListOf) {
-    let (anchor, current, values, test_id): (Option<Rect>, &str, &[String], &'static str) = match list {
-        ListOf::Remote => (
-            state.anchors[0],
-            state.form.remote.as_str(),
-            &state.inputs.remotes,
-            "push-remote-option",
-        ),
-        ListOf::Branch => (
-            state.anchors[1],
-            state.form.local_branch.as_str(),
-            &state.inputs.local_branches,
-            "push-branch-option",
-        ),
-    };
-    // The select has not been drawn yet: nothing to hang the list from.
+    // 1. Each row is an id (what is stored) and a label (what is read); the current one is the checked one.
+    let (anchor, current, values, test_id): (Option<Rect>, String, Vec<(String, String)>, &'static str) =
+        match list {
+            ListOf::Remote => (
+                state.anchors[0],
+                state.form.remote.clone(),
+                plain_rows(&state.inputs.remotes),
+                "push-remote-option",
+            ),
+            ListOf::Branch => (
+                state.anchors[1],
+                state.form.local_branch.clone(),
+                plain_rows(&state.inputs.local_branches),
+                "push-branch-option",
+            ),
+            // "All tags" comes first and stands for the empty tag.
+            ListOf::Tag => (
+                state.anchors[2],
+                if state.form.tag.is_empty() {
+                    ALL_TAGS.to_owned()
+                } else {
+                    state.form.tag.clone()
+                },
+                std::iter::once((ALL_TAGS.to_owned(), "All tags".to_owned()))
+                    .chain(plain_rows(&state.inputs.tags))
+                    .collect(),
+                "push-tag-option",
+            ),
+        };
+    // 2. The select has not been drawn yet: nothing to hang the list from.
     let Some(anchor) = anchor else {
         return;
     };
     let entries: Vec<Entry> = values
         .iter()
-        .map(|v| {
+        .map(|(id, label)| {
             Entry::Row(Row {
-                id: v.clone(),
+                id: id.clone(),
                 test_id: test_id.to_owned(),
-                label: v.clone(),
-                lead: Lead::Check(v == current),
+                label: label.clone(),
+                lead: Lead::Check(*id == current),
                 shortcut: None,
                 enabled: true,
                 tooltip: None,
@@ -447,11 +737,17 @@ fn show_list(ctx: &Context, state: &mut PushState, list: ListOf) {
         match list {
             ListOf::Remote => state.form.remote = chosen,
             ListOf::Branch => state.form.choose_branch(&chosen),
+            ListOf::Tag => state.form.tag = if chosen == ALL_TAGS { String::new() } else { chosen },
         }
         state.list = None;
     } else if outcome.close {
         state.list = None;
     }
+}
+
+/// A list whose ids are its labels.
+fn plain_rows(names: &[String]) -> Vec<(String, String)> {
+    names.iter().map(|n| (n.clone(), n.clone())).collect()
 }
 
 /// The form: everything is placed at the dump's offsets from the content's corner.
@@ -576,8 +872,10 @@ fn draw_body(ui: &mut Ui, state: &mut PushState, opening: bool) {
     if let Some(index) = underline_tabs(ui, rect(0.0, TABS_Y, CONTENT_WIDTH, 33.0), &tabs, selected) {
         state.form.tab = tab_at(index);
     }
-    if state.form.tab == PushTab::Branch {
-        draw_branch_tab(ui, state, &d, &rect, &at);
+    match state.form.tab {
+        PushTab::Branch => draw_branch_tab(ui, state, &d, &rect, &at),
+        PushTab::Tags => draw_tags_tab(ui, state, &d, &rect, &at),
+        PushTab::Multiple => draw_multiple_tab(ui, state, &d, &rect),
     }
     // 6. The error line under the tabs; it is a node of its own so tests and screen readers can read the message.
     if let Some(message) = &state.form.error {
@@ -667,6 +965,251 @@ fn draw_branch_tab(
     }
 }
 
+/// "Push tags": the select ("All tags" or one tag) and "Force push".
+fn draw_tags_tab(
+    ui: &mut Ui,
+    state: &mut PushState,
+    d: &Design,
+    rect: &dyn Fn(f32, f32, f32, f32) -> Rect,
+    at: &dyn Fn(f32, f32) -> Pos2,
+) {
+    ui.painter().text(
+        at(BRANCH_LABEL_RIGHT_X, BRANCH_ROW_Y + 12.0 + TEXT_NUDGE_Y),
+        Align2::RIGHT_CENTER,
+        "Tag to push",
+        FontId::new(12.0, weight_family(400)),
+        d.label_2,
+    );
+    let select_rect = rect(BRANCH_SELECT_X, BRANCH_ROW_Y, TAG_SELECT_W, FIELD_HEIGHT);
+    state.anchors[2] = Some(select_rect);
+    let shown = if state.form.tag.is_empty() {
+        "All tags".to_owned()
+    } else {
+        state.form.tag.clone()
+    };
+    if select_box(ui, select_rect, &shown, true, "push-tag").clicked() {
+        state.list = Some(ListOf::Tag);
+    }
+    let force = choice(
+        ui,
+        at(TAG_FORCE_X, TAG_FORCE_Y),
+        "Force push",
+        state.form.force_tag,
+        false,
+        "push-tag-force",
+    );
+    if force.clicked() {
+        state.form.force_tag = !state.form.force_tag;
+    }
+}
+
+/// The height of what the multiple tab holds: the table, the buttons under it and the page's 8 px padding below.
+pub fn multiple_content_height(rows: usize) -> f32 {
+    TABLE_Y + table_height(rows) + BUTTONS_BELOW + 32.0 + 4.0 + 8.0
+}
+
+/// The table's height: its half borders, the header and a row each.
+fn table_height(rows: usize) -> f32 {
+    2.0 * TABLE_EDGE + HEADER_HEIGHT + ROW_HEIGHT * rows as f32
+}
+
+/// "Push multiple branches": a table with a row per local branch and three buttons under it, in a page that scrolls.
+fn draw_multiple_tab(
+    ui: &mut Ui,
+    state: &mut PushState,
+    d: &Design,
+    rect: &dyn Fn(f32, f32, f32, f32) -> Rect,
+) {
+    let page = rect(0.0, PAGE_Y, CONTENT_WIDTH, PAGE_HEIGHT);
+    ui.scope_builder(egui::UiBuilder::new().max_rect(page), |ui| {
+        egui::ScrollArea::vertical()
+            .id_salt("push-multiple-scroll")
+            .max_height(PAGE_HEIGHT)
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
+                let origin = ui.cursor().min;
+                let height = multiple_content_height(state.form.rows.len()).max(PAGE_HEIGHT);
+                ui.allocate_space(Vec2::new(CONTENT_WIDTH, height));
+                draw_table(ui, state, d, origin);
+                draw_table_buttons(ui, state, d, origin);
+            });
+    });
+}
+
+/// The table: a rounded frame, the header, a row per branch (its remote name, its three boxes).
+fn draw_table(ui: &mut Ui, state: &mut PushState, d: &Design, origin: Pos2) {
+    let table = Rect::from_min_size(
+        origin + Vec2::new(TABLE_X, TABLE_Y),
+        Vec2::new(TABLE_WIDTH, table_height(state.form.rows.len())),
+    );
+    let inner_left = table.min.x + TABLE_EDGE;
+    // The table is a node of its own, so a test (and a screen reader) can find where it is.
+    let node = ui.interact(table, ui.id().with("push-grid"), egui::Sense::hover());
+    tag(ui.ctx(), &node, Some("push-grid"));
+    // 1. The header: a tinted band with the top corners rounded, its names in small capitals.
+    let header = Rect::from_min_size(
+        Pos2::new(inner_left, table.min.y + TABLE_EDGE),
+        Vec2::new(TABLE_WIDTH - 2.0 * TABLE_EDGE, HEADER_HEIGHT),
+    );
+    ui.painter().rect_filled(
+        header,
+        egui::CornerRadius {
+            nw: 8,
+            ne: 8,
+            sw: 0,
+            se: 0,
+        },
+        d.label_4,
+    );
+    let mut x = inner_left;
+    for (title, width) in COLUMNS {
+        let mut job = egui::text::LayoutJob::single_section(
+            title.to_uppercase(),
+            egui::TextFormat {
+                font_id: FontId::new(11.0, weight_family(600)),
+                color: d.label_2,
+                extra_letter_spacing: 0.3,
+                ..egui::TextFormat::default()
+            },
+        );
+        job.wrap.max_width = width - 2.0 * CELL_PAD_X;
+        let galley = ui.painter().layout_job(job);
+        // The header's cells centre their text vertically.
+        let top = header.min.y + (HEADER_HEIGHT - galley.size().y) / 2.0;
+        ui.painter()
+            .galley(Pos2::new(x + CELL_PAD_X, top), galley, d.label_2);
+        x += width;
+    }
+    // 2. A line under the header and under every row, then the frame over them.
+    let mut y = header.max.y;
+    ui.painter().hline(
+        inner_left..=inner_left + TABLE_WIDTH - 2.0 * TABLE_EDGE,
+        y - 0.5,
+        Stroke::new(1.0_f32, d.separator),
+    );
+    let last = state.form.rows.len().saturating_sub(1);
+    for index in 0..state.form.rows.len() {
+        y = draw_row(ui, state, d, index, Pos2::new(inner_left, y), index == last);
+    }
+}
+
+/// One row of the table at `top_left`; returns where the next one starts.
+fn draw_row(ui: &mut Ui, state: &mut PushState, d: &Design, index: usize, top_left: Pos2, last: bool) -> f32 {
+    let row = state.form.rows[index].clone();
+    let band = Rect::from_min_size(top_left, Vec2::new(TABLE_WIDTH - 2.0 * TABLE_EDGE, ROW_HEIGHT));
+    // 1. The row under the pointer is tinted (`tr:hover`).
+    if ui.rect_contains_pointer(band) {
+        ui.painter().rect_filled(band, 0.0, d.control_hover);
+    }
+    let centre_y = band.min.y + (ROW_HEIGHT - 1.0) / 2.0;
+    let mut x = band.min.x;
+    let cell = |column: usize| COLUMNS[column].1;
+    // 2. The local name and the distance, plain text; a name that does not fit is cut at the cell's edge.
+    let text_font = FontId::new(12.5, weight_family(400));
+    let painter = ui.painter().clone();
+    let clip = |left: f32, width: f32| {
+        painter.with_clip_rect(Rect::from_min_size(
+            Pos2::new(left + CELL_PAD_X, band.min.y),
+            Vec2::new(width - 2.0 * CELL_PAD_X, ROW_HEIGHT),
+        ))
+    };
+    clip(x, cell(0)).text(
+        Pos2::new(x + CELL_PAD_X, centre_y),
+        Align2::LEFT_CENTER,
+        &row.local,
+        text_font.clone(),
+        d.label,
+    );
+    x += cell(0);
+    // 3. The remote branch's name: a box of its own.
+    let remote_box = Rect::from_min_size(
+        Pos2::new(x + CELL_PAD_X, band.min.y + ROW_BOX_Y),
+        Vec2::new(ROW_BOX_WIDTH, FIELD_HEIGHT),
+    );
+    let id = format!("push-row-{}-remote", row.local);
+    text_box(
+        ui,
+        remote_box,
+        &mut state.form.rows[index].remote_branch,
+        true,
+        Some(&id),
+    );
+    x += cell(1);
+    clip(x, cell(2)).text(
+        Pos2::new(x + CELL_PAD_X, centre_y),
+        Align2::LEFT_CENTER,
+        &row.ahead_behind,
+        text_font,
+        d.label,
+    );
+    x += cell(2);
+    // 4. Push, Force and Delete: a box each.
+    for (column, kind) in [(3, "push"), (4, "force"), (5, "delete")] {
+        let top = Pos2::new(x + CELL_PAD_X, band.min.y + ROW_CHECK_Y);
+        let on = match kind {
+            "push" => row.push,
+            "force" => row.force,
+            _ => row.delete,
+        };
+        let id = format!("push-row-{}-{kind}", row.local);
+        if choice(ui, top, "", on, false, &id).clicked() {
+            let target = &mut state.form.rows[index];
+            match kind {
+                "push" => target.push = !on,
+                "force" => target.force = !on,
+                _ => target.delete = !on,
+            }
+        }
+        x += cell(column);
+    }
+    // 5. The line under the row (the last row has none: the original's picture shows no line under it).
+    if !last {
+        ui.painter().hline(
+            band.min.x..=band.max.x,
+            band.max.y - 0.5,
+            Stroke::new(1.0_f32, d.separator),
+        );
+    }
+    band.max.y
+}
+
+/// "Select all", "Select tracked" and "Unselect all", under the table.
+fn draw_table_buttons(ui: &mut Ui, state: &mut PushState, d: &Design, origin: Pos2) {
+    // 1. The row's top border, 8 px under the table (4 px gap and 4 px margin), as wide as the table.
+    let rule_y = TABLE_Y + table_height(state.form.rows.len()) + 8.0;
+    ui.painter().hline(
+        origin.x + TABLE_X..=origin.x + TABLE_X + TABLE_WIDTH,
+        origin.y + rule_y + 0.5,
+        Stroke::new(1.0_f32, d.separator),
+    );
+    // 2. The buttons, 8 px of padding under that line.
+    let top = TABLE_Y + table_height(state.form.rows.len()) + BUTTONS_BELOW;
+    for (label, id, x, width) in BUTTONS {
+        let pressed = native_button_at(
+            ui,
+            Rect::from_min_size(origin + Vec2::new(x, top), Vec2::new(width, 32.0)),
+            &NativeButton {
+                label: Some(label),
+                tone: Tone::Default,
+                height: 32.0,
+                font_size: 14.0,
+                padding_x: 15.0,
+                label_dy: DIALOG_LABEL_DY,
+                test_id: Some(id),
+                ..NativeButton::default()
+            },
+        )
+        .clicked();
+        if pressed {
+            match id {
+                "push-select-all" => state.form.select_all(),
+                "push-select-tracked" => state.form.select_tracked(),
+                _ => state.form.unselect_all(),
+            }
+        }
+    }
+}
+
 /// The option checkboxes, 21 px apart: a press flips the option's field.
 fn draw_options(ui: &mut Ui, state: &mut PushState, at: &dyn Fn(f32, f32) -> Pos2) {
     for (index, option) in PushOption::ALL.into_iter().enumerate() {
@@ -688,6 +1231,8 @@ mod tests {
             current_branch: Some("main".to_owned()),
             upstream_remote: Some("backup".to_owned()),
             local_branches: vec!["feature/login".to_owned(), "main".to_owned()],
+            tags: Vec::new(),
+            tracking: Vec::new(),
         }
     }
 
@@ -764,25 +1309,214 @@ mod tests {
         );
     }
 
-    /// A plain force push needs the confirmation dialog, which does not exist yet: it is refused with a message and nothing runs.
+    /// Two branches: `main` tracks `origin/main` (1 ahead, 2 behind), `feature/x` tracks nothing; two tags.
+    fn with_tracking() -> PushInputs {
+        PushInputs {
+            tags: vec!["v1.0".to_owned(), "v1.1".to_owned()],
+            tracking: vec![
+                Tracked {
+                    name: "main".to_owned(),
+                    upstream: Some("origin/main".to_owned()),
+                    ahead: 1,
+                    behind: 2,
+                },
+                Tracked {
+                    name: "feature/x".to_owned(),
+                    upstream: None,
+                    ahead: 0,
+                    behind: 0,
+                },
+            ],
+            ..inputs()
+        }
+    }
+
+    fn row(form: &PushForm, local: &str) -> MultiRow {
+        form.rows.iter().find(|r| r.local == local).unwrap().clone()
+    }
+
+    /// `PushDialog` effect: a row per local branch, aiming at the part of the upstream after its first slash (the branch's own name
+    /// without an upstream), "ahead / behind" in its column, only the current branch ticked.
     #[test]
-    fn a_plain_force_push_is_refused_until_the_confirmation_exists() {
+    fn the_rows_start_from_the_tracking_entries() {
+        let rows = multi_rows(&with_tracking());
+        assert_eq!(
+            rows,
+            vec![
+                MultiRow {
+                    local: "main".to_owned(),
+                    remote_branch: "main".to_owned(),
+                    push: true,
+                    force: false,
+                    delete: false,
+                    ahead_behind: "1 / 2".to_owned(),
+                },
+                MultiRow {
+                    local: "feature/x".to_owned(),
+                    remote_branch: "feature/x".to_owned(),
+                    push: false,
+                    force: false,
+                    delete: false,
+                    ahead_behind: "0 / 0".to_owned(),
+                },
+            ]
+        );
+        // The upstream's own slashes stay: `origin/release/1.x` is the branch `release/1.x` on `origin`.
+        let mut nested = with_tracking();
+        nested.tracking[1].upstream = Some("origin/release/1.x".to_owned());
+        assert_eq!(multi_rows(&nested)[1].remote_branch, "release/1.x");
+        // A detached HEAD has no current branch: nothing is ticked.
+        let mut detached = with_tracking();
+        detached.current_branch = None;
+        assert!(multi_rows(&detached).iter().all(|r| !r.push));
+    }
+
+    /// The three buttons under the table: "Select tracked" ticks the rows that are not `0 / 0` away; the others leave Force and Delete.
+    #[test]
+    fn the_buttons_under_the_table_tick_the_push_column() {
+        let mut form = PushForm::initial(&with_tracking());
+        form.rows[1].force = true;
+        form.select_all();
+        assert!(form.rows.iter().all(|r| r.push));
+        form.unselect_all();
+        assert!(form.rows.iter().all(|r| !r.push));
+        assert!(row(&form, "feature/x").force, "Unselect all kept the Force tick");
+        form.select_tracked();
+        assert!(row(&form, "main").push, "main is 1 / 2 away");
+        assert!(!row(&form, "feature/x").push, "feature/x is 0 / 0 away");
+    }
+
+    /// `runPush`: a plain force is sent as `force`, the lease as `force-with-lease`, both ticked is `force`.
+    #[test]
+    fn the_branch_tab_sends_each_force_mode() {
         let mut form = PushForm::initial(&inputs());
         form.force = true;
+        let sent = form.submit().unwrap();
+        assert_eq!(sent.command, "remote.push");
+        assert_eq!(sent.params["force"], "force");
+        assert!(sent.forcing);
+        form.force = false;
+        form.force_lease = true;
+        let sent = form.submit().unwrap();
+        assert_eq!(sent.params["force"], "force-with-lease");
+        assert!(
+            sent.forcing,
+            "the original asks the force question for the lease as well"
+        );
+        form.force = true;
+        assert_eq!(form.submit().unwrap().params["force"], "force");
+        form.force = false;
+        form.force_lease = false;
+        assert!(!form.submit().unwrap().forcing);
+    }
+
+    /// `runPush` on the tags tab: "All tags" sends `all`, a tag sends its name; Force push sends `force`.
+    #[test]
+    fn the_tags_tab_pushes_all_tags_or_one() {
+        let mut form = PushForm::initial(&inputs());
+        form.tab = PushTab::Tags;
+        let all = form.submit().unwrap();
+        assert_eq!(all.command, "remote.pushTags");
+        assert_eq!(all.label, "Push backup");
         assert_eq!(
-            form.submit().unwrap_err(),
-            "A force push needs a confirmation, which is not available yet."
+            all.params,
+            serde_json::json!({ "remote": "backup", "all": true, "force": "none" })
+        );
+        assert!(!all.forcing);
+        form.tag = "v1.0".to_owned();
+        form.force_tag = true;
+        let one = form.submit().unwrap();
+        assert_eq!(
+            one.params,
+            serde_json::json!({ "remote": "backup", "tag": "v1.0", "force": "force" })
+        );
+        assert!(one.forcing);
+        // The branch tab's own force ticks do not leak into the tags tab.
+        form.force_tag = false;
+        form.force = true;
+        assert!(!form.submit().unwrap().forcing);
+    }
+
+    /// `runPush` on the multiple tab: the rows that are pushed or deleted, each with its remote name and force mode. A deleting row has
+    /// no force (git's `:branch` has none, and core would ask for a confirmation it does not need).
+    #[test]
+    fn the_multiple_tab_pushes_the_ticked_rows() {
+        let mut form = PushForm::initial(&with_tracking());
+        form.tab = PushTab::Multiple;
+        form.rows[0].remote_branch = "release".to_owned();
+        form.rows[0].force = true;
+        let sent = form.submit().unwrap();
+        assert_eq!(sent.command, "remote.pushRefs");
+        assert_eq!(
+            sent.params,
+            serde_json::json!({
+                "remote": "backup",
+                "refs": [{ "localBranch": "main", "remoteBranch": "release", "force": "force", "delete": false }]
+            })
+        );
+        assert!(sent.forcing);
+        // A row that is deleted goes too; its Force tick is not sent and does not make the push a forcing one.
+        form.rows[0].force = false;
+        form.rows[1].delete = true;
+        form.rows[1].force = true;
+        let sent = form.submit().unwrap();
+        assert_eq!(
+            sent.params["refs"][1],
+            serde_json::json!({ "localBranch": "feature/x", "remoteBranch": "feature/x", "force": "none", "delete": true })
+        );
+        assert!(!sent.forcing);
+        // Force on a row that is not pushed is ignored by `isForcing`.
+        form.rows[1].delete = false;
+        assert!(!form.forcing());
+        assert_eq!(form.submit().unwrap().params["refs"].as_array().unwrap().len(), 1);
+    }
+
+    /// Nothing ticked: the original would call `git push` with no refs (which pushes whatever `push.default` says); core refuses an
+    /// empty list, so the dialog says what to do instead of running nothing.
+    #[test]
+    fn the_multiple_tab_needs_a_row() {
+        let mut form = PushForm::initial(&with_tracking());
+        form.tab = PushTab::Multiple;
+        form.unselect_all();
+        assert_eq!(form.submit().unwrap_err(), "Select at least one branch to push.");
+    }
+
+    /// `confirmAndPush`: the force question is danger red and says what can be lost; the plain one is accent and short.
+    #[test]
+    fn the_questions_are_the_originals() {
+        let force = question(true, "origin");
+        assert_eq!(force.question, "Force-push to \"origin\"?");
+        assert_eq!(
+            force.message,
+            "This can overwrite commits on the remote that aren't in your local history. Anyone else's work not yet fetched could be lost."
+        );
+        assert_eq!(
+            (force.ok_label.as_str(), force.cancel_label.as_str()),
+            ("Force Push", "Cancel")
+        );
+        assert!(force.danger);
+        assert_eq!(force.asking, Asking::ForcePush);
+        let plain = question(false, "https://example.com/r.git");
+        assert_eq!(plain.question, "Push to \"https://example.com/r.git\"?");
+        assert_eq!(plain.message, "This uploads your local commits to the remote.");
+        assert_eq!(plain.ok_label, "Push");
+        assert!(!plain.danger);
+        assert_eq!(plain.asking, Asking::Push);
+        assert!(
+            force.on_ok.is_empty() && plain.on_ok.is_empty(),
+            "the dialog starts the push itself"
         );
     }
 
-    /// The tabs other than "Push branches" have no body yet; their Push must not push the branch tab's values.
+    /// Core refuses a plain `--force` unless it is told the person said yes; the dialog tells it once they did (or turned the question
+    /// off), and only for a forcing push.
     #[test]
-    fn the_other_tabs_do_not_push_yet() {
+    fn a_forcing_push_carries_the_consent() {
         let mut form = PushForm::initial(&inputs());
-        form.tab = PushTab::Tags;
-        assert_eq!(form.submit().unwrap_err(), "This tab is not available yet.");
-        form.tab = PushTab::Multiple;
-        assert!(form.submit().is_err());
+        form.force = true;
+        assert_eq!(form.submit().unwrap().consented()["confirmed"], true);
+        form.force = false;
+        assert!(form.submit().unwrap().consented().get("confirmed").is_none());
     }
 
     /// The tab strip's index and the tab are the same list read both ways.

@@ -47,6 +47,10 @@ pub enum Asking {
     DeleteUnmergedBranch,
     /// Dropping a stash (`confirmations.dropStash`).
     DropStash,
+    /// "Push to …?" before a plain push (`confirmations.push`).
+    Push,
+    /// "Force-push to …?" before a push that overwrites (`confirmations.forcePush`).
+    ForcePush,
     /// A question no setting turns off ("Undo the last commit?").
     Always,
 }
@@ -59,6 +63,8 @@ impl Asking {
             Self::Amend => confirmations.amend,
             Self::DeleteUnmergedBranch => confirmations.delete_unmerged_branch,
             Self::DropStash => confirmations.drop_stash,
+            Self::Push => confirmations.push,
+            Self::ForcePush => confirmations.force_push,
             Self::Always => true,
         }
     }
@@ -374,5 +380,24 @@ mod tests {
         assert!(Asking::ResetHard.is_on(&confirmations));
         confirmations.reset_hard = false;
         assert!(!Asking::ResetHard.is_on(&confirmations));
+    }
+
+    /// `settings.confirmations.push` (off by default) and `.forcePush` (on by default) are the two switches of the Push dialog's
+    /// questions, each its own.
+    #[test]
+    fn the_push_questions_follow_their_own_settings() {
+        let mut confirmations = gx_settings_model::default_app_settings().confirmations;
+        assert!(
+            !Asking::Push.is_on(&confirmations),
+            "a plain push is not asked by default"
+        );
+        assert!(
+            Asking::ForcePush.is_on(&confirmations),
+            "a force push is asked by default"
+        );
+        confirmations.push = true;
+        confirmations.force_push = false;
+        assert!(Asking::Push.is_on(&confirmations));
+        assert!(!Asking::ForcePush.is_on(&confirmations));
     }
 }

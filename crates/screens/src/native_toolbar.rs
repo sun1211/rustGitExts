@@ -447,7 +447,15 @@ pub fn native_toolbar(
         }
     }
     // 7. The Push dialog; its Push button hands the operation to the process sheet below.
-    crate::push_dialog::show(ui.ctx(), view, session, &mut state.push, &mut state.sheet, out);
+    crate::push_dialog::show(
+        ui.ctx(),
+        view,
+        session,
+        &mut state.push,
+        &mut state.sheet,
+        &mut state.confirm,
+        out,
+    );
     crate::pull_dialog::show(ui.ctx(), view, session, &mut state.pull, &mut state.sheet, out);
     // 7b. The branch dialogs.
     crate::branch_dialogs::show(
