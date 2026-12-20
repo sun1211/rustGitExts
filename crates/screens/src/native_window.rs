@@ -51,9 +51,11 @@ pub fn body_rect(window: Rect) -> Rect {
     Rect::from_min_max(egui::pos2(window.min.x, window.min.y + BAR_HEIGHT), window.max)
 }
 
-/// What the left panel's menu asked of the window: dialogs open in the toolbar's host, the filter is the toolbar's.
+/// What the left panel's and the grid's menus asked of the window: dialogs open in the toolbar's host, the filter is the toolbar's.
 fn take_left_asks(state: &mut BrowseState, view: &ReadView<'_>, session: SessionId, out: &mut Vec<Intent>) {
-    for ask in std::mem::take(&mut state.left.asks) {
+    let mut asks = std::mem::take(&mut state.left.asks);
+    asks.append(&mut state.grid.asks);
+    for ask in asks {
         match ask {
             crate::left_panel::LeftAsk::Dialog(request) => state.toolbar.branch_dialogs.open(request),
             crate::left_panel::LeftAsk::Push => {

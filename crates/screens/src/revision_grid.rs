@@ -13,7 +13,7 @@ use gx_feature_refs::RefsState;
 use gx_feature_revisions::{Page, RevisionsState};
 use gx_feature_status::StatusState;
 use gx_git_model::models::misc::BranchTracking;
-use gx_git_model::models::refs::GitRef;
+use gx_git_model::models::refs::{GitRef, RefKind};
 use gx_git_model::models::revision::GitRevision;
 use gx_git_model::models::status::StagedStatus;
 use gx_graph::{
@@ -332,6 +332,10 @@ pub struct GridState {
     decorations: Option<Decorations>,
     /// Sessions whose HEAD row was selected when their history first arrived.
     head_selected: BTreeSet<u64>,
+    /// The open right-click menu: where it opened (the pointer).
+    menu: Option<Rect>,
+    /// What a row of the menu asked of the window (a dialog, Push); the window takes them.
+    pub asks: Vec<crate::left_panel::LeftAsk>,
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -588,7 +592,6 @@ pub fn native_grid(
     state: &mut GridState,
     out: &mut Vec<Intent>,
 ) {
-    let _ = out;
     let dark = ui.visuals().dark_mode;
     let d = Design::of(dark);
     // 1. The grid is a node of its own, on the content colour.
@@ -606,6 +609,7 @@ pub fn native_grid(
     state.primary = primary_of(&data, &state.selected);
     // 3. The rows with their graphs, and the column widths they need.
     draw_rows(ui, &d, dark, grid, &data, state);
+    show_menu(ui.ctx(), session, &data, state, out);
     // 4. The relative dates change once a minute.
     ui.ctx().request_repaint_after(std::time::Duration::from_secs(60));
 }
@@ -674,6 +678,7 @@ fn draw_rows(ui: &mut Ui, d: &Design, dark: bool, grid: Rect, data: &GridData<'_
     let total = data.slots.len() as f32 * ROW_HEIGHT;
     let mut clicked: Option<(usize, egui::Modifiers)> = None;
     let mut context_clicked: Option<usize> = None;
+    let mut menu_at: Option<Pos2> = None;
     egui::ScrollArea::vertical()
         .id_salt("revision-grid-scroll")
         .auto_shrink([false, false])
@@ -698,7 +703,10 @@ fn draw_rows(ui: &mut Ui, d: &Design, dark: bool, grid: Rect, data: &GridData<'_
                 };
                 match draw_row(ui, &cell, index, rect) {
                     Some(RowClick::Primary(modifiers)) => clicked = Some((index, modifiers)),
-                    Some(RowClick::Secondary) => context_clicked = Some(index),
+                    Some(RowClick::Secondary) => {
+                        context_clicked = Some(index);
+                        menu_at = ui.ctx().input(|i| i.pointer.interact_pos());
+                    }
                     None => {}
                 }
             }
@@ -710,8 +718,115 @@ fn draw_rows(ui: &mut Ui, d: &Design, dark: bool, grid: Rect, data: &GridData<'_
     }
     if let Some(index) = context_clicked {
         apply_context_click(state, data, index);
+        // The menu opens under the pointer (whatever menu was open).
+        if let Some(at) = menu_at {
+            state.menu = Some(Rect::from_min_size(at, Vec2::ZERO));
+        }
     }
     apply_keys(ui, state, data, body.height());
+}
+
+/// What the menu acts on: the commits among the selected rows (top first), the first one's refs.
+fn menu_target(data: &GridData<'_>, state: &GridState) -> Option<(crate::grid_menu::Target, String)> {
+    let commits: Vec<&GitRevision> = data
+        .slots
+        .iter()
+        .filter_map(|slot| match slot {
+            RowSlot::Commit(i) => Some(&data.page.revisions[*i]),
+            _ => None,
+        })
+        .filter(|r| state.selected.contains(r.object_id.as_str()))
+        .collect();
+    let first = commits.first()?;
+    let refs: &[&GitRef] = data
+        .refs_by_object
+        .get(first.object_id.as_str())
+        .map_or(&[], Vec::as_slice);
+    let names = |kind: RefKind| -> Vec<String> {
+        refs.iter()
+            .filter(|r| r.kind == kind && !r.name.ends_with("/HEAD"))
+            .map(|r| r.name.clone())
+            .collect()
+    };
+    Some((
+        crate::grid_menu::Target {
+            single: commits.len() == 1,
+            local: names(RefKind::Head),
+            remote: names(RefKind::Remote),
+            tags: names(RefKind::Tag),
+            current: data.current_branch.map(str::to_owned),
+        },
+        first.object_id.as_str().to_owned(),
+    ))
+}
+
+/// The open right-click menu, above everything: a row acts and closes it; Escape or a press elsewhere closes it too.
+fn show_menu(
+    ctx: &egui::Context,
+    session: SessionId,
+    data: &GridData<'_>,
+    state: &mut GridState,
+    out: &mut Vec<Intent>,
+) {
+    use crate::branch_dialogs::Request;
+    use crate::grid_menu::Pick;
+    use crate::left_panel::LeftAsk;
+    let Some(anchor) = state.menu else {
+        return;
+    };
+    // A selection with no commit (the uncommitted rows) has no menu yet.
+    let Some((target, commit)) = menu_target(data, state) else {
+        state.menu = None;
+        return;
+    };
+    let menu = crate::grid_menu::build(&target);
+    if menu.entries.is_empty() {
+        state.menu = None;
+        return;
+    }
+    let width = crate::commit_dialog::menu_width(ctx, &menu.entries);
+    let outcome = gx_ui_kit::widgets::popover_menu::show_ordered(
+        ctx,
+        "grid-menu",
+        anchor,
+        width,
+        &menu.entries,
+        &mut [],
+        false,
+        egui::Order::Foreground,
+    );
+    if let Some(row) = outcome.chosen {
+        state.menu = None;
+        let Some((_, pick)) = menu.picks.into_iter().find(|(id, _)| *id == row) else {
+            return;
+        };
+        match pick {
+            // The same command as a double click on the branch in the left panel.
+            Pick::Checkout(name) => out.extend(crate::left_panel::activation_intents(
+                &format!("branch:{name}"),
+                session,
+            )),
+            Pick::CheckoutRemote(branch) => state.asks.push(LeftAsk::Dialog(Request::Checkout(
+                crate::checkout_dialog::Opening {
+                    branch,
+                    source: crate::checkout_dialog::Source::Remote,
+                },
+            ))),
+            Pick::Push => state.asks.push(LeftAsk::Push),
+            Pick::CreateBranch => state
+                .asks
+                .push(LeftAsk::Dialog(Request::Create { start: commit })),
+            Pick::Rename(branch) => state.asks.push(LeftAsk::Dialog(Request::Rename { branch })),
+            Pick::Delete(branch) => state.asks.push(LeftAsk::Dialog(Request::Delete {
+                selected: vec![branch],
+            })),
+            Pick::CreateTag => state
+                .asks
+                .push(LeftAsk::Dialog(Request::CreateTag { revision: commit })),
+        }
+    } else if outcome.close {
+        state.menu = None;
+    }
 }
 
 /// What the layout knows about each grid row.

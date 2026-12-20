@@ -27,6 +27,7 @@ pub mod file_grouping;
 pub mod file_tree_model;
 pub mod file_tree_tab;
 pub mod graph_paint;
+pub mod grid_menu;
 pub mod grid_model;
 pub mod init_dialog;
 pub mod left_menu;
@@ -48,6 +49,7 @@ pub mod settings_dialog;
 pub mod sidebar_model;
 pub mod splits;
 pub mod stash_dialog;
+pub mod tag_dialog;
 pub mod templates_dialog;
 pub mod toolbar;
 

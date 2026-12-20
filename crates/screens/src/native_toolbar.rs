@@ -434,6 +434,7 @@ pub fn native_toolbar(
         session,
         &mut state.branch_dialogs,
         &mut state.confirm,
+        &mut state.sheet,
         out,
     );
     // 8. The Settings dialog.

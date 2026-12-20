@@ -136,6 +136,8 @@ pub enum Request {
     DeleteRemote { selected: Vec<String> },
     /// The Stash dialog (`more` popover's "Stash…").
     Stash,
+    /// The Create tag sheet, its "Create from" box holding `revision`.
+    CreateTag { revision: String },
 }
 
 /// The Create branch sheet's fields and what is going on.
@@ -150,10 +152,67 @@ struct CreateState {
     error: Option<String>,
     /// The first frames: the name box asks for the keyboard until it has it (`autoFocus`).
     opening: bool,
-    /// The time the "Create from" text last changed, and the text the summary was last asked for.
+    lookup: Lookup,
+}
+
+/// The lookup behind the card under a "Create from" box: the summary is asked 150 ms after the last keystroke and again whenever the
+/// text changes.
+#[derive(Clone, Debug, Default)]
+pub struct Lookup {
+    /// The text as of the last frame, the time it last changed, and the text the summary was last asked for.
+    seen: String,
     typed_at: f64,
-    seen_start: String,
     asked: Option<String>,
+}
+
+impl Lookup {
+    /// A lookup for a box that starts with `text`.
+    pub fn new(text: &str) -> Self {
+        Self {
+            seen: text.to_owned(),
+            typed_at: 0.0,
+            asked: None,
+        }
+    }
+
+    /// One frame: notes a change, asks once the text has rested, and keeps the frames coming until it has.
+    pub fn step(&mut self, ctx: &Context, session: SessionId, text: &str, out: &mut Vec<Intent>) {
+        let now = ctx.input(|i| i.time);
+        if text != self.seen {
+            self.seen = text.to_owned();
+            self.typed_at = now;
+        }
+        let pending = self.asked.as_deref() != Some(text) && !text.trim().is_empty();
+        if !pending {
+            return;
+        }
+        if now - self.typed_at >= RESOLVE_AFTER {
+            out.push(Intent::Run {
+                id: "revisions.resolve".to_owned(),
+                params: serde_json::json!({ "expression": text }),
+                repo: Some(session.0),
+            });
+            self.asked = Some(text.to_owned());
+        }
+        ctx.request_repaint_after(std::time::Duration::from_millis(50));
+    }
+}
+
+/// What the lookup of `text` has answered: the card, and the full id of the commit when there is one.
+pub fn lookup_answer(view: &ReadView<'_>, session: SessionId, text: &str) -> (Card, Option<String>) {
+    let answer = view
+        .session::<RevisionsState>(session)
+        .and_then(RevisionsState::resolved);
+    let card = card_for(
+        text,
+        answer.map(|a| (a.expression.as_str(), a.object_id.as_deref(), a.summary.as_ref())),
+    );
+    // The id counts only when the answer is for exactly this text and a commit came with it (the card says "Commit").
+    let id = match (&card, answer) {
+        (Card::Commit { .. }, Some(a)) => a.object_id.clone(),
+        _ => None,
+    };
+    (card, id)
 }
 
 /// UI-only state of the branch dialogs: the one that is open, if any.
@@ -164,6 +223,7 @@ pub struct BranchDialogs {
     rename: Option<crate::rename_dialog::RenameState>,
     delete: Option<crate::delete_branch_dialog::DeleteState>,
     delete_remote: Option<crate::delete_remote_dialog::DeleteRemoteState>,
+    tag: Option<crate::tag_dialog::TagState>,
     stash: Option<crate::stash_dialog::StashDialogState>,
 }
 
@@ -173,6 +233,9 @@ impl BranchDialogs {
         match request {
             Request::Stash => {
                 self.stash = Some(crate::stash_dialog::StashDialogState::new());
+            }
+            Request::CreateTag { revision } => {
+                self.tag = Some(crate::tag_dialog::TagState::new(revision));
             }
             Request::Rename { branch } => {
                 self.rename = Some(crate::rename_dialog::RenameState::new(branch));
@@ -187,16 +250,15 @@ impl BranchDialogs {
                 self.checkout = Some(crate::checkout_dialog::CheckoutState::new(opening));
             }
             Request::Create { start } => {
+                let start_text = start.clone();
                 self.create = Some(CreateState {
                     name: String::new(),
-                    seen_start: start.clone(),
                     start,
                     checkout: true,
                     run: Run::default(),
                     error: None,
                     opening: true,
-                    typed_at: 0.0,
-                    asked: None,
+                    lookup: Lookup::new(&start_text),
                 });
             }
         }
@@ -209,6 +271,7 @@ impl BranchDialogs {
             || self.rename.is_some()
             || self.delete.is_some()
             || self.delete_remote.is_some()
+            || self.tag.is_some()
             || self.stash.is_some()
     }
 }
@@ -220,9 +283,11 @@ pub fn show(
     session: SessionId,
     state: &mut BranchDialogs,
     confirm: &mut crate::confirm_dialog::ConfirmState,
+    sheet: &mut crate::process_sheet::SheetState,
     out: &mut Vec<Intent>,
 ) {
     crate::checkout_dialog::show(ctx, view, session, &mut state.checkout, out);
+    crate::tag_dialog::show(ctx, view, session, &mut state.tag, sheet, out);
     crate::rename_dialog::show(ctx, view, session, &mut state.rename, out);
     crate::delete_branch_dialog::show(ctx, view, session, &mut state.delete, confirm, out);
     crate::delete_remote_dialog::show(ctx, view, session, &mut state.delete_remote, out);
@@ -237,30 +302,8 @@ pub fn show(
         None => {}
     }
     // 2. The summary of what "Create from" holds is asked 150 ms after the last keystroke, and again when it changes.
-    let now = ctx.input(|i| i.time);
-    if create.start != create.seen_start {
-        create.seen_start = create.start.clone();
-        create.typed_at = now;
-    }
-    let pending = create.asked.as_deref() != Some(create.start.as_str()) && !create.start.trim().is_empty();
-    if pending {
-        if now - create.typed_at >= RESOLVE_AFTER {
-            out.push(Intent::Run {
-                id: "revisions.resolve".to_owned(),
-                params: serde_json::json!({ "expression": create.start }),
-                repo: Some(session.0),
-            });
-            create.asked = Some(create.start.clone());
-        }
-        ctx.request_repaint_after(std::time::Duration::from_millis(50));
-    }
-    let answer = view
-        .session::<RevisionsState>(session)
-        .and_then(RevisionsState::resolved);
-    let card = card_for(
-        &create.start,
-        answer.map(|a| (a.expression.as_str(), a.object_id.as_deref(), a.summary.as_ref())),
-    );
+    create.lookup.step(ctx, session, &create.start, out);
+    let (card, _) = lookup_answer(view, session, &create.start);
     // 3. The sheet.
     let busy = create.run.is_busy();
     let buttons = [
@@ -354,7 +397,7 @@ fn draw_create(ui: &mut Ui, create: &mut CreateState, card: &Card) {
     );
     // 3. The card for that revision.
     let card_top = start_y + FIELD_HEIGHT + BODY_GAP;
-    let card_height = draw_card(ui, at(card_top), card);
+    let card_height = draw_card(ui, at(card_top), BODY_WIDTH, card);
     // 4. "Checkout after create".
     let check_top = card_top + card_height + BODY_GAP;
     if choice(
@@ -382,15 +425,15 @@ fn draw_create(ui: &mut Ui, create: &mut CreateState, card: &Card) {
     ui.allocate_space(Vec2::new(BODY_WIDTH, total));
 }
 
-/// The summary card (`.commit-summary-card`); returns its height.
-fn draw_card(ui: &mut Ui, top_left: Pos2, card: &Card) -> f32 {
+/// The summary card (`.commit-summary-card`), as wide as its sheet's body; returns its height.
+pub(crate) fn draw_card(ui: &mut Ui, top_left: Pos2, width: f32, card: &Card) -> f32 {
     let d = Design::of(ui.ctx().style().visuals.dark_mode);
     let height = card_height(card);
-    let rect = Rect::from_min_size(top_left, Vec2::new(BODY_WIDTH, height));
+    let rect = Rect::from_min_size(top_left, Vec2::new(width, height));
     ui.painter()
         .rect_filled(rect, CornerRadius::same(CARD_RADIUS), d.content);
     let text_left = rect.min.x + 1.0 + CARD_PAD.x;
-    let text_width = BODY_WIDTH - 2.0 - 2.0 * CARD_PAD.x;
+    let text_width = width - 2.0 - 2.0 * CARD_PAD.x;
     let node = ui.interact(rect, ui.id().with("commit-summary"), Sense::hover());
     tag(ui.ctx(), &node, Some("commit-summary"));
     match card {

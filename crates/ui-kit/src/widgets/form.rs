@@ -3,7 +3,7 @@
 
 use egui::{Color32, CornerRadius, FontId, Pos2, Rect, Response, Sense, Stroke, Ui, Vec2};
 
-use super::a11y::{name, tag, tag_in, tag_with};
+use super::a11y::{name, tag, tag_with};
 use super::native::{over, paint_icon_at, FOCUS_RING_WIDTH, TEXT_NUDGE_Y};
 use crate::fonts::{designed_width, weight_family};
 use crate::theme::design::{Design, RADIUS_CONTROL};
@@ -175,7 +175,8 @@ fn edit_box(
     let response = child.add_sized(rect.size(), edit);
     // egui's response leaves the margin out; the test id names the whole field. The field's text is its node's label, as a select's;
     // a secret's node carries its fixed name instead, so the typed text is in no node.
-    tag_in(ui.ctx(), &response, rect, test_id);
+    // A box that is switched off says so in its node.
+    tag_with(ui.ctx(), &response, rect, test_id, enabled && response.enabled());
     if test_id.is_some() {
         name(
             ui.ctx(),
@@ -217,8 +218,8 @@ pub fn text_area(
         .auto_shrink([false, false])
         .show(&mut child, |ui| ui.add(edit))
         .inner;
-    // 2. The test id names the whole field; the keyboard in it gives the accent border and ring.
-    tag_in(ui.ctx(), &response, rect, test_id);
+    // 2. The test id names the whole field (a switched-off one says so); the keyboard in it gives the accent border and ring.
+    tag_with(ui.ctx(), &response, rect, test_id, enabled && response.enabled());
     if test_id.is_some() {
         name(ui.ctx(), &response, text);
     }
@@ -291,6 +292,18 @@ pub fn choice_shifted(
     label_dy: f32,
 ) -> Response {
     choice_impl(ui, top_left, label, checked, radio, test_id, label_dy, true)
+}
+
+/// The width of a check box and its label (what [`choice`] covers), for a row that places something after it.
+pub fn choice_width(ui: &Ui, label: &str) -> f32 {
+    let d = Design::of(ui.visuals().dark_mode);
+    let font = FontId::new(FIELD_FONT, weight_family(400));
+    CHOICE_SIZE
+        + CHOICE_GAP
+        + ui.painter()
+            .layout_no_wrap(label.to_owned(), font, d.label)
+            .size()
+            .x
 }
 
 /// [`choice`] that can be switched off: a disabled box is drawn at 40 % (`input:disabled { opacity: 0.4 }`; the label keeps its ink) and a

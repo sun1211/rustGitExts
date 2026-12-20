@@ -2022,8 +2022,18 @@ fn ui_s11_04_push_dialog_form_behaviour() {
     let (repo, _remote) = TempRepo::demo().unwrap();
     let mut app = launch(&data);
     open_push_dialog(&mut app, &repo);
-    // 1. "Remote" is chosen: its select opens a list of the remotes, and the URL box ignores what is typed.
-    app.type_into("push-url", "ignored").unwrap();
+    // 1. "Remote" is chosen: its select opens a list of the remotes, and the URL box ignores what is typed. The box reports that it is
+    //    switched off (since P6-04d the nodes of text boxes carry the flag, as those of check boxes do), so the harness refuses to
+    //    press it; the text the box holds stays empty all the same.
+    let (nodes, _, _) = app.inspect().unwrap();
+    assert!(
+        !nodes.iter().find(|n| n.id == "push-url").unwrap().enabled,
+        "the URL box reports that it is switched off"
+    );
+    assert!(
+        app.type_into("push-url", "ignored").is_err(),
+        "a switched-off box cannot be pressed"
+    );
     assert_eq!(
         only_label(&mut app, "push-url"),
         "",
@@ -8024,6 +8034,396 @@ fn p6_04_04_remote_branches_are_deleted_on_their_remote_and_the_local_ones_only_
     );
     app.key("Escape", false, false, false).unwrap();
     app.wait_for("closed", |n| absent(n, "delete-remote-branch-dialog"))
+        .unwrap();
+    assert!(app.quit().unwrap());
+}
+
+/// The labels of the open grid menu's rows, top to bottom, with "-" where a rule stands between two groups (a rule is not a node, so
+/// a gap of more than one row height between two rows stands for it).
+fn grid_menu_rows(app: &mut App) -> Vec<String> {
+    let (nodes, _, _) = app.inspect().unwrap();
+    let mut rows: Vec<&Node> = nodes.iter().filter(|n| n.id.starts_with("grid-menu-")).collect();
+    rows.sort_by(|a, b| a.rect[1].total_cmp(&b.rect[1]));
+    let mut labels = Vec::new();
+    let mut last_bottom: Option<f64> = None;
+    for row in rows {
+        // A rule is an 11 px block between two 24 px rows' blocks: the rows' own rectangles are further apart than they are alone.
+        if let Some(bottom) = last_bottom {
+            if row.rect[1] - bottom > 6.0 {
+                labels.push("-".to_owned());
+            }
+        }
+        labels.push(row.label.clone().unwrap_or_default());
+        last_bottom = Some(row.rect[3]);
+    }
+    labels
+}
+
+/// Right-clicks the commit row with this subject and waits for the grid menu.
+fn open_grid_menu(app: &mut App, subject: &str) {
+    app.right_click_id_with_label("row-commit", subject).unwrap();
+    app.wait_for_id("grid-menu").unwrap();
+}
+
+/// P5-05 (the revision grid's context menu; spec `grid-context-menu.ts` `buildRevisionContextMenu`, e2e `revision-grid.test.ts` row ids): a
+/// right click on a commit opens a menu of what git has on that commit: Checkout for the other local branches there and for the remote
+/// ones, Push, Create new branch here, Rename / Delete of the local branches (no Delete, no Checkout for the current one) and Create new
+/// tag here; a commit with no ref offers only the two "create" rows; the uncommitted rows open no menu; Escape and a press elsewhere
+/// close it. Each row does what its name says: Checkout switches branch (git agrees), the others open their sheets with the branch or
+/// the commit's full id already in them.
+#[test]
+fn p5_05_01_the_grid_menu_offers_what_git_has_on_the_clicked_commit() {
+    let data = temp_dir("layout-grid-menu").unwrap();
+    let (repo, _remote) = TempRepo::demo().unwrap();
+    let mut app = launch(&data);
+    open_demo_with_refs(&mut app, &repo);
+    app.wait_for_id("row-worktree").unwrap();
+    let app_module = repo.git(&["rev-parse", "v1.0^{commit}"]).unwrap();
+    let rows = |app: &mut App, subject: &str| {
+        open_grid_menu(app, subject);
+        grid_menu_rows(app)
+    };
+    // 1. feature/login's commit: Checkout (it is not the current branch), Push, then the branch rows with Delete, then the tag row.
+    assert_eq!(
+        rows(&mut app, "Fix login redirect"),
+        [
+            "Checkout branch feature/login",
+            "Push branch…",
+            "-",
+            "Create new branch here…",
+            "Rename branch feature/login…",
+            "Delete branch feature/login…",
+            "-",
+            "Create new tag here…",
+        ]
+    );
+    // 2. Escape closes it; a press elsewhere closes it too.
+    app.key("Escape", false, false, false).unwrap();
+    app.wait_for("Escape closed the menu", |n| absent(n, "grid-menu"))
+        .unwrap();
+    open_grid_menu(&mut app, "Fix login redirect");
+    app.click_id("browse-split-bottom").unwrap();
+    app.wait_for("a press elsewhere closed the menu", |n| absent(n, "grid-menu"))
+        .unwrap();
+    // 3. main's commit holds the current branch (no Checkout of it, no Delete), its remote branch and the v1.1 tag.
+    assert_eq!(
+        rows(&mut app, "Merge branch 'feature/login'"),
+        [
+            "Checkout branch origin/main…",
+            "Push branch…",
+            "-",
+            "Create new branch here…",
+            "Rename branch main…",
+            "-",
+            "Create new tag here…",
+        ]
+    );
+    app.key("Escape", false, false, false).unwrap();
+    app.wait_for("closed", |n| absent(n, "grid-menu")).unwrap();
+    // 4. A commit with no branch (only the v1.0 tag) offers the two create rows.
+    assert_eq!(
+        rows(&mut app, "Add app module"),
+        ["Create new branch here…", "-", "Create new tag here…"]
+    );
+    // 5. "Create new branch here…" opens the Create branch sheet starting at that commit's full id.
+    app.click_id("grid-menu-create-branch").unwrap();
+    app.wait_for_id("create-branch-dialog").unwrap();
+    assert!(absent(&app.inspect().unwrap().0, "grid-menu"), "the menu closed");
+    app.wait_for("the sheet drew its start box", |n| {
+        !absent(n, "branch-start-point")
+    })
+    .unwrap();
+    assert_eq!(only_label(&mut app, "branch-start-point"), app_module);
+    app.click_id("dialog-cancel").unwrap();
+    app.wait_for("closed", |n| absent(n, "create-branch-dialog"))
+        .unwrap();
+    // 6. Rename and Delete open their sheets on the branch of the row.
+    open_grid_menu(&mut app, "Fix login redirect");
+    app.click_id("grid-menu-rename-feature/login").unwrap();
+    app.wait_for_id("rename-branch-dialog").unwrap();
+    app.wait_for("the name box drew", |n| !absent(n, "rename-branch-name"))
+        .unwrap();
+    assert_eq!(only_label(&mut app, "rename-branch-name"), "feature/login");
+    app.click_id("dialog-cancel").unwrap();
+    app.wait_for("closed", |n| absent(n, "rename-branch-dialog"))
+        .unwrap();
+    open_grid_menu(&mut app, "Fix login redirect");
+    app.click_id("grid-menu-delete-feature/login").unwrap();
+    app.wait_for_id("delete-branch-dialog").unwrap();
+    app.wait_for("the list drew", |n| {
+        !absent(n, "multi-branch-choice:feature/login")
+    })
+    .unwrap();
+    app.click_id("dialog-cancel").unwrap();
+    app.wait_for("closed", |n| absent(n, "delete-branch-dialog"))
+        .unwrap();
+    // 7. "Checkout branch origin/main…" opens the Checkout sheet on the remote branch; "Push branch…" opens the Push sheet.
+    open_grid_menu(&mut app, "Merge branch 'feature/login'");
+    app.click_id("grid-menu-checkout-remote-origin/main").unwrap();
+    app.wait_for_id("checkout-branch-dialog").unwrap();
+    app.wait_for("the name box drew", |n| !absent(n, "branch-selector-input"))
+        .unwrap();
+    assert_eq!(only_label(&mut app, "branch-selector-input"), "origin/main");
+    app.click_id("dialog-cancel").unwrap();
+    app.wait_for("closed", |n| absent(n, "checkout-branch-dialog"))
+        .unwrap();
+    open_grid_menu(&mut app, "Fix login redirect");
+    app.click_id("grid-menu-push-branch").unwrap();
+    app.wait_for_id("push-dialog").unwrap();
+    app.click_id("dialog-cancel").unwrap();
+    app.wait_for("closed", |n| absent(n, "push-dialog")).unwrap();
+    // 8. The uncommitted rows have no commit to act on: no menu.
+    app.right_click_id("row-worktree").unwrap();
+    app.wait_idle().unwrap();
+    assert!(absent(&app.inspect().unwrap().0, "grid-menu"));
+    // 9. "Checkout branch feature/login" switches to it: git reports the new HEAD.
+    assert_eq!(repo.git(&["rev-parse", "--abbrev-ref", "HEAD"]).unwrap(), "main");
+    open_grid_menu(&mut app, "Fix login redirect");
+    app.click_id("grid-menu-checkout-feature/login").unwrap();
+    wait_for_git(&repo, &["rev-parse", "--abbrev-ref", "HEAD"], |head| {
+        head == "feature/login"
+    });
+    assert!(app.quit().unwrap());
+}
+
+/// P6-04 (Create tag; spec `tag-dialogs.tsx` `CreateTagDialog`, `TAG_KIND_OPTIONS`, `pickers.tsx`): the grid menu's "Create new tag here…" opens
+/// a 520 px sheet whose name box has the keyboard and whose "Create from" holds the clicked commit's id with its card; the button waits
+/// for a name; the kind select lists the four kinds, the message box is off for a lightweight tag and the key box on only for a specific
+/// key; the tag goes to the clicked commit (git's `rev-parse`) as a lightweight tag or an annotated one with the typed message
+/// (`cat-file -t`, `%(contents)`); an annotated tag with no message, a name starting with `-` and an existing name (without Force) stay in
+/// the red box and create nothing; Force moves the tag; "Push tag" sends the new tag to the remote (`ls-remote`); a signing that fails
+/// (no gpg program) shows git's words and creates nothing.
+#[test]
+fn p6_04_05_create_tag_dialog() {
+    let data = temp_dir("layout-create-tag").unwrap();
+    let (repo, remote) = TempRepo::demo().unwrap();
+    // A signing that cannot work, whatever keys the machine has: git runs a program that does not exist (no key, no prompt).
+    repo.git(&["config", "gpg.program", "/nonexistent/gx-gpg"])
+        .unwrap();
+    let mut app = launch(&data);
+    open_demo_with_refs(&mut app, &repo);
+    app.wait_for_id("row-worktree").unwrap();
+    let rev = |repo: &TempRepo, name: &str| repo.git(&["rev-parse", &format!("{name}^{{commit}}")]).unwrap();
+    let initial = repo.git(&["rev-list", "--max-parents=0", "HEAD"]).unwrap();
+    let app_module = rev(&repo, "v1.0");
+    let tag_list = |repo: &TempRepo| repo.git(&["tag", "--list"]).unwrap();
+    let open_at = |app: &mut App, subject: &str| {
+        open_grid_menu(app, subject);
+        app.click_id("grid-menu-create-tag").unwrap();
+        app.wait_for_id("create-tag-dialog").unwrap();
+        app.wait_for("the sheet's fields drew", |n| {
+            !absent(n, "tag-name") && !absent(n, "tag-revision") && !absent(n, "commit-summary-meta")
+        })
+        .unwrap();
+    };
+    // 1. The sheet: 520 px wide, the name box has the keyboard, the revision is the clicked commit's id, the card shows its subject.
+    open_at(&mut app, "Initial commit");
+    let (nodes, _, _) = app.inspect().unwrap();
+    let sheet = rect_in(&nodes, "create-tag-dialog");
+    assert!(
+        (sheet[2] - 520.0).abs() < 1.5,
+        "the sheet is 520 px wide: {sheet:?}"
+    );
+    assert!(
+        nodes.iter().any(|n| n.id == "tag-name" && n.focused),
+        "the name box has the keyboard"
+    );
+    let ok = nodes.iter().find(|n| n.id == "dialog-ok").unwrap();
+    assert_eq!(ok.label.as_deref(), Some("Create Tag"));
+    assert!(!ok.enabled, "no name, no button");
+    assert_eq!(only_label(&mut app, "tag-revision"), initial);
+    assert_eq!(only_label(&mut app, "commit-summary"), "Initial commit");
+    // The geometry from the CSS: boxes and card are the body's 478 px wide (520 less borders and 20 px sides), 30 px apart; the card
+    // follows 12 px under "Create from"; the select takes what "Force" leaves; the message is four rows high.
+    let (name_box, start_box, card) = (
+        rect_in(&nodes, "tag-name"),
+        rect_in(&nodes, "tag-revision"),
+        rect_in(&nodes, "commit-summary"),
+    );
+    assert!(
+        (name_box[2] - 478.0).abs() < 1.0 && (name_box[3] - 24.0).abs() < 0.6,
+        "{name_box:?}"
+    );
+    assert!(
+        (start_box[1] - (name_box[1] + name_box[3] + 30.0)).abs() < 1.0,
+        "{start_box:?}"
+    );
+    assert!(
+        (card[2] - 478.0).abs() < 1.0 && (card[0] - name_box[0]).abs() < 0.6,
+        "the card is as wide as the boxes: {card:?}"
+    );
+    assert!(
+        (card[1] - (start_box[1] + start_box[3] + 12.0)).abs() < 1.0,
+        "{card:?}"
+    );
+    let (select, force, message) = (
+        rect_in(&nodes, "tag-kind"),
+        rect_in(&nodes, "tag-force"),
+        rect_in(&nodes, "tag-message"),
+    );
+    assert!((select[1] - (card[1] + card[3] + 12.0)).abs() < 1.0, "{select:?}");
+    assert!(
+        (force[0] - (select[0] + select[2] + 6.0)).abs() < 1.0
+            && ((force[0] + force[2]) - (name_box[0] + name_box[2])).abs() < 1.0,
+        "Force sits 6 px right of the select and ends at the body's right edge: {select:?} {force:?}"
+    );
+    assert!((message[3] - 84.8).abs() < 1.0, "four rows of text: {message:?}");
+    // 2. The defaults: an annotated tag (message on, key off), Force and Push unticked-but-available, the push box naming origin.
+    assert_eq!(only_label(&mut app, "tag-kind"), "Annotated tag");
+    let enabled = |nodes: &[Node], id: &str| nodes.iter().find(|n| n.id == id).unwrap().enabled;
+    assert!(enabled(&nodes, "tag-message"), "an annotated tag has a message");
+    assert!(
+        !enabled(&nodes, "tag-key-id"),
+        "no key unless it is the specific one"
+    );
+    assert!(enabled(&nodes, "tag-push"), "origin exists");
+    assert_eq!(only_label(&mut app, "tag-push"), "Push tag to 'origin'");
+    // 3. The kind select lists the four kinds; a lightweight tag switches the message off, the specific key switches the key box on.
+    app.click_id("tag-kind").unwrap();
+    app.wait_for_id("tag-kind-list").unwrap();
+    assert_eq!(
+        app.labels_of_all("tag-kind-option").unwrap(),
+        [
+            "Lightweight tag",
+            "Annotated tag",
+            "Sign with default GPG",
+            "Sign with specific GPG"
+        ]
+    );
+    app.click_id_with_label("tag-kind-option", "Lightweight tag")
+        .unwrap();
+    app.wait_for("the list closed", |n| absent(n, "tag-kind-list"))
+        .unwrap();
+    let (nodes, _, _) = app.inspect().unwrap();
+    assert_eq!(only_label(&mut app, "tag-kind"), "Lightweight tag");
+    assert!(
+        !enabled(&nodes, "tag-message"),
+        "a lightweight tag has no message"
+    );
+    app.click_id("tag-kind").unwrap();
+    app.click_id_with_label("tag-kind-option", "Sign with specific GPG")
+        .unwrap();
+    let (nodes, _, _) = app.inspect().unwrap();
+    assert!(enabled(&nodes, "tag-key-id") && enabled(&nodes, "tag-message"));
+    app.click_id("tag-kind").unwrap();
+    app.click_id_with_label("tag-kind-option", "Lightweight tag")
+        .unwrap();
+    // 4. A lightweight tag at the clicked commit: the button wakes with the name; git says it is a commit pointing at "Initial commit".
+    app.type_into("tag-name", "lw-initial").unwrap();
+    app.wait_for("Create Tag is enabled", |n| enabled(n, "dialog-ok"))
+        .unwrap();
+    app.click_id("dialog-ok").unwrap();
+    app.wait_for("the sheet closed", |n| absent(n, "create-tag-dialog"))
+        .unwrap();
+    assert_eq!(repo.git(&["cat-file", "-t", "lw-initial"]).unwrap(), "commit");
+    assert_eq!(rev(&repo, "lw-initial"), initial);
+    // 5. An annotated tag with a message at another commit: git says it is a tag object with that message, pointing at the commit.
+    open_at(&mut app, "Add app module");
+    assert_eq!(only_label(&mut app, "tag-revision"), app_module);
+    app.type_into("tag-name", "rel-1").unwrap();
+    app.type_into("tag-message", "Release one").unwrap();
+    app.click_id("dialog-ok").unwrap();
+    app.wait_for("the sheet closed", |n| absent(n, "create-tag-dialog"))
+        .unwrap();
+    assert_eq!(repo.git(&["cat-file", "-t", "rel-1"]).unwrap(), "tag");
+    assert_eq!(
+        repo.git(&["tag", "-l", "--format=%(contents)", "rel-1"])
+            .unwrap()
+            .trim(),
+        "Release one"
+    );
+    assert_eq!(rev(&repo, "rel-1"), app_module);
+    // 6. Refusals stay in the red box with the sheet open and create nothing: no message, a name git would read as an option, a taken name.
+    let before = tag_list(&repo);
+    open_at(&mut app, "Add app module");
+    app.type_into("tag-name", "no-message").unwrap();
+    app.click_id("dialog-ok").unwrap();
+    app.wait_for("the red box shows", |n| !absent(n, "dialog-error"))
+        .unwrap();
+    assert_eq!(
+        only_label(&mut app, "dialog-error"),
+        "A tag with a message needs the message"
+    );
+    retype(&mut app, "tag-name", "-bad");
+    app.type_into("tag-message", "m").unwrap();
+    app.click_id("dialog-ok").unwrap();
+    app.wait_for("the name is refused", |n| {
+        n.iter().any(|x| {
+            x.id == "dialog-error" && x.label.as_deref() == Some("\"-bad\" is not a valid tag name.")
+        })
+    })
+    .unwrap();
+    retype(&mut app, "tag-name", "v1.0");
+    app.click_id("dialog-ok").unwrap();
+    app.wait_for("git refuses the taken name", |n| {
+        n.iter().any(|x| {
+            x.id == "dialog-error" && x.label.as_deref().is_some_and(|l| l.contains("already exists"))
+        })
+    })
+    .unwrap();
+    assert_eq!(tag_list(&repo), before, "nothing was created");
+    assert!(
+        !absent(&app.inspect().unwrap().0, "create-tag-dialog"),
+        "the sheet stays"
+    );
+    // 7. Force moves the taken tag to the clicked commit (v1.0 was on "Add app module").
+    app.click_id("tag-force").unwrap();
+    app.click_id("dialog-ok").unwrap();
+    app.wait_for("the sheet closed", |n| absent(n, "create-tag-dialog"))
+        .unwrap();
+    assert_eq!(
+        rev(&repo, "v1.0"),
+        app_module,
+        "same commit: the tag was re-created there"
+    );
+    // 8. Force on another commit really moves it.
+    open_at(&mut app, "Initial commit");
+    app.type_into("tag-name", "v1.0").unwrap();
+    app.type_into("tag-message", "moved").unwrap();
+    app.click_id("tag-force").unwrap();
+    app.click_id("dialog-ok").unwrap();
+    app.wait_for("the sheet closed", |n| absent(n, "create-tag-dialog"))
+        .unwrap();
+    assert_eq!(rev(&repo, "v1.0"), initial, "Force moved v1.0");
+    // 9. "Push tag" sends the new tag to the remote and the process sheet says Done.
+    open_at(&mut app, "Add app module");
+    app.type_into("tag-name", "pushed-1").unwrap();
+    app.type_into("tag-message", "to the remote").unwrap();
+    app.click_id("tag-push").unwrap();
+    app.click_id("dialog-ok").unwrap();
+    app.wait_for_id("process-dialog").unwrap();
+    app.wait_for("the push says Done", |n| {
+        n.iter()
+            .any(|x| x.id == "process-status" && x.label.as_deref() == Some("Done"))
+    })
+    .unwrap();
+    let remote_path = remote.path().to_string_lossy().into_owned();
+    let remote_tags = repo.git(&["ls-remote", "--tags", &remote_path]).unwrap();
+    assert!(remote_tags.contains("refs/tags/pushed-1"), "{remote_tags}");
+    app.click_id("dialog-ok").unwrap();
+    app.wait_for("the process sheet closed", |n| absent(n, "process-dialog"))
+        .unwrap();
+    // 10. Signing without a gpg program: git's words in the red box, no tag.
+    open_at(&mut app, "Add app module");
+    app.type_into("tag-name", "signed-1").unwrap();
+    app.type_into("tag-message", "signed").unwrap();
+    app.click_id("tag-kind").unwrap();
+    app.click_id_with_label("tag-kind-option", "Sign with default GPG")
+        .unwrap();
+    app.click_id("dialog-ok").unwrap();
+    app.wait_for("git refuses to sign", |n| !absent(n, "dialog-error"))
+        .unwrap();
+    assert!(
+        !tag_list(&repo).lines().any(|t| t == "signed-1"),
+        "no signed tag was made"
+    );
+    assert!(
+        !absent(&app.inspect().unwrap().0, "create-tag-dialog"),
+        "the sheet stays"
+    );
+    // 11. Escape closes the sheet without creating anything.
+    app.key("Escape", false, false, false).unwrap();
+    app.wait_for("closed", |n| absent(n, "create-tag-dialog"))
         .unwrap();
     assert!(app.quit().unwrap());
 }
