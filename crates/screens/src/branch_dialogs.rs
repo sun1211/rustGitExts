@@ -138,6 +138,8 @@ pub enum Request {
     Stash,
     /// The Create tag sheet, its "Create from" box holding `revision`.
     CreateTag { revision: String },
+    /// The Delete tag sheet with `tag` typed.
+    DeleteTag { tag: String },
 }
 
 /// The Create branch sheet's fields and what is going on.
@@ -224,6 +226,7 @@ pub struct BranchDialogs {
     delete: Option<crate::delete_branch_dialog::DeleteState>,
     delete_remote: Option<crate::delete_remote_dialog::DeleteRemoteState>,
     tag: Option<crate::tag_dialog::TagState>,
+    delete_tag: Option<crate::delete_tag_dialog::DeleteTagState>,
     stash: Option<crate::stash_dialog::StashDialogState>,
 }
 
@@ -236,6 +239,9 @@ impl BranchDialogs {
             }
             Request::CreateTag { revision } => {
                 self.tag = Some(crate::tag_dialog::TagState::new(revision));
+            }
+            Request::DeleteTag { tag } => {
+                self.delete_tag = Some(crate::delete_tag_dialog::DeleteTagState::new(tag));
             }
             Request::Rename { branch } => {
                 self.rename = Some(crate::rename_dialog::RenameState::new(branch));
@@ -272,6 +278,7 @@ impl BranchDialogs {
             || self.delete.is_some()
             || self.delete_remote.is_some()
             || self.tag.is_some()
+            || self.delete_tag.is_some()
             || self.stash.is_some()
     }
 }
@@ -288,6 +295,7 @@ pub fn show(
 ) {
     crate::checkout_dialog::show(ctx, view, session, &mut state.checkout, out);
     crate::tag_dialog::show(ctx, view, session, &mut state.tag, sheet, out);
+    crate::delete_tag_dialog::show(ctx, view, session, &mut state.delete_tag, sheet, out);
     crate::rename_dialog::show(ctx, view, session, &mut state.rename, out);
     crate::delete_branch_dialog::show(ctx, view, session, &mut state.delete, confirm, out);
     crate::delete_remote_dialog::show(ctx, view, session, &mut state.delete_remote, out);

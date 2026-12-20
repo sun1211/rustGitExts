@@ -21,6 +21,7 @@ pub mod credential_dialog;
 pub mod dashboard;
 pub mod delete_branch_dialog;
 pub mod delete_remote_dialog;
+pub mod delete_tag_dialog;
 pub mod diff_model;
 pub mod diff_tab;
 pub mod file_grouping;

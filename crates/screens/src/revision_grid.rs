@@ -823,6 +823,7 @@ fn show_menu(
             Pick::CreateTag => state
                 .asks
                 .push(LeftAsk::Dialog(Request::CreateTag { revision: commit })),
+            Pick::DeleteTag(tag) => state.asks.push(LeftAsk::Dialog(Request::DeleteTag { tag })),
         }
     } else if outcome.close {
         state.menu = None;

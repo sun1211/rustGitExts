@@ -8116,14 +8116,20 @@ fn p5_05_01_the_grid_menu_offers_what_git_has_on_the_clicked_commit() {
             "Rename branch main…",
             "-",
             "Create new tag here…",
+            "Delete tag v1.1…",
         ]
     );
     app.key("Escape", false, false, false).unwrap();
     app.wait_for("closed", |n| absent(n, "grid-menu")).unwrap();
-    // 4. A commit with no branch (only the v1.0 tag) offers the two create rows.
+    // 4. A commit with no branch (only the v1.0 tag) offers the two create rows and the tag's Delete.
     assert_eq!(
         rows(&mut app, "Add app module"),
-        ["Create new branch here…", "-", "Create new tag here…"]
+        [
+            "Create new branch here…",
+            "-",
+            "Create new tag here…",
+            "Delete tag v1.0…"
+        ]
     );
     // 5. "Create new branch here…" opens the Create branch sheet starting at that commit's full id.
     app.click_id("grid-menu-create-branch").unwrap();
@@ -8424,6 +8430,292 @@ fn p6_04_05_create_tag_dialog() {
     // 11. Escape closes the sheet without creating anything.
     app.key("Escape", false, false, false).unwrap();
     app.wait_for("closed", |n| absent(n, "create-tag-dialog"))
+        .unwrap();
+    assert!(app.quit().unwrap());
+}
+
+/// The tags `remote` has, as the repository's own `git ls-remote --tags` lists them (peeled `^{}` entries left out), sorted.
+fn remote_tags(repo: &TempRepo, remote: &str) -> Vec<String> {
+    let mut names: Vec<String> = repo
+        .git(&["ls-remote", "--tags", remote])
+        .unwrap()
+        .lines()
+        .filter_map(|line| line.split_once("refs/tags/").map(|(_, name)| name.to_owned()))
+        .filter(|name| !name.ends_with("^{}"))
+        .collect();
+    names.sort();
+    names
+}
+
+/// The local tags, sorted.
+fn local_tags(repo: &TempRepo) -> Vec<String> {
+    repo.git(&["tag", "--list"])
+        .unwrap()
+        .lines()
+        .map(str::to_owned)
+        .collect()
+}
+
+/// Opens the Delete tag sheet from the left panel's menu of tag `name` and waits until it has drawn.
+fn open_delete_tag(app: &mut App, name: &str) {
+    open_left_menu(app, &format!("tag:{name}"));
+    pick_left_menu(app, "delete");
+    app.wait_for_id("delete-tag-dialog").unwrap();
+    app.wait_for("the sheet's fields drew", |n| {
+        !absent(n, "delete-tag-name") && !absent(n, "delete-tag-remote-select")
+    })
+    .unwrap();
+}
+
+/// P6-04 (Delete tag; spec `tag-dialogs.tsx` `DeleteTagDialog`, `pickers.tsx` `RemoteSelect`, `repo-objects-tree.tsx` tag menu,
+/// `grid-context-menu.ts` "Delete tag X…"): a tag's menu in the left panel and the grid's menu open a 500 px sheet with the tag typed
+/// and the name box focused; Delete takes the tag off the repository (git's `tag --list`) and leaves the remote alone unless
+/// "Delete tag also from the following remote(s)" is ticked, which deletes it there (`ls-remote --tags`) as a process "Delete tag X from
+/// <remote>" that ends Done; the select picks which remote; the box offers the repository's tags while typing; a name with a dash, an
+/// unknown tag and an empty name are refused (the sheet stays, nothing is deleted); a remote that refuses the deletion shows "Failed (exit code 1)" while
+/// the local tag is gone.
+#[test]
+fn p6_04_06_delete_tag_dialog() {
+    let data = temp_dir("layout-delete-tag").unwrap();
+    let (repo, _remote) = TempRepo::demo().unwrap();
+    // 1. Three more remotes' worth of cases: `upstream` takes `to-up`, `denying` refuses every update (a `pre-receive` hook) and holds `den`; origin gets every tag.
+    let upstream = data.join("upstream.git");
+    let denying = data.join("denying.git");
+    for (name, path) in [("upstream", &upstream), ("denying", &denying)] {
+        repo.git(&["init", "-q", "--bare", path.to_str().unwrap()])
+            .unwrap();
+        repo.git(&["remote", "add", name, path.to_str().unwrap()])
+            .unwrap();
+    }
+    for name in ["extra-a", "extra-b", "to-up", "den"] {
+        repo.git(&["tag", name]).unwrap();
+    }
+    repo.git(&["push", "-q", "origin", "--tags"]).unwrap();
+    repo.git(&["push", "-q", "upstream", "to-up"]).unwrap();
+    repo.git(&["push", "-q", "denying", "den"]).unwrap();
+    // `denying` now refuses every update with its own words (`receive.denyDeletes` guards branches only: git deleted a tag on it).
+    let hook = denying.join("hooks/pre-receive");
+    std::fs::write(
+        &hook,
+        "#!/bin/sh\necho 'refused by the test remote' >&2\nexit 1\n",
+    )
+    .unwrap();
+    std::fs::set_permissions(&hook, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+    let mut app = launch(&data);
+    open_demo_with_refs(&mut app, &repo);
+    app.wait_for_id("row-worktree").unwrap();
+    // 2. The tag's menu in the left panel: Create branch… and Delete tag… (Checkout (detached HEAD)… waits for P7-03); Copy is not pressed
+    //    (it would replace the clipboard of the person running the test).
+    open_left_menu(&mut app, "tag:v1.0");
+    let (nodes, _, _) = app.inspect().unwrap();
+    for id in ["left-menu-create", "left-menu-delete", "left-menu-copy"] {
+        assert!(!absent(&nodes, id), "{id}");
+    }
+    assert!(
+        absent(&nodes, "left-menu-checkout"),
+        "that row opens a sheet that does not exist yet"
+    );
+    pick_left_menu(&mut app, "delete");
+    app.wait_for_id("delete-tag-dialog").unwrap();
+    app.wait_for("the sheet's fields drew", |n| {
+        !absent(n, "delete-tag-name") && !absent(n, "delete-tag-remote-select")
+    })
+    .unwrap();
+    // 3. The sheet: 500 px wide, the tag typed in the focused box, the button red "Delete", the select showing origin; boxes 458 px wide;
+    //    the box under the paragraph is 49.55 px under the name box (12 + 4 + 17.55 + 4 + 12) and the select 12 px under that box's row.
+    let (nodes, _, _) = app.inspect().unwrap();
+    let sheet = rect_in(&nodes, "delete-tag-dialog");
+    assert!(
+        (sheet[2] - 500.0).abs() < 1.5,
+        "the sheet is 500 px wide: {sheet:?}"
+    );
+    assert!(
+        nodes.iter().any(|n| n.id == "delete-tag-name" && n.focused),
+        "the box has the keyboard"
+    );
+    assert_eq!(only_label(&mut app, "delete-tag-name"), "v1.0");
+    assert_eq!(only_label(&mut app, "dialog-ok"), "Delete");
+    assert_eq!(only_label(&mut app, "delete-tag-remote-select"), "origin");
+    let (name_box, tick, select) = (
+        rect_in(&nodes, "delete-tag-name"),
+        rect_in(&nodes, "delete-tag-remote"),
+        rect_in(&nodes, "delete-tag-remote-select"),
+    );
+    assert!(
+        (name_box[2] - 458.0).abs() < 1.0 && (name_box[3] - 24.0).abs() < 0.6,
+        "{name_box:?}"
+    );
+    assert!(
+        (select[2] - 458.0).abs() < 1.0 && (select[3] - 24.0).abs() < 0.6,
+        "{select:?}"
+    );
+    // The tick's 15 px box is centred in its 17.55 px row: 1.275 px below the row's top.
+    let row_top = tick[1] - 1.275;
+    assert!(
+        (row_top - (name_box[1] + name_box[3] + 49.55)).abs() < 1.0,
+        "the tick's row is 12 + 4 + 17.55 + 4 + 12 px under the name box: {name_box:?} {tick:?}"
+    );
+    assert!(
+        (select[1] - (row_top + 17.55 + 12.0)).abs() < 1.0,
+        "the select is 12 px under the tick's row: {tick:?} {select:?}"
+    );
+    // 4. An empty box disables Delete; the typed tag enables it again.
+    app.click_id("delete-tag-name").unwrap();
+    app.key("A", true, false, false).unwrap();
+    app.key("Backspace", false, false, false).unwrap();
+    app.wait_for("Delete is disabled", |n| {
+        n.iter().any(|x| x.id == "dialog-ok" && !x.enabled)
+    })
+    .unwrap();
+    app.type_into("delete-tag-name", "v1.0").unwrap();
+    app.wait_for("Delete is enabled", |n| {
+        n.iter().any(|x| x.id == "dialog-ok" && x.enabled)
+    })
+    .unwrap();
+    // 5. Delete with the remote box off: the tag is gone here and stays on origin.
+    app.click_id("dialog-ok").unwrap();
+    app.wait_for("the sheet closed", |n| absent(n, "delete-tag-dialog"))
+        .unwrap();
+    assert!(
+        !local_tags(&repo).contains(&"v1.0".to_owned()),
+        "{:?}",
+        local_tags(&repo)
+    );
+    assert!(
+        remote_tags(&repo, "origin").contains(&"v1.0".to_owned()),
+        "the remote keeps it"
+    );
+    // 6. The grid's "Delete tag v1.1…" (an annotated tag) with the remote box ticked: gone here, and gone on origin through the process
+    //    sheet, which ends Done.
+    open_grid_menu(&mut app, "Merge branch 'feature/login'");
+    app.click_id("grid-menu-delete-tag-v1.1").unwrap();
+    app.wait_for_id("delete-tag-dialog").unwrap();
+    app.wait_for("the box holds the tag", |n| {
+        n.iter()
+            .any(|x| x.id == "delete-tag-name" && x.label.as_deref() == Some("v1.1"))
+    })
+    .unwrap();
+    app.click_id("delete-tag-remote").unwrap();
+    app.click_id("dialog-ok").unwrap();
+    app.wait_for_id("process-dialog").unwrap();
+    app.wait_for("the deletion on the remote says Done", |n| {
+        n.iter()
+            .any(|x| x.id == "process-status" && x.label.as_deref() == Some("Done"))
+    })
+    .unwrap();
+    assert!(!local_tags(&repo).contains(&"v1.1".to_owned()));
+    assert!(
+        !remote_tags(&repo, "origin").contains(&"v1.1".to_owned()),
+        "{:?}",
+        remote_tags(&repo, "origin")
+    );
+    assert!(
+        remote_tags(&repo, "origin").contains(&"extra-a".to_owned()),
+        "the other tags stay"
+    );
+    app.click_id("dialog-ok").unwrap();
+    app.wait_for("the process sheet closed", |n| absent(n, "process-dialog"))
+        .unwrap();
+    // 7. The select picks the remote: `to-up` is deleted on `upstream` only (origin keeps it); the list names the three remotes.
+    open_delete_tag(&mut app, "to-up");
+    app.click_id("delete-tag-remote").unwrap();
+    app.click_id("delete-tag-remote-select").unwrap();
+    app.wait_for_id("delete-tag-remote-list").unwrap();
+    assert_eq!(
+        app.labels_of_all("delete-tag-remote-option").unwrap(),
+        ["denying", "origin", "upstream"]
+    );
+    app.click_id_with_label("delete-tag-remote-option", "upstream")
+        .unwrap();
+    app.wait_for("the list closed", |n| absent(n, "delete-tag-remote-list"))
+        .unwrap();
+    assert_eq!(only_label(&mut app, "delete-tag-remote-select"), "upstream");
+    app.click_id("dialog-ok").unwrap();
+    app.wait_for_id("process-dialog").unwrap();
+    app.wait_for("the deletion says Done", |n| {
+        n.iter()
+            .any(|x| x.id == "process-status" && x.label.as_deref() == Some("Done"))
+    })
+    .unwrap();
+    assert!(!remote_tags(&repo, "upstream").contains(&"to-up".to_owned()));
+    assert!(
+        remote_tags(&repo, "origin").contains(&"to-up".to_owned()),
+        "origin was not chosen"
+    );
+    assert!(!local_tags(&repo).contains(&"to-up".to_owned()));
+    app.click_id("dialog-ok").unwrap();
+    app.wait_for("the process sheet closed", |n| absent(n, "process-dialog"))
+        .unwrap();
+    // 8. The box offers the tags that contain what is typed (the datalist); a press on one fills the box.
+    open_delete_tag(&mut app, "extra-a");
+    retype(&mut app, "delete-tag-name", "extra");
+    app.wait_for_id("delete-tag-option").unwrap();
+    assert_eq!(
+        app.labels_of_all("delete-tag-option").unwrap(),
+        ["extra-a", "extra-b"]
+    );
+    app.click_id_with_label("delete-tag-option", "extra-b").unwrap();
+    app.wait_for("the box took the choice", |n| {
+        n.iter()
+            .any(|x| x.id == "delete-tag-name" && x.label.as_deref() == Some("extra-b"))
+    })
+    .unwrap();
+    app.click_id("dialog-ok").unwrap();
+    app.wait_for("the sheet closed", |n| absent(n, "delete-tag-dialog"))
+        .unwrap();
+    assert!(!local_tags(&repo).contains(&"extra-b".to_owned()));
+    assert!(
+        local_tags(&repo).contains(&"extra-a".to_owned()),
+        "only the chosen tag went"
+    );
+    // 9. Refusals stay in the red box with the sheet open and delete nothing: a name with a dash; a tag that does not exist (git's words).
+    let before = local_tags(&repo);
+    open_delete_tag(&mut app, "extra-a");
+    retype(&mut app, "delete-tag-name", "-x");
+    app.click_id("dialog-ok").unwrap();
+    app.wait_for("the name is refused", |n| {
+        n.iter()
+            .any(|x| x.id == "dialog-error" && x.label.as_deref() == Some("\"-x\" is not a valid tag name."))
+    })
+    .unwrap();
+    retype(&mut app, "delete-tag-name", "nosuch");
+    app.click_id("dialog-ok").unwrap();
+    app.wait_for("git refuses the unknown tag", |n| {
+        n.iter()
+            .any(|x| x.id == "dialog-error" && x.label.as_deref().is_some_and(|l| l.contains("not found")))
+    })
+    .unwrap();
+    assert_eq!(local_tags(&repo), before, "nothing was deleted");
+    assert!(
+        !absent(&app.inspect().unwrap().0, "delete-tag-dialog"),
+        "the sheet stays"
+    );
+    app.key("Escape", false, false, false).unwrap();
+    app.wait_for("Escape closed the sheet", |n| absent(n, "delete-tag-dialog"))
+        .unwrap();
+    // 10. A remote that refuses the deletion: the tag is gone here, the process sheet says Failed and the remote still has it.
+    open_delete_tag(&mut app, "den");
+    app.click_id("delete-tag-remote").unwrap();
+    app.click_id("delete-tag-remote-select").unwrap();
+    app.click_id_with_label("delete-tag-remote-option", "denying")
+        .unwrap();
+    app.click_id("dialog-ok").unwrap();
+    app.wait_for_id("process-dialog").unwrap();
+    app.wait_for("the deletion says Failed", |n| {
+        n.iter()
+            .any(|x| x.id == "process-status" && x.label.as_deref().is_some_and(|l| l.starts_with("Failed")))
+    })
+    .unwrap();
+    assert!(
+        !local_tags(&repo).contains(&"den".to_owned()),
+        "the tag is gone here"
+    );
+    assert!(
+        remote_tags(&repo, "denying").contains(&"den".to_owned()),
+        "the remote refused"
+    );
+    app.click_id("dialog-ok").unwrap();
+    app.wait_for("the process sheet closed", |n| absent(n, "process-dialog"))
         .unwrap();
     assert!(app.quit().unwrap());
 }

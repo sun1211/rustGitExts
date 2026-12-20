@@ -2,10 +2,11 @@
 //! node opens a menu for its kind. A local branch offers Checkout (not for the current one), Create branch…, Rename…, Delete… (not for
 //! the current one), Push…, Filter for selected and Copy to clipboard; a remote branch Fetch & checkout…, Delete remote branch…, Filter and Copy; the
 //! "Branches" header Create branch… and Delete branches…; a stash Apply stash, Pop stash and Drop stash… (which asks); the "Stashes"
-//! header Stash changes, Stash staged changes and Manage stashes… (the Stash dialog).
+//! header Stash changes, Stash staged changes and Manage stashes… (the Stash dialog); a tag Create branch…, Delete tag… and Copy to
+//! clipboard.
 //!
 //! Left out because what they open is not built yet (they are listed in `parity/STATUS.md`): Merge into current branch…, Rebase current
-//! branch on…, Reset current branch to here… (P7), the tag menu's Checkout (detached HEAD)… and Delete tag…, and the menus of remotes,
+//! branch on…, Reset current branch to here… (P7), the tag menu's Checkout (detached HEAD)… (P7-03), and the menus of remotes,
 //! worktrees and submodules.
 
 use gx_ui_kit::widgets::popover_menu::{Entry, Lead, Row};
@@ -37,6 +38,8 @@ pub enum Pick {
     StashStaged,
     /// "Manage stashes…": the Stash dialog.
     StashManage,
+    /// The Delete tag sheet with this tag typed.
+    DeleteTag(String),
 }
 
 /// The rows of the menu of node `id` (`branch:main`, `remote-branch:origin/main`, `stash:stash@{0}`, `root:branches`), in the original's order;
@@ -80,6 +83,13 @@ pub fn entries(id: &str, current: Option<&str>) -> Vec<Entry> {
     } else if id == "root:branches" {
         rows.push(row("create", "Create branch…", Lead::Icon("branch-create")));
         rows.push(row("delete", "Delete branches…", Lead::Check(false)));
+    } else if id.starts_with("tag:") {
+        // The original's first row, "Checkout (detached HEAD)…", opens a sheet that does not exist yet (P7-03).
+        rows.push(row("create", "Create branch…", Lead::Icon("branch-create")));
+        // The original's "TagDelete" glyph is not in the icon set: the slot stays empty.
+        rows.push(row("delete", "Delete tag…", Lead::Check(false)));
+        rule(&mut rows);
+        rows.push(row("copy", "Copy to clipboard", Lead::Icon("copy")));
     } else if id.starts_with("stash:") {
         rows.push(row("apply", "Apply stash", Lead::Check(false)));
         rows.push(row("pop", "Pop stash", Lead::Check(false)));
@@ -98,6 +108,7 @@ pub fn pick(node: &str, row: &str) -> Option<Pick> {
     let on_branch = node.starts_with("branch:");
     let on_header = node == "root:branches";
     let on_stash = node.starts_with("stash:");
+    let on_tag = node.starts_with("tag:");
     let on_stashes = node == "root:stashes";
     // A header names no ref ("branches" is its title, not a branch).
     let name = if on_header {
@@ -107,14 +118,15 @@ pub fn pick(node: &str, row: &str) -> Option<Pick> {
     };
     match row {
         "checkout" if on_branch => Some(Pick::Checkout(name)),
-        "create" if on_branch || on_header => Some(Pick::CreateBranch(name)),
+        "create" if on_branch || on_header || on_tag => Some(Pick::CreateBranch(name)),
         "rename" if on_branch => Some(Pick::Rename(name)),
         "delete" if on_branch => Some(Pick::Delete(vec![name])),
         "delete" if on_header => Some(Pick::Delete(Vec::new())),
         "delete" if node.starts_with("remote-branch:") => Some(Pick::DeleteRemote(name)),
+        "delete" if on_tag => Some(Pick::DeleteTag(name)),
         "push" if on_branch => Some(Pick::Push),
         "filter" if on_branch || node.starts_with("remote-branch:") => Some(Pick::Filter(name)),
-        "copy" if on_branch || node.starts_with("remote-branch:") => Some(Pick::Copy(name)),
+        "copy" if on_branch || on_tag || node.starts_with("remote-branch:") => Some(Pick::Copy(name)),
         "fetch-checkout" if node.starts_with("remote-branch:") => Some(Pick::FetchCheckout(name)),
         "apply" if on_stash => Some(Pick::StashApply(name)),
         "pop" if on_stash => Some(Pick::StashPop(name)),
@@ -197,6 +209,23 @@ mod tests {
         );
     }
 
+    /// `buildNodeMenu` for a tag: Create branch… (starting at the tag), Delete tag…, a rule, Copy to clipboard. The original's first row,
+    /// "Checkout (detached HEAD)…", opens a sheet that does not exist yet (P7-03).
+    #[test]
+    fn a_tag_menu_creates_a_branch_deletes_the_tag_and_copies() {
+        assert_eq!(
+            labels(&entries("tag:v1.0", Some("main"))),
+            ["Create branch…", "Delete tag…", "-", "Copy to clipboard"]
+        );
+        assert_eq!(
+            pick("tag:v1.0", "create"),
+            Some(Pick::CreateBranch("v1.0".into()))
+        );
+        assert_eq!(pick("tag:v1.0", "delete"), Some(Pick::DeleteTag("v1.0".into())));
+        assert_eq!(pick("tag:v1.0", "copy"), Some(Pick::Copy("v1.0".into())));
+        assert_eq!(pick("tag:v1.0", "rename"), None);
+    }
+
     #[test]
     fn the_branches_header_creates_and_deletes() {
         assert_eq!(
@@ -205,7 +234,7 @@ mod tests {
         );
         assert!(
             entries("root:tags", None).is_empty(),
-            "no menu for what is not built"
+            "the Tags header has no menu in the original either"
         );
         assert!(entries("folder:feature", None).is_empty());
     }

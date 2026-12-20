@@ -333,12 +333,18 @@ operation_command!(PushRefs, "remote.pushRefs", PushRefsParams, false, |p| {
         return Err(invalid("no refs"));
     }
     for r in &p.refs {
-        check_name(&r.local_branch)?;
-        check_force(r.force, p.confirmed)?;
-        // 2. A deleting ref names the remote branch, and deleting is as unrecoverable as a force.
-        if r.delete && r.remote_branch.is_none() {
-            return Err(invalid("delete without a remote branch"));
+        // 2. A deleting ref has no local side (`git push <remote> :<ref>`; the original sends an empty local name to delete a tag):
+        //    it is checked by the name it deletes. Every other ref is checked by its local name.
+        if r.delete {
+            // A deleting ref names the remote branch, and deleting is as unrecoverable as a force.
+            let Some(remote_branch) = r.remote_branch.as_deref() else {
+                return Err(invalid("delete without a remote branch"));
+            };
+            check_name(remote_branch)?;
+        } else {
+            check_name(&r.local_branch)?;
         }
+        check_force(r.force, p.confirmed)?;
     }
     Ok::<_, CommandError>(one("Push", built(push_multiple(&p.remote, &p.refs))?))
 });

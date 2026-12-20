@@ -338,6 +338,7 @@ fn apply_pick(
         Pick::DeleteRemote(branch) => state.asks.push(LeftAsk::Dialog(Request::DeleteRemote {
             selected: vec![branch],
         })),
+        Pick::DeleteTag(tag) => state.asks.push(LeftAsk::Dialog(Request::DeleteTag { tag })),
         Pick::Push => state.asks.push(LeftAsk::Push),
         Pick::Filter(name) => state.asks.push(LeftAsk::Filter(name)),
         Pick::Copy(text) => ctx.copy_text(text),

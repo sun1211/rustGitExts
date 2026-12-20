@@ -1,8 +1,8 @@
 //! The revision grid's right-click menu (spec: `browse/revision-grid/grid-context-menu.ts` `buildRevisionContextMenu`): a menu at the
 //! pointer, built from the refs on the commit that was clicked, in the original's order: "Checkout branch <name>" for the other local
 //! branches there, "Checkout branch <remote>/<name>…" for the remote ones, "Push branch…", then "Create new branch here…", "Rename branch
-//! <name>…", "Delete branch <name>…" (not for the current one), then "Create new tag here…" ("Delete tag <name>…" comes with the Delete tag sheet). Rows that need one
-//! commit are hidden when several are selected; a separator is dropped when no row follows it.
+//! <name>…", "Delete branch <name>…" (not for the current one), then "Create new tag here…" and "Delete tag <name>…" for each tag on the commit. Rows that need one
+//! commit are hidden when several are selected (the Delete tag rows stay, as in the original); a separator is dropped when no row follows it.
 //!
 //! Left out because what they open is not built yet (`parity/STATUS.md`): the bisect rows, "Copy to clipboard" (its submenu), "Merge into
 //! current branch…", "Reset current branch to here…", "Reset another branch to here…", "Checkout this commit…", "Revert…", "Cherry
@@ -35,6 +35,8 @@ pub enum Pick {
     Rename(String),
     Delete(String),
     CreateTag,
+    /// The Delete tag sheet with this tag typed.
+    DeleteTag(String),
 }
 
 /// The menu: its rows, and for each row's id what it does.
@@ -113,14 +115,35 @@ pub fn build(target: &Target) -> Menu {
             Pick::CreateTag,
         ));
     }
+    // The original does not hide these for several commits.
+    for tag in &target.tags {
+        // The original's "TagDelete" glyph is not in the icon set: the slot stays empty.
+        groups[2].push((
+            row(
+                &format!("delete-tag-{tag}"),
+                &format!("Delete tag {tag}…"),
+                Lead::Check(false),
+            ),
+            Pick::DeleteTag(tag.clone()),
+        ));
+    }
     // 2. The groups, a rule between two that have rows.
     let mut menu = Menu::default();
     for group in groups.into_iter().filter(|g| !g.is_empty()) {
         if !menu.entries.is_empty() {
             menu.entries.push(Entry::Rule);
         }
-        for (entry, pick) in group {
-            if let Entry::Row(r) = &entry {
+        for (mut entry, pick) in group {
+            if let Entry::Row(r) = &mut entry {
+                // A branch called `tag-v1` and a tag called `v1` would both be `delete-tag-v1`; the later row gets a number, so a
+                // press on "Delete tag v1…" can never delete the branch.
+                let plain = r.id.clone();
+                let mut n = 1;
+                while menu.picks.iter().any(|(id, _)| *id == r.id) {
+                    n += 1;
+                    r.id = format!("{plain}~{n}");
+                    r.test_id = format!("grid-menu-{}", r.id);
+                }
                 menu.picks.push((r.id.clone(), pick));
             }
             menu.entries.push(entry);
@@ -185,6 +208,7 @@ mod tests {
                 "Delete branch side…",
                 "-",
                 "Create new tag here…",
+                "Delete tag v1…",
             ]
         );
     }
@@ -219,17 +243,42 @@ mod tests {
                 "Rename branch main…",
                 "Rename branch side…",
                 "Delete branch side…",
+                "-",
+                "Delete tag v1…",
             ]
         );
     }
 
-    /// Every row's id picks what it says, with the name it carries; ids are unique even when a branch is called `tag-v1`.
+    /// A branch called `tag-v1` and a tag called `v1` get the same row id in the original (`delete-tag-v1`); a press on "Delete tag v1…"
+    /// must never delete the branch, so the rows are told apart by their ids.
     #[test]
-    fn each_row_picks_its_own_action() {
+    fn rows_with_the_same_id_are_told_apart_by_what_they_pick() {
         let menu = build(&Target {
             local: names(&["side", "tag-v1"]),
             ..target()
         });
+        let pick_of = |label: &str| {
+            let id = menu
+                .entries
+                .iter()
+                .find_map(|e| match e {
+                    Entry::Row(r) if r.label == label => Some(r.id.clone()),
+                    _ => None,
+                })
+                .unwrap();
+            menu.picks.iter().find(|(i, _)| *i == id).map(|(_, p)| p.clone())
+        };
+        assert_eq!(pick_of("Delete tag v1…"), Some(Pick::DeleteTag("v1".into())));
+        assert_eq!(
+            pick_of("Delete branch tag-v1…"),
+            Some(Pick::Delete("tag-v1".into()))
+        );
+    }
+
+    /// Every row's id picks what it says, with the name it carries.
+    #[test]
+    fn each_row_picks_its_own_action() {
+        let menu = build(&target());
         let pick = |id: &str| menu.picks.iter().find(|(i, _)| i == id).map(|(_, p)| p.clone());
         assert_eq!(pick("checkout-side"), Some(Pick::Checkout("side".into())));
         assert_eq!(
@@ -241,6 +290,7 @@ mod tests {
         assert_eq!(pick("rename-side"), Some(Pick::Rename("side".into())));
         assert_eq!(pick("delete-side"), Some(Pick::Delete("side".into())));
         assert_eq!(pick("create-tag"), Some(Pick::CreateTag));
+        assert_eq!(pick("delete-tag-v1"), Some(Pick::DeleteTag("v1".into())));
         let ids: Vec<&String> = menu.picks.iter().map(|(i, _)| i).collect();
         let mut unique = ids.clone();
         unique.sort();

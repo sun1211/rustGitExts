@@ -437,6 +437,66 @@ fn a_plain_force_push_asks_first_and_then_overwrites() {
     }
 }
 
+/// The original deletes a tag on a remote with `pushMultiple(remote, [{ localBranch: "", remoteBranch: "refs/tags/<tag>", delete: true }])`
+/// (`DeleteTagDialog`): a deleting ref has no local side, so the empty local name is not a mistake; a push still needs one, and a
+/// deleting ref still needs a usable remote name.
+#[test]
+fn a_tag_is_deleted_on_the_remote_by_a_deleting_ref_that_has_no_local_name() {
+    let repo = repo();
+    let bare = with_origin(&repo);
+    let gitdir = bare.to_string_lossy().into_owned();
+    repo.git(&["tag", "v1"]).unwrap();
+    repo.git(&["tag", "v2"]).unwrap();
+    let mut k = plain_kernel();
+    let id = open(&mut k, &repo);
+    on(
+        &mut k,
+        id,
+        "remote.pushTags",
+        json!({ "remote": "origin", "all": true }),
+    )
+    .unwrap();
+    assert_eq!(
+        repo.git(&["--git-dir", &gitdir, "tag", "--list"]).unwrap(),
+        "v1\nv2"
+    );
+    // 1. The deleting ref with an empty local name removes the tag on the remote and keeps the local one.
+    on(
+        &mut k,
+        id,
+        "remote.pushRefs",
+        json!({ "remote": "origin", "refs": [{ "localBranch": "", "remoteBranch": "refs/tags/v1", "delete": true }] }),
+    )
+    .unwrap();
+    assert_eq!(last(&k, id).outcome, Outcome::Succeeded);
+    assert_eq!(repo.git(&["--git-dir", &gitdir, "tag", "--list"]).unwrap(), "v2");
+    assert_eq!(
+        repo.git(&["tag", "--list"]).unwrap(),
+        "v1\nv2",
+        "the local tags stay"
+    );
+    // 2. A push with no local name, and a deleting ref whose remote name is empty or an option, are refused before git runs.
+    let before = k.runner.calls().len();
+    for refs in [
+        json!([{ "localBranch": "", "remoteBranch": "x" }]),
+        json!([{ "localBranch": "", "remoteBranch": "", "delete": true }]),
+        json!([{ "localBranch": "", "remoteBranch": "-x", "delete": true }]),
+    ] {
+        let err = on(
+            &mut k,
+            id,
+            "remote.pushRefs",
+            json!({ "remote": "origin", "refs": refs }),
+        )
+        .unwrap_err();
+        assert!(
+            matches!(err, CommandError::Failed { ref key, .. } if key == "remote.invalid"),
+            "{refs}: {err:?}"
+        );
+    }
+    assert_eq!(k.runner.calls().len(), before, "git was not run");
+}
+
 #[test]
 fn push_all_tags_several_refs_and_deleting_remote_branches() {
     let repo = repo();
