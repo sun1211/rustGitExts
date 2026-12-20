@@ -6574,7 +6574,8 @@ fn p6_04_01_create_branch_dialog() {
         only_label(&mut app, "commit-summary-meta"),
         format!("main · {}", &head_id[..8])
     );
-    // 3. The geometry from the CSS: the boxes are 518 px wide and 24 px high, 30 px apart (a 14 px caption, 4 px, then the 12 px gap);
+    // 3. The geometry from the CSS: the boxes are 518 px wide and 24 px high, 30.85 px apart (a 14.85 px caption: 11 px on the page's 1.35 line
+    //    height, as the original's own render of a form row measures; 4 px, then the 12 px gap);
     //    the card follows 12 px under the second box and the tick 12 px under the card.
     let (nodes, _, _) = app.inspect().unwrap();
     let (name_box, start_box) = (
@@ -6590,7 +6591,7 @@ fn p6_04_01_create_branch_dialog() {
         "{name_box:?}"
     );
     assert!(
-        (start_box[1] - (name_box[1] + name_box[3] + 30.0)).abs() < 1.0,
+        (start_box[1] - (name_box[1] + name_box[3] + 30.85)).abs() < 0.6,
         "{name_box:?} {start_box:?}"
     );
     assert!(
@@ -8239,7 +8240,7 @@ fn p6_04_05_create_tag_dialog() {
     assert!(!ok.enabled, "no name, no button");
     assert_eq!(only_label(&mut app, "tag-revision"), initial);
     assert_eq!(only_label(&mut app, "commit-summary"), "Initial commit");
-    // The geometry from the CSS: boxes and card are the body's 478 px wide (520 less borders and 20 px sides), 30 px apart; the card
+    // The geometry from the CSS: boxes and card are the body's 478 px wide (520 less borders and 20 px sides), 30.85 px apart; the card
     // follows 12 px under "Create from"; the select takes what "Force" leaves; the message is four rows high.
     let (name_box, start_box, card) = (
         rect_in(&nodes, "tag-name"),
@@ -8251,7 +8252,7 @@ fn p6_04_05_create_tag_dialog() {
         "{name_box:?}"
     );
     assert!(
-        (start_box[1] - (name_box[1] + name_box[3] + 30.0)).abs() < 1.0,
+        (start_box[1] - (name_box[1] + name_box[3] + 30.85)).abs() < 0.6,
         "{start_box:?}"
     );
     assert!(

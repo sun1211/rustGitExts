@@ -16,9 +16,10 @@ use gx_ui_kit::widgets::native::TEXT_NUDGE_Y;
 
 use crate::confirm_dialog::lay_out;
 
-/// `.ui-form-label` in a sheet: 11 px on a 14 px line, 4 px above the field (`.ui-form-row { gap: 4px }`).
+/// `.ui-form-label` in a sheet: 11 px on the page's 1.35 line height (14.85 px; the original's own render of a form row puts the box under
+/// its caption 18.85 px lower, reference dump `039` and the measured Clone sheet agree), 4 px above the field (`.ui-form-row { gap: 4px }`).
 pub const CAPTION_FONT: f32 = 11.0;
-pub const CAPTION_LINE: f32 = 14.0;
+pub const CAPTION_LINE: f32 = 14.85;
 pub const CAPTION_GAP: f32 = 4.0;
 /// `.ui-dialog-sheet .ui-dialog-body { gap: 12px }`.
 pub const BODY_GAP: f32 = 12.0;
