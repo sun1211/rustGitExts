@@ -17,6 +17,11 @@ const ICONS: &[(&str, &str)] = &[
         "revert-commit",
         include_str!("../../../assets/icons/revert-commit.svg"),
     ),
+    // `icons-mac/SolveMerge.svg` (lucide git-merge): the Resolve merge conflicts dialog's icon.
+    (
+        "solve-merge",
+        include_str!("../../../assets/icons/solve-merge.svg"),
+    ),
     ("arrow-down", include_str!("../../../assets/icons/arrow-down.svg")),
     ("arrow-up", include_str!("../../../assets/icons/arrow-up.svg")),
     ("clone", include_str!("../../../assets/icons/clone.svg")),
@@ -349,6 +354,7 @@ mod tests {
             "archive",
             "cherry-pick",
             "revert-commit",
+            "solve-merge",
             "copy",
             "table-2",
             "star",

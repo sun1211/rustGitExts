@@ -229,6 +229,37 @@ pub fn text_area(
     enabled: bool,
     test_id: Option<&str>,
 ) -> Response {
+    text_area_in(
+        ui,
+        rect,
+        text,
+        enabled,
+        test_id,
+        FontId::new(FIELD_FONT, weight_family(400)),
+    )
+}
+
+/// [`text_area`] in the monospace face (`<TextArea monospace>`: `.ui-textarea.ui-mono`), for text whose columns matter, such as a
+/// file with its conflict markers.
+pub fn text_area_mono(
+    ui: &mut Ui,
+    rect: Rect,
+    text: &mut String,
+    enabled: bool,
+    test_id: Option<&str>,
+) -> Response {
+    text_area_in(ui, rect, text, enabled, test_id, FontId::monospace(FIELD_FONT))
+}
+
+/// The multi-line box in `font`.
+fn text_area_in(
+    ui: &mut Ui,
+    rect: Rect,
+    text: &mut String,
+    enabled: bool,
+    test_id: Option<&str>,
+    font: FontId,
+) -> Response {
     let d = Design::of(ui.visuals().dark_mode);
     paint_field(ui, rect, &d, enabled);
     // 1. The edit sits inside the border and is at least as big as the room, so the empty part of the box is part of it.
@@ -237,7 +268,7 @@ pub fn text_area(
     let edit = egui::TextEdit::multiline(text)
         .frame(false)
         .interactive(enabled)
-        .font(FontId::new(FIELD_FONT, weight_family(400)))
+        .font(font)
         .text_color(ink(&d, d.label, enabled))
         .margin(egui::Margin::symmetric(FIELD_PAD as i8, 5))
         .desired_width(inner.width())

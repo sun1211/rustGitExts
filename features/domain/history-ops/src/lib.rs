@@ -47,6 +47,8 @@ pub struct HistoryState {
     asked: bool,
     conflicts: Vec<Conflict>,
     error: Option<String>,
+    /// How many answers (good or failed) the state has taken for the newest request each time.
+    listings: u64,
 }
 
 impl Slice for HistoryState {}
@@ -60,6 +62,12 @@ impl HistoryState {
     /// Why the last read failed.
     pub fn error(&self) -> Option<&str> {
         self.error.as_deref()
+    }
+
+    /// How many answers to `history.loadConflicts` the state has taken (a failed read counts: it ended). A screen that opened at `n`
+    /// knows its own list has arrived once this is above `n`; until then an empty list only means "not read yet".
+    pub fn listings(&self) -> u64 {
+        self.listings
     }
 }
 
@@ -674,6 +682,8 @@ impl Command for ConflictsLoaded {
         if p.seq != state.seq {
             return Ok(());
         }
+        // The newest request ended, whether or not it read anything.
+        state.listings += 1;
         match p.result {
             Ok(list) => {
                 state.conflicts = list;

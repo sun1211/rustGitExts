@@ -24,6 +24,9 @@ gx-contracts = { path = "../contracts" }
 gx-shell = { path = "../shell" }
 gx-hotkeys-model = { path = "../../libs/hotkeys-model" }
 gx-feature-status = { path = "../../features/domain/status" }
+# The conflicts dialog reads the unresolved conflicts and the text of the file being edited.
+gx-feature-history-ops = { path = "../../features/domain/history-ops" }
+gx-feature-repo-tools = { path = "../../features/domain/repo-tools" }
 gx-feature-revisions = { path = "../../features/domain/revisions" }
 gx-feature-refs = { path = "../../features/domain/refs" }
 gx-feature-stash = { path = "../../features/domain/stash" }

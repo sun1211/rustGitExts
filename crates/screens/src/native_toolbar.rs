@@ -191,6 +191,8 @@ pub struct ToolbarState {
     pub prompt: crate::prompt_dialog::PromptState,
     /// The Commit templates dialog, over the Commit dialog.
     pub templates: crate::templates_dialog::TemplatesState,
+    /// The Resolve merge conflicts dialog, over the Commit dialog (its "Solve merge conflicts" button) or the window (the banner).
+    pub resolver: crate::conflicts_dialog::ConflictsState,
     /// The branch dialogs (Create branch, from the branch popover).
     pub branch_dialogs: crate::branch_dialogs::BranchDialogs,
     /// Set when Refresh was pressed; the window takes it and tells the grid to jump back to HEAD once the reload arrives.
@@ -217,6 +219,7 @@ pub fn native_toolbar(
     let confirm_keys = crate::confirm_dialog::take_keys(ui.ctx(), &mut state.confirm);
     let prompt_keys = crate::prompt_dialog::take_keys(ui.ctx(), &mut state.prompt);
     crate::templates_dialog::take_keys(ui.ctx(), &mut state.templates);
+    crate::conflicts_dialog::take_keys(ui.ctx(), &mut state.resolver);
     // 1. The window root node, then the strip's own rectangle.
     let window = ui.max_rect();
     let root = ui.interact(window, ui.id().with("browse-window"), Sense::hover());
@@ -484,6 +487,11 @@ pub fn native_toolbar(
         },
         out,
     );
+    // 9b. The conflicts resolver, over the Commit dialog: "Solve merge conflicts" opens it.
+    if std::mem::take(&mut state.commit_dialog.solve_asked) {
+        crate::conflicts_dialog::open(&mut state.resolver, view, session, out);
+    }
+    crate::conflicts_dialog::show(ui.ctx(), view, session, &mut state.resolver, out);
     // 10. The confirmation, above every dialog (its keys were taken at the top), and the prompt for text.
     crate::confirm_dialog::show(ui.ctx(), &mut state.confirm, confirm_keys, out);
     crate::prompt_dialog::show(ui.ctx(), &mut state.prompt, prompt_keys);

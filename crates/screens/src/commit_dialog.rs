@@ -141,6 +141,8 @@ struct PendingCommit {
 #[derive(Clone, Debug, Default)]
 pub struct CommitDialogState {
     pub open: bool,
+    /// "Solve merge conflicts" was pressed; the window takes it and opens the resolver over this dialog.
+    pub solve_asked: bool,
     /// The unstaged list (0) and the staged one (1).
     lists: [ListState; 2],
     /// The commit message.
@@ -1680,7 +1682,9 @@ fn draw_right(
     //     then the viewer with `flex: 1`).
     let merging = view.session::<StatusState>(session).and_then(|s| s.repo_state());
     if offers_conflict_button(merging) {
-        draw_conflict_banner(ui, viewer);
+        if draw_conflict_banner(ui, viewer) {
+            state.solve_asked = true;
+        }
         viewer.min.y += CONFLICT_BANNER_HEIGHT;
     }
     draw_viewer(ui, d, view, session, viewer, state, out);
@@ -1709,9 +1713,8 @@ fn draw_right(
 /// The conflict banner above the viewer (`.commit-conflict-banner`: `padding: 8px 14px 0` around a 32 px button).
 const CONFLICT_BANNER_HEIGHT: f32 = 8.0 + 32.0;
 
-/// The banner's danger button "Solve merge conflicts". In the original it opens `ResolveConflictsDialog` (P7-01), which is not built
-/// yet: nothing is sent when it is pressed until that dialog exists.
-fn draw_conflict_banner(ui: &mut Ui, viewer: Rect) {
+/// The banner's danger button "Solve merge conflicts": it opens `ResolveConflictsDialog` over this dialog. True when it was pressed.
+fn draw_conflict_banner(ui: &mut Ui, viewer: Rect) -> bool {
     let spec = NativeButton {
         label: Some("Solve merge conflicts"),
         tone: Tone::Danger,
@@ -1723,7 +1726,7 @@ fn draw_conflict_banner(ui: &mut Ui, viewer: Rect) {
         Pos2::new(viewer.min.x + 14.0, viewer.min.y + 8.0),
         Vec2::new(width, 32.0),
     );
-    native_button_at(ui, rect, &spec);
+    native_button_at(ui, rect, &spec).clicked()
 }
 
 /// The viewer: the toolbar, then "Select a file to see its changes." or the file's patch.

@@ -564,6 +564,24 @@ fn resolving_ours_never_stages_when_the_checkout_fails() {
     assert!(!repo.git(&["ls-files", "-u"]).unwrap().trim().is_empty());
 }
 
+/// `ResolveConflictsDialog` keeps `conflicts` undefined until the first listing arrives, so "All conflicts are resolved." never shows
+/// while the list is loading: the state counts the answers it has taken, so a screen can tell "not read yet" from "read, and empty".
+#[test]
+fn the_state_counts_the_conflict_lists_it_has_taken() {
+    let repo = conflicted();
+    let mut k = kernel();
+    let id = open(&mut k, &repo);
+    let listings = |k: &TestKernel| k.kernel.view().session::<HistoryState>(id).unwrap().listings();
+    // 1. Nothing was asked for: nothing was read.
+    assert_eq!(listings(&k), 0);
+    // 2. One list asked for and taken (an empty one: no merge yet): one listing.
+    on(&mut k, id, "history.loadConflicts", json!(null)).unwrap();
+    assert_eq!(listings(&k), 1);
+    // 3. Another one: another listing, so a screen that opened at 1 can wait for 2.
+    on(&mut k, id, "history.loadConflicts", json!(null)).unwrap();
+    assert_eq!(listings(&k), 2);
+}
+
 fn conflict_reads(k: &TestKernel) -> usize {
     k.runner
         .calls()
