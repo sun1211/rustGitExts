@@ -3,13 +3,13 @@
 One row per card of `PLAN.md`. States: `NOT STARTED` · `IN PROGRESS` · `DONE` · `PARTIAL <missing>` · `BLOCKED: <reason>` ·
 `awaiting-verdict` (numbers written, the owner decides) · `NOT VERIFIED (owner)`. A card is `DONE` only with: tests written first
 (red kept), implementation, its real-run proof of `PLAN.md` §10 shown with verbatim output, the EC11 sweep, a break-it run restored
-with `diff -q`, and one commit with `Refs: RES-<id>`. Last update: 2026-12-19 (plan written; **no card started**; RES-M0 blocked by STOP-0, so every card that needs a real run waits behind it).
+with `diff -q`, and one commit with `Refs: RES-<id>`. Last update: 2026-12-22 (STOP-0 checked again at the end of cards P7-01a and P7-01b: **still blocked, no card started**; see "STOP-0 re-checks" below).
 
 ## Board
 
 | Card | Status | Evidence |
 |---|---|---|
-| RES-M0 pre-flight, frozen red list, tools | **BLOCKED: STOP-0** (2026-12-19, first attempt) | all three triggers hold: `df -h /System/Volumes/Data` → `367Gi 325Gi 13Gi 97%` (rule: ≥ 15 GiB); `uptime` → `load averages: 2.40 2.07 1.93` (rule: ≤ 1.5 over 1 min); `pgrep -fl` shows another session's `xtask resource --scenario idle-first-run` run of a different project and the app it started (rule: none). Nothing of the plan is run on a loaded machine. Re-checked at each card boundary; the row restarts when the three lines are green, or when the owner answers RD7 (free space) and the other run ends |
+| RES-M0 pre-flight, frozen red list, tools | **BLOCKED: STOP-0** (2026-12-19 first attempt; re-checked 2026-12-22 03:34 and 06:05: disk now green, load and another session's run still red) | all three triggers hold: `df -h /System/Volumes/Data` → `367Gi 325Gi 13Gi 97%` (rule: ≥ 15 GiB); `uptime` → `load averages: 2.40 2.07 1.93` (rule: ≤ 1.5 over 1 min); `pgrep -fl` shows another session's `xtask resource --scenario idle-first-run` run of a different project and the app it started (rule: none). Nothing of the plan is run on a loaded machine. Re-checked at each card boundary; the row restarts when the three lines are green, or when the owner answers RD7 (free space) and the other run ends |
 | RES-M1 `cargo xtask resource` (+ fixtures, `e2e --release`) | NOT STARTED | – |
 | RES-M2 perf marks `GITEXT_PERF_LOG` | NOT STARTED | – |
 | RES-M3 app counters (`app.metrics`, e2e) | NOT STARTED | – |
@@ -43,6 +43,33 @@ with `diff -q`, and one commit with `Refs: RES-<id>`. Last update: 2026-12-19 (p
 | RES-X4 docs upkeep | NOT STARTED | – |
 
 Closed by rule, not cards: **design B** (resident core, UI on demand) is not adopted (`PLAN.md` §0.4, RD3).
+
+## STOP-0 re-checks and the owner's instruction (2026-12-22)
+
+The owner wrote: "Resource track: RES-M0 is blocked by the stop rule (STOP-0), and RES-M1…RES-X4 are not started. and unblock all to fully
+implement". What that changes and what it does not:
+
+- **Owner decisions RD1–RD8** (`PLAN.md` §9). The message does not answer them one by one, so the plan's own defaults apply, as §9 says
+  for an unanswered question: RD1 gates as proposed (asked again with the real baseline at RES-M5, before any card reports a result), RD2
+  freeze the red list, RD3 design B not adopted, RD4 perf marks yes, RD5 `panic = "abort"` no, RD6 record glow without a spike, **RD7 no
+  deletion of rebuildable artifacts in `target/`** (nothing under `target/` has been deleted; the disk is now above the limit anyway),
+  RD8 direct execution. If the owner meant a different answer to any of them, that is a one-line change here and at `PLAN.md` §9.
+- **STOP-0 is a rule about the machine, not a decision of the owner's that can be lifted by saying so.** Its triggers (`PLAN.md` §11:
+  less than 15 GiB free, load average above 1.5 over 1 min, another session's timing run or build active, the Mac locked or asleep) are
+  facts about this Mac. A measurement taken while another session's tests run would be wrong, which is what the rule protects. The other
+  session's processes are not mine and are not stopped.
+- **Checks, each verbatim (read-only commands):**
+
+| When | Disk (rule: ≥ 15 GiB) | Load (rule: ≤ 1.5 over 1 min) | Another session's run (rule: none) | Verdict |
+|---|---|---|---|---|
+| 2026-12-22 03:34 | `/dev/disk4s5 367Gi 296Gi 44Gi 87%` green | `load averages: 17.28 19.93 14.24` red (partly my own e2e runs) | `xtask-P705 resource --scenario peak-real --runs 3 …` and `P7-05-run-script.sh` of the ShareX project red | blocked |
+| 2026-12-22 06:05 | `/dev/disk4s5 367Gi 302Gi 39Gi 89% 3.4M 408M 1% /System/Volumes/Data` green | `load averages: 4.82 5.45 6.13` red | `cargo test --profile e2e -p sharex-desktop --features e2e --test history_window -- --test-threads=1` red | blocked |
+
+- **What this means for the board:** RES-M0 stays `BLOCKED: STOP-0` (the disk trigger of 2026-12-19 is gone, the other two hold). No
+  cards were started: every card from RES-M1 on needs a release build and a real measurement, and RES-M0's pre-flight (PF-1…PF-12)
+  must be green first. The check is repeated at the end of every card of the product track; the first time all three lines are green,
+  RES-M0 starts (red-list freeze, tools, PF table), then RES-M1 onward in the waves of `PLAN.md` §10.
+- **Nothing was done "as if unblocked".** No figure of this track is claimed, and none of its cards is marked started.
 
 ## Gates (`PLAN.md` §1.2): today
 

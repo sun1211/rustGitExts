@@ -460,7 +460,7 @@ One build directory per task: measurement builds use `CARGO_TARGET_DIR=$TGT` on 
 
 ---
 
-## 9. Owner decisions (none answered yet; ask in one message before RES-M0)
+## 9. Owner decisions (not answered one by one; the owner said on 2026-12-22 "unblock all to fully implement", so the defaults below apply)
 
 | ID | Question | Default if not answered | Blocks |
 |---|---|---|---|
