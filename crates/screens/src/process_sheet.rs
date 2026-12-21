@@ -181,6 +181,8 @@ impl Default for SheetState {
 struct Open {
     label: String,
     known: BTreeSet<String>,
+    /// The operation was started from a dialog that stays open (Prune in the Remotes dialog): the sheet goes over it.
+    above_dialogs: bool,
 }
 
 impl SheetState {
@@ -192,6 +194,21 @@ impl SheetState {
 
 /// Opens the sheet for the operation `label` that a press is about to start: every operation that exists now is not its own.
 pub fn begin(state: &mut SheetState, view: &ReadView<'_>, session: SessionId, label: &str) {
+    begin_with(state, view, session, label, false);
+}
+
+/// [`begin`] for an operation started from a dialog that stays open: the sheet dims and blocks that dialog too.
+pub fn begin_above_dialogs(state: &mut SheetState, view: &ReadView<'_>, session: SessionId, label: &str) {
+    begin_with(state, view, session, label, true);
+}
+
+fn begin_with(
+    state: &mut SheetState,
+    view: &ReadView<'_>,
+    session: SessionId,
+    label: &str,
+    above_dialogs: bool,
+) {
     let known = view
         .session::<OperationsState>(session)
         .map(|ops| {
@@ -205,6 +222,7 @@ pub fn begin(state: &mut SheetState, view: &ReadView<'_>, session: SessionId, la
     state.open = Some(Open {
         label: label.to_owned(),
         known,
+        above_dialogs,
     });
 }
 
@@ -273,7 +291,7 @@ pub fn show(
         footer_label_dy: 0.0,
         titleless: false,
         danger_ok: false,
-        above_dialogs: false,
+        above_dialogs: open.above_dialogs,
     };
     let dark = ctx.style().visuals.dark_mode;
     let details = state.details;

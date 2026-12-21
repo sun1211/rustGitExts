@@ -553,6 +553,8 @@ const ALL_TAGS: &str = "*";
 #[derive(Clone, Debug, Default)]
 pub struct PushState {
     pub open: bool,
+    /// "Manage remotes" was pressed: the toolbar opens the Remotes dialog over this one and clears it.
+    pub manage_remotes: bool,
     pub form: PushForm,
     inputs: PushInputs,
     /// The first frame: the first field takes the keyboard.
@@ -625,6 +627,8 @@ pub fn show(
         keys: state.list.is_none() && state.pending.is_none(),
         plain_body: false,
         footer_strip: None,
+        over_dialog: false,
+        covered: false,
     };
     let opening = state.opening;
     let outcome = show_panel(ctx, &spec, |ui| draw_body(ui, state, opening));
@@ -836,7 +840,7 @@ fn draw_body(ui: &mut Ui, state: &mut PushState, opening: bool) {
         },
     );
     if manage.clicked() {
-        state.form.error = Some("Manage remotes is not available yet.".to_owned());
+        state.manage_remotes = true;
     }
     // 4. The URL row.
     ui.painter().text(

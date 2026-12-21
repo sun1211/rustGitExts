@@ -196,6 +196,8 @@ pub struct ToolbarState {
     pub push: crate::push_dialog::PushState,
     /// The Pull dialog the Fetch button's drop-down opens (P6-06).
     pub pull: crate::pull_dialog::PullState,
+    /// The Remotes dialog "Manage remotes" of Push and Pull opens (P6-06c).
+    pub remotes: crate::remotes_dialog::RemotesState,
     /// The Settings dialog the gear opens (UI-S14).
     pub settings: crate::settings_dialog::SettingsDialogState,
     /// The Commit dialog the Commit button opens (UI-S15).
@@ -446,7 +448,14 @@ pub fn native_toolbar(
             });
         }
     }
-    // 7. The Push dialog; its Push button hands the operation to the process sheet below.
+    // 7. "Manage remotes" in Push or Pull opens the Remotes dialog over them. While it is open they leave Escape and Enter to it (they
+    //    stay drawn under it: Pull is taller than it).
+    if std::mem::take(&mut state.push.manage_remotes) | std::mem::take(&mut state.pull.manage_remotes) {
+        crate::remotes_dialog::open(&mut state.remotes, session, out);
+    }
+    gx_ui_kit::widgets::sheet::hold_keys(ui.ctx(), "push-dialog", state.remotes.open);
+    gx_ui_kit::widgets::sheet::hold_keys(ui.ctx(), "pull-dialog", state.remotes.open);
+    // 7a. The Push dialog; its Push button hands the operation to the process sheet below.
     crate::push_dialog::show(
         ui.ctx(),
         view,
@@ -457,6 +466,15 @@ pub fn native_toolbar(
         out,
     );
     crate::pull_dialog::show(ui.ctx(), view, session, &mut state.pull, &mut state.sheet, out);
+    crate::remotes_dialog::show(
+        ui.ctx(),
+        view,
+        session,
+        &mut state.remotes,
+        &mut state.sheet,
+        &mut state.confirm,
+        out,
+    );
     // 7b. The branch dialogs.
     crate::branch_dialogs::show(
         ui.ctx(),

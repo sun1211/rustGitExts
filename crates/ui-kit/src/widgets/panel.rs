@@ -8,7 +8,9 @@ use super::a11y::{name, tag};
 use super::native::{
     button_auto_width, native_button_at, paint_icon_at, NativeButton, Tone, DIALOG_LABEL_DY, TEXT_NUDGE_Y,
 };
-use super::sheet::{paint_box, show_scrim, FooterButton, BORDER, BUTTON_HEIGHT, CLOSE_RIGHT, CLOSE_SIZE};
+use super::sheet::{
+    keys_held, paint_box, show_scrim, FooterButton, BORDER, BUTTON_HEIGHT, CLOSE_RIGHT, CLOSE_SIZE,
+};
 use crate::fonts::{designed_width, weight_family};
 use crate::theme::design::Design;
 
@@ -137,6 +139,11 @@ pub struct PanelSpec<'a> {
     pub plain_body: bool,
     /// The footer holds a strip this many pixels high that the caller draws (the Commit dialog's status line) instead of buttons.
     pub footer_strip: Option<f32>,
+    /// The panel opens over another dialog (the Remotes dialog over Pull): its scrim and box sit on the dialogs' layer, above them,
+    /// instead of the scrim being under them.
+    pub over_dialog: bool,
+    /// Something opened from this panel (a question, the process sheet) lies above it: the panel does not take the top this frame.
+    pub covered: bool,
 }
 
 /// What the user did this frame.
@@ -167,19 +174,20 @@ pub fn show_panel_with_footer(
     let d = Design::of(ctx.style().visuals.dark_mode);
     let at = panel_rects_with(window, spec.width, spec.height, spec.footer_strip);
     // 1. Keys: Escape and Enter belong to the panel while it is open.
-    if spec.keys {
+    if spec.keys && !keys_held(ctx, spec.test_id) {
         outcome.escape = ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape));
         outcome.enter = ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Enter));
     }
     // 2. The scrim, then the box above it.
-    show_scrim(
-        ctx,
-        Id::new(("panel-scrim", spec.test_id)),
-        window,
-        d.overlay,
-        Order::Foreground,
-    );
-    egui::Area::new(Id::new(("panel-box", spec.test_id)))
+    let scrim_id = Id::new(("panel-scrim", spec.test_id));
+    let box_id = Id::new(("panel-box", spec.test_id));
+    let scrim_order = if spec.over_dialog {
+        Order::Tooltip
+    } else {
+        Order::Foreground
+    };
+    show_scrim(ctx, scrim_id, window, d.overlay, scrim_order);
+    egui::Area::new(box_id)
         .order(Order::Tooltip)
         .fixed_pos(at.panel.min)
         .show(ctx, |ui| {
@@ -190,6 +198,12 @@ pub fn show_panel_with_footer(
             paint_body(ui, &d, &at, spec, body);
             paint_footer(ui, &d, &at, spec, &mut outcome, footer);
         });
+    // A panel over dialogs shares their layer: it keeps its scrim and then its box on top of it every frame (a press on a dialog under
+    // it, or on its own scrim, would otherwise raise that one above the box) unless something it opened lies above it.
+    if spec.over_dialog && !spec.covered {
+        ctx.move_to_top(egui::LayerId::new(scrim_order, scrim_id));
+        ctx.move_to_top(egui::LayerId::new(Order::Tooltip, box_id));
+    }
     outcome
 }
 

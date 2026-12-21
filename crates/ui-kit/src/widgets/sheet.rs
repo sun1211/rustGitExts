@@ -246,6 +246,22 @@ pub fn keep_enter(ctx: &Context, test_id: &str, keep: bool) {
     ctx.data_mut(|data| data.insert_temp(keep_enter_id(test_id), keep));
 }
 
+/// The id under which a dialog remembers that another dialog covers it.
+fn keys_held_id(id: &str) -> Id {
+    Id::new(("dialog-keys-held", id))
+}
+
+/// Said once per frame for the dialog `test_id`: another dialog was opened over it (the Remotes dialog over Pull or Push), so Escape and
+/// Enter are that dialog's and this one leaves them alone from the next frame on.
+pub fn hold_keys(ctx: &Context, test_id: &str, held: bool) {
+    ctx.data_mut(|data| data.insert_temp(keys_held_id(test_id), held));
+}
+
+/// Whether [`hold_keys`] said the dialog `test_id` is covered.
+pub(crate) fn keys_held(ctx: &Context, test_id: &str) -> bool {
+    ctx.data(|data| data.get_temp::<bool>(keys_held_id(test_id))) == Some(true)
+}
+
 /// The id under which a sheet remembers its body's height for the next frame.
 fn body_height_id(id: &str) -> Id {
     Id::new(("sheet-body-height", id))
@@ -260,9 +276,12 @@ pub fn show_sheet(ctx: &Context, spec: &SheetSpec<'_>, body: impl FnOnce(&mut Ui
     let d = Design::of(dark);
     // 1. Keys: Escape and Enter belong to the sheet while it is open; Enter stays with a multi-line edit that has the keyboard (a
     //    form's Enter in a `<textarea>` is a line break, not a submit).
-    outcome.escape = ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape));
+    let held = keys_held(ctx, spec.test_id);
+    if !held {
+        outcome.escape = ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape));
+    }
     let keeps_enter = ctx.data(|data| data.get_temp::<bool>(keep_enter_id(spec.test_id))) == Some(true);
-    if !keeps_enter {
+    if !keeps_enter && !held {
         outcome.enter = ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Enter));
     }
     // 2. The body's height is only known after it was drawn once.
@@ -292,6 +311,14 @@ pub fn show_sheet(ctx: &Context, spec: &SheetSpec<'_>, body: impl FnOnce(&mut Ui
         d.overlay,
         scrim_order,
     );
+    // A question or a sheet over dialogs shares its layer with them: it takes the top of it every frame, so a dialog that was raised
+    // after the question's scrim was first drawn (the Remotes dialog keeps itself on top) cannot end up above it.
+    if spec.above_dialogs {
+        ctx.move_to_top(egui::LayerId::new(
+            scrim_order,
+            Id::new(("sheet-scrim", spec.test_id)),
+        ));
+    }
     // 4. The box above the scrim.
     egui::Area::new(Id::new(("sheet-box", spec.test_id)))
         .order(box_order)

@@ -109,6 +109,7 @@ impl Feature for RemoteFeature {
         installer.command::<SetUrl>()?;
         installer.command::<SetColor>()?;
         installer.command::<PruneRemote>()?;
+        installer.command::<SetPullDefault>()?;
         installer.command::<Clone>()?;
         installer.command::<CloneDone>()?;
         installer.command::<CancelClone>()?;
@@ -475,6 +476,48 @@ operation_command!(PruneRemote, "remote.prune", NameOnly, false, |p| {
     check_name(&p.name)?;
     Ok::<_, CommandError>(one("Prune remote", built(prune_remote(&p.name))?))
 });
+
+/// `remote.setPullDefault` params: the branch and what a plain `git pull` on it should follow.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct PullDefaultParams {
+    branch: String,
+    remote: String,
+    merge_with: String,
+}
+
+/// A value that goes to `git config <key> <value>`: it may be empty (the original writes what is typed) but it must not read as an
+/// option or break the config file's lines.
+fn check_config_value(value: &str) -> Result<(), CommandError> {
+    if value.starts_with('-') || value.contains(['\n', '\r', '\0']) {
+        return Err(invalid(value));
+    }
+    Ok(())
+}
+
+// 1. The two keys go in one operation. `settings.setConfig` is a job where a newer request replaces an older one still running, so
+//    two of them back to back could drop the first; here the second step runs only when the first worked, and git's own words come
+//    back on the operation.
+operation_command!(
+    SetPullDefault,
+    "remote.setPullDefault",
+    PullDefaultParams,
+    false,
+    |p| {
+        check_name(&p.branch)?;
+        check_config_value(&p.remote)?;
+        check_config_value(&p.merge_with)?;
+        let remote_key = format!("branch.{}.remote", p.branch);
+        let merge_key = format!("branch.{}.merge", p.branch);
+        let mut spec = one(
+            "Default pull behavior",
+            set_setting(&remote_key, &p.remote, false),
+        );
+        spec.steps
+            .push(set_setting(&merge_key, &format!("refs/heads/{}", p.merge_with), false).into());
+        Ok::<_, CommandError>(spec)
+    }
+);
 
 // ---------------------------------------------------------------------------------------------------------------
 // clone

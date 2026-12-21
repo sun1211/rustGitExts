@@ -7,7 +7,7 @@
 //! Every position below is the original's own render: its markup under its CSS in headless Chromium (the same harness reproduces reference
 //! dumps `019` and `039` to a pixel), measured from the body's content corner.
 //!
-//! Not built: "Manage remotes" (the Remotes dialog is P6-06c), the original's "Loading…" line while the overview loads.
+//! Not built: the original's "Loading…" line while the overview loads.
 
 use egui::{Context, Pos2, Rect, Ui, Vec2};
 use gx_feature_refs::RefsState;
@@ -351,6 +351,8 @@ enum ListOf {
 #[derive(Clone, Debug, Default)]
 pub struct PullState {
     pub open: bool,
+    /// "Manage remotes" was pressed: the toolbar opens the Remotes dialog over this one and clears it.
+    pub manage_remotes: bool,
     pub form: PullForm,
     inputs: PullInputs,
     /// An explicit mode the dialog was opened with; it wins over the settings.
@@ -641,7 +643,7 @@ fn draw(ui: &mut Ui, st: &mut PullState, opening: bool) {
         Vec2::new(manage_width, ROW_HEIGHT),
     );
     if native_button_at(ui, manage_rect, &manage).clicked() {
-        st.form.error = Some("Manage remotes is not available yet.".to_owned());
+        st.manage_remotes = true;
     }
     let url_caption = remote_caption + CAPTION_LINE + CAPTION_GAP + ROW_HEIGHT;
     caption(ui, at(url_caption), BODY_WIDTH, "URL");

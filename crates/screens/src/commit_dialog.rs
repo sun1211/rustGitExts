@@ -421,6 +421,8 @@ pub fn show(
         keys: false,
         plain_body: true,
         footer_strip: Some(STRIP_HEIGHT),
+        over_dialog: false,
+        covered: false,
     };
     let lists = Lists {
         unstaged: &unstaged,

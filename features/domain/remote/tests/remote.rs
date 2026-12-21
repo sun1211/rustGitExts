@@ -637,6 +637,70 @@ fn adds_renames_sets_url_colour_prunes_and_removes_a_remote() {
     assert!(!repo.git(&["remote"]).unwrap().contains("upstream"));
 }
 
+/// The "Default pull behavior" tab sets two keys of one branch. They go in one operation: `settings.setConfig` is a job where a newer
+/// request replaces an older one still running, so two of them sent back to back could lose the first.
+#[test]
+fn the_default_pull_behaviour_sets_both_keys_in_one_operation_and_stops_at_the_first_refusal() {
+    let repo = repo();
+    with_origin(&repo);
+    let mut k = plain_kernel();
+    let id = open(&mut k, &repo);
+    let name = branch(&repo);
+    let key = |what: &str| format!("branch.{name}.{what}");
+    // 1. Both keys are written by one operation, the merge name under `refs/heads/`.
+    let before = finished(&k, id);
+    on(
+        &mut k,
+        id,
+        "remote.setPullDefault",
+        json!({ "branch": name, "remote": "origin", "mergeWith": "release/1.0" }),
+    )
+    .unwrap();
+    assert_eq!(finished(&k, id), before + 1, "one operation, not two");
+    assert_eq!(last(&k, id).outcome, Outcome::Succeeded);
+    assert_eq!(repo.git(&["config", &key("remote")]).unwrap(), "origin");
+    assert_eq!(
+        repo.git(&["config", &key("merge")]).unwrap(),
+        "refs/heads/release/1.0"
+    );
+    // 2. A branch whose name has a dot and a slash keeps its own section.
+    on(
+        &mut k,
+        id,
+        "remote.setPullDefault",
+        json!({ "branch": "release/1.0", "remote": "origin", "mergeWith": "main" }),
+    )
+    .unwrap();
+    assert_eq!(
+        repo.git(&["config", "branch.release/1.0.merge"]).unwrap(),
+        "refs/heads/main"
+    );
+    // 3. When git refuses the first key (a stale lock on the config file), the second key is not written.
+    repo.git(&["config", "--unset", &key("merge")]).unwrap();
+    let lock = repo.path().join(".git").join("config.lock");
+    std::fs::write(&lock, "").unwrap();
+    on(
+        &mut k,
+        id,
+        "remote.setPullDefault",
+        json!({ "branch": name, "remote": "backup", "mergeWith": "other" }),
+    )
+    .unwrap();
+    let ended = last(&k, id);
+    assert_ne!(ended.outcome, Outcome::Succeeded);
+    assert!(ended.stderr.contains("lock"), "git's own words: {}", ended.stderr);
+    std::fs::remove_file(&lock).unwrap();
+    assert_eq!(
+        repo.git(&["config", &key("remote")]).unwrap(),
+        "origin",
+        "the first key was not touched"
+    );
+    assert!(
+        repo.git(&["config", &key("merge")]).is_err(),
+        "the second key was not written"
+    );
+}
+
 #[test]
 fn hostile_input_never_reaches_git() {
     let repo = repo();
@@ -662,6 +726,18 @@ fn hostile_input_never_reaches_git() {
             json!({ "remote": "origin", "branches": [], "confirmed": true }),
         ),
         ("remote.prune", json!({ "name": "  " })),
+        (
+            "remote.setPullDefault",
+            json!({ "branch": "-x", "remote": "origin", "mergeWith": "main" }),
+        ),
+        (
+            "remote.setPullDefault",
+            json!({ "branch": "main", "remote": "--global", "mergeWith": "main" }),
+        ),
+        (
+            "remote.setPullDefault",
+            json!({ "branch": "main", "remote": "origin", "mergeWith": "a\nb" }),
+        ),
     ] {
         let err = on(&mut k, id, command, params.clone()).unwrap_err();
         assert!(

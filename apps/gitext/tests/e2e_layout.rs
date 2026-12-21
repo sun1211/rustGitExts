@@ -9908,3 +9908,519 @@ fn p6_06_12_push_multiple_branches_tab() {
     );
     assert!(app.quit().unwrap());
 }
+
+/// Opens the Remotes dialog from the Push dialog's "Manage remotes" (the demo repository is opened first).
+fn open_remotes_from_push(app: &mut App, repo: &TempRepo) {
+    open_push_dialog(app, repo);
+    app.click_id("push-manage-remotes").unwrap();
+    app.wait_for_id("remotes-dialog").unwrap();
+    app.wait_idle().unwrap();
+}
+
+/// Waits until `git <args>` in `repo` prints `want` (`None`: until git refuses, as it does for a key that is not set). Git is the witness
+/// of every edit the Remotes dialog makes; it runs on a job, so the repository changes a moment after the press.
+fn git_becomes(repo: &TempRepo, args: &[&str], want: Option<&str>) {
+    let end = std::time::Instant::now() + std::time::Duration::from_secs(20);
+    loop {
+        let now = repo.git(args).ok();
+        if now.as_deref() == want {
+            return;
+        }
+        assert!(
+            std::time::Instant::now() < end,
+            "git {args:?} stayed {now:?}, wanted {want:?}"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+}
+
+/// True when the node `id` is there and enabled.
+fn node_enabled(nodes: &[Node], id: &str) -> bool {
+    nodes.iter().any(|n| n.id == id && n.enabled)
+}
+
+/// P6-06c (the Remotes dialog behind "Manage remotes"; spec `remote-dialogs.tsx` `RemotesDialog`, `DefaultPullBehavior`, `styles.css`
+/// `.remotes-*`, `mac.css`; drawn as the original renders it: its markup under its CSS in headless Chromium, the same harness that
+/// reproduces dumps `019` and `039`): an 820 x 480 panel opens over Push, its two tabs, the list (140 x 310) with the add and delete
+/// buttons, the group with Url, Name, "Separate Push Url", Push Url, Color with Reset, and Save changes with Prune sit where the render
+/// puts them. A new remote's form has Delete and Prune disabled. Escape closes only the Remotes dialog, Pull stays under it (it is taller
+/// than the panel) and cannot be pressed through the scrim, and Enter closes the Remotes dialog without pulling.
+#[test]
+fn p6_06_13_remotes_dialog_layout_and_stacking() {
+    let data = temp_dir("layout-remotes-layout").unwrap();
+    let (repo, _remote) = TempRepo::demo().unwrap();
+    let mut app = launch(&data);
+    open_remotes_from_push(&mut app, &repo);
+    let near = |what: &str, got: f64, want: f64, tolerance: f64| {
+        assert!(
+            (got - want).abs() <= tolerance,
+            "{what}: wanted {want} (+-{tolerance}), got {got}"
+        );
+    };
+    // How a rectangle is held to the render: `Exact` within 1 px; `Text` is as wide as its text, so its width gets the suite's text-width
+    // allowance (4 % of it, at least 2 px: Inter is not the reference's font); `After` also starts where an earlier text ended, so its x
+    // gets the same allowance plus the earlier text's own.
+    #[derive(Clone, Copy)]
+    enum Fit {
+        Exact,
+        Text,
+        After,
+    }
+    // 1. The panel and the boxes of the first tab, from the panel's corner.
+    let nodes = app.inspect().unwrap().0;
+    let dialog = rect_in(&nodes, "remotes-dialog");
+    near("panel width", dialog[2], 820.0, 1.0);
+    near("panel height", dialog[3], 480.0, 1.0);
+    assert!(
+        !absent(&nodes, "push-dialog"),
+        "Push stays open under the Remotes dialog"
+    );
+    let rel = |nodes: &[Node], id: &str| {
+        let r = rect_in(nodes, id);
+        [r[0] - dialog[0], r[1] - dialog[1], r[2], r[3]]
+    };
+    let check = |nodes: &[Node], id: &str, want: [f64; 4], fit: Fit| {
+        let r = rel(nodes, id);
+        let allowance = (want[2] * 0.04).max(2.0);
+        let (slack_x, slack_w) = match fit {
+            Fit::Exact => (1.0, 1.0),
+            Fit::Text => (1.0, allowance),
+            Fit::After => (allowance + 3.0, allowance),
+        };
+        near(&format!("{id} x"), r[0], want[0], slack_x);
+        near(&format!("{id} y"), r[1], want[1], 1.0);
+        near(&format!("{id} width"), r[2], want[2], slack_w);
+        near(&format!("{id} height"), r[3], want[3], 1.0);
+    };
+    for (id, x, y, w, h, fit) in [
+        ("tab-remotes", 21.0, 51.0, 171.38, 32.0, Fit::Text),
+        ("tab-pull-behavior", 194.38, 51.0, 264.75, 32.0, Fit::After),
+        ("remotes-list", 21.0, 92.0, 140.0, 310.0, Fit::Exact),
+        ("remote-new", 169.0, 92.0, 32.0, 32.0, Fit::Exact),
+        ("remote-delete", 169.0, 128.0, 32.0, 32.0, Fit::Exact),
+        ("remote-url", 406.67, 136.88, 380.33, 24.0, Fit::Exact),
+        ("remote-name", 406.67, 166.88, 380.33, 24.0, Fit::Exact),
+        ("remote-push-url", 406.67, 220.42, 380.33, 24.0, Fit::Exact),
+        ("remote-color", 406.67, 268.42, 40.0, 22.0, Fit::Exact),
+        ("remote-color-reset", 454.67, 263.42, 67.48, 32.0, Fit::Text),
+        ("remote-save", 213.0, 315.42, 143.42, 32.0, Fit::Text),
+        ("remote-prune", 364.42, 315.42, 68.8, 32.0, Fit::After),
+    ] {
+        check(&nodes, id, [x, y, w, h], fit);
+    }
+    // The tick's node covers the box and its label, so only its corner and height are the render's (the input is 15 x 15 at 213, 198.14).
+    let tick = rel(&nodes, "remote-separate-push");
+    near("tick x", tick[0], 213.0, 1.0);
+    near("tick y", tick[1], 198.14, 1.0);
+    near("tick height", tick[3], 15.0, 0.6);
+    // 2. A new remote: the group says so, the fields are empty, Delete and Prune wait for a remote, Save and Add do not.
+    assert_eq!(only_label(&mut app, "remotes-group"), "Create New Remote");
+    for id in ["remote-url", "remote-name", "remote-push-url"] {
+        assert_eq!(only_label(&mut app, id), "", "{id} starts empty");
+    }
+    assert!(!node_enabled(&nodes, "remote-delete") && !node_enabled(&nodes, "remote-prune"));
+    assert!(node_enabled(&nodes, "remote-new") && node_enabled(&nodes, "remote-save"));
+    assert!(
+        !node_enabled(&nodes, "remote-push-url"),
+        "the push URL box waits for its tick"
+    );
+    assert!(
+        !node_enabled(&nodes, "remote-color-reset"),
+        "Reset waits for a colour"
+    );
+    assert!(nodes.iter().any(|n| n.id == "remote-item:origin"));
+    // A press on the dimmed page outside the panel (the toolbar's Refresh) goes to the scrim: it must not raise the scrim over the panel.
+    app.click_id("toolbar-refresh").unwrap();
+    app.wait_idle().unwrap();
+    // 3. The second tab: the table of branches and the row of boxes under it.
+    app.click_id("tab-pull-behavior").unwrap();
+    app.wait_for_id("pull-behavior-grid")
+        .expect("the panel was buried by a press on the page under its scrim");
+    app.wait_idle().unwrap();
+    let nodes = app.inspect().unwrap().0;
+    for (id, x, y, w, h, fit) in [
+        ("tab-remotes", 21.0, 51.0, 165.53, 32.0, Fit::Text),
+        ("tab-pull-behavior", 188.53, 51.0, 274.53, 32.0, Fit::After),
+        ("pull-behavior-grid", 21.0, 96.0, 766.0, 76.59, Fit::Exact),
+        ("pull-remote-box", 21.0, 193.59, 164.0, 24.0, Fit::Exact),
+        ("pull-merge-box", 193.0, 193.59, 164.0, 24.0, Fit::Exact),
+        ("pull-save", 365.0, 189.59, 143.42, 32.0, Fit::After),
+    ] {
+        check(&nodes, id, [x, y, w, h], fit);
+    }
+    // 4. Escape closes the Remotes dialog and only it; the second one closes Push.
+    app.key("Escape", false, false, false).unwrap();
+    app.wait_for("the Remotes dialog closed", |n| absent(n, "remotes-dialog"))
+        .unwrap();
+    assert!(app.has_id("push-dialog").unwrap(), "Escape closed Push too");
+    app.key("Escape", false, false, false).unwrap();
+    app.wait_for("Push closed", |n| absent(n, "push-dialog")).unwrap();
+    // 5. Over Pull: it is taller than the panel, its Cancel lies outside it, and a press there does nothing while the panel is open.
+    open_pull_dialog(&mut app);
+    let pull = rect_in(&app.inspect().unwrap().0, "pull-dialog");
+    app.click_id("pull-manage-remotes").unwrap();
+    app.wait_for_id("remotes-dialog").unwrap();
+    app.wait_idle().unwrap();
+    let nodes = app.inspect().unwrap().0;
+    let panel = rect_in(&nodes, "remotes-dialog");
+    let cancel = rect_in(&nodes, "dialog-cancel");
+    let cancel_y = cancel[1] + cancel[3] / 2.0;
+    assert!(
+        pull[3] > panel[3] + 100.0 && cancel_y > panel[1] + panel[3],
+        "the test needs Pull's Cancel outside the panel: pull {pull:?}, panel {panel:?}, cancel {cancel:?}"
+    );
+    app.click_id("dialog-cancel").unwrap();
+    app.wait_idle().unwrap();
+    let nodes = app.inspect().unwrap().0;
+    assert!(
+        !absent(&nodes, "pull-dialog") && !absent(&nodes, "remotes-dialog"),
+        "a press on Pull's Cancel went through the scrim"
+    );
+    // 6. Enter closes the Remotes dialog (a form's submit) and does not pull; Escape then closes Pull.
+    app.key("Enter", false, false, false).unwrap();
+    app.wait_for("the Remotes dialog closed", |n| absent(n, "remotes-dialog"))
+        .unwrap();
+    app.wait_idle().unwrap();
+    let nodes = app.inspect().unwrap().0;
+    assert!(
+        !absent(&nodes, "pull-dialog") && absent(&nodes, "process-dialog"),
+        "Enter pulled or closed Pull"
+    );
+    app.key("Escape", false, false, false).unwrap();
+    app.wait_for("Pull closed", |n| absent(n, "pull-dialog")).unwrap();
+    assert!(app.quit().unwrap());
+}
+
+/// P6-06c (spec `RemotesDialog.save`; git is the witness): choosing a remote fills the fields from git; Save changes sets a new URL,
+/// renames the remote first when its name changed (the list and the group follow), sets the push URL only when its box is ticked, sets a
+/// colour that the picker gave and removes it again after Reset; "New remote" adds one; a save without a name says so and runs nothing;
+/// git's own refusal (a name that exists) stays in the red box with the typed name kept, and fixing the name saves.
+#[test]
+fn p6_06_14_remotes_are_edited_renamed_coloured_and_added() {
+    let data = temp_dir("layout-remotes-edit").unwrap();
+    let (repo, _remote) = TempRepo::demo().unwrap();
+    let other = temp_dir("layout-remotes-other").unwrap().join("other.git");
+    let other_url = other.to_string_lossy().into_owned();
+    repo.git(&["init", "-q", "--bare", &other_url]).unwrap();
+    let origin_url = repo.git(&["remote", "get-url", "origin"]).unwrap();
+    let mut app = launch(&data);
+    open_remotes_from_push(&mut app, &repo);
+    // 1. Choosing the remote fills the fields from git; its push URL box is not ticked, so that box is disabled.
+    app.click_id("remote-item:origin").unwrap();
+    app.wait_for("the group names the remote", |n| {
+        n.iter()
+            .any(|x| x.id == "remotes-group" && x.label.as_deref() == Some("origin"))
+    })
+    .unwrap();
+    assert_eq!(only_label(&mut app, "remote-url"), origin_url);
+    assert_eq!(only_label(&mut app, "remote-name"), "origin");
+    assert!(node_enabled(&app.inspect().unwrap().0, "remote-delete"));
+    assert!(node_enabled(&app.inspect().unwrap().0, "remote-prune"));
+    assert!(!node_enabled(&app.inspect().unwrap().0, "remote-push-url"));
+    // 2. A new URL: only the URL changes.
+    retype(&mut app, "remote-url", &other_url);
+    app.click_id("remote-save").unwrap();
+    git_becomes(&repo, &["remote", "get-url", "origin"], Some(other_url.as_str()));
+    assert_eq!(repo.git(&["remote"]).unwrap(), "origin");
+    // 3. A new name: the remote is renamed, the list and the group follow, the URL stays.
+    retype(&mut app, "remote-name", "upstream");
+    app.click_id("remote-save").unwrap();
+    git_becomes(&repo, &["remote"], Some("upstream"));
+    app.wait_for("the list and the group follow the rename", |n| {
+        absent(n, "remote-item:origin")
+            && n.iter().any(|x| x.id == "remote-item:upstream")
+            && n.iter()
+                .any(|x| x.id == "remotes-group" && x.label.as_deref() == Some("upstream"))
+    })
+    .unwrap();
+    assert_eq!(repo.git(&["remote", "get-url", "upstream"]).unwrap(), other_url);
+    // 4. A push URL of its own: the tick enables the box (until then git has none and the saves above sent none).
+    assert!(
+        repo.git(&["config", "remote.upstream.pushurl"]).is_err(),
+        "the earlier saves left no push URL"
+    );
+    app.click_id("remote-separate-push").unwrap();
+    app.wait_for("the push URL box is enabled", |n| {
+        node_enabled(n, "remote-push-url")
+    })
+    .unwrap();
+    retype(&mut app, "remote-push-url", "ssh://example.com/push.git");
+    app.click_id("remote-save").unwrap();
+    git_becomes(
+        &repo,
+        &["remote", "get-url", "--push", "upstream"],
+        Some("ssh://example.com/push.git"),
+    );
+    // 5. A colour from the picker: git keeps a `#rrggbb` that is not the default one shown before.
+    assert!(repo.git(&["config", "remote.upstream.color"]).is_err());
+    app.click_id("remote-color").unwrap();
+    app.wait_for_id("remote-color-picker").unwrap();
+    // The picker's colour square starts 8.4 px right of and 49.6 px under its corner and is 98 px wide and high (its screenshot): a press on
+    // its middle picks a colour other than the default one.
+    let picker = rect_in(&app.inspect().unwrap().0, "remote-color-picker");
+    app.click_at(picker[0] + 8.4 + 30.0, picker[1] + 49.6 + 70.0)
+        .unwrap();
+    app.key("Escape", false, false, false).unwrap();
+    app.wait_for("the picker closed and the dialog stayed", |n| {
+        absent(n, "remote-color-picker") && !absent(n, "remotes-dialog")
+    })
+    .unwrap();
+    assert!(
+        node_enabled(&app.inspect().unwrap().0, "remote-color-reset"),
+        "the picked colour is the form's"
+    );
+    app.click_id("remote-save").unwrap();
+    let end = std::time::Instant::now() + std::time::Duration::from_secs(20);
+    let picked = loop {
+        if let Ok(colour) = repo.git(&["config", "remote.upstream.color"]) {
+            break colour;
+        }
+        assert!(std::time::Instant::now() < end, "git never got a colour");
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    };
+    assert!(
+        picked.len() == 7
+            && picked.starts_with('#')
+            && picked[1..].bytes().all(|b| b.is_ascii_hexdigit())
+            && picked != "#8b0009",
+        "git holds {picked:?}"
+    );
+    // 6. Reset and Save: the colour is removed from git.
+    app.click_id("remote-color-reset").unwrap();
+    app.wait_for("Reset waits for a colour again", |n| {
+        !node_enabled(n, "remote-color-reset")
+    })
+    .unwrap();
+    app.click_id("remote-save").unwrap();
+    git_becomes(&repo, &["config", "remote.upstream.color"], None);
+    // 7. A save with no name says so, runs nothing, and the dialog stays.
+    app.click_id("remote-new").unwrap();
+    app.wait_for("the form is for a new remote", |n| {
+        n.iter()
+            .any(|x| x.id == "remotes-group" && x.label.as_deref() == Some("Create New Remote"))
+    })
+    .unwrap();
+    assert_eq!(only_label(&mut app, "remote-url"), "");
+    retype(&mut app, "remote-url", &other_url);
+    app.click_id("remote-save").unwrap();
+    app.wait_for_id("dialog-error").unwrap();
+    assert_eq!(
+        only_label(&mut app, "dialog-error"),
+        "A remote needs a name and a URL."
+    );
+    assert_eq!(repo.git(&["remote"]).unwrap(), "upstream");
+    // 8. The name: the remote is added with that URL, selected, and the message goes.
+    retype(&mut app, "remote-name", "mirror");
+    app.click_id("remote-save").unwrap();
+    git_becomes(&repo, &["remote", "get-url", "mirror"], Some(other_url.as_str()));
+    app.wait_for("the new remote is selected and the message is gone", |n| {
+        n.iter()
+            .any(|x| x.id == "remotes-group" && x.label.as_deref() == Some("mirror"))
+            && absent(n, "dialog-error")
+    })
+    .unwrap();
+    // 9. git's refusal: a name that exists stays in the box with git's words and the typed name, and nothing changed.
+    retype(&mut app, "remote-name", "upstream");
+    app.click_id("remote-save").unwrap();
+    app.wait_for_id("dialog-error").unwrap();
+    assert!(
+        only_label(&mut app, "dialog-error").contains("already exists"),
+        "git's words: {:?}",
+        app.labels_of_all("dialog-error")
+    );
+    assert_eq!(only_label(&mut app, "remote-name"), "upstream");
+    assert_eq!(repo.git(&["remote"]).unwrap(), "mirror\nupstream");
+    retype(&mut app, "remote-name", "mirror2");
+    app.click_id("remote-save").unwrap();
+    git_becomes(&repo, &["remote"], Some("mirror2\nupstream"));
+    app.wait_for("the message is gone", |n| absent(n, "dialog-error"))
+        .unwrap();
+    assert!(app.quit().unwrap());
+}
+
+/// P6-06c (spec `RemotesDialog.remove`, Prune; git is the witness): Prune runs in the process sheet over the dialog (which stays and
+/// cannot be pressed through the sheet's scrim) and removes the remote-tracking branch whose branch was deleted on the remote; Delete asks
+/// `Delete remote "backup"?` first, No leaves everything, Delete Remote removes the remote with its tracking branches and the form is for
+/// a new remote again.
+#[test]
+fn p6_06_15_remotes_are_pruned_and_deleted() {
+    let data = temp_dir("layout-remotes-delete").unwrap();
+    let (repo, remote) = TempRepo::demo().unwrap();
+    // 1. A branch that was pushed and then deleted on the remote, and a second remote with a fetched branch.
+    repo.git(&["push", "-q", "origin", "HEAD:refs/heads/gone"])
+        .unwrap();
+    repo.git(&[
+        "--git-dir",
+        &remote.path().to_string_lossy(),
+        "branch",
+        "-D",
+        "gone",
+    ])
+    .unwrap();
+    assert!(repo.git(&["branch", "-r"]).unwrap().contains("origin/gone"));
+    let other = temp_dir("layout-remotes-backup").unwrap().join("backup.git");
+    let other_url = other.to_string_lossy().into_owned();
+    repo.git(&["init", "-q", "--bare", &other_url]).unwrap();
+    repo.git(&["remote", "add", "backup", &other_url]).unwrap();
+    repo.git(&["push", "-q", "backup", "main"]).unwrap();
+    repo.git(&["fetch", "-q", "backup"]).unwrap();
+    assert!(repo.git(&["branch", "-r"]).unwrap().contains("backup/main"));
+    let mut app = launch(&data);
+    open_remotes_from_push(&mut app, &repo);
+    // 2. Prune of origin: the sheet opens over the dialog and ends Done; the stale branch is gone from git.
+    app.click_id("remote-item:origin").unwrap();
+    app.wait_for("origin is selected", |n| {
+        n.iter()
+            .any(|x| x.id == "remotes-group" && x.label.as_deref() == Some("origin"))
+    })
+    .unwrap();
+    app.click_id("remote-prune").unwrap();
+    app.wait_for_id("process-dialog").unwrap();
+    app.wait_for("the prune ended", |n| {
+        n.iter()
+            .any(|x| x.id == "process-status" && x.label.as_deref().is_some_and(|l| l == "Done"))
+    })
+    .unwrap();
+    assert!(!repo.git(&["branch", "-r"]).unwrap().contains("origin/gone"));
+    assert!(repo.git(&["branch", "-r"]).unwrap().contains("backup/main"));
+    // 3. The sheet is above the dialog: a press on the dialog's Delete reaches the scrim and asks nothing; Enter closes the sheet only.
+    app.click_id("remote-delete").unwrap();
+    app.wait_idle().unwrap();
+    assert!(
+        absent(&app.inspect().unwrap().0, "confirm-dialog"),
+        "a press went through the sheet's scrim"
+    );
+    app.key("Enter", false, false, false).unwrap();
+    app.wait_for("the sheet closed and the dialog stayed", |n| {
+        absent(n, "process-dialog") && !absent(n, "remotes-dialog")
+    })
+    .unwrap();
+    // 4. Delete of backup asks in the original's words; No (Escape) leaves it, and the dialog open.
+    app.click_id("remote-item:backup").unwrap();
+    app.wait_for("backup is selected", |n| {
+        n.iter()
+            .any(|x| x.id == "remotes-group" && x.label.as_deref() == Some("backup"))
+    })
+    .unwrap();
+    app.click_id("remote-delete").unwrap();
+    app.wait_for_id("confirm-dialog").unwrap();
+    assert_eq!(
+        only_label(&mut app, "confirm-question"),
+        "Delete remote \"backup\"?"
+    );
+    assert_eq!(
+        only_label(&mut app, "confirm-message"),
+        "Only GitExt's link to it is removed; the repository on the server is not touched."
+    );
+    app.click_id("tab-pull-behavior").unwrap();
+    app.wait_idle().unwrap();
+    assert!(
+        !absent(&app.inspect().unwrap().0, "remotes-list"),
+        "a press went through the question's scrim"
+    );
+    app.key("Escape", false, false, false).unwrap();
+    app.wait_for("the question closed", |n| absent(n, "confirm-dialog"))
+        .unwrap();
+    assert!(app.has_id("remotes-dialog").unwrap(), "No closed the dialog");
+    assert!(repo.git(&["remote"]).unwrap().contains("backup"));
+    // 5. Delete Remote removes the remote and, with it, its tracking branches; the list loses it and the form is for a new remote.
+    app.click_id("remote-delete").unwrap();
+    app.wait_for_id("confirm-dialog").unwrap();
+    // The same question asked a second time still lies above the dialog (its layer exists from the first time).
+    app.click_id("tab-pull-behavior").unwrap();
+    app.wait_idle().unwrap();
+    assert!(
+        !absent(&app.inspect().unwrap().0, "remotes-list"),
+        "a press went through the second question's scrim"
+    );
+    app.click_id_with_label("dialog-ok", "Delete Remote").unwrap();
+    git_becomes(&repo, &["remote"], Some("origin"));
+    assert!(!repo.git(&["branch", "-r"]).unwrap().contains("backup/main"));
+    app.wait_for("the list and the form follow", |n| {
+        absent(n, "remote-item:backup")
+            && n.iter()
+                .any(|x| x.id == "remotes-group" && x.label.as_deref() == Some("Create New Remote"))
+    })
+    .unwrap();
+    assert!(app.quit().unwrap());
+}
+
+/// P6-06c (spec `DefaultPullBehavior`; git is the witness): the second tab lists each local branch with the remote and branch it
+/// follows (split at the first slash of its upstream); the boxes and Save wait for a chosen row; a chosen row fills the boxes; Save writes
+/// `branch.<name>.remote` and `branch.<name>.merge` (`refs/heads/` in front of the typed branch) and the row shows them afterwards; git's
+/// refusal (a locked config file) is shown with git's words and the first key is not left half-written.
+#[test]
+fn p6_06_16_default_pull_behaviour_is_saved_per_branch() {
+    let data = temp_dir("layout-remotes-pull-default").unwrap();
+    let (repo, _remote) = TempRepo::demo().unwrap();
+    repo.git(&["fetch", "-q", "origin"]).unwrap();
+    repo.git(&["branch", "--set-upstream-to=origin/main", "main"])
+        .unwrap();
+    let mut app = launch(&data);
+    open_remotes_from_push(&mut app, &repo);
+    app.click_id("tab-pull-behavior").unwrap();
+    app.wait_for_id("pull-behavior-grid").unwrap();
+    // 1. The rows: feature/login follows nothing, main follows origin/main; nothing chosen, so the boxes and Save wait.
+    assert_eq!(
+        only_label(&mut app, "pull-row:feature/login"),
+        "feature/login, , "
+    );
+    assert_eq!(only_label(&mut app, "pull-row:main"), "main, origin, main");
+    let nodes = app.inspect().unwrap().0;
+    for id in ["pull-remote-box", "pull-merge-box", "pull-save"] {
+        assert!(!node_enabled(&nodes, id), "{id} waits for a row");
+    }
+    // 2. A chosen row fills the boxes (main: origin and main) and enables them.
+    app.click_id("pull-row:main").unwrap();
+    app.wait_for("the boxes are enabled", |n| node_enabled(n, "pull-save"))
+        .unwrap();
+    assert_eq!(only_label(&mut app, "pull-remote-box"), "origin");
+    assert_eq!(only_label(&mut app, "pull-merge-box"), "main");
+    // 3. A row that follows nothing has empty boxes; typing both and saving writes both keys.
+    app.click_id("pull-row:feature/login").unwrap();
+    app.wait_for("the boxes are empty", |n| {
+        n.iter()
+            .any(|x| x.id == "pull-remote-box" && x.label.as_deref() == Some(""))
+    })
+    .unwrap();
+    retype(&mut app, "pull-remote-box", "origin");
+    retype(&mut app, "pull-merge-box", "release/1.0");
+    app.click_id("pull-save").unwrap();
+    git_becomes(&repo, &["config", "branch.feature/login.remote"], Some("origin"));
+    git_becomes(
+        &repo,
+        &["config", "branch.feature/login.merge"],
+        Some("refs/heads/release/1.0"),
+    );
+    // 4. The table is read again: the row shows what git has now (the branch name keeps its own slash).
+    app.wait_for("the row shows the new default", |n| {
+        n.iter().any(|x| {
+            x.id == "pull-row:feature/login"
+                && x.label.as_deref() == Some("feature/login, origin, release/1.0")
+        })
+    })
+    .unwrap();
+    // 5. git's refusal: a locked config file. The error says why; the keys stay as they were.
+    app.click_id("pull-row:main").unwrap();
+    retype(&mut app, "pull-merge-box", "other");
+    let lock = repo.path().join(".git").join("config.lock");
+    std::fs::write(&lock, "").unwrap();
+    app.click_id("pull-save").unwrap();
+    app.wait_for_id("dialog-error").unwrap();
+    let said = only_label(&mut app, "dialog-error");
+    assert!(
+        said.starts_with("Could not save the default pull behavior:") && said.contains("lock"),
+        "git's words: {said:?}"
+    );
+    std::fs::remove_file(&lock).unwrap();
+    assert_eq!(
+        repo.git(&["config", "branch.main.merge"]).unwrap(),
+        "refs/heads/main"
+    );
+    // 6. Once git allows it, the same save works and the message goes.
+    app.click_id("pull-save").unwrap();
+    git_becomes(&repo, &["config", "branch.main.merge"], Some("refs/heads/other"));
+    app.wait_for("the message is gone", |n| absent(n, "dialog-error"))
+        .unwrap();
+    assert!(app.quit().unwrap());
+}

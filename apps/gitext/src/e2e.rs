@@ -275,6 +275,17 @@ impl Pump {
                     self.queue_clicks(pos, button, count);
                     Ok(json!(true))
                 }),
+            // A click at a point, for a widget that has no node of its own where the press must land (the colour picker's square).
+            "ui.clickAt" => {
+                let coordinate = |name: &str| params.get(name).and_then(Value::as_f64).map(|v| v as f32);
+                match (coordinate("x"), coordinate("y")) {
+                    (Some(x), Some(y)) => {
+                        self.queue_clicks(Pos2::new(x, y), PointerButton::Primary, 1);
+                        Ok(json!(true))
+                    }
+                    _ => Err("missing x or y".to_owned()),
+                }
+            }
             "ui.dragId" => str_param("id")
                 .ok_or_else(|| "missing id".to_owned())
                 .and_then(|id| {

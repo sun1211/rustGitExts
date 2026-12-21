@@ -46,6 +46,7 @@ pub mod prompt_dialog;
 pub mod pull_dialog;
 pub mod pull_menu;
 pub mod push_dialog;
+pub mod remotes_dialog;
 pub mod rename_dialog;
 pub mod revision_grid;
 pub mod settings_dialog;

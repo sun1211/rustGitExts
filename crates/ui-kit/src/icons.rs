@@ -30,6 +30,14 @@ const ICONS: &[(&str, &str)] = &[
         include_str!("../../../assets/icons/pull-rebase.svg"),
     ),
     ("pull", include_str!("../../../assets/icons/pull.svg")),
+    // The Remotes dialog's own icons (`icons-mac/Remotes.svg`, `RemoteAdd.svg`, `RemoteDelete.svg`, `Save.svg`).
+    ("remotes", include_str!("../../../assets/icons/remotes.svg")),
+    ("remote-add", include_str!("../../../assets/icons/remote-add.svg")),
+    (
+        "remote-delete",
+        include_str!("../../../assets/icons/remote-delete.svg"),
+    ),
+    ("save", include_str!("../../../assets/icons/save.svg")),
     ("push", include_str!("../../../assets/icons/push.svg")),
     (
         "status-waiting",
@@ -345,6 +353,10 @@ mod tests {
             "pull-rebase",
             "pull",
             "push",
+            "remotes",
+            "remote-add",
+            "remote-delete",
+            "save",
             "clone",
             "status-waiting",
             "dialog-close",

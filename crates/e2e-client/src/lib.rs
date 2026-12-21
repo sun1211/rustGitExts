@@ -310,6 +310,12 @@ impl App {
         self.wait_settled()
     }
 
+    /// Clicks the point (`x`, `y`) of the window, for a press that no node's middle can aim at.
+    pub fn click_at(&mut self, x: f64, y: f64) -> Result<(), String> {
+        self.call("ui.clickAt", json!({ "x": x, "y": y }))?;
+        self.wait_settled()
+    }
+
     /// Drags the widget `id` by (`dx`, `dy`) points: press on its middle, move in steps, let go.
     pub fn drag_id(&mut self, id: &str, dx: f64, dy: f64) -> Result<(), String> {
         self.wait_for_id(id)?;
