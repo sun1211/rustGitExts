@@ -77,8 +77,10 @@ fn walking_skeleton() {
         })
         .unwrap();
         assert_eq!(app.labels_of_all("row-commit").unwrap(), expected_newest_first());
-        // 5. Closing the repository's tab (the native layout's way back) returns to the list.
+        // 5. Closing the repository's tab (the native layout's way back) asks first; a yes returns to the list.
         app.click_id("repo-tab-close").unwrap();
+        app.wait_for_id("confirm-dialog").unwrap();
+        app.click_id("dialog-ok").unwrap();
         app.wait_for_id("dashboard").unwrap();
         assert!(app.quit().unwrap());
     }

@@ -193,6 +193,24 @@ pub fn is_asked(view: &ReadView<'_>, asking: Asking) -> bool {
         .is_none_or(|s| asking.is_on(&s.settings().confirmations))
 }
 
+/// The question before a repository's tab closes (`closeRepository` in `App.tsx`): no setting turns it off, it is a danger question
+/// (red "Close Repo", Cancel is the default), and a yes runs `close`.
+pub fn close_repository_question(name: &str, close: Intent) -> Confirmation {
+    Confirmation {
+        // 1. The words are the original's; the name is the folder's last part.
+        question: format!("Close \"{name}\"?"),
+        message: "Its tab closes; nothing on disk changes, and you can reopen it from Recent Repositories."
+            .to_owned(),
+        ok_label: "Close Repo".to_owned(),
+        cancel_label: "Cancel".to_owned(),
+        danger: true,
+        asking: Asking::Always,
+        // 2. A yes closes the session, which shows the Dashboard when it was the last one.
+        on_ok: vec![close],
+        token: None,
+    }
+}
+
 /// Draws the sheet when a question is open; the answer Yes sends what OK runs, either answer closes it.
 pub fn show(ctx: &Context, state: &mut ConfirmState, keys: Keys, out: &mut Vec<Intent>) {
     let Some(asked) = state.asked.clone() else {
@@ -327,6 +345,26 @@ mod tests {
 
     fn keys(escape: bool, enter: bool) -> Keys {
         Keys { escape, enter }
+    }
+
+    /// Spec (`App.tsx` `closeRepository`): closing a repository's tab asks `Close "<name>"?` with the message that nothing on disk
+    /// changes, a red "Close Repo" button (a danger question, Cancel is the default), no setting turns it off, and a yes runs what the asker
+    /// handed over (it closes the session).
+    #[test]
+    fn closing_a_repository_asks_a_danger_question_that_no_setting_turns_off() {
+        let close = Intent::run("workspace.close", serde_json::Value::Null);
+        let asked = close_repository_question("project", close.clone());
+        assert_eq!(asked.question, "Close \"project\"?");
+        assert_eq!(
+            asked.message,
+            "Its tab closes; nothing on disk changes, and you can reopen it from Recent Repositories."
+        );
+        assert_eq!(
+            (asked.ok_label.as_str(), asked.cancel_label.as_str(), asked.danger),
+            ("Close Repo", "Cancel", true)
+        );
+        assert_eq!(asked.asking, Asking::Always);
+        assert_eq!(asked.on_ok, vec![close]);
     }
 
     /// `ConfirmDialog`: the OK button confirms, Cancel and Escape refuse; with nothing pressed the question stays open.

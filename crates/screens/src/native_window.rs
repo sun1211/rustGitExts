@@ -84,6 +84,18 @@ fn take_left_asks(state: &mut BrowseState, view: &ReadView<'_>, session: Session
                     out.push(drop);
                 }
             }
+            crate::left_panel::LeftAsk::CloseRepository(name) => {
+                // `closeRepository`: always asks; a yes closes the repository's session.
+                let close = Intent::Run {
+                    id: "workspace.close".to_owned(),
+                    params: serde_json::Value::Null,
+                    repo: Some(session.0),
+                };
+                state
+                    .toolbar
+                    .confirm
+                    .ask(crate::confirm_dialog::close_repository_question(&name, close));
+            }
             crate::left_panel::LeftAsk::Filter(name) => {
                 // "Filter for selected": the grid shows the history of that ref only.
                 state.toolbar.filter.branches = crate::browse_filter::Branches::Filtered;

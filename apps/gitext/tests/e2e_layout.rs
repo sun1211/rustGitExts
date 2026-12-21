@@ -417,8 +417,10 @@ fn ui_s2_05_double_click_checks_out_and_the_tab_closes() {
             .any(|n| n.id == "toolbar-branch" && n.label.as_deref() == Some("feature/login"))
     })
     .unwrap();
-    // The tab's close button closes the repository; with no repository left the Dashboard shows.
+    // The tab's close button asks first (`closeRepository`); a yes closes the repository and, with none left, the Dashboard shows.
     app.click_id("repo-tab-close").unwrap();
+    app.wait_for_id("confirm-dialog").unwrap();
+    app.click_id("dialog-ok").unwrap();
     app.wait_for_id("dashboard").unwrap();
     assert!(app.quit().unwrap());
 }

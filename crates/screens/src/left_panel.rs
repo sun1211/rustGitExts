@@ -191,6 +191,8 @@ pub enum LeftAsk {
     Filter(String),
     /// "Drop stash…": the window asks first (it owns the question) and then drops this stash.
     DropStash(String),
+    /// The tab's close button: the window asks `Close "<name>"?` first (it owns the question) and then closes the repository.
+    CloseRepository(String),
 }
 
 /// Roots and folders open and close; they are not selected (`selectable: false` in the original). Empty-section rows are not
@@ -398,13 +400,9 @@ fn draw_tabs(
         .map(|info| repo_name(&info.working_dir))
         .unwrap_or_default();
     let tab = repo_tab(ui, layout.tab, &name, true, "repo-tab");
-    // Closing the tab closes the session; with no tab left the Dashboard shows.
+    // Closing the tab asks first (`closeRepository`); a yes closes the session and, with no tab left, the Dashboard shows.
     if tab.close.clicked() {
-        out.push(Intent::Run {
-            id: "workspace.close".to_owned(),
-            params: serde_json::Value::Null,
-            repo: Some(session.0),
-        });
+        state.asks.push(LeftAsk::CloseRepository(name.clone()));
     }
     if add_chip(ui, layout.add, "Open another repo…", "repo-tab-add").clicked() {
         out.push(Intent::PickFolder {
