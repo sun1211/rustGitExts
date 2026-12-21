@@ -666,6 +666,56 @@ fn resolve_also_reads_the_subject_and_the_refs_that_contain_the_commit() {
     assert_eq!(state(&k, id).resolved().cloned().unwrap().summary, None);
 }
 
+/// Spec (`useParents` in `rebase-dialogs.tsx`): only a merge (two or more parents) has its parents listed, numbered from 1, each with the
+/// subject, author and date of that parent; any other commit lists none (a cherry pick of it needs no mainline).
+#[test]
+fn resolve_lists_the_parents_of_a_merge_commit_and_none_for_other_commits() {
+    let repo = repo_with(2);
+    repo.git(&["checkout", "-q", "-b", "side"]).unwrap();
+    repo.commit_file("side.txt", "s", "side work").unwrap();
+    repo.git(&["checkout", "-q", "main"]).unwrap();
+    repo.commit_file("main.txt", "m", "main work").unwrap();
+    repo.git(&["merge", "--no-ff", "-q", "-m", "Merge side", "side"])
+        .unwrap();
+    let mut k = kernel();
+    let id = open(&mut k, &repo);
+    // 1. The merge: two parents, in git's order, each as git itself reports it.
+    on(&mut k, id, "revisions.resolve", json!({ "expression": "HEAD" })).unwrap();
+    let parents = state(&k, id)
+        .resolved()
+        .cloned()
+        .unwrap()
+        .summary
+        .unwrap()
+        .parents;
+    assert_eq!(parents.len(), 2);
+    for (index, parent) in parents.iter().enumerate() {
+        let spec = format!("HEAD^{}", index + 1);
+        let log = |format: &str| {
+            repo.git(&["log", "-1", &format!("--format={format}"), &spec])
+                .unwrap()
+        };
+        assert_eq!(parent.number, index + 1);
+        assert_eq!(parent.subject, log("%s").trim());
+        assert_eq!(parent.author, log("%an").trim());
+        assert_eq!(parent.author_unix_time, log("%at").trim().parse::<i64>().unwrap());
+    }
+    assert_eq!(parents[0].subject, "main work");
+    assert_eq!(parents[1].subject, "side work");
+    // 2. An ordinary commit and the first commit: none.
+    for expression in ["HEAD^1", "HEAD~3"] {
+        on(
+            &mut k,
+            id,
+            "revisions.resolve",
+            json!({ "expression": expression }),
+        )
+        .unwrap();
+        let summary = state(&k, id).resolved().cloned().unwrap().summary.unwrap();
+        assert!(summary.parents.is_empty(), "{expression} is not a merge");
+    }
+}
+
 #[test]
 fn a_leading_dash_is_never_given_to_git_as_a_revision() {
     let repo = repo_with(2);

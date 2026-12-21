@@ -862,6 +862,12 @@ fn show_menu(
                 .asks
                 .push(LeftAsk::Dialog(Request::CreateTag { revision: commit })),
             Pick::DeleteTag(tag) => state.asks.push(LeftAsk::Dialog(Request::DeleteTag { tag })),
+            Pick::Revert => state
+                .asks
+                .push(LeftAsk::Dialog(Request::Revert { revision: commit })),
+            Pick::CherryPick => state
+                .asks
+                .push(LeftAsk::Dialog(Request::CherryPick { revision: commit })),
         }
     } else if outcome.close {
         state.menu = None;

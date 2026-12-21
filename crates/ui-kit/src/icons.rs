@@ -8,6 +8,15 @@ use std::sync::{Arc, OnceLock};
 /// Every icon a screen may ask for: (name, SVG text).
 const ICONS: &[(&str, &str)] = &[
     ("archive", include_str!("../../../assets/icons/archive.svg")),
+    // The original's own glyphs (`icons-mac/CherryPick.svg`, `RevertCommit.svg`), their black stroke made `currentColor`.
+    (
+        "cherry-pick",
+        include_str!("../../../assets/icons/cherry-pick.svg"),
+    ),
+    (
+        "revert-commit",
+        include_str!("../../../assets/icons/revert-commit.svg"),
+    ),
     ("arrow-down", include_str!("../../../assets/icons/arrow-down.svg")),
     ("arrow-up", include_str!("../../../assets/icons/arrow-up.svg")),
     ("clone", include_str!("../../../assets/icons/clone.svg")),
@@ -338,6 +347,8 @@ mod tests {
             "cloud",
             "tag",
             "archive",
+            "cherry-pick",
+            "revert-commit",
             "copy",
             "table-2",
             "star",

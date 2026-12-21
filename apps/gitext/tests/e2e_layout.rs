@@ -8062,8 +8062,8 @@ fn open_grid_menu(app: &mut App, subject: &str) {
 /// P5-05 (the revision grid's context menu; spec `grid-context-menu.ts` `buildRevisionContextMenu`, e2e `revision-grid.test.ts` row ids): a
 /// right click on a commit opens a menu of what git has on that commit: Checkout for the other local branches there and for the remote
 /// ones, Push, Merge into current branch (one commit, a branch checked out), Create new branch here, Rename / Delete of the local branches
-/// (no Delete, no Checkout for the current one) and Create new tag here; a commit with no ref offers the merge of the commit itself and the
-/// two "create" rows; the uncommitted rows open no menu; Escape and a press elsewhere
+/// (no Delete, no Checkout for the current one), Create new tag here, then (P7-01a) Revert this commit and Cherry pick this commit; a
+/// commit with no ref offers the merge of the commit itself and the two "create" rows; the uncommitted rows open no menu; Escape and a press elsewhere
 /// close it. Each row does what its name says: Checkout switches branch (git agrees), the others open their sheets with the branch or
 /// the commit's full id already in them.
 #[test]
@@ -8091,6 +8091,9 @@ fn p5_05_01_the_grid_menu_offers_what_git_has_on_the_clicked_commit() {
             "Delete branch feature/login…",
             "-",
             "Create new tag here…",
+            "-",
+            "Revert this commit…",
+            "Cherry pick this commit…",
         ]
     );
     // 2. Escape closes it; a press elsewhere closes it too.
@@ -8114,6 +8117,9 @@ fn p5_05_01_the_grid_menu_offers_what_git_has_on_the_clicked_commit() {
             "-",
             "Create new tag here…",
             "Delete tag v1.1…",
+            "-",
+            "Revert this commit…",
+            "Cherry pick this commit…",
         ]
     );
     app.key("Escape", false, false, false).unwrap();
@@ -8127,7 +8133,10 @@ fn p5_05_01_the_grid_menu_offers_what_git_has_on_the_clicked_commit() {
             "Create new branch here…",
             "-",
             "Create new tag here…",
-            "Delete tag v1.0…"
+            "Delete tag v1.0…",
+            "-",
+            "Revert this commit…",
+            "Cherry pick this commit…",
         ]
     );
     // 5. "Create new branch here…" opens the Create branch sheet starting at that commit's full id.

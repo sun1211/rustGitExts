@@ -132,6 +132,22 @@ pub struct CommitSummary {
     pub branches: Vec<String>,
     /// The tags that contain it.
     pub tags: Vec<String>,
+    /// Its parents, numbered from 1, when it is a merge (two or more parents): what Cherry pick and Revert list so a mainline can be
+    /// chosen (`useParents`). Empty for any other commit.
+    #[serde(default)]
+    pub parents: Vec<ParentSummary>,
+}
+
+/// One parent of a merge commit (`ParentInfo`: its number and the revision's subject, author and date).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ParentSummary {
+    /// 1 for the first parent (`-m 1`).
+    pub number: usize,
+    pub subject: String,
+    pub author: String,
+    /// Unix seconds; 0 means "not set".
+    pub author_unix_time: i64,
 }
 
 /// The answer of the last `revisions.resolve`.
@@ -635,10 +651,32 @@ impl Command for Resolve {
                         let revision = module.get_revision(oid).ok()??;
                         let containing = module.get_refs_containing(oid.as_str()).ok()?;
                         let (local, remote, tags) = gx_git_model::split_containing(&containing);
+                        // 3. A merge (two or more parents) also lists them, numbered from 1, so a mainline can be chosen; a parent
+                        //    that cannot be read leaves the list out whole (the dialog would offer a wrong number otherwise).
+                        let parent_ids = revision.parent_ids.clone().unwrap_or_default();
+                        let parents = if parent_ids.len() >= 2 {
+                            parent_ids
+                                .iter()
+                                .enumerate()
+                                .map(|(index, parent)| {
+                                    let read = module.get_revision(parent).ok()??;
+                                    Some(ParentSummary {
+                                        number: index + 1,
+                                        subject: read.subject,
+                                        author: read.author.unwrap_or_default(),
+                                        author_unix_time: read.author_unix_time,
+                                    })
+                                })
+                                .collect::<Option<Vec<_>>>()
+                                .unwrap_or_default()
+                        } else {
+                            Vec::new()
+                        };
                         Some(CommitSummary {
                             subject: revision.subject,
                             branches: local.into_iter().chain(remote).collect(),
                             tags,
+                            parents,
                         })
                     });
                     resolved.map(|oid| oid.as_str().to_owned())

@@ -142,6 +142,10 @@ pub enum Request {
     DeleteTag { tag: String },
     /// The Merge branches sheet with `branch` typed.
     Merge { branch: String },
+    /// The Cherry pick sheet with `revision` typed.
+    CherryPick { revision: String },
+    /// The Revert commit sheet for `revision`.
+    Revert { revision: String },
 }
 
 /// The Create branch sheet's fields and what is going on.
@@ -231,6 +235,8 @@ pub struct BranchDialogs {
     delete_tag: Option<crate::delete_tag_dialog::DeleteTagState>,
     stash: Option<crate::stash_dialog::StashDialogState>,
     merge: Option<crate::merge_dialog::MergeState>,
+    cherry_pick: Option<crate::cherry_pick_dialog::PickState>,
+    revert: Option<crate::cherry_pick_dialog::RevertState>,
 }
 
 impl BranchDialogs {
@@ -242,6 +248,12 @@ impl BranchDialogs {
             }
             Request::Merge { branch } => {
                 self.merge = Some(crate::merge_dialog::MergeState::new(branch));
+            }
+            Request::CherryPick { revision } => {
+                self.cherry_pick = Some(crate::cherry_pick_dialog::PickState::new(revision));
+            }
+            Request::Revert { revision } => {
+                self.revert = Some(crate::cherry_pick_dialog::RevertState::new(revision));
             }
             Request::CreateTag { revision } => {
                 self.tag = Some(crate::tag_dialog::TagState::new(revision));
@@ -287,6 +299,8 @@ impl BranchDialogs {
             || self.delete_tag.is_some()
             || self.stash.is_some()
             || self.merge.is_some()
+            || self.cherry_pick.is_some()
+            || self.revert.is_some()
     }
 }
 
@@ -302,6 +316,8 @@ pub fn show(
 ) {
     crate::checkout_dialog::show(ctx, view, session, &mut state.checkout, out);
     crate::merge_dialog::show(ctx, view, session, &mut state.merge, out);
+    crate::cherry_pick_dialog::show_pick(ctx, view, session, &mut state.cherry_pick, sheet, out);
+    crate::cherry_pick_dialog::show_revert(ctx, view, session, &mut state.revert, sheet, out);
     crate::tag_dialog::show(ctx, view, session, &mut state.tag, sheet, out);
     crate::delete_tag_dialog::show(ctx, view, session, &mut state.delete_tag, sheet, out);
     crate::rename_dialog::show(ctx, view, session, &mut state.rename, out);
@@ -635,6 +651,7 @@ mod tests {
 
     fn summary(subject: &str, branches: &[&str], tags: &[&str]) -> CommitSummary {
         CommitSummary {
+            parents: Vec::new(),
             subject: subject.to_owned(),
             branches: branches.iter().map(|s| (*s).to_owned()).collect(),
             tags: tags.iter().map(|s| (*s).to_owned()).collect(),

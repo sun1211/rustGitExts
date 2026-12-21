@@ -6,8 +6,8 @@
 //! commit are hidden when several are selected (the Delete tag rows stay, as in the original); a separator is dropped when no row follows it.
 //!
 //! Left out because what they open is not built yet (`parity/STATUS.md`): the bisect rows, "Copy to clipboard" (its submenu),
-//! "Reset current branch to here…", "Reset another branch to here…", "Checkout this commit…", "Revert…", "Cherry
-//! pick…", "Archive…", "Advanced", "Compare", "Navigate", "Select in left panel", "View", and the menu of the uncommitted rows.
+//! "Reset current branch to here…", "Reset another branch to here…", "Checkout this commit…",
+//! "Archive…", "Advanced", "Compare", "Navigate", "Select in left panel", "View", and the menu of the uncommitted rows.
 
 use gx_ui_kit::widgets::popover_menu::{Entry, Lead, Row};
 
@@ -41,6 +41,10 @@ pub enum Pick {
     CreateTag,
     /// The Delete tag sheet with this tag typed.
     DeleteTag(String),
+    /// The Revert commit sheet for the clicked commit.
+    Revert,
+    /// The Cherry pick sheet with the clicked commit typed.
+    CherryPick,
 }
 
 /// The menu: its rows, and for each row's id what it does.
@@ -57,8 +61,8 @@ pub fn build(target: &Target) -> Menu {
         .iter()
         .filter(|b| Some(b.as_str()) != target.current.as_deref())
         .collect();
-    // 1. Three groups, as the original's separators split them; a group with no row leaves no separator.
-    let mut groups: Vec<Vec<(Entry, Pick)>> = vec![Vec::new(), Vec::new(), Vec::new()];
+    // 1. Four groups, as the original's separators split them; a group with no row leaves no separator.
+    let mut groups: Vec<Vec<(Entry, Pick)>> = vec![Vec::new(), Vec::new(), Vec::new(), Vec::new()];
     for branch in &others {
         groups[0].push((
             row(
@@ -146,6 +150,21 @@ pub fn build(target: &Target) -> Menu {
             Pick::DeleteTag(tag.clone()),
         ));
     }
+    // The revision group (`s-revision`): Revert is for one commit, Cherry pick for any selection.
+    if target.single {
+        groups[3].push((
+            row("revert", "Revert this commit…", Lead::Icon("revert-commit")),
+            Pick::Revert,
+        ));
+    }
+    groups[3].push((
+        row(
+            "cherry-pick",
+            "Cherry pick this commit…",
+            Lead::Icon("cherry-pick"),
+        ),
+        Pick::CherryPick,
+    ));
     // 2. The groups, a rule between two that have rows.
     let mut menu = Menu::default();
     for group in groups.into_iter().filter(|g| !g.is_empty()) {
@@ -229,6 +248,9 @@ mod tests {
                 "-",
                 "Create new tag here…",
                 "Delete tag v1…",
+                "-",
+                "Revert this commit…",
+                "Cherry pick this commit…",
             ]
         );
     }
@@ -249,7 +271,10 @@ mod tests {
                 "-",
                 "Create new branch here…",
                 "-",
-                "Create new tag here…"
+                "Create new tag here…",
+                "-",
+                "Revert this commit…",
+                "Cherry pick this commit…",
             ]
         );
     }
@@ -314,8 +339,37 @@ mod tests {
                 "Delete branch side…",
                 "-",
                 "Delete tag v1…",
+                "-",
+                "Cherry pick this commit…",
             ]
         );
+    }
+
+    /// `revert` is `hidden: !isSingle`, `cherry-pick` has no `hidden`; each opens its own sheet.
+    #[test]
+    fn revert_is_for_one_commit_and_cherry_pick_for_any() {
+        let pick_of = |target: &Target, id: &str| {
+            build(target)
+                .picks
+                .into_iter()
+                .find(|(row, _)| row == id)
+                .map(|(_, pick)| pick)
+        };
+        assert_eq!(pick_of(&target(), "revert"), Some(Pick::Revert));
+        assert_eq!(pick_of(&target(), "cherry-pick"), Some(Pick::CherryPick));
+        let several = Target {
+            single: false,
+            ..target()
+        };
+        assert_eq!(pick_of(&several, "revert"), None);
+        assert_eq!(pick_of(&several, "cherry-pick"), Some(Pick::CherryPick));
+        // Neither depends on a branch being checked out.
+        let detached = Target {
+            current: None,
+            ..target()
+        };
+        assert_eq!(pick_of(&detached, "revert"), Some(Pick::Revert));
+        assert_eq!(pick_of(&detached, "cherry-pick"), Some(Pick::CherryPick));
     }
 
     /// A branch called `tag-v1` and a tag called `v1` get the same row id in the original (`delete-tag-v1`); a press on "Delete tag v1…"

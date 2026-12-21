@@ -205,6 +205,44 @@ pub fn clone_process(known: u64, completed: u64, last: Option<&CloneResult>) -> 
     }
 }
 
+/// What a quiet sheet does with the state of its operation.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum QuietStep {
+    /// Nothing is drawn: the operation still runs.
+    Hidden,
+    /// The operation ended without a failure: the sheet is forgotten and nothing was shown.
+    Dismiss,
+    /// Draw the sheet.
+    Show,
+}
+
+/// A quiet operation (`ui.operations.run` without `showOutput`) shows nothing while it runs and when it succeeds; only a failure opens
+/// the process window with the output (`reportFailure`), and a stopped one only says so in a toast (not built, so nothing is shown).
+pub fn quiet_step(quiet: bool, process: &ProcessState) -> QuietStep {
+    // 1. A sheet that is not quiet always shows.
+    if !quiet {
+        return QuietStep::Show;
+    }
+    match process {
+        // 2. Still running: nothing yet.
+        ProcessState::Running(_) => QuietStep::Hidden,
+        // 3. Ended: a failure shows its output; success and a stop leave nothing to say.
+        ProcessState::Done(done) => match done.outcome {
+            Outcome::Failed | Outcome::Blocked => QuietStep::Show,
+            Outcome::Succeeded | Outcome::Cancelled => QuietStep::Dismiss,
+        },
+    }
+}
+
+/// How long a quiet sheet waits for its operation to show up in the queue before it gives up: a command that core refused starts no
+/// operation, and a sheet nobody can see must not wait for it for ever (the same 5 s as the Refresh's wait).
+pub const QUIET_WAIT: f64 = 5.0;
+
+/// Whether a quiet sheet stops waiting: no operation of its own was ever seen and `waited` seconds have passed.
+pub fn gave_up(seen_operation: bool, waited: f64) -> bool {
+    !seen_operation && waited >= QUIET_WAIT
+}
+
 /// UI state of the process sheet.
 #[derive(Clone, Debug)]
 pub struct SheetState {
@@ -231,6 +269,10 @@ struct Open {
     above_dialogs: bool,
     /// How many clones had ended when a clone's sheet opened (0 for the sheets of a repository's operations).
     clones_ended: u64,
+    /// Nothing shows unless the operation fails ([`quiet_step`]).
+    quiet: bool,
+    /// The time of the first frame that looked for the operation (set by [`show`]), for [`gave_up`].
+    looked_since: Option<f64>,
 }
 
 impl SheetState {
@@ -242,12 +284,17 @@ impl SheetState {
 
 /// Opens the sheet for the operation `label` that a press is about to start: every operation that exists now is not its own.
 pub fn begin(state: &mut SheetState, view: &ReadView<'_>, session: SessionId, label: &str) {
-    begin_with(state, view, session, label, false);
+    begin_with(state, view, session, label, false, false);
+}
+
+/// [`begin`] for an operation that shows nothing unless it fails (Cherry pick and Revert: `ui.operations.run` without `showOutput`).
+pub fn begin_quiet(state: &mut SheetState, view: &ReadView<'_>, session: SessionId, label: &str) {
+    begin_with(state, view, session, label, false, true);
 }
 
 /// [`begin`] for an operation started from a dialog that stays open: the sheet dims and blocks that dialog too.
 pub fn begin_above_dialogs(state: &mut SheetState, view: &ReadView<'_>, session: SessionId, label: &str) {
-    begin_with(state, view, session, label, true);
+    begin_with(state, view, session, label, true, false);
 }
 
 fn begin_with(
@@ -256,6 +303,7 @@ fn begin_with(
     session: SessionId,
     label: &str,
     above_dialogs: bool,
+    quiet: bool,
 ) {
     let known = view
         .session::<OperationsState>(session)
@@ -272,6 +320,8 @@ fn begin_with(
         known,
         above_dialogs,
         clones_ended: 0,
+        quiet,
+        looked_since: None,
     });
 }
 
@@ -282,6 +332,8 @@ pub fn begin_clone(state: &mut SheetState, view: &ReadView<'_>, label: &str) {
         known: BTreeSet::new(),
         above_dialogs: false,
         clones_ended: view.slice::<CloneState>().map_or(0, CloneState::completed),
+        quiet: false,
+        looked_since: None,
     });
 }
 
@@ -314,6 +366,29 @@ pub fn show(
         },
     );
     let process = follow(&open.known, &running, &finished);
+    // A quiet sheet stays out of sight until the operation fails, and is forgotten when it ends well.
+    match quiet_step(open.quiet, &process) {
+        QuietStep::Hidden => {
+            // 1. Nothing of its own in the queue for a while: the command was refused, there is nothing to wait for.
+            let now = ctx.input(|i| i.time);
+            let since = match state.open.as_mut() {
+                Some(sheet) => *sheet.looked_since.get_or_insert(now),
+                None => now,
+            };
+            let seen = running.iter().any(|r| !open.known.contains(&r.id));
+            if gave_up(seen, now - since) {
+                state.open = None;
+                return;
+            }
+            ctx.request_repaint_after(std::time::Duration::from_millis(100));
+            return;
+        }
+        QuietStep::Dismiss => {
+            state.open = None;
+            return;
+        }
+        QuietStep::Show => {}
+    }
     // The Stop button cancels the repository's operation.
     let stop = Intent::Run {
         id: "operations.cancel".to_owned(),
@@ -476,6 +551,34 @@ mod tests {
             stdout: stdout.to_owned(),
             stderr: stderr.to_owned(),
         }
+    }
+
+    /// Spec (`runOperation` / `reportFailure` in `app-context.tsx`): without `showOutput` nothing shows while the operation runs or when it
+    /// succeeded or was stopped; a failure (or a refused start) shows the process window; a sheet that is not quiet always shows.
+    #[test]
+    fn a_quiet_sheet_opens_only_for_a_failure() {
+        let ended = |outcome| ProcessState::Done(finished("1", outcome, 1, "", "boom"));
+        assert_eq!(quiet_step(true, &ProcessState::Running(None)), QuietStep::Hidden);
+        assert_eq!(quiet_step(true, &ended(Outcome::Succeeded)), QuietStep::Dismiss);
+        assert_eq!(quiet_step(true, &ended(Outcome::Cancelled)), QuietStep::Dismiss);
+        assert_eq!(quiet_step(true, &ended(Outcome::Failed)), QuietStep::Show);
+        assert_eq!(quiet_step(true, &ended(Outcome::Blocked)), QuietStep::Show);
+        for state in [
+            ProcessState::Running(None),
+            ended(Outcome::Succeeded),
+            ended(Outcome::Failed),
+        ] {
+            assert_eq!(quiet_step(false, &state), QuietStep::Show);
+        }
+    }
+
+    /// A quiet sheet that never sees an operation of its own gives up after 5 s; one that sees it keeps waiting however long it runs.
+    #[test]
+    fn a_quiet_sheet_gives_up_only_when_no_operation_ever_showed_up() {
+        assert!(!gave_up(false, 4.9));
+        assert!(gave_up(false, 5.0));
+        assert!(gave_up(false, 60.0));
+        assert!(!gave_up(true, 60.0));
     }
 
     /// The rows `log_rows` makes for `log` in a well of `width` px, with the real fonts.

@@ -7,8 +7,8 @@
 //!   original, so they are one test with a labelled section per case;
 //! * case 8 (stash from the toolbar, then pop) and case 12 (open, close with a question, reopen) are one test each.
 //!
-//! Cases 6, 7, 9, 10 and 11 of the original (conflicts, rebase, reset, revert, cherry-pick) belong to P7-01 / P7-02 and are not ported
-//! here. Where the Rust window has another way to the same command than the original's menu bar (there is no menu-bar host), the
+//! Case 11 (revert, cherry-pick) is ported (P7-01a). Cases 6, 7, 9 and 10 of the original (conflicts, rebase, interactive rebase, reset) belong
+//! to P7-01 / P7-02 and are not ported here. Where the Rust window has another way to the same command than the original's menu bar (there is no menu-bar host), the
 //! section says which control it uses: toolbar Refresh for F5, the left panel's rows for the Commands menu.
 #![cfg(feature = "e2e")]
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
@@ -563,6 +563,77 @@ fn flow_08_stash_work_in_progress_and_pop_it_back() {
 
 /// Case 12 of the original: a repository is opened from the folder picker, its tab closes to the Dashboard after a question, and the
 /// Dashboard's recent list opens it again on the same history. Cancel on the question keeps the repository open.
+/// Case 11 of the original ("reverts a commit from the grid and cherry-picks another onto a new branch"): one file per commit; the last
+/// commit is reverted from the grid's menu, a branch is made two commits back, and the reverted commit is cherry-picked onto it through
+/// the Cherry pick sheet. The original opens that sheet from the menu bar (`Commands › Cherry pick`); there is no menu-bar host, so it
+/// is opened from the grid's menu on a row and the revision is retyped.
+#[test]
+fn flow_11_revert_from_the_grid_then_cherry_pick_onto_a_new_branch() {
+    let data = temp_dir("flow-revert-data").unwrap();
+    let repo = TempRepo::in_folder("gitext-e2e-flow-history").unwrap();
+    let env = repo.env();
+    repo.commit_file("f1.txt", "1\n", "Commit one").unwrap();
+    repo.commit_file("f2.txt", "2\n", "Commit two").unwrap();
+    repo.commit_file("f3.txt", "3\n", "Commit three").unwrap();
+    let at = |args: &[&str]| git_in(repo.path(), &env, args);
+    let three = at(&["rev-parse", "HEAD"]);
+    let mut app = launch(&data, env.clone());
+    open_repository(&mut app, repo.path());
+    let ok_is_on = |n: &[Node]| n.iter().any(|x| x.id == "dialog-ok" && x.enabled);
+    // 1. Revert "Commit three" from the grid's menu and press OK: the latest commit is the revert and f3.txt is gone.
+    app.wait_for("the grid shows Commit three", |n| {
+        n.iter()
+            .any(|x| x.id == "row-commit" && x.label.as_deref() == Some("Commit three"))
+    })
+    .unwrap();
+    app.right_click_id_with_label("row-commit", "Commit three")
+        .unwrap();
+    app.wait_for_id("grid-menu").unwrap();
+    app.click_id("grid-menu-revert").unwrap();
+    app.wait_for_id("revert-dialog").unwrap();
+    app.wait_for("the card of the commit", ok_is_on).unwrap();
+    app.click_id("dialog-ok").unwrap();
+    app.wait_for("the sheet closed", |n| absent(n, "revert-dialog"))
+        .unwrap();
+    wait_for_git(repo.path(), &env, &["log", "-1", "--format=%s"], |s| {
+        s.contains("Revert")
+    });
+    assert!(
+        !at(&["ls-files"]).contains("f3.txt"),
+        "case 11: the revert removed f3.txt"
+    );
+    // 2. A branch two commits back (outside, as the original does), then the grid is refreshed.
+    at(&["checkout", "-q", "-b", "pick-target", "HEAD~2"]);
+    refresh(&mut app);
+    // 3. Cherry pick "Commit three" by its id onto it.
+    app.wait_for("the grid shows Commit one", |n| {
+        n.iter()
+            .any(|x| x.id == "row-commit" && x.label.as_deref() == Some("Commit one"))
+    })
+    .unwrap();
+    app.right_click_id_with_label("row-commit", "Commit one").unwrap();
+    app.wait_for_id("grid-menu").unwrap();
+    app.click_id("grid-menu-cherry-pick").unwrap();
+    app.wait_for_id("cherry-pick-dialog").unwrap();
+    retype(&mut app, "cherry-pick-revision", &three);
+    app.wait_for("the card of Commit three", |n| {
+        ok_is_on(n) && !absent(n, "commit-summary-meta")
+    })
+    .unwrap();
+    app.click_id("dialog-ok").unwrap();
+    app.wait_for("the sheet closed", |n| absent(n, "cherry-pick-dialog"))
+        .unwrap();
+    wait_for_git(repo.path(), &env, &["log", "-1", "--format=%s"], |s| {
+        s == "Commit three"
+    });
+    assert_eq!(
+        at(&["rev-parse", "--abbrev-ref", "HEAD"]),
+        "pick-target",
+        "case 11: the pick landed on the new branch"
+    );
+    assert!(app.quit().unwrap());
+}
+
 #[test]
 fn flow_12_open_close_with_a_question_and_reopen_from_the_recent_list() {
     let data = temp_dir("flow-reopen-data").unwrap();
