@@ -527,6 +527,7 @@ and `GITEXT_CONTROL_TOKEN` are set.
 | `ui.inspect` | AccessKit tree of every viewport: role, label, **id = `$SRC` `data-testid`**, bounds, enabled, value, plus the frame number and a settled flag |
 | `ui.clickId`, `ui.rightClickId`, `ui.dblClickId`, `ui.drag`, `ui.key`, `ui.text`, `ui.wheel` | inject input |
 | `ui.screenshot`, `ui.resize`, `ui.windows`, `ui.focus` | viewports |
+| `ui.window` (read), `ui.setWindow` | the window's frame and content rectangles; move and size it (session restore, P5-06d) |
 | `platform.fake.*` | answer folder/file pickers, set the clock, trigger a watcher event, read launcher calls |
 | `app.metrics`, `app.quit` | frames, repaints, git processes, RSS; quit |
 

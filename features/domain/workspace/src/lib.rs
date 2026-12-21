@@ -189,23 +189,34 @@ struct PathParams {
     path: String,
 }
 
+/// What `workspace.open` takes: the folder, and whether a refusal stays unsaid.
+#[derive(Debug, Deserialize)]
+struct OpenParams {
+    path: String,
+    /// Coming back to the last repository at start-up tries the open and, when it fails, shows the Dashboard instead without telling
+    /// anyone (`index.ts`); every other open that is refused is told.
+    #[serde(default)]
+    quiet: bool,
+}
+
 /// `workspace.open`: opens `path` (or focuses its session) and makes it current.
 struct Open;
 
 impl Command for Open {
     const ID: &'static str = "workspace.open";
-    type Params = PathParams;
+    type Params = OpenParams;
     type Output = ();
     fn metadata() -> CommandMeta {
         CommandMeta::basic("workspace.open")
     }
-    fn run(ctx: &mut Ctx<'_>, p: PathParams) -> Result<(), CommandError> {
+    fn run(ctx: &mut Ctx<'_>, p: OpenParams) -> Result<(), CommandError> {
         // 1. Already open: focus it, no job (`$SRC` returned the existing session).
         if let Some(id) = find_session(&ctx.view(), &p.path) {
             return change_current(ctx, Some(id));
         }
         // 2. Otherwise check the folder in a job (it may be a slow network folder) and report in `workspace.opened`.
         let path = p.path;
+        let quiet = p.quiet;
         ctx.spawn(JobSpec {
             pool: Pool::Io,
             // Several opens may run at once (two tabs): no replace-the-previous key.
@@ -214,7 +225,7 @@ impl Command for Open {
             run: Box::new(move |env| {
                 let error = check_repository(Arc::clone(env.git), &path, env.cancel);
                 CommandRequest::new(Opened::ID, Origin::Job)
-                    .with_params(json!({ "path": path, "error": error }))
+                    .with_params(json!({ "path": path, "error": error, "quiet": quiet }))
             }),
         });
         Ok(())
@@ -248,6 +259,9 @@ fn check_repository(
 struct OpenedParams {
     path: String,
     error: Option<String>,
+    /// The open asked for no word about a refusal.
+    #[serde(default)]
+    quiet: bool,
 }
 
 /// `workspace.opened`: the open job's answer (only a job sends it).
@@ -264,7 +278,11 @@ impl Command for Opened {
         }
     }
     fn run(ctx: &mut Ctx<'_>, p: OpenedParams) -> Result<(), CommandError> {
-        // 1. Refused: keep the reason for the UI, change nothing else.
+        // 1. Refused and asked to stay quiet: nothing is kept, counted or announced.
+        if p.error.is_some() && p.quiet {
+            return Ok(());
+        }
+        // 2. Refused: keep the reason for the UI, change nothing else.
         if let Some(key) = p.error {
             let state = ctx.slice_mut::<WorkspaceState>()?;
             state.failures += 1;
@@ -276,11 +294,11 @@ impl Command for Opened {
             return Ok(());
         }
         ctx.slice_mut::<WorkspaceState>()?.last_error = None;
-        // 2. Opened by another request while the job ran: focus that session instead of making a second one.
+        // 3. Opened by another request while the job ran: focus that session instead of making a second one.
         if let Some(id) = find_session(&ctx.view(), &p.path) {
             return change_current(ctx, Some(id));
         }
-        // 3. A new session that knows its folder; `create_session` focuses it, `change_current` tells the parking.
+        // 4. A new session that knows its folder; `create_session` focuses it, `change_current` tells the parking.
         let id = ctx.create_session();
         ctx.session_mut::<RepoSessionInfo>(id)?.working_dir = p.path.clone();
         ctx.emit(REPO_OPENED_EVENT, Some(id), json!({ "path": p.path }));

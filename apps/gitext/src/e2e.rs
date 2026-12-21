@@ -18,7 +18,13 @@ use serde_json::{json, Value};
 const CALL_TIMEOUT: Duration = Duration::from_secs(60);
 
 /// Calls that only read state: they neither change the UI nor restart the settling countdown.
-const READ_ONLY_METHODS: [&str; 4] = ["ui.inspect", "app.metrics", "state.inspect", "engine.commands"];
+const READ_ONLY_METHODS: [&str; 5] = [
+    "ui.inspect",
+    "ui.window",
+    "app.metrics",
+    "state.inspect",
+    "engine.commands",
+];
 
 type Reply = Sender<Result<Value, String>>;
 
@@ -344,6 +350,28 @@ impl Pump {
             // A window that loses the focus and gets it back (a test cannot make the OS do that): the frames report it.
             "ui.focus" => {
                 self.focused = params.get("focused").and_then(Value::as_bool).unwrap_or(true);
+                Ok(json!(true))
+            }
+            // The window's rectangles as the window system reports them (points): the frame and the content.
+            "ui.window" => {
+                let info = ctx.input(|i| i.viewport().clone());
+                let rect = |r: Option<egui::Rect>| r.map(|r| [r.min.x, r.min.y, r.width(), r.height()]);
+                Ok(json!({
+                    "outer": rect(info.outer_rect),
+                    "inner": rect(info.inner_rect),
+                    "maximized": info.maximized,
+                    "fullscreen": info.fullscreen,
+                }))
+            }
+            // Moves the window (its outer corner) and/or gives its content a size, like a person dragging it.
+            "ui.setWindow" => {
+                let number = |name: &str| params.get(name).and_then(Value::as_f64).map(|v| v as f32);
+                if let (Some(x), Some(y)) = (number("x"), number("y")) {
+                    ctx.send_viewport_cmd(egui::ViewportCommand::OuterPosition(egui::pos2(x, y)));
+                }
+                if let (Some(w), Some(h)) = (number("width"), number("height")) {
+                    ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(egui::vec2(w, h)));
+                }
                 Ok(json!(true))
             }
             "ui.resize" => {

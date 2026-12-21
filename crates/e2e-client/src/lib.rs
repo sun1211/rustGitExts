@@ -31,6 +31,17 @@ pub struct LaunchOptions {
     pub data_dir: Option<PathBuf>,
 }
 
+/// The window as reported by `ui.window`.
+#[derive(Clone, Debug, PartialEq)]
+pub struct WindowInfo {
+    /// The frame: `[left, top, width, height]`.
+    pub outer: [f64; 4],
+    /// The content: `[left, top, width, height]`.
+    pub inner: [f64; 4],
+    pub maximized: bool,
+    pub fullscreen: bool,
+}
+
 /// One widget as reported by `ui.inspect`.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Node {
@@ -164,6 +175,35 @@ impl App {
     /// `callBridge` of `$SRC`: runs one engine command with origin Control.
     pub fn engine_execute(&mut self, id: &str, params: Value) -> Result<Value, String> {
         self.call("engine.execute", json!({ "id": id, "params": params }))
+    }
+
+    /// The window's frame and content rectangles (`[left, top, width, height]`, points) and its maximized / full-screen flags.
+    pub fn window(&mut self) -> Result<WindowInfo, String> {
+        let r = self.call("ui.window", json!({}))?;
+        let rect = |v: &Value| -> Option<[f64; 4]> {
+            let a = v.as_array()?;
+            Some([
+                a.first()?.as_f64()?,
+                a.get(1)?.as_f64()?,
+                a.get(2)?.as_f64()?,
+                a.get(3)?.as_f64()?,
+            ])
+        };
+        Ok(WindowInfo {
+            outer: rect(&r["outer"]).ok_or("no outer rect")?,
+            inner: rect(&r["inner"]).ok_or("no inner rect")?,
+            maximized: r["maximized"] == json!(true),
+            fullscreen: r["fullscreen"] == json!(true),
+        })
+    }
+
+    /// Moves the window's outer corner to `(x, y)` and gives its content `width` x `height`, like a person dragging it.
+    pub fn set_window(&mut self, x: f64, y: f64, width: f64, height: f64) -> Result<(), String> {
+        self.call(
+            "ui.setWindow",
+            json!({ "x": x, "y": y, "width": width, "height": height }),
+        )?;
+        Ok(())
     }
 
     /// The widgets of the last frame, with the frame number and the settled flag.

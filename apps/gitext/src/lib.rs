@@ -8,3 +8,4 @@ pub mod compose;
 pub mod e2e;
 
 pub mod intents;
+pub mod session;

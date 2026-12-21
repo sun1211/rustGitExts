@@ -318,6 +318,57 @@ fn every_refused_open_is_counted() {
     assert_eq!(state(&k).open_failures(), 2, "an open that worked is not one");
 }
 
+/// Coming back to the last repository (`index.ts`: the open is tried, and when it fails the app starts on the Dashboard instead): a
+/// quiet open that is refused tells nobody, whether the folder is gone or no longer a repository.
+#[test]
+fn a_quiet_open_that_is_refused_is_neither_counted_nor_told() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut k = kernel();
+    // 1. A folder that is not a repository.
+    k.run(
+        "workspace.open",
+        json!({ "path": text(dir.path()), "quiet": true }),
+    )
+    .unwrap();
+    // 2. A folder that is gone.
+    k.run(
+        "workspace.open",
+        json!({ "path": text(&dir.path().join("gone")), "quiet": true }),
+    )
+    .unwrap();
+    assert_eq!(state(&k).open_failures(), 0, "no refusal is counted");
+    assert!(state(&k).last_error().is_none(), "no reason is kept for a screen");
+    assert!(events(&k, "Workspace.OpenFailed").is_empty());
+    assert!(k.kernel.view().sessions().is_empty(), "nothing opened");
+}
+
+/// A quiet open of a repository is an open like any other: its session is current and the folder is announced.
+#[test]
+fn a_quiet_open_that_works_opens_like_any_other() {
+    let a = repo();
+    let mut k = kernel();
+    k.run("workspace.open", json!({ "path": text(a.path()), "quiet": true }))
+        .unwrap();
+    assert_eq!(open_paths(&k), [text(a.path())]);
+    assert!(k.kernel.view().active_session().is_some(), "it is current");
+    assert_eq!(events(&k, "Workspace.RepoOpened").len(), 1);
+}
+
+/// The quiet flag is only for the restore: an ordinary open that is refused is still told, also after a quiet one was not.
+#[test]
+fn an_ordinary_open_is_still_told_after_a_quiet_one_was_not() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut k = kernel();
+    k.run(
+        "workspace.open",
+        json!({ "path": text(dir.path()), "quiet": true }),
+    )
+    .unwrap();
+    open(&mut k, dir.path());
+    assert_eq!(state(&k).open_failures(), 1);
+    assert_eq!(state(&k).last_error().unwrap().key, "workspace.notARepository");
+}
+
 #[test]
 fn a_successful_open_clears_the_last_error() {
     let dir = tempfile::tempdir().unwrap();

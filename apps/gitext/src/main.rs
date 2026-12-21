@@ -16,6 +16,11 @@ struct GitExtApp {
     /// The question git asks while an operation waits for a password; also the window's, whatever screen shows.
     credential: gx_screens::credential_dialog::CredentialState,
     exit_after_first_frame: bool,
+    /// Where the window's place is kept (`window-state.json`), and when it is written.
+    paths: gx_platform::paths::Paths,
+    bounds: gitext::session::BoundsSaver,
+    /// The place the window had the last time it was neither maximized nor full screen.
+    normal: Option<gx_desktop_model::window_chrome::SavedWindowState>,
     /// The native layout (the default); `GITEXT_INTERFACE_STYLE=classic` keeps the menu strip and flat toolbar.
     native: bool,
     /// The control channel exists only in e2e builds.
@@ -23,7 +28,44 @@ struct GitExtApp {
     control: Option<(gx_control::ControlServer, gitext::e2e::Pump)>,
 }
 
+impl GitExtApp {
+    /// Remembers where the window is (`window-state.ts`): the place is written once it stopped changing for 400 ms.
+    fn remember_window(&mut self, ctx: &eframe::egui::Context) {
+        // 1. What the window system says about the window now.
+        let (place, maximized, full_screen) = ctx.input(|i| {
+            let info = i.viewport();
+            (
+                gitext::session::place_of(info),
+                info.maximized.unwrap_or(false),
+                info.fullscreen.unwrap_or(false),
+            )
+        });
+        let Some(current) = gitext::session::observed(place, maximized, full_screen, self.normal) else {
+            return;
+        };
+        // 2. A window that is neither maximized nor full screen is the place to come back to after leaving those.
+        if !current.is_maximized && !current.is_full_screen {
+            self.normal = Some(current);
+        }
+        // 3. Write when it is time, and wake up for the write when a change is waiting for it.
+        let now = std::time::Instant::now();
+        if let Some(write) = self.bounds.frame(now, current) {
+            gitext::session::write_window_state(&self.paths, &write);
+        }
+        if let Some(wait) = self.bounds.wake_in(now) {
+            ctx.request_repaint_after(wait);
+        }
+    }
+}
+
 impl eframe::App for GitExtApp {
+    /// The window closes: a change that was still waiting for its 400 ms is written now.
+    fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
+        if let Some(write) = self.bounds.closing() {
+            gitext::session::write_window_state(&self.paths, &write);
+        }
+    }
+
     /// Input injected by the control channel joins the real input of the next frame.
     #[cfg(feature = "e2e")]
     fn raw_input_hook(&mut self, _ctx: &eframe::egui::Context, raw_input: &mut eframe::egui::RawInput) {
@@ -153,7 +195,9 @@ impl eframe::App for GitExtApp {
         if let Some((_, pump)) = self.control.as_mut() {
             pump.pump(ctx, &mut self.shell);
         }
-        // 6. A smoke run closes after the first frame.
+        // 6. The window's place is remembered for the next start.
+        self.remember_window(ctx);
+        // 7. A smoke run closes after the first frame.
         if self.exit_after_first_frame {
             ctx.send_viewport_cmd(eframe::egui::ViewportCommand::Close);
         }
@@ -173,16 +217,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             std::process::exit(1);
         }
         // 2. The app.
-        Mode::App { smoke_exit, .. } => {
+        Mode::App { smoke_exit, cli, .. } => {
             let composed =
                 compose(&ComposeOptions::from_env(&env)).map_err(|e| format!("cannot start: {e:?}"))?;
+            // 1. The window opens where and as large as it was (`window-state.json`).
+            let stored = gitext::session::stored(&composed.paths);
             let options = eframe::NativeOptions {
-                viewport: eframe::egui::ViewportBuilder::default()
-                    .with_title("GitExt")
-                    .with_inner_size([1280.0, 800.0])
-                    .with_min_inner_size([900.0, 560.0]),
+                viewport: gitext::session::viewport(stored),
                 ..Default::default()
             };
+            let invoked_with_path = cli.path.is_some();
             eframe::run_native(
                 "GitExt",
                 options,
@@ -196,8 +240,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     let control = gitext::e2e::start_from_env(&cc.egui_ctx, &env);
                     #[cfg(not(feature = "e2e"))]
                     let _ = cc;
+                    // 2. "Open last working directory on startup": the newest repository opens before the first frame, quietly.
+                    let mut kernel = composed.kernel;
+                    if let Some(open) = gitext::session::restore_intent(&kernel.view(), invoked_with_path) {
+                        gitext::intents::apply_intents(&mut kernel, vec![open], &mut || None);
+                    }
                     Ok(Box::new(GitExtApp {
-                        shell: ShellApp::new(composed.kernel),
+                        shell: ShellApp::new(kernel),
+                        bounds: gitext::session::BoundsSaver::new(stored),
+                        normal: stored,
+                        paths: composed.paths,
                         dashboard: Default::default(),
                         browse: Default::default(),
                         alert: Default::default(),

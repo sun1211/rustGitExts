@@ -25,6 +25,8 @@ gx-git-model = { path = "../../libs/git-model" }
 gx-feature-catalog = { path = "../../features/catalog" }
 gx-feature-command-log = { path = "../../features/core/command-log" }
 gx-feature-status = { path = "../../features/domain/status" }
+gx-feature-recent = { path = "../../features/core/recent" }
+gx-feature-settings = { path = "../../features/core/settings" }
 gx-feature-remote = { path = "../../features/domain/remote" }
 serde_json = "1"
 gx-screens = { path = "../../crates/screens" }
