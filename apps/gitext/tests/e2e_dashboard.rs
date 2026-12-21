@@ -36,6 +36,21 @@ struct Session {
     _home: TempRepo,
 }
 
+/// Runs `git <args>` in `dir` with the isolated environment.
+fn git(env: &[(String, String)], dir: &Path, args: &[&str]) {
+    let out = std::process::Command::new("git")
+        .args(args)
+        .current_dir(dir)
+        .envs(env.iter().map(|(k, v)| (k.as_str(), v.as_str())))
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "git {args:?} in {dir:?}: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+}
+
 /// A real repository (one commit) at `parent/<name>`.
 fn init_repo(env: &[(String, String)], parent: &Path, name: &str) -> PathBuf {
     let dir = parent.join(name);
@@ -65,6 +80,12 @@ fn init_repo(env: &[(String, String)], parent: &Path, name: &str) -> PathBuf {
 /// Starts the app and makes the history of `names` (the first is the most recent), leaving the Dashboard on screen. With no names the
 /// history is empty.
 fn launch(test: &str, names: &[&str]) -> Session {
+    launch_with(test, names, false)
+}
+
+/// [`launch`]; with `in_home` the repositories are made under the app's home folder (`<home>/projects/<name>`), so their paths are
+/// shown with a `~`. A name written `name@branch` is a repository on that branch.
+fn launch_with(test: &str, names: &[&str], in_home: bool) -> Session {
     let data = temp_dir(&format!("{test}-data")).unwrap();
     let home = TempRepo::in_folder(&format!("gitext-e2e-{test}-home")).unwrap();
     let reveal_log = data.join("reveals.log");
@@ -73,8 +94,25 @@ fn launch(test: &str, names: &[&str]) -> Session {
         "GITEXT_E2E_REVEAL_LOG".to_owned(),
         reveal_log.to_string_lossy().into_owned(),
     ));
-    let parent = temp_dir(&format!("{test}-repos")).unwrap();
-    let repos: Vec<PathBuf> = names.iter().map(|n| init_repo(&env, &parent, n)).collect();
+    let parent = if in_home {
+        let home_dir = env.iter().find(|(k, _)| k == "HOME").unwrap().1.clone();
+        let parent = PathBuf::from(home_dir).join("projects");
+        std::fs::create_dir_all(&parent).unwrap();
+        parent
+    } else {
+        temp_dir(&format!("{test}-repos")).unwrap()
+    };
+    let repos: Vec<PathBuf> = names
+        .iter()
+        .map(|n| {
+            let (name, branch) = n.split_once('@').map_or((*n, None), |(a, b)| (a, Some(b)));
+            let dir = init_repo(&env, &parent, name);
+            if let Some(branch) = branch {
+                git(&env, &dir, &["checkout", "-q", "-b", branch]);
+            }
+            dir
+        })
+        .collect();
     let mut app = launch_app(&LaunchOptions {
         binary: env!("CARGO_BIN_EXE_gitext").into(),
         env,
@@ -533,5 +571,144 @@ fn dash_12_a_repository_that_was_opened_and_closed_is_listed_as_recent() {
         listed[0].ends_with(&repo.path().file_name().unwrap().to_string_lossy().into_owned()),
         "{listed:?} for {:?}",
         repo.path()
+    );
+}
+
+/// Opens the row of `path` and closes its tab again (the tab's question answered yes): the Dashboard comes back on screen, which is
+/// when the core looks at the listed folders again.
+fn open_and_close(app: &mut App, path: &Path) {
+    app.click_id_with_label("dashboard-repo", &text(path)).unwrap();
+    app.wait_for_id("toolbar-commit").unwrap();
+    app.wait_idle().unwrap();
+    app.click_id("repo-tab-close").unwrap();
+    app.wait_for_id("confirm-dialog").unwrap();
+    app.click_id("dialog-ok").unwrap();
+    app.wait_for_id("dashboard").unwrap();
+    app.wait_idle().unwrap();
+}
+
+/// `native-dashboard.test.ts` "lists each repository as a row: its name over the path, branch and when it was opened": the caption is
+/// the path with the home folder as `~`, the branch the repository is on, and when it was opened (`renderRepoText`).
+#[test]
+fn dash_13_the_caption_has_the_path_with_a_tilde_the_branch_and_when() {
+    let mut s = launch_with("dash13", &["alpha-repo", "beta-repo@topic"], true);
+    let app = &mut s.app;
+    // The branches arrive from the core after the rows: wait for the second caption to hold one.
+    app.wait("the captions with their branches", |n| {
+        let captions = captions(n);
+        captions.len() == 2
+            && captions.iter().all(|c| c.contains(" · opened "))
+            && captions.iter().filter(|c| c.contains(" · topic · ")).count() == 1
+    });
+    let captions = captions(&app.inspect().unwrap().0);
+    assert_eq!(
+        captions,
+        [
+            "~/projects/alpha-repo · main · opened just now",
+            "~/projects/beta-repo · topic · opened just now"
+        ]
+    );
+}
+
+/// The caption of every row of the main list, top to bottom.
+fn captions(nodes: &[Node]) -> Vec<String> {
+    let mut found: Vec<&Node> = nodes
+        .iter()
+        .filter(|n| n.id == "dashboard-repo-caption" && n.rect[0] < RAIL_X)
+        .collect();
+    found.sort_by(|a, b| a.rect[1].total_cmp(&b.rect[1]));
+    found.iter().filter_map(|n| n.label.clone()).collect()
+}
+
+/// `native-dashboard.test.ts` "a repository whose folder is gone gets a warning row with Locate…, and stays listed" (the row's menu is
+/// the repository's own: Remove drops the stale entry).
+#[test]
+fn dash_14_a_folder_that_is_gone_gets_a_warning_row_with_locate() {
+    let mut s = launch("dash14", &["alpha-repo", "beta-repo", "gamma-repo"]);
+    let all: Vec<String> = s.repos.iter().map(|p| text(p)).collect();
+    let (alpha, beta) = (s.repos[0].clone(), s.repos[1].clone());
+    wait_list(&mut s.app, &all);
+    let app = &mut s.app;
+    // 1. Every folder is there: no warning row.
+    assert!(!app.has_id("dashboard-repo-missing").unwrap());
+    // 2. beta's folder is deleted; the next time the Dashboard comes on screen the core finds it missing.
+    std::fs::remove_dir_all(&beta).unwrap();
+    open_and_close(app, &alpha);
+    app.wait("the warning row", |n| {
+        n.iter().any(|x| x.id == "dashboard-repo-missing")
+    });
+    // 3. It is listed (as the warning row), the other two are rows as before, the warning row says why and offers Locate….
+    let missing = app.labels_of_all("dashboard-repo-missing").unwrap();
+    assert_eq!(missing, [text(&beta)]);
+    wait_list(app, &[all[0].clone(), all[2].clone()]);
+    let caption: Vec<String> = app
+        .labels_of_all("dashboard-repo-caption")
+        .unwrap()
+        .into_iter()
+        .filter(|c| c.ends_with("folder not found"))
+        .collect();
+    assert_eq!(caption, [format!("{} · folder not found", text(&beta))]);
+    assert_eq!(app.labels_of_all("dashboard-locate").unwrap(), ["Locate…"]);
+    // 4. Its context menu is the repository's: Remove drops the stale entry.
+    app.right_click_id_with_label("dashboard-repo-missing", &text(&beta))
+        .unwrap();
+    app.wait_for_id("dashboard-menu").unwrap();
+    app.click_id("dashboard-menu-remove").unwrap();
+    app.wait("the warning row to go", |n| {
+        !n.iter().any(|x| x.id == "dashboard-repo-missing")
+    });
+    assert!(!app.has_id("dashboard-locate").unwrap());
+}
+
+/// `dashboard.tsx` `locate`: "Locate…" asks for the folder the repository lives in now; the stale entry is replaced by it and it opens.
+#[test]
+fn dash_15_locate_replaces_the_stale_entry_with_the_folder_picked_and_opens_it() {
+    let mut s = launch("dash15", &["alpha-repo", "beta-repo"]);
+    let all: Vec<String> = s.repos.iter().map(|p| text(p)).collect();
+    let (alpha, beta) = (s.repos[0].clone(), s.repos[1].clone());
+    wait_list(&mut s.app, &all);
+    let app = &mut s.app;
+    // 1. beta moved: its old folder is gone, the repository is at a new place.
+    let moved = beta.with_file_name("beta-moved");
+    std::fs::rename(&beta, &moved).unwrap();
+    open_and_close(app, &alpha);
+    app.wait("the warning row", |n| {
+        n.iter().any(|x| x.id == "dashboard-repo-missing")
+    });
+    // 2. Locate… and the folder picker (answered by the e2e build) says where: it opens, and the stale entry is gone.
+    app.fake_pick_folder(&moved).unwrap();
+    app.click_id("dashboard-locate").unwrap();
+    app.wait_for_id("toolbar-commit").unwrap();
+    app.wait_idle().unwrap();
+    assert_eq!(app.label_of("repo-tab").unwrap().as_deref(), Some("beta-moved"));
+    // 3. Back on the Dashboard: the new place is listed, the old one is not.
+    app.click_id("repo-tab-close").unwrap();
+    app.wait_for_id("confirm-dialog").unwrap();
+    app.click_id("dialog-ok").unwrap();
+    app.wait_for_id("dashboard").unwrap();
+    wait_list(app, &[text(&moved), all[0].clone()]);
+    assert!(!app.has_id("dashboard-repo-missing").unwrap());
+}
+
+/// "Locate…" with the picker cancelled changes nothing: the warning row stays and the stale entry is kept.
+#[test]
+fn dash_16_a_cancelled_locate_changes_nothing() {
+    let mut s = launch("dash16", &["alpha-repo", "beta-repo"]);
+    let all: Vec<String> = s.repos.iter().map(|p| text(p)).collect();
+    let (alpha, beta) = (s.repos[0].clone(), s.repos[1].clone());
+    wait_list(&mut s.app, &all);
+    let app = &mut s.app;
+    std::fs::remove_dir_all(&beta).unwrap();
+    open_and_close(app, &alpha);
+    app.wait("the warning row", |n| {
+        n.iter().any(|x| x.id == "dashboard-repo-missing")
+    });
+    // No folder is queued for the picker: it is cancelled.
+    app.click_id("dashboard-locate").unwrap();
+    app.wait_idle().unwrap();
+    assert!(app.has_id("dashboard").unwrap(), "still on the Dashboard");
+    assert_eq!(
+        app.labels_of_all("dashboard-repo-missing").unwrap(),
+        [text(&beta)]
     );
 }

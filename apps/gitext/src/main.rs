@@ -134,11 +134,17 @@ impl eframe::App for GitExtApp {
         }
         // A folder a Browse button asked for goes into the dialog's box; a cancelled picker changes nothing.
         for answer in &applied {
-            if let gitext::intents::Applied::Browsed {
-                field,
-                path: Some(path),
-            } = answer
-            {
+            let gitext::intents::Applied::Browsed { field, path } = answer else {
+                continue;
+            };
+            // "Locate…" of the Dashboard: the stale entry goes, the folder picked opens (a cancelled picker forgets the question).
+            if *field == gx_screens::BrowseField::Locate {
+                let follow = gx_screens::dashboard::located(&mut self.dashboard, path.as_deref());
+                gitext::intents::apply_intents(&mut self.shell.kernel, follow, &mut || None);
+                ctx.request_repaint();
+                continue;
+            }
+            if let Some(path) = path {
                 gx_screens::clone_dialog::set_browsed(&mut self.dashboard.clone, *field, path);
                 ctx.request_repaint();
             }

@@ -223,6 +223,8 @@ pub struct MenuState {
     pub open: Option<OpenMenu>,
     /// The repository the Prompt for a new category's name is about.
     pub category_for: Option<String>,
+    /// The repository whose folder "Locate…" is looking for, while the folder picker is open.
+    pub locating: Option<String>,
 }
 
 impl MenuState {

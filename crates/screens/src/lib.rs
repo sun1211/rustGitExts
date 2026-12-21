@@ -71,6 +71,8 @@ pub enum BrowseField {
     CloneFrom,
     /// The Clone dialog's "Destination".
     CloneTo,
+    /// The Dashboard's "Locate…": where a repository whose folder moved lives now.
+    Locate,
 }
 
 /// What a screen asks the app to do.

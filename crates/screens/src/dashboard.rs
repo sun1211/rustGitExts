@@ -2,6 +2,7 @@
 
 use egui::{Align2, Color32, CornerRadius, FontId, Rect, Sense, Stroke, Ui, Vec2};
 use gx_feature_recent::RecentState;
+use gx_feature_workspace::WorkspaceState;
 use gx_kernel::ReadView;
 use gx_ui_kit::fonts::weight_family;
 use gx_ui_kit::icons;
@@ -30,6 +31,10 @@ pub struct DashboardState {
     pub menu: crate::dashboard_menu::MenuState,
     /// The Prompt that asks for a new category's name.
     pub prompt: crate::prompt_dialog::PromptState,
+    /// The paths the core was last asked about (`workspace.loadDashboard`).
+    info_asked: Vec<String>,
+    /// The frame that last drew the Dashboard: a gap means it came back on screen.
+    last_frame: Option<u64>,
 }
 
 /// Entries matching the filter (case-insensitive, over the path), in list order.
@@ -117,6 +122,12 @@ struct RowData {
     opened_ms: i64,
     /// The dashboard group the repository is in.
     category: Option<String>,
+    /// The branch the repository is on, once the core has looked (`getRepoBranches`).
+    branch: Option<String>,
+    /// The folder is gone (`getDashboardInfo`).
+    missing: bool,
+    /// The home folder, which a path under it shows as `~`.
+    home: String,
 }
 
 /// "just now", "yesterday" or the grid's relative text: when a repository was last opened (`formatOpened`).
@@ -136,9 +147,78 @@ pub fn opened_text(opened_ms: i64, now_ms: i64) -> String {
     relative_date(0, elapsed / 1_000)
 }
 
-/// The caption under a row's name: `<path> · opened <when>` (`renderRepoText`, without the branch and the `~` shortening).
-pub fn repo_caption(path: &str, opened_ms: i64, now_ms: i64) -> String {
-    format!("{path} · opened {}", opened_text(opened_ms, now_ms))
+/// The caption under a row's name: `<path with ~> · <branch> · opened <when>`; the branch is left out when there is none
+/// (`renderRepoText`, mac).
+pub fn repo_caption(path: &str, home: &str, branch: Option<&str>, opened_ms: i64, now_ms: i64) -> String {
+    // 1. The path, the branch when there is a (non-empty) one, and when it was opened, joined by " · ".
+    let mut parts = vec![abbreviate_home(path, home)];
+    if let Some(branch) = branch.filter(|b| !b.is_empty()) {
+        parts.push(branch.to_owned());
+    }
+    parts.push(format!("opened {}", opened_text(opened_ms, now_ms)));
+    parts.join(" · ")
+}
+
+/// `/Users/me/dev/app` -> `~/dev/app` (`abbreviateHome`).
+pub fn abbreviate_home(path: &str, home: &str) -> String {
+    // 1. No home known: the path as it is.
+    if home.is_empty() {
+        return path.to_owned();
+    }
+    // 2. The home folder itself is `~`; a path inside it (after a `/`, not just the same letters) starts with `~`.
+    if path == home {
+        return "~".to_owned();
+    }
+    match path.strip_prefix(&format!("{home}/")) {
+        Some(rest) => format!("~/{rest}"),
+        None => path.to_owned(),
+    }
+}
+
+/// The caption of a row whose folder is gone (`renderMissingRow`).
+pub fn missing_caption(path: &str, home: &str) -> String {
+    format!("{} · folder not found", abbreviate_home(path, home))
+}
+
+/// The paths to ask the core about (`workspace.loadDashboard`), when it must be asked: the Dashboard has just come on screen or the
+/// listed paths are not the ones last asked about (`useAsyncValue(..., [entries])`); never for an empty history.
+pub fn info_request(paths: &[String], asked: &[String], newly_shown: bool) -> Option<Vec<String>> {
+    // 1. An empty history has nothing to look at.
+    if paths.is_empty() {
+        return None;
+    }
+    // 2. Ask when the Dashboard just came on screen, or when the paths are not the ones asked about before.
+    (newly_shown || paths != asked).then(|| paths.to_vec())
+}
+
+/// Whether the Dashboard has just come on screen: no frame drew it before, or frames went by without it (a repository was on screen).
+/// The same frame drawn again, or the next one, is the Dashboard staying.
+pub fn shown_again(last: Option<u64>, now: u64) -> bool {
+    match last {
+        None => true,
+        Some(last) => now > last + 1,
+    }
+}
+
+/// What a folder answered to "Locate…" runs, once; a cancelled picker runs nothing and forgets the repository that was looked for.
+pub fn located(state: &mut DashboardState, picked: Option<&str>) -> Vec<Intent> {
+    let Some(stale) = state.menu.locating.take() else {
+        return Vec::new();
+    };
+    match picked {
+        Some(picked) => locate_intents(&stale, picked),
+        None => Vec::new(),
+    }
+}
+
+/// What the answer to "Locate…" runs: the stale entry goes first, then the folder picked opens (`locate`).
+pub fn locate_intents(stale: &str, picked: &str) -> Vec<Intent> {
+    vec![
+        // 1. The stale entry goes first (opening the new location puts it in the list).
+        Intent::run("recent.remove", serde_json::json!(stale)),
+        // 2. Then the folder that was picked opens.
+        Intent::run("workspace.open", serde_json::json!({ "path": picked })),
+    ]
 }
 
 /// The icon of a row: the star for a favourite, the git folder otherwise (`renderRepoRow`).
@@ -186,11 +266,24 @@ fn now_ms() -> i64 {
 
 /// The history as rows, in list order.
 fn history_rows(view: &ReadView<'_>) -> Vec<RowData> {
+    // What the core found out about the listed folders (their branches, the ones that are gone); nothing before it answered.
+    let info = view
+        .slice::<WorkspaceState>()
+        .and_then(WorkspaceState::dashboard)
+        .cloned()
+        .unwrap_or_default();
     view.slice::<RecentState>()
         .map(|r| {
             r.recent(LIST_LIMIT)
                 .into_iter()
                 .map(|e| RowData {
+                    branch: info
+                        .branches
+                        .iter()
+                        .find(|(path, _)| *path == e.path)
+                        .map(|(_, branch)| branch.clone()),
+                    missing: info.missing.contains(&e.path),
+                    home: info.home.clone(),
                     path: e.path,
                     favorite: e.is_favorite,
                     category: e.category,
@@ -287,6 +380,18 @@ pub fn dashboard(ui: &mut Ui, view: &ReadView<'_>, state: &mut DashboardState, o
     let d = Design::of(ui.visuals().dark_mode);
     // 0. A Prompt for a new category's name takes Escape and Enter before anything below it is drawn.
     let prompt_keys = crate::prompt_dialog::take_keys(ui.ctx(), &mut state.prompt);
+    // 0b. The core looks at the listed folders (which are gone, which branch each is on) when the Dashboard comes on screen and when
+    //     the list changes; the answer is read by the rows.
+    let frame = ui.ctx().cumulative_pass_nr();
+    let paths: Vec<String> = menu_targets(view).into_iter().map(|t| t.path).collect();
+    if let Some(ask) = info_request(&paths, &state.info_asked, shown_again(state.last_frame, frame)) {
+        out.push(Intent::run(
+            "workspace.loadDashboard",
+            serde_json::json!({ "paths": ask }),
+        ));
+        state.info_asked = ask;
+    }
+    state.last_frame = Some(frame);
     // 1. The window colour fills everything; the card sits inside its margins.
     let full = ui.max_rect();
     ui.painter().rect_filled(full, 0.0, d.window);
@@ -445,15 +550,140 @@ fn render_list(
         });
         return;
     }
-    // 3. Rows: the first listed one has the accent folder.
+    // 3. Rows: the first listed one that is a button has the accent folder (`:first-of-type`; a missing folder is a `div`).
     let now = now_ms();
+    let accent = accent_row(&shown);
     egui::ScrollArea::vertical()
         .auto_shrink([false, false])
         .show(ui, |ui| {
             for (index, row) in shown.iter().enumerate() {
-                render_row(ui, row, index == 0, now, menu, d, out);
+                render_any_row(ui, row, accent == Some(index), now, menu, d, out);
             }
         });
+}
+
+/// The index of the row whose folder is the accent one: the first that is a plain row (`.dashboard-repo:first-of-type`; the row of a
+/// folder that is gone is another kind of element).
+fn accent_row(rows: &[RowData]) -> Option<usize> {
+    rows.iter().position(|r| !r.missing)
+}
+
+/// A row of either kind: the repository's, or the warning row of a folder that is gone (`renderRepoRow`).
+fn render_any_row(
+    ui: &mut Ui,
+    row: &RowData,
+    first_listed: bool,
+    now_ms: i64,
+    menu: &mut crate::dashboard_menu::MenuState,
+    d: &Design,
+    out: &mut Vec<Intent>,
+) {
+    if row.missing {
+        render_missing_row(ui, row, menu, d, out);
+        return;
+    }
+    render_row(ui, row, first_listed, now_ms, menu, d, out);
+}
+
+/// The room a missing-folder row takes (`.dashboard-repo-missing`): a 2 px margin above, 10 px of padding above and below the two text
+/// lines, the corners 8 px round, 12 px at the sides, 8 px between the icon, the text and the button.
+const MISSING_MARGIN_TOP: f32 = 2.0;
+const MISSING_PAD_Y: f32 = 10.0;
+const MISSING_PAD_X: f32 = 12.0;
+const MISSING_GAP: f32 = 8.0;
+const MISSING_ICON: f32 = 17.0;
+/// `Button size="small"` (`.ui-button-sm`): 26 px high, 11 px at the sides, 13 px text.
+const LOCATE_HEIGHT: f32 = 26.0;
+const LOCATE_PAD_X: f32 = 11.0;
+
+/// A folder that is gone: the danger row with its "Locate…" button (`renderMissingRow`). Its menu is the repository's own; a click
+/// on the row itself does nothing.
+fn render_missing_row(
+    ui: &mut Ui,
+    row: &RowData,
+    menu: &mut crate::dashboard_menu::MenuState,
+    d: &Design,
+    out: &mut Vec<Intent>,
+) {
+    // 1. The row: 2 px under the one above, as high as its two text lines and the padding.
+    ui.add_space(MISSING_MARGIN_TOP);
+    let height = 2.0 * MISSING_PAD_Y + NAME_LINE + CAPTION_LINE;
+    let (rect, response) = ui.allocate_exact_size(Vec2::new(ui.available_width(), height), Sense::click());
+    tag(ui.ctx(), &response, Some("dashboard-repo-missing"));
+    name(ui.ctx(), &response, &row.path);
+    ui.painter()
+        .rect_filled(rect, CornerRadius::same(8), d.danger_tint);
+    // 2. The warning icon in the danger ink, centred on the row.
+    let icon = Rect::from_center_size(
+        egui::pos2(rect.min.x + MISSING_PAD_X + MISSING_ICON / 2.0, rect.center().y),
+        Vec2::splat(MISSING_ICON),
+    );
+    if let Some(image) = icons::image("warning", MISSING_ICON, d.danger) {
+        image.paint_at(ui, icon);
+    }
+    // 3. The button at the right end, centred on the row.
+    let spec = NativeButton {
+        label: Some("Locate…"),
+        height: LOCATE_HEIGHT,
+        font_size: 13.0,
+        padding_x: LOCATE_PAD_X,
+        test_id: Some("dashboard-locate"),
+        ..Default::default()
+    };
+    let button_width = gx_ui_kit::widgets::native::button_auto_width(ui, &spec);
+    let button_rect = Rect::from_min_size(
+        egui::pos2(
+            rect.max.x - MISSING_PAD_X - button_width,
+            rect.center().y - LOCATE_HEIGHT / 2.0,
+        ),
+        Vec2::new(button_width, LOCATE_HEIGHT),
+    );
+    let locate = gx_ui_kit::widgets::native::native_button_at(ui, button_rect, &spec);
+    // 4. The name and the caption between them, cut with an ellipsis.
+    let text_left = icon.max.x + MISSING_GAP;
+    let text_width = button_rect.min.x - MISSING_GAP - text_left;
+    let block_top = rect.min.y + MISSING_PAD_Y;
+    let name_font = FontId::new(14.0, weight_family(600));
+    let caption_font = FontId::new(12.0, weight_family(400));
+    let name_text = fitted_text(ui, &repo_name(&row.path), &name_font, text_width);
+    ui.painter().text(
+        egui::pos2(text_left, block_top + NAME_LINE / 2.0),
+        Align2::LEFT_CENTER,
+        name_text,
+        name_font,
+        d.label_2,
+    );
+    let caption = missing_caption(&row.path, &row.home);
+    ui.painter().text(
+        egui::pos2(text_left, block_top + NAME_LINE + CAPTION_LINE / 2.0),
+        Align2::LEFT_CENTER,
+        fitted_text(ui, &caption, &caption_font, text_width),
+        caption_font,
+        d.danger,
+    );
+    tag_caption(ui, &response, text_left, block_top, text_width, &caption);
+    // 5. "Locate…" asks for the folder the repository lives in now; a right click opens the repository's menu.
+    if locate.clicked() {
+        menu.locating = Some(row.path.clone());
+        out.push(Intent::Browse {
+            field: crate::BrowseField::Locate,
+        });
+        return;
+    }
+    if let (true, Some(at)) = (response.secondary_clicked(), response.interact_pointer_pos()) {
+        menu.open_at(&row.path, at);
+    }
+}
+
+/// The caption of a row as a node of its own (`dashboard-repo-caption`), for the e2e inspector: the original reads it from the row's text.
+fn tag_caption(ui: &Ui, row: &egui::Response, left: f32, top: f32, width: f32, caption: &str) {
+    let rect = Rect::from_min_size(
+        egui::pos2(left, top + NAME_LINE),
+        Vec2::new(width.max(0.0), CAPTION_LINE),
+    );
+    let node = ui.interact(rect, row.id.with("caption"), Sense::hover());
+    tag(ui.ctx(), &node, Some("dashboard-repo-caption"));
+    name(ui.ctx(), &node, caption);
 }
 
 /// One recent repository: the folder icon, the name over a caption, the chevron and the star; a click opens it, a click on the
@@ -514,12 +744,8 @@ fn render_row(
         name_font,
         d.label,
     );
-    let caption = fitted_text(
-        ui,
-        &repo_caption(&row.path, row.opened_ms, now_ms),
-        &caption_font,
-        text_width,
-    );
+    let caption_text = repo_caption(&row.path, &row.home, row.branch.as_deref(), row.opened_ms, now_ms);
+    let caption = fitted_text(ui, &caption_text, &caption_font, text_width);
     ui.painter().text(
         egui::pos2(text_left, block_top + NAME_LINE + CAPTION_LINE / 2.0),
         Align2::LEFT_CENTER,
@@ -527,6 +753,7 @@ fn render_row(
         caption_font,
         d.label_2,
     );
+    tag_caption(ui, &response, text_left, block_top, text_width, &caption_text);
     // 5. The chevron at the row's end, and the star over it when it is visible.
     paint_chevron(ui, rect, d);
     paint_star(
@@ -649,7 +876,7 @@ fn render_pinned(
     if !pinned.is_empty() {
         let now = now_ms();
         for row in &pinned {
-            render_row(ui, row, false, now, menu, d, out);
+            render_any_row(ui, row, false, now, menu, d, out);
         }
         return;
     }
@@ -697,7 +924,7 @@ mod tests {
     #[test]
     fn the_caption_says_when_the_repository_was_opened() {
         let now = 1_700_000_000_000_i64;
-        let at = |ago_ms: i64| repo_caption("/p/app", now - ago_ms, now);
+        let at = |ago_ms: i64| repo_caption("/p/app", "", None, now - ago_ms, now);
         assert_eq!(at(0), "/p/app · opened just now");
         assert_eq!(at(59_999), "/p/app · opened just now");
         assert_eq!(at(60_000), "/p/app · opened 1 minute ago");
@@ -709,11 +936,123 @@ mod tests {
         assert_eq!(at(-5_000), "/p/app · opened just now");
     }
 
+    /// `abbreviateHome`: a path inside the home folder (or the home folder itself) starts with `~`; a path that only begins with the
+    /// same letters, or no home at all, is left alone.
+    #[test]
+    fn a_path_in_the_home_folder_is_shortened_to_a_tilde() {
+        assert_eq!(abbreviate_home("/Users/me/dev/app", "/Users/me"), "~/dev/app");
+        assert_eq!(abbreviate_home("/Users/me", "/Users/me"), "~");
+        assert_eq!(abbreviate_home("/Users/mex/app", "/Users/me"), "/Users/mex/app");
+        assert_eq!(abbreviate_home("/srv/app", "/Users/me"), "/srv/app");
+        assert_eq!(abbreviate_home("/Users/me/app", ""), "/Users/me/app");
+    }
+
+    /// `renderRepoText` (mac): the caption is the path, the branch and "opened ...", the parts that exist joined with " · ".
+    #[test]
+    fn the_caption_has_the_path_the_branch_and_when() {
+        let now = 1_700_000_000_000_i64;
+        let at = now - 3 * 3_600_000;
+        assert_eq!(
+            repo_caption("/Users/me/dev/app", "/Users/me", Some("topic"), at, now),
+            "~/dev/app · topic · opened 3 hours ago"
+        );
+        // No branch (a detached HEAD, or the answer has not come yet): the part is left out.
+        assert_eq!(
+            repo_caption("/Users/me/dev/app", "/Users/me", None, at, now),
+            "~/dev/app · opened 3 hours ago"
+        );
+        // An empty branch name is no branch either (`filter(part !== "")`).
+        assert_eq!(
+            repo_caption("/srv/app", "", Some(""), at, now),
+            "/srv/app · opened 3 hours ago"
+        );
+    }
+
+    /// `renderMissingRow`: the caption of a folder that is gone is its path (shortened) and "folder not found".
+    #[test]
+    fn a_missing_folder_says_so() {
+        assert_eq!(
+            missing_caption("/Users/me/dev/app", "/Users/me"),
+            "~/dev/app · folder not found"
+        );
+        assert_eq!(missing_caption("/srv/app", ""), "/srv/app · folder not found");
+    }
+
+    /// The core is asked when the Dashboard has just come on screen, or when the listed paths are not the ones last asked about; never
+    /// for an empty history, and not again while nothing changed.
+    #[test]
+    fn the_dashboard_info_is_asked_when_it_may_have_changed() {
+        let a = vec!["/p/a".to_owned(), "/p/b".to_owned()];
+        let b = vec!["/p/a".to_owned()];
+        // Nothing asked yet.
+        assert_eq!(info_request(&a, &[], false), Some(a.clone()));
+        // The same paths while the Dashboard stays on screen: nothing.
+        assert_eq!(info_request(&a, &a, false), None);
+        // The same paths but the Dashboard came back: ask again (a folder may have gone).
+        assert_eq!(info_request(&a, &a, true), Some(a.clone()));
+        // The list changed (an entry removed or added).
+        assert_eq!(info_request(&b, &a, false), Some(b.clone()));
+        // An empty history asks nothing, shown again or not.
+        assert_eq!(info_request(&[], &a, false), None);
+        assert_eq!(info_request(&[], &[], true), None);
+    }
+
+    /// `locate`: the stale entry is removed first, then the folder that was picked opens.
+    #[test]
+    fn locating_removes_the_stale_entry_and_opens_the_new_folder() {
+        assert_eq!(
+            locate_intents("/old/app", "/new/app"),
+            vec![
+                Intent::run("recent.remove", serde_json::json!("/old/app")),
+                Intent::run("workspace.open", serde_json::json!({ "path": "/new/app" })),
+            ]
+        );
+    }
+
+    /// The Dashboard counts as shown again after passes that did not draw it (a repository was on screen), not for the next pass or the
+    /// same pass drawn twice.
+    #[test]
+    fn the_dashboard_is_shown_again_after_frames_without_it() {
+        assert!(shown_again(None, 7), "the first time");
+        assert!(!shown_again(Some(7), 7), "the same pass again");
+        assert!(!shown_again(Some(7), 8), "the next pass");
+        assert!(shown_again(Some(7), 9), "a pass went by without it");
+    }
+
+    /// "Locate…" answered with a folder runs once, for the repository that was looked for; a cancelled picker runs nothing and forgets it.
+    #[test]
+    fn an_answer_to_locate_runs_once_and_a_cancel_runs_nothing() {
+        let mut state = DashboardState::default();
+        // Nothing was being located: an answer does nothing.
+        assert!(located(&mut state, Some("/new")).is_empty());
+        state.menu.locating = Some("/old".to_owned());
+        assert_eq!(located(&mut state, Some("/new")), locate_intents("/old", "/new"));
+        assert_eq!(state.menu.locating, None);
+        assert!(located(&mut state, Some("/other")).is_empty(), "only once");
+        // A cancelled picker.
+        state.menu.locating = Some("/old".to_owned());
+        assert!(located(&mut state, None).is_empty());
+        assert_eq!(state.menu.locating, None);
+    }
+
     /// A favourite shows the star, any other repository the git folder (`renderRepoRow`).
     #[test]
     fn the_row_icon_follows_the_favourite_flag() {
         assert_eq!(row_icon(true), "star");
         assert_eq!(row_icon(false), "dashboard-folder-git");
+    }
+
+    /// `.dashboard-repo:first-of-type`: the accent folder is the first row that is a plain row; a missing folder's row (another element)
+    /// is skipped, and a list of only missing folders has none.
+    #[test]
+    fn the_accent_folder_skips_a_missing_row() {
+        let mut gone = data("/p/gone", false, None);
+        gone.missing = true;
+        let here = data("/p/here", false, None);
+        assert_eq!(accent_row(&[here.clone(), here.clone()]), Some(0));
+        assert_eq!(accent_row(&[gone.clone(), here.clone()]), Some(1));
+        assert_eq!(accent_row(&[gone.clone(), gone]), None);
+        assert_eq!(accent_row(&[]), None);
     }
 
     /// Only the most recent repository's folder is the accent one; every other icon is `--label-2` (`mac.css`).
@@ -746,6 +1085,9 @@ mod tests {
             favorite,
             opened_ms: 0,
             category: category.map(str::to_owned),
+            branch: None,
+            missing: false,
+            home: String::new(),
         }
     }
 
