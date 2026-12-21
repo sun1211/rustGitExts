@@ -86,6 +86,11 @@ pub fn lower_pane(
     let (clicked, _) = segmented_tabs(ui, Pos2::new(pane.min.x, pane.min.y + 1.0), &tabs, selected);
     if let Some(index) = clicked {
         state.tab = LowerTab::ALL[index];
+        // The selected tab is remembered (`layout.selectedTab`).
+        out.push(crate::browse_layout::remember(
+            crate::browse_layout::TAB_KEY,
+            serde_json::json!(crate::browse_layout::tab_name(state.tab)),
+        ));
     }
     // 3. The tab's content.
     let body = body_rect(pane);

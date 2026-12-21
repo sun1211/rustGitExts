@@ -270,7 +270,7 @@ pub fn left_panel(
     region(ui, layout.footer, "footer", "left-panel-footer");
     draw_tabs(ui, view, session, &layout, state, out);
     draw_tree(ui, view, session, &layout, state, out);
-    draw_footer(ui, &layout, state);
+    draw_footer(ui, &layout, state, out);
     show_menu(ui.ctx(), view, session, state, out);
 }
 
@@ -619,7 +619,7 @@ fn draw_empty_row(ui: &mut Ui, row: &Row, root: Root, band: Rect) {
 }
 
 /// The six category toggles.
-fn draw_footer(ui: &mut Ui, layout: &PanelLayout, state: &mut LeftPanelState) {
+fn draw_footer(ui: &mut Ui, layout: &PanelLayout, state: &mut LeftPanelState, out: &mut Vec<Intent>) {
     let d = Design::of(ui.visuals().dark_mode);
     // 1. The 1 px line above the footer.
     ui.painter().hline(
@@ -637,8 +637,16 @@ fn draw_footer(ui: &mut Ui, layout: &PanelLayout, state: &mut LeftPanelState) {
             flipped.insert(root);
         }
     }
+    // 3. A flip is remembered with the whole record (`leftpanel.visible`).
+    let any = !flipped.is_empty();
     for root in flipped {
         state.sidebar.toggle_category(root);
+    }
+    if any {
+        out.push(crate::browse_layout::remember(
+            crate::browse_layout::CATEGORIES_KEY,
+            crate::browse_layout::categories_record(|root| state.sidebar.is_hidden(root)),
+        ));
     }
 }
 

@@ -349,6 +349,11 @@ pub fn native_toolbar(
     for id in clicked {
         if id == "toolbar-toggle-left" {
             state.left_hidden = !state.left_hidden;
+            // The panel's visibility is remembered (`layout.showLeftPanel`).
+            out.push(crate::browse_layout::remember(
+                crate::browse_layout::SHOW_LEFT_KEY,
+                serde_json::json!(!state.left_hidden),
+            ));
         }
         // Fetch shows what git does in a sheet; it must be opened before the command starts, so the operation is its own.
         if id == "toolbar-pull" {

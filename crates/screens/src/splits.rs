@@ -1,7 +1,13 @@
-//! The Commit dialog's three resizable splits and what they remember (spec `split-container.tsx` `SplitContainer`, `commit-dialog.tsx`:
-//! `usePersistedState("commit.leftWidth", 380)`, `("commit.unstagedHeight", 260)`, `("commit.messageHeight", 210)`).
+//! The resizable splits and what they remember (spec `split-container.tsx` `SplitContainer`): the Commit dialog's three
+//! (`commit-dialog.tsx`: `usePersistedState("commit.leftWidth", 380)`, `("commit.unstagedHeight", 260)`, `("commit.messageHeight", 210)`)
+//! and the browse window's two (`browse-window.tsx` with `layout-state.ts`: `layout.leftWidth` 260, `layout.bottomHeight` 300).
 
+use egui::{CursorIcon, EventFilter, Key, Modifiers, Rect, Sense, Ui, Vec2};
+use gx_ui_kit::theme::design::Design;
+use gx_ui_kit::widgets::a11y::tag;
 use serde_json::Value;
+
+use crate::Intent;
 
 /// The splitter's size in the original's arithmetic (`DEFAULT_SPLITTER_SIZE`; the mac skin draws it 1 px wide but the maths keeps 5).
 pub const SPLITTER: f32 = 5.0;
@@ -17,6 +23,10 @@ pub enum Split {
     Unstaged,
     /// The message area's height under the viewer (the second pane is the fixed one).
     Message,
+    /// The browse window's left panel against the content (the first pane is the fixed one).
+    BrowseLeft,
+    /// The browse window's lower pane under the revision grid (the second pane is the fixed one).
+    BrowseBottom,
 }
 
 impl Split {
@@ -28,6 +38,8 @@ impl Split {
             Split::Left => "commit.leftWidth",
             Split::Unstaged => "commit.unstagedHeight",
             Split::Message => "commit.messageHeight",
+            Split::BrowseLeft => "layout.leftWidth",
+            Split::BrowseBottom => "layout.bottomHeight",
         }
     }
 
@@ -37,6 +49,8 @@ impl Split {
             Split::Left => 380.0,
             Split::Unstaged => 260.0,
             Split::Message => 210.0,
+            Split::BrowseLeft => 260.0,
+            Split::BrowseBottom => 300.0,
         }
     }
 
@@ -49,11 +63,31 @@ impl Split {
             Split::Unstaged => (80.0, 80.0),
             // minFirst 120, minSecond 140; second is fixed.
             Split::Message => (140.0, 120.0),
+            // minFirst 190, minSecond 300; first is fixed.
+            Split::BrowseLeft => (190.0, 300.0),
+            // minFirst 120, minSecond 100; second is fixed.
+            Split::BrowseBottom => (100.0, 120.0),
         }
     }
 
     fn fixed_is_first(self) -> bool {
-        self != Split::Message
+        !matches!(self, Split::Message | Split::BrowseBottom)
+    }
+
+    /// Whether the splitter is a vertical line (the panes side by side), so it resizes sideways.
+    pub fn sideways(self) -> bool {
+        matches!(self, Split::Left | Split::BrowseLeft)
+    }
+
+    /// The splitter's test id.
+    pub fn test_id(self) -> &'static str {
+        match self {
+            Split::Left => "commit-split-left",
+            Split::Unstaged => "commit-split-unstaged",
+            Split::Message => "commit-split-message",
+            Split::BrowseLeft => "browse-splitter-left",
+            Split::BrowseBottom => "browse-splitter-bottom",
+        }
     }
 
     /// `clamp(size, total)`: the fixed pane keeps its minimum and leaves the flexible pane its own (and the splitter).
@@ -82,6 +116,128 @@ impl Split {
             -KEY_STEP
         };
         self.clamp(size + delta, total).round()
+    }
+}
+
+/// A split's size while the pointer holds the splitter, and after, until the preferences say the same.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Resize {
+    pub split: Split,
+    pub size: f32,
+    /// The pointer still holds the splitter.
+    pub held: bool,
+}
+
+/// Where a splitter is: the line between the panes, and the container it divides (where it starts along the splitter's axis, how long).
+#[derive(Clone, Copy)]
+pub struct Bar {
+    pub split: Split,
+    pub line: Rect,
+    pub start: f32,
+    pub total: f32,
+}
+
+/// A splitter (`.ui-splitter`): a 1 px line with a 4 px grab area on each side, accent while hovered, dragged or holding the keyboard,
+/// the pointer moves it (what is remembered is the size when it is let go), an arrow key moves it 16 px and is remembered at once.
+/// `remembered` is the size the preferences hold now.
+pub fn splitter(
+    ui: &mut Ui,
+    d: &Design,
+    resize: &mut Option<Resize>,
+    remembered: f32,
+    out: &mut Vec<Intent>,
+    bar: &Bar,
+) {
+    let Bar {
+        split,
+        line,
+        start,
+        total,
+    } = *bar;
+    // 1. A vertical line resizes sideways; a horizontal one up and down.
+    let sideways = split.sideways();
+    let grab = if sideways {
+        line.expand2(Vec2::new(4.0, 0.0))
+    } else {
+        line.expand2(Vec2::new(0.0, 4.0))
+    };
+    let cursor = if sideways {
+        CursorIcon::ResizeHorizontal
+    } else {
+        CursorIcon::ResizeVertical
+    };
+    let response = ui.interact(grab, ui.id().with(split.test_id()), Sense::click_and_drag());
+    tag(ui.ctx(), &response, Some(split.test_id()));
+    // 2. The pointer: while it holds the splitter the size follows it.
+    if response.hovered() || response.dragged() {
+        ui.ctx().set_cursor_icon(cursor);
+    }
+    if let (true, Some(at)) = (response.dragged(), response.interact_pointer_pos()) {
+        let along = if sideways { at.x } else { at.y } - start;
+        *resize = Some(Resize {
+            split,
+            size: split.from_pointer(along, total),
+            held: true,
+        });
+    }
+    if response.drag_stopped() {
+        if let Some(r) = resize.as_mut().filter(|r| r.split == split) {
+            r.held = false;
+            out.push(remember_split(split, r.size));
+        }
+    }
+    // 3. The keyboard: an arrow key of the splitter's axis moves it by 16 px. egui moves the focus on an arrow key unless the focused
+    //    widget says it takes that axis, so the splitter takes its own.
+    if response.has_focus() {
+        ui.memory_mut(|m| {
+            m.set_focus_lock_filter(
+                response.id,
+                EventFilter {
+                    horizontal_arrows: sideways,
+                    vertical_arrows: !sideways,
+                    ..Default::default()
+                },
+            );
+        });
+        let (toward_start, toward_end) = if sideways {
+            (Key::ArrowLeft, Key::ArrowRight)
+        } else {
+            (Key::ArrowUp, Key::ArrowDown)
+        };
+        for (key, end) in [(toward_start, false), (toward_end, true)] {
+            if ui.input_mut(|i| i.consume_key(Modifiers::NONE, key)) {
+                let now = resize.filter(|r| r.split == split).map_or(remembered, |r| r.size);
+                let size = split.after_key(end, split.clamp(now, total), total);
+                *resize = Some(Resize {
+                    split,
+                    size,
+                    held: false,
+                });
+                out.push(remember_split(split, size));
+            }
+        }
+    }
+    // 4. The line is already there in the separator colour (the panes drew it; the colour is translucent, so it is not drawn twice);
+    //    the accent goes over it while the splitter is the one in use.
+    if response.hovered() || response.dragged() || response.has_focus() {
+        ui.painter().rect_filled(line, 0.0, d.accent);
+    }
+}
+
+/// Remembers a split's size (`uiPrefs.set`).
+pub fn remember_split(split: Split, size: f32) -> Intent {
+    Intent::Run {
+        id: "uiPrefs.set".to_owned(),
+        params: serde_json::json!({ "key": split.key(), "value": size }),
+        repo: None,
+    }
+}
+
+/// A resize that the preferences caught up with is forgotten, so what is drawn is what is remembered again.
+pub fn settled(resize: Option<Resize>, remembered: f32) -> Option<Resize> {
+    match resize {
+        Some(r) if !r.held && remembered == r.size => None,
+        other => other,
     }
 }
 
@@ -125,6 +281,8 @@ impl Splits {
             Split::Left => self.left,
             Split::Unstaged => self.unstaged,
             Split::Message => self.message,
+            // Not the Commit dialog's: its own sizes are `BrowseSplits`.
+            Split::BrowseLeft | Split::BrowseBottom => split.default_size(),
         }
     }
 }

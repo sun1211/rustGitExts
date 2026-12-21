@@ -115,6 +115,11 @@ impl SidebarState {
         }
     }
 
+    /// Hides exactly these categories (what was remembered).
+    pub fn set_hidden(&mut self, hidden: BTreeSet<Root>) {
+        self.hidden = hidden;
+    }
+
     /// Shows a hidden category and hides a shown one (the toggles in the footer).
     pub fn toggle_category(&mut self, root: Root) {
         if !self.hidden.remove(&root) {

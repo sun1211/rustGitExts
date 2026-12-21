@@ -49,7 +49,7 @@ use crate::patch_apply::{self, Picked};
 use crate::process_sheet::{self, SheetState};
 use crate::prompt_dialog::{Prompt, PromptState};
 use crate::push_dialog::{PushForm, PushInputs};
-use crate::splits::{Split, Splits};
+use crate::splits::{splitter, Bar, Resize, Split, Splits};
 use crate::templates_dialog::TemplatesState;
 use crate::Intent;
 use gx_diff_model::{parse_unified_diff, ParsedDiff};
@@ -116,15 +116,6 @@ struct ListState {
     selected: BTreeSet<String>,
     /// How the list is grouped (remembered between runs, read from the preferences every frame).
     grouping: Grouping,
-}
-
-/// A split's size while the pointer holds the splitter, and after, until the preferences say the same.
-#[derive(Clone, Copy, Debug, PartialEq)]
-struct Resize {
-    split: Split,
-    size: f32,
-    /// The pointer still holds the splitter.
-    held: bool,
 }
 
 /// The file whose diff the viewer shows.
@@ -350,9 +341,7 @@ pub fn show(
         // 0a4. The three splits' sizes; a dragged one shows its own until the preferences hold the same.
         state.splits = Splits::from_prefs(|key| prefs.and_then(|p| p.get(key)));
         if let Some(resize) = state.resize {
-            if !resize.held && state.splits.of(resize.split) == resize.size {
-                state.resize = None;
-            }
+            state.resize = crate::splits::settled(Some(resize), state.splits.of(resize.split));
         }
         // 0a3. Each list's grouping too (`<list>.groupBy`, `<list>.dense`).
         for (list, spec) in state.lists.iter_mut().zip([&UNSTAGED, &STAGED]) {
@@ -1198,7 +1187,7 @@ fn draw_body(
             start,
             total,
         };
-        draw_splitter(ui, &d, state, out, &bar);
+        splitter(ui, &d, &mut state.resize, state.splits.of(split), out, &bar);
     }
 }
 
@@ -1215,107 +1204,6 @@ fn current_sizes(state: &CommitDialogState, body: Rect) -> Splits {
         left: size(Split::Left, body.width()),
         unstaged: size(Split::Unstaged, body.height()),
         message: size(Split::Message, body.height()),
-    }
-}
-
-/// Where a splitter is: the line between the panes, and the container it divides (where it starts along the splitter's axis, how long).
-#[derive(Clone, Copy)]
-struct Bar {
-    split: Split,
-    line: Rect,
-    start: f32,
-    total: f32,
-}
-
-/// A splitter (`.ui-splitter`): a 1 px line with a 4 px grab area on each side, accent while hovered, dragged or holding the keyboard,
-/// the pointer moves it (what is remembered is the size when it is let go), an arrow key moves it 16 px and is remembered at once.
-/// `start` is where the container starts along the splitter's axis and `total` its length.
-fn draw_splitter(ui: &mut Ui, d: &Design, state: &mut CommitDialogState, out: &mut Vec<Intent>, bar: &Bar) {
-    let Bar {
-        split,
-        line,
-        start,
-        total,
-    } = *bar;
-    // 1. A vertical line (the left column's) resizes sideways; the other two resize up and down.
-    let sideways = split == Split::Left;
-    let grab = if sideways {
-        line.expand2(Vec2::new(4.0, 0.0))
-    } else {
-        line.expand2(Vec2::new(0.0, 4.0))
-    };
-    let (test_id, cursor) = match split {
-        Split::Left => ("commit-split-left", egui::CursorIcon::ResizeHorizontal),
-        Split::Unstaged => ("commit-split-unstaged", egui::CursorIcon::ResizeVertical),
-        Split::Message => ("commit-split-message", egui::CursorIcon::ResizeVertical),
-    };
-    let response = ui.interact(grab, ui.id().with(test_id), Sense::click_and_drag());
-    tag(ui.ctx(), &response, Some(test_id));
-    // 2. The pointer: while it holds the splitter the size follows it.
-    if response.hovered() || response.dragged() {
-        ui.ctx().set_cursor_icon(cursor);
-    }
-    if let (true, Some(at)) = (response.dragged(), response.interact_pointer_pos()) {
-        let along = if sideways { at.x } else { at.y } - start;
-        state.resize = Some(Resize {
-            split,
-            size: split.from_pointer(along, total),
-            held: true,
-        });
-    }
-    if response.drag_stopped() {
-        if let Some(resize) = state.resize.as_mut().filter(|r| r.split == split) {
-            resize.held = false;
-            out.push(remember_split(split, resize.size));
-        }
-    }
-    // 3. The keyboard: an arrow key of the splitter's axis moves it by 16 px. egui moves the focus on an arrow key unless the focused
-    //    widget says it takes that axis, so the splitter takes its own.
-    if response.has_focus() {
-        ui.memory_mut(|m| {
-            m.set_focus_lock_filter(
-                response.id,
-                egui::EventFilter {
-                    horizontal_arrows: sideways,
-                    vertical_arrows: !sideways,
-                    ..Default::default()
-                },
-            );
-        });
-        let (toward_start, toward_end) = if sideways {
-            (egui::Key::ArrowLeft, egui::Key::ArrowRight)
-        } else {
-            (egui::Key::ArrowUp, egui::Key::ArrowDown)
-        };
-        for (key, end) in [(toward_start, false), (toward_end, true)] {
-            if ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, key)) {
-                let now = state
-                    .resize
-                    .filter(|r| r.split == split)
-                    .map_or(state.splits.of(split), |r| r.size);
-                let size = split.after_key(end, split.clamp(now, total), total);
-                state.resize = Some(Resize {
-                    split,
-                    size,
-                    held: false,
-                });
-                out.push(remember_split(split, size));
-            }
-        }
-    }
-    // 4. The line is already there in the separator colour (the panes drew it; the colour is translucent, so it is not drawn twice);
-    //    the accent goes over it while the splitter is the one in use.
-    if response.hovered() || response.dragged() || response.has_focus() {
-        ui.painter().rect_filled(line, 0.0, d.accent);
-    }
-}
-
-/// Remembers a split's size (`uiPrefs.set`).
-fn remember_split(split: Split, size: f32) -> Intent {
-    Intent::Run {
-        id: "uiPrefs.set".to_owned(),
-        params: serde_json::json!({ "key": split.key(), "value": size }),
-        repo: None,
     }
 }
 

@@ -8,10 +8,11 @@ use gx_ui_kit::theme::design::Design;
 use gx_ui_kit::widgets::a11y::tag;
 
 use crate::browse::{request_first_visit, BrowseState};
-use crate::left_panel::{left_panel, PANEL_WIDTH};
+use crate::left_panel::left_panel;
 use crate::lower_pane::lower_pane;
 use crate::native_toolbar::{native_toolbar, BAR_HEIGHT};
-use crate::revision_grid::{grid_height, native_grid, splitter_rect, DEFAULT_BOTTOM_HEIGHT};
+use crate::revision_grid::{grid_height, native_grid, splitter_rect};
+use crate::splits::{splitter, Bar, Split};
 use crate::Intent;
 
 /// The areas under the toolbar.
@@ -25,9 +26,9 @@ pub struct BodySplit {
     pub content: Rect,
 }
 
-/// Splits `body` (everything under the toolbar): a 260 px panel, a 1 px divider, then the content; the whole body is the
-/// content while the panel is hidden.
-pub fn body_split(body: Rect, left_hidden: bool) -> BodySplit {
+/// Splits `body` (everything under the toolbar): a panel `left_width` wide (260 px until it is dragged), a 1 px divider, then the
+/// content; the whole body is the content while the panel is hidden.
+pub fn body_split(body: Rect, left_hidden: bool, left_width: f32) -> BodySplit {
     if left_hidden {
         return BodySplit {
             left: None,
@@ -35,7 +36,7 @@ pub fn body_split(body: Rect, left_hidden: bool) -> BodySplit {
             content: body,
         };
     }
-    let left = Rect::from_min_size(body.min, Vec2::new(PANEL_WIDTH, body.height()));
+    let left = Rect::from_min_size(body.min, Vec2::new(left_width, body.height()));
     let divider = Rect::from_min_size(left.right_top(), Vec2::new(1.0, body.height()));
     let content = Rect::from_min_max(divider.right_top(), body.max);
     BodySplit {
@@ -191,6 +192,19 @@ pub fn native_window(
     out: &mut Vec<Intent>,
 ) {
     let window = ui.max_rect();
+    // 0a. What the window remembers: the two sizes now, and once the panel's visibility, the lower pane's tab and the categories.
+    let BrowseState {
+        layout,
+        toolbar,
+        lower,
+        left,
+        ..
+    } = state;
+    layout.read(view, |remembered| {
+        toolbar.left_hidden = !remembered.left_shown;
+        lower.tab = remembered.tab;
+        left.sidebar.set_hidden(remembered.hidden_categories);
+    });
     native_toolbar(ui, view, session, &mut state.toolbar, out);
     // 0. Refresh: fetch every remote, wait for it, reload, and go back to HEAD; focus: look once at what the watcher may have missed.
     let (now, focused) = ui.ctx().input(|i| (i.time, i.focused));
@@ -207,7 +221,8 @@ pub fn native_window(
     }
     // 1. Everything under the toolbar, split into panel | divider | content.
     let body = body_rect(window);
-    let split = body_split(body, state.toolbar.left_hidden);
+    let left_width = state.layout.size(Split::BrowseLeft, body.width());
+    let split = body_split(body, state.toolbar.left_hidden, left_width);
     // 2. The panel and its divider; the split container is a node of its own, as in the reference.
     let container = ui.interact(body, ui.id().with("browse-split-left"), Sense::hover());
     tag(ui.ctx(), &container, Some("browse-split-left"));
@@ -228,13 +243,11 @@ pub fn native_window(
     // 4. The content area is the content surface (white in the light theme) under the grid and the lower pane alike.
     let d = Design::of(ui.visuals().dark_mode);
     ui.painter().rect_filled(split.content, 0.0, d.content);
-    // 5. The revision grid takes what the lower pane (a later card) leaves, at the top of the content.
+    // 5. The revision grid takes what the lower pane leaves, at the top of the content; the lower pane is as high as it was dragged to.
+    let bottom = state.layout.size(Split::BrowseBottom, split.content.height());
     let grid = Rect::from_min_size(
         split.content.min,
-        Vec2::new(
-            split.content.width(),
-            grid_height(split.content.height(), DEFAULT_BOTTOM_HEIGHT),
-        ),
+        Vec2::new(split.content.width(), grid_height(split.content.height(), bottom)),
     );
     let mut child = ui.new_child(
         egui::UiBuilder::new()
@@ -243,12 +256,33 @@ pub fn native_window(
     );
     native_grid(&mut child, view, session, grid, &mut state.grid, out);
     // 6. The split's 1 px handle under the grid, in the same rule colour as the panel's divider.
-    let handle = splitter_rect(split.content, DEFAULT_BOTTOM_HEIGHT);
+    let handle = splitter_rect(split.content, bottom);
     ui.painter().rect_filled(handle, 0.0, d.separator);
     // 7. The lower pane fills what is left under the handle, and follows the grid's first selected row.
     let pane = Rect::from_min_max(egui::pos2(split.content.min.x, handle.max.y), split.content.max);
     let primary = state.grid.primary.clone();
     lower_pane(ui, view, session, pane, primary.as_ref(), &mut state.lower, out);
+    // 8. The two splitters, over everything: the lines between the panes with a grab area on both sides (the panel's is not there
+    //    while the panel is hidden).
+    let d = Design::of(ui.visuals().dark_mode);
+    let bars = [
+        split.divider.map(|line| Bar {
+            split: Split::BrowseLeft,
+            line,
+            start: body.min.x,
+            total: body.width(),
+        }),
+        Some(Bar {
+            split: Split::BrowseBottom,
+            line: handle,
+            start: split.content.min.y,
+            total: split.content.height(),
+        }),
+    ];
+    for bar in bars.into_iter().flatten() {
+        let remembered = state.layout.remembered(bar.split);
+        splitter(ui, &d, state.layout.resize_mut(), remembered, out, &bar);
+    }
 }
 
 #[cfg(test)]
@@ -271,7 +305,7 @@ mod tests {
     /// divider the 1 px column between.
     #[test]
     fn the_content_starts_after_the_panel_and_its_divider() {
-        let split = body_split(body(), false);
+        let split = body_split(body(), false, 260.0);
         let content = split.content;
         assert_eq!(
             [content.min.x, content.min.y, content.width(), content.height()],
@@ -284,7 +318,7 @@ mod tests {
     /// Spec (`native-toolbar.test.ts`): the sidebar toggle hides the panel; the content then takes the whole body.
     #[test]
     fn a_hidden_panel_gives_its_width_to_the_content() {
-        let split = body_split(body(), true);
+        let split = body_split(body(), true, 260.0);
         assert_eq!(split.left, None);
         assert_eq!(split.divider, None);
         assert_eq!(split.content, body());
