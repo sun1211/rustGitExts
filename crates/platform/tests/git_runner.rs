@@ -334,6 +334,99 @@ fn cancel_kills_git_and_the_processes_it_started() {
     );
 }
 
+/// What ignores the polite stop is still ended: a grandchild that ignores SIGTERM does not outlive the cancel.
+#[cfg(unix)]
+#[test]
+fn cancel_still_ends_a_process_that_ignores_the_polite_stop() {
+    let marker = &format!("sleep 8{}", std::process::id());
+    let cancel = CancelToken::new();
+    let cancel_later = cancel.clone();
+    let canceller = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(400));
+        cancel_later.cancel();
+    });
+    // git -> sh (alias, TERM ignored and inherited) -> sleep
+    let result = runner().run(
+        &request(
+            &["-c", &format!("alias.hang=!trap '' TERM; {marker}"), "hang"],
+            std::env::temp_dir(),
+        ),
+        &cancel,
+    );
+    canceller.join().unwrap();
+    assert_eq!(result, Err(GitRunError::Cancelled));
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while process_running(marker.as_str()) && Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    assert!(
+        !process_running(marker.as_str()),
+        "a process that ignores SIGTERM survived the cancel"
+    );
+}
+
+/// Spec (the original stops git with `child.kill()`, which is SIGTERM): git gets the chance to clean up before it is ended. A clone that
+/// is stopped while it waits for the server leaves no half-made folder behind (a SIGKILL leaves `<target>/.git`, and a second clone into
+/// that folder would be refused with "already exists and is not an empty directory").
+#[cfg(unix)]
+#[test]
+fn cancel_lets_git_remove_the_folder_a_half_made_clone_started() {
+    use std::net::TcpListener;
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+    use std::sync::Arc;
+    // 1. A server that accepts the connection and never answers: git creates the folder, connects and waits.
+    let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+    listener.set_nonblocking(true).unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let (stop, accepted) = (Arc::new(AtomicBool::new(false)), Arc::new(AtomicUsize::new(0)));
+    let (flag, count) = (Arc::clone(&stop), Arc::clone(&accepted));
+    let server = std::thread::spawn(move || {
+        let mut held = Vec::new();
+        while !flag.load(Ordering::SeqCst) {
+            match listener.accept() {
+                Ok((stream, _)) => {
+                    held.push(stream);
+                    count.fetch_add(1, Ordering::SeqCst);
+                }
+                Err(_) => std::thread::sleep(Duration::from_millis(20)),
+            }
+        }
+    });
+    let dir = tempfile::tempdir().unwrap();
+    let target = dir.path().join("half");
+    // 2. Cancel once git has connected.
+    let cancel = CancelToken::new();
+    let cancel_later = cancel.clone();
+    let seen = Arc::clone(&accepted);
+    let canceller = std::thread::spawn(move || {
+        while seen.load(Ordering::SeqCst) == 0 {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        cancel_later.cancel();
+    });
+    let result = runner().run(
+        &request(
+            &[
+                "clone",
+                &format!("http://127.0.0.1:{port}/r.git"),
+                target.to_str().unwrap(),
+            ],
+            dir.path().to_path_buf(),
+        ),
+        &cancel,
+    );
+    canceller.join().unwrap();
+    stop.store(true, Ordering::SeqCst);
+    server.join().unwrap();
+    assert_eq!(result, Err(GitRunError::Cancelled));
+    // 3. Git removed what it had started.
+    assert!(
+        !target.exists(),
+        "a stopped clone left {target:?}: {:?}",
+        std::fs::read_dir(&target).map(|d| d.flatten().map(|e| e.file_name()).collect::<Vec<_>>())
+    );
+}
+
 #[cfg(unix)]
 #[test]
 fn cancel_while_streaming_stops_the_stream_and_keeps_the_chunks_already_delivered() {

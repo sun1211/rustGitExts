@@ -138,6 +138,46 @@ fn single_instance_second_launch_forwards_its_arguments() {
     drop(primary);
 }
 
+/// A dialog's Browse button: the folder the picker answered goes back to the box that asked, a cancelled picker answers nothing, and no
+/// command runs in either case (a repository is not opened by it).
+#[test]
+fn a_browse_hands_the_folder_back_to_the_dialog_and_runs_nothing() {
+    use gitext::intents::{apply_intents, Applied};
+    use gx_screens::{BrowseField, Intent};
+    let dir = temp_dir("intents-browse");
+    let mut composed = compose(&options(&dir)).unwrap();
+    let applied = apply_intents(
+        &mut composed.kernel,
+        vec![
+            Intent::Browse {
+                field: BrowseField::CloneTo,
+            },
+            Intent::Browse {
+                field: BrowseField::CloneFrom,
+            },
+        ],
+        // The first ask is answered, the second is cancelled.
+        &mut {
+            let mut answers = vec![None, Some("/work/here".to_owned())];
+            move || answers.pop().unwrap()
+        },
+    );
+    assert_eq!(
+        applied,
+        vec![
+            Applied::Browsed {
+                field: BrowseField::CloneTo,
+                path: Some("/work/here".to_owned())
+            },
+            Applied::Browsed {
+                field: BrowseField::CloneFrom,
+                path: None
+            },
+        ]
+    );
+    assert!(composed.kernel.view().active_session().is_none());
+}
+
 #[test]
 fn intents_run_commands_answer_pickers_and_report_failures() {
     use gitext::intents::{apply_intents, Applied};

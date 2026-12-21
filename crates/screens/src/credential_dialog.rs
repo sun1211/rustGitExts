@@ -13,6 +13,7 @@
 
 use egui::{Context, FontId, Pos2, Rect, Sense, Ui, Vec2};
 use gx_feature_operations::{Awaiting, OperationsState};
+use gx_feature_remote::CloneState;
 use gx_kernel::ReadView;
 use gx_ui_kit::fonts::weight_family;
 use gx_ui_kit::theme::design::Design;
@@ -40,8 +41,8 @@ const REMEMBER_ROW: f32 = 16.2;
 /// What git waits for.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Credential {
-    /// The repository whose operation waits.
-    pub session: u64,
+    /// The repository whose operation waits; none for a clone, which has no repository yet.
+    pub session: Option<u64>,
     /// The operation (`op-<n>`).
     pub operation: String,
     /// Git's own text, e.g. `Password for 'https://alice@example.com': `.
@@ -92,9 +93,19 @@ pub fn credential_from(session: u64, awaiting: Option<&Awaiting>) -> Option<Cred
     // 1. Only a credential wait; git's text is the wait's detail.
     let awaiting = awaiting.filter(|a| a.kind == "credential")?;
     Some(Credential {
-        session,
+        session: Some(session),
         operation: awaiting.operation.clone(),
         prompt: awaiting.detail.clone(),
+    })
+}
+
+/// The question a clone waits for, if it waits for one (`CloneState::awaiting`): the clone has no repository and no operation id, the
+/// core's answer command knows it by the name "clone".
+pub fn credential_from_clone(awaiting: Option<&str>) -> Option<Credential> {
+    Some(Credential {
+        session: None,
+        operation: "clone".to_owned(),
+        prompt: awaiting?.to_owned(),
     })
 }
 
@@ -137,6 +148,12 @@ impl CredentialState {
 
 /// The question that waits for the person in the repository on screen.
 pub fn pending(view: &ReadView<'_>) -> Option<Credential> {
+    // 1. A clone that waits for a password is asked first, whichever screen shows (the Dashboard has no repository).
+    if let Some(credential) = credential_from_clone(view.slice::<CloneState>().and_then(CloneState::awaiting))
+    {
+        return Some(credential);
+    }
+    // 2. Otherwise the repository on screen.
     let session = view.active_session()?;
     let operations = view.session::<OperationsState>(session)?;
     credential_from(session.0, operations.awaiting())
@@ -354,18 +371,36 @@ mod tests {
     #[test]
     fn only_a_credential_wait_opens_the_dialog() {
         let credential = credential_from(7, Some(&waiting("credential"))).expect("a credential wait");
-        assert_eq!(credential.session, 7);
+        assert_eq!(credential.session, Some(7));
         assert_eq!(credential.operation, "op-3");
         assert_eq!(credential.prompt, "Password for 'https://alice@example.com': ");
         assert_eq!(credential_from(7, Some(&waiting("confirm"))), None);
         assert_eq!(credential_from(7, None), None);
     }
 
+    /// Spec (`remote.answerCredential`: `session` absent means the clone): a clone's question has no session and is named "clone"; no
+    /// question, no dialog; and the answer carries a null session.
+    #[test]
+    fn a_clone_s_question_has_no_session_and_answers_as_the_clone() {
+        assert_eq!(credential_from_clone(None), None);
+        let credential = credential_from_clone(Some("Username for 'http://h': ")).expect("a question");
+        assert_eq!(credential.session, None);
+        assert_eq!(credential.operation, "clone");
+        assert_eq!(credential.prompt, "Username for 'http://h': ");
+        let Intent::Run { params, .. } = answer(&credential, Some("alice"), false) else {
+            panic!("a command");
+        };
+        assert_eq!(
+            params,
+            serde_json::json!({ "session": null, "operation": "clone", "value": "alice", "remember": false })
+        );
+    }
+
     /// The answer is the core's command with the text, or `null` for a cancel, and the choice to remember.
     #[test]
     fn the_answer_carries_the_text_or_a_cancel_and_the_remember_choice() {
         let credential = Credential {
-            session: 7,
+            session: Some(7),
             operation: "op-3".to_owned(),
             prompt: "Password: ".to_owned(),
         };
@@ -391,7 +426,7 @@ mod tests {
     #[test]
     fn a_new_question_starts_empty() {
         let first = Credential {
-            session: 1,
+            session: Some(1),
             operation: "op-1".to_owned(),
             prompt: "Username for 'https://example.com': ".to_owned(),
         };

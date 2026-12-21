@@ -25,6 +25,9 @@ const PATH_DELIMITER: &str = ":";
 
 /// How often a waiting run looks at its cancel token.
 const CANCEL_POLL: Duration = Duration::from_millis(20);
+/// How long git gets to clean up after the polite stop (SIGTERM) before the group is killed outright.
+#[cfg(unix)]
+const STOP_GRACE: Duration = Duration::from_secs(2);
 
 /// Runs one real git binary.
 #[derive(Debug, Clone)]
@@ -212,7 +215,17 @@ fn kill_tree(child: &mut Child) {
         use nix::unistd::Pid;
         // The child leads its own group (`process_group(0)`), so its pid is the group id
         if let Ok(pid) = i32::try_from(child.id()) {
-            let _ = killpg(Pid::from_raw(pid), Signal::SIGKILL);
+            let group = Pid::from_raw(pid);
+            // 1. Politely first, as the original's `child.kill()` (SIGTERM) does: git then removes the folder a half-made clone
+            //    started and the `.lock` files it holds; a SIGKILL would leave both behind.
+            let _ = killpg(group, Signal::SIGTERM);
+            // 2. Give the leader a moment to finish that cleanup and exit.
+            let deadline = std::time::Instant::now() + STOP_GRACE;
+            while std::time::Instant::now() < deadline && matches!(child.try_wait(), Ok(None)) {
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            // 3. Then the group is ended outright: whatever ignored the polite stop, and anything the leader left running.
+            let _ = killpg(group, Signal::SIGKILL);
         }
     }
     // Windows: a Job Object is P9's job; until then only the immediate child ends

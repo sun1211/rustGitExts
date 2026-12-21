@@ -48,8 +48,10 @@ pub struct CloneResult {
     pub ok: bool,
     /// True when the person stopped it.
     pub cancelled: bool,
-    /// Git's stderr (never includes a password: git does not print one).
+    /// Git's stderr, whether it worked or not (never includes a password: git does not print one); empty when the person stopped it.
     pub message: String,
+    /// Git's exit code; `-1` when git did not run or was stopped.
+    pub exit_code: i32,
 }
 
 /// The clone in flight, if any.
@@ -65,6 +67,8 @@ pub struct CloneState {
     running: Option<CloneRun>,
     awaiting: Option<String>,
     last: Option<CloneResult>,
+    /// How many clones ended since the app started: a sheet that opened before a clone tells its result from an older one by this.
+    completed: u64,
 }
 
 impl Slice for CloneState {}
@@ -81,6 +85,10 @@ impl CloneState {
     /// The last clone's result.
     pub fn last(&self) -> Option<&CloneResult> {
         self.last.as_ref()
+    }
+    /// How many clones ended since the app started.
+    pub fn completed(&self) -> u64 {
+        self.completed
     }
 }
 
@@ -587,6 +595,7 @@ impl Command for Clone {
                     "ok": result.ok,
                     "cancelled": result.cancelled,
                     "message": result.message,
+                    "exitCode": result.exit_code,
                     "open": open,
                 }))
             }),
@@ -603,11 +612,13 @@ fn run_clone(
     to: &str,
     cancel: &CancelToken,
 ) -> CloneResult {
-    let fail = |message: String| CloneResult {
+    // 0. A failure keeps git's words and its exit code; `-1` stands for "git did not run".
+    let fail = |message: String, exit_code: i32| CloneResult {
         path: to.to_owned(),
         ok: false,
         cancelled: false,
         message,
+        exit_code,
     };
     // 1. Git runs in the folder that will hold the clone; it is created when missing (git creates only the last part).
     let parent: PathBuf = Path::new(to)
@@ -615,7 +626,7 @@ fn run_clone(
         .filter(|p| !p.as_os_str().is_empty())
         .map_or_else(|| PathBuf::from("."), Path::to_path_buf);
     if let Err(error) = std::fs::create_dir_all(&parent) {
-        return fail(error.to_string());
+        return fail(error.to_string(), -1);
     }
     // 2. The bridge for prompts; without a setup git simply cannot ask.
     let bridge = askpass.as_ref().and_then(|setup| {
@@ -649,11 +660,13 @@ fn run_clone(
         setup.broker.cancel(0, "clone");
     }
     match result {
-        Ok(_) => CloneResult {
+        // The sheet shows git's output also after a clone that worked ("Cloning into ...", the transfer lines).
+        Ok(done) => CloneResult {
             path: to.to_owned(),
             ok: true,
             cancelled: false,
-            message: String::new(),
+            message: done.stderr_text().into_owned(),
+            exit_code: done.exit_code,
         },
         // 4. A stop is not a failure to show; git may have left a half-written folder, which git itself removes.
         Err(_) if cancel.is_cancelled() => CloneResult {
@@ -661,10 +674,16 @@ fn run_clone(
             ok: false,
             cancelled: true,
             message: String::new(),
+            exit_code: -1,
         },
         // 5. Git's own words (stderr) are what the person needs; other errors (git missing) have their own text.
-        Err(gx_git_model::GitExtError::Git { stderr, .. }) if !stderr.trim().is_empty() => fail(stderr),
-        Err(error) => fail(error.to_string()),
+        Err(gx_git_model::GitExtError::Git {
+            stderr,
+            exit_code,
+            message,
+            ..
+        }) => fail(if stderr.trim().is_empty() { message } else { stderr }, exit_code),
+        Err(error) => fail(error.to_string(), -1),
     }
 }
 
@@ -675,6 +694,9 @@ struct CloneDoneParams {
     ok: bool,
     cancelled: bool,
     message: String,
+    /// Git's exit code (`-1`: git did not run or was stopped).
+    #[serde(rename = "exitCode", default)]
+    exit_code: i32,
     open: bool,
 }
 
@@ -700,7 +722,9 @@ impl Command for CloneDone {
             ok: p.ok,
             cancelled: p.cancelled,
             message: p.message,
+            exit_code: p.exit_code,
         });
+        state.completed += 1;
         ctx.emit(CLONE_FINISHED, None, json!({ "path": p.path, "ok": p.ok }));
         // A cloned repository is opened only when asked and only when it worked.
         if p.ok && p.open {

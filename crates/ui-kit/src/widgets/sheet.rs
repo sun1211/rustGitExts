@@ -420,19 +420,26 @@ fn paint_title_bar(
         ICON_SIZE,
         tint,
     );
-    // 1. 16 px / 22 px line, weight 600, letter spacing -0.1.
-    let mut job = egui::text::LayoutJob::default();
-    job.append(
-        spec.title,
-        0.0,
-        egui::TextFormat {
-            font_id: FontId::new(16.0, weight_family(600)),
-            color: d.label,
-            extra_letter_spacing: -0.1,
-            ..egui::TextFormat::default()
-        },
-    );
-    let galley = ui.painter().layout_job(job);
+    // 1. 16 px / 22 px line, weight 600, letter spacing -0.1; `white-space: nowrap; overflow: hidden; text-overflow: ellipsis` cuts a
+    //    title that is longer than the room between the icon and the bar's right edge.
+    let job_of = |text: &str| {
+        let mut job = egui::text::LayoutJob::default();
+        job.append(
+            text,
+            0.0,
+            egui::TextFormat {
+                font_id: FontId::new(16.0, weight_family(600)),
+                color: d.label,
+                extra_letter_spacing: -0.1,
+                ..egui::TextFormat::default()
+            },
+        );
+        job
+    };
+    let shown = super::sidebar::ellipsize(spec.title, at.title.width(), |text| {
+        ui.painter().layout_job(job_of(text)).size().x
+    });
+    let galley = ui.painter().layout_job(job_of(&shown));
     // No `TEXT_NUDGE_Y` here or on the toggle below: picture 017 has the sheet's title 0.93 px and its toggle 0.89 px lower than the
     // standard placement puts them (vertical centre of the ink, `ui_s9_04`).
     ui.painter().galley(
@@ -565,6 +572,69 @@ mod tests {
 
     fn window() -> Rect {
         Rect::from_min_size(pos2(0.0, 0.0), vec2(1280.0, 773.0))
+    }
+
+    /// The text shapes one frame of a sheet with this title paints (the sheet measures itself on its first pass, so the third is read).
+    fn painted_texts(title: &str) -> Vec<(String, f32)> {
+        let ctx = egui::Context::default();
+        crate::fonts::install(&ctx);
+        let buttons = [FooterButton {
+            label: "Close",
+            test_id: "dialog-ok",
+            primary: true,
+            enabled: true,
+        }];
+        let mut shapes = Vec::new();
+        for _ in 0..3 {
+            let raw = egui::RawInput {
+                screen_rect: Some(window()),
+                ..egui::RawInput::default()
+            };
+            let output = ctx.run(raw, |ctx| {
+                let spec = SheetSpec {
+                    test_id: "t",
+                    title,
+                    icon: "clone",
+                    tint: Tint::Accent,
+                    width: 420.0,
+                    leading: None,
+                    buttons: &buttons,
+                    footer_label_dy: 0.0,
+                    titleless: false,
+                    danger_ok: false,
+                    above_dialogs: false,
+                };
+                show_sheet(ctx, &spec, |_ui| {});
+            });
+            shapes = output.shapes;
+        }
+        shapes
+            .into_iter()
+            .filter_map(|clipped| match clipped.shape {
+                egui::Shape::Text(text) => Some((text.galley.text().to_owned(), text.galley.size().x)),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// Spec (`.ui-dialog-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }`): a title longer than the room between
+    /// the icon and the title bar's right edge is cut with an ellipsis and never reaches past the box; a short one is painted whole.
+    #[test]
+    fn a_long_title_is_cut_with_an_ellipsis_inside_the_title_bar() {
+        let room = sheet_rects(window(), 420.0, 39.0).title.width();
+        let long = format!("Clone {}", "/very/long/folder/".repeat(12));
+        let texts = painted_texts(&long);
+        let (shown, width) = texts
+            .iter()
+            .find(|(text, _)| text.starts_with("Clone"))
+            .expect("the title is painted");
+        assert!(shown.ends_with('…') && shown.len() < long.len(), "{shown:?}");
+        assert!(
+            *width <= room + 0.5,
+            "the title is {width} px wide, the room {room}"
+        );
+        let short = painted_texts("Fetching…");
+        assert!(short.iter().any(|(text, _)| text == "Fetching…"), "{short:?}");
     }
 
     /// Dump `017`: a 39 px body (status 15 + gap 12 + empty log 12) gives the sheet 171 px: 2 border + 42 title bar + 12 + 39 + 12 +

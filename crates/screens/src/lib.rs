@@ -57,6 +57,15 @@ pub mod tag_dialog;
 pub mod templates_dialog;
 pub mod toolbar;
 
+/// The boxes a dialog fills from a folder picker.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BrowseField {
+    /// The Clone dialog's "Repository to clone".
+    CloneFrom,
+    /// The Clone dialog's "Destination".
+    CloneTo,
+}
+
 /// What a screen asks the app to do.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Intent {
@@ -68,6 +77,8 @@ pub enum Intent {
     },
     /// Ask the user for a folder, then run `command` with `{ "path": <folder> }`.
     PickFolder { command: String },
+    /// Ask the user for a folder and hand it back to a box of the dialog that asked (the dialog's "Browse" buttons).
+    Browse { field: BrowseField },
     /// Close the application.
     Quit,
 }

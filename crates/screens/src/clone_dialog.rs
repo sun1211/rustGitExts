@@ -3,6 +3,7 @@
 //! (body origin = window 341,182).
 
 use egui::{Align2, Context, FontId, Pos2, Rect, Stroke, Ui, Vec2};
+use gx_kernel::ReadView;
 use gx_repo_model::repository_target::{folder_name_of, join_folder_path};
 use gx_ui_kit::fonts::weight_family;
 use gx_ui_kit::theme::design::Design;
@@ -12,7 +13,7 @@ use gx_ui_kit::widgets::native::{native_button_at, NativeButton, Tone, DIALOG_LA
 use gx_ui_kit::widgets::sheet::{show_sheet, FooterButton, SheetSpec, Tint};
 use serde_json::{json, Value};
 
-use crate::Intent;
+use crate::{BrowseField, Intent};
 
 /// The id of the dialog's node and the sheet's width (`width={640}`).
 const DIALOG_ID: &str = "clone-dialog";
@@ -153,11 +154,28 @@ impl CloneForm {
     }
 }
 
+/// The operation's name as the original gives it (`Clone ${from.trim()}`): the sheet's title and icon come from it.
+pub fn clone_label(from: &str) -> String {
+    format!("Clone {}", from.trim())
+}
+
+/// A folder picked with a Browse button goes into its box; the source's own name is suggested again like after typing it.
+pub fn set_browsed(state: &mut CloneState, field: BrowseField, path: &str) {
+    match field {
+        // 1. The source: like typing it, so the suggested folder name follows (unless the user typed their own).
+        BrowseField::CloneFrom => state.form.set_from(path),
+        // 2. The destination: the box only.
+        BrowseField::CloneTo => state.form.to = path.to_owned(),
+    }
+}
+
 /// The dialog's state.
 #[derive(Clone, Debug, Default)]
 pub struct CloneState {
     pub open: bool,
     pub form: CloneForm,
+    /// The sheet of the clone this dialog started (the dialog closes at once; the sheet stays until the person closes it).
+    pub sheet: crate::process_sheet::SheetState,
     /// Until the body has been drawn once: the source box takes the keyboard then (`autoFocus`). The sheet draws no body on its first
     /// frame, so this is cleared where the body asks for the focus.
     opening: bool,
@@ -184,7 +202,7 @@ pub fn content_height(has_target: bool, has_error: bool) -> f32 {
 
 /// Draws the dialog when it is open and applies what the user did: Clone closes it and runs `remote.clone`, Cancel and Escape close it,
 /// Enter clones.
-pub fn show(ctx: &Context, state: &mut CloneState, out: &mut Vec<Intent>) {
+pub fn show(ctx: &Context, view: &ReadView<'_>, state: &mut CloneState, out: &mut Vec<Intent>) {
     if !state.open {
         return;
     }
@@ -215,7 +233,7 @@ pub fn show(ctx: &Context, state: &mut CloneState, out: &mut Vec<Intent>) {
         danger_ok: false,
         above_dialogs: false,
     };
-    let outcome = show_sheet(ctx, &spec, |ui| draw_body(ui, state));
+    let outcome = show_sheet(ctx, &spec, |ui| draw_body(ui, state, out));
     // 1. Cancel and Escape close.
     if outcome.escape || outcome.pressed.as_deref() == Some("dialog-cancel") {
         state.open = false;
@@ -226,6 +244,8 @@ pub fn show(ctx: &Context, state: &mut CloneState, out: &mut Vec<Intent>) {
         match state.form.submit() {
             Ok(params) => {
                 state.open = false;
+                // The sheet opens with the press: every clone that has ended by now is not this one's.
+                crate::process_sheet::begin_clone(&mut state.sheet, view, &clone_label(&state.form.from));
                 out.push(Intent::run("remote.clone", params));
             }
             Err(message) => state.form.error = Some(message),
@@ -233,8 +253,14 @@ pub fn show(ctx: &Context, state: &mut CloneState, out: &mut Vec<Intent>) {
     }
 }
 
+/// Draws the sheet of the clone this dialog started, if one is open. It is the window's, not the dashboard's: a clone that worked
+/// opens the new repository behind it, and the sheet stays until the person closes it (as the original's process window does).
+pub fn show_progress(ctx: &Context, view: &ReadView<'_>, state: &mut CloneState, out: &mut Vec<Intent>) {
+    crate::process_sheet::show_clone(ctx, view, &mut state.sheet, out);
+}
+
 /// The form: everything is placed at the dump's offsets from the body's corner.
-fn draw_body(ui: &mut Ui, state: &mut CloneState) {
+fn draw_body(ui: &mut Ui, state: &mut CloneState, out: &mut Vec<Intent>) {
     let d = Design::of(ui.visuals().dark_mode);
     let opening = std::mem::take(&mut state.opening);
     let target_text = state.form.target();
@@ -265,7 +291,7 @@ fn draw_body(ui: &mut Ui, state: &mut CloneState) {
             d.label_2,
         );
     }
-    // 2. The source and destination boxes with their Browse buttons (not available yet: no way to hand a folder back to a dialog).
+    // 2. The source and destination boxes with their Browse buttons (each asks the app for a folder and gets it back into its box).
     let mut from = state.form.from.clone();
     let from_box = text_box(
         ui,
@@ -287,9 +313,14 @@ fn draw_body(ui: &mut Ui, state: &mut CloneState) {
         true,
         Some("clone-to"),
     );
-    for (y, id, dy) in [
-        (BROWSE_FROM_Y, "clone-from-browse", 0.0),
-        (BROWSE_TO_Y, "clone-to-browse", BROWSE_TO_LABEL_DY),
+    for (y, id, dy, field) in [
+        (BROWSE_FROM_Y, "clone-from-browse", 0.0, BrowseField::CloneFrom),
+        (
+            BROWSE_TO_Y,
+            "clone-to-browse",
+            BROWSE_TO_LABEL_DY,
+            BrowseField::CloneTo,
+        ),
     ] {
         let browse = native_button_at(
             ui,
@@ -305,7 +336,7 @@ fn draw_body(ui: &mut Ui, state: &mut CloneState) {
             },
         );
         if browse.clicked() {
-            state.form.error = Some("Browse is not available yet.".to_owned());
+            out.push(Intent::Browse { field });
         }
     }
     // 3. The subdirectory (a typed one stops following the source) and the branch.
@@ -441,6 +472,31 @@ mod tests {
         assert_eq!(suggested_subdirectory(""), "");
         // Only a final `.git` goes.
         assert_eq!(suggested_subdirectory("/x/my.github.io"), "my.github.io");
+    }
+
+    /// Spec (`browse(setFrom)` / `browse(setTo)`): a picked folder replaces what the box held; the source's pick suggests the folder name
+    /// like typing it does, the destination's does not touch the subdirectory.
+    #[test]
+    fn a_picked_folder_goes_into_its_box() {
+        let mut state = CloneState::default();
+        set_browsed(&mut state, BrowseField::CloneFrom, "/srv/team/tool.git");
+        assert_eq!(state.form.from, "/srv/team/tool.git");
+        assert_eq!(state.form.subdirectory, "tool");
+        set_browsed(&mut state, BrowseField::CloneTo, "/work");
+        assert_eq!(state.form.to, "/work");
+        assert_eq!(state.form.target(), "/work/tool");
+        // A second pick replaces the first; a subdirectory the user typed stays.
+        state.form.set_subdirectory("mine");
+        set_browsed(&mut state, BrowseField::CloneFrom, "/srv/other");
+        assert_eq!(state.form.from, "/srv/other");
+        assert_eq!(state.form.subdirectory, "mine");
+    }
+
+    /// Spec (`ui.operations.run(`Clone ${from.trim()}`, ...)`): the operation is named after the trimmed source.
+    #[test]
+    fn the_operation_is_named_after_the_trimmed_source() {
+        assert_eq!(clone_label("  /srv/a.git "), "Clone /srv/a.git");
+        assert_eq!(clone_label("https://h/x.git"), "Clone https://h/x.git");
     }
 
     /// Spec: the suggestion follows the source until the user types a subdirectory of their own; then it stays.

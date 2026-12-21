@@ -1052,6 +1052,43 @@ fn clones_a_local_repository_and_opens_it_when_asked() {
     );
 }
 
+/// Spec (the original's process sheet after a clone, `app-context.tsx` `runWithProcessWindow`): the sheet shows git's output and, once it
+/// ended, "Done" or "Failed (exit code N)". So a result carries git's exit code and its words whether it worked or not, and a counter
+/// tells a sheet that opened before the clone a new result from the one of the clone before.
+#[test]
+fn a_clone_reports_how_it_ended_with_git_s_exit_code_and_words() {
+    let repo = repo();
+    let bare = with_origin(&repo);
+    let dir = tempfile::tempdir().unwrap();
+    let target = dir.path().join("copy");
+    let mut k = plain_kernel();
+    assert_eq!(clone_state(&k).completed(), 0, "nothing has ended yet");
+    // 1. It worked: exit code 0 and git's own words ("Cloning into ...") are kept.
+    k.run(
+        "remote.clone",
+        json!({ "from": bare.to_string_lossy(), "to": target.to_string_lossy() }),
+    )
+    .unwrap();
+    assert!(k.settle());
+    let state = clone_state(&k);
+    let worked = state.last().unwrap();
+    assert!(worked.ok && worked.exit_code == 0, "{worked:?}");
+    assert!(worked.message.contains("Cloning into"), "{worked:?}");
+    assert_eq!(state.completed(), 1);
+    // 2. Git refused (the folder is not empty): git's exit code 128 and its refusal.
+    k.run(
+        "remote.clone",
+        json!({ "from": bare.to_string_lossy(), "to": target.to_string_lossy() }),
+    )
+    .unwrap();
+    assert!(k.settle());
+    let state = clone_state(&k);
+    let refused = state.last().unwrap();
+    assert!(!refused.ok && refused.exit_code == 128, "{refused:?}");
+    assert!(refused.message.contains("already exists"), "{refused:?}");
+    assert_eq!(state.completed(), 2);
+}
+
 #[test]
 fn clone_options_become_git_flags_and_hostile_sources_are_refused() {
     let repo = repo();
@@ -1176,6 +1213,9 @@ fn cancelling_a_clone_that_waits_for_a_password_leaves_no_git_process() {
         clone_state(&c.k).running().is_none()
     });
     assert!(clone_state(&c.k).last().unwrap().cancelled);
+    // A clone the person stopped is counted and has no exit code of git's own.
+    assert_eq!(clone_state(&c.k).last().unwrap().exit_code, -1);
+    assert_eq!(clone_state(&c.k).completed(), 1);
     // No git is left that mentions the target.
     let alive = std::process::Command::new("pgrep")
         .args(["-f", &marker])

@@ -5,6 +5,7 @@ use std::collections::BTreeSet;
 
 use egui::{Context, FontId, Pos2, Rect, Sense, Vec2};
 use gx_feature_operations::{Finished, OperationsState, Outcome};
+use gx_feature_remote::{CloneResult, CloneState};
 use gx_git_parsers::GitProgress;
 use gx_kernel::{ReadView, SessionId};
 use gx_ui_kit::fonts::weight_family;
@@ -27,6 +28,24 @@ const LOG_FONT: f32 = 11.0;
 const LOG_LINE: f32 = 16.5;
 const LOG_RADIUS: u8 = 6;
 const LOG_MAX_HEIGHT: f32 = 220.0;
+
+/// The log's rows as `white-space: pre-wrap` lays them out in a well `width` px wide: one row per line of the log, a line longer than
+/// the well wraps, and a carriage return counts as a space (CSS treats U+000D like U+0020).
+pub fn log_rows(ctx: &Context, log: &str, width: f32) -> Vec<String> {
+    let mut rows = Vec::new();
+    for line in log.lines() {
+        // 1. A carriage return (git's progress lines rewrite themselves with one) is a space, as the browser shows it.
+        let line = line.replace('\r', " ");
+        // 2. The line wraps at the well's width; a blank line is a row of its own.
+        let galley =
+            ctx.fonts(|fonts| fonts.layout(line, FontId::monospace(LOG_FONT), egui::Color32::BLACK, width));
+        if galley.rows.is_empty() {
+            rows.push(String::new());
+        }
+        rows.extend(galley.rows.iter().map(egui::epaint::text::Row::text));
+    }
+    rows
+}
 
 /// What the sheet shows about its operation.
 #[derive(Clone, Debug, PartialEq)]
@@ -159,6 +178,33 @@ pub fn follow(known: &BTreeSet<String>, running: &[RunningView], finished: &[Fin
     }
 }
 
+/// What a clone's sheet shows: the clone is running until a result newer than the one the sheet opened with (`known` ended clones)
+/// exists; then that result. A clone has no repository, so no operation of a session: its state is the app-wide [`CloneState`].
+pub fn clone_process(known: u64, completed: u64, last: Option<&CloneResult>) -> ProcessState {
+    // 1. Nothing newer than what the sheet opened with: the press may not even have reached the kernel yet, which reads as running.
+    if completed <= known {
+        return ProcessState::Running(None);
+    }
+    // 2. A newer result: how it ended, with git's words as the log (a stopped clone has none).
+    match last {
+        Some(result) => ProcessState::Done(Finished {
+            id: "clone".to_owned(),
+            label: "Clone".to_owned(),
+            outcome: if result.ok {
+                Outcome::Succeeded
+            } else if result.cancelled {
+                Outcome::Cancelled
+            } else {
+                Outcome::Failed
+            },
+            exit_code: result.exit_code,
+            stdout: String::new(),
+            stderr: result.message.clone(),
+        }),
+        None => ProcessState::Running(None),
+    }
+}
+
 /// UI state of the process sheet.
 #[derive(Clone, Debug)]
 pub struct SheetState {
@@ -183,6 +229,8 @@ struct Open {
     known: BTreeSet<String>,
     /// The operation was started from a dialog that stays open (Prune in the Remotes dialog): the sheet goes over it.
     above_dialogs: bool,
+    /// How many clones had ended when a clone's sheet opened (0 for the sheets of a repository's operations).
+    clones_ended: u64,
 }
 
 impl SheetState {
@@ -223,6 +271,17 @@ fn begin_with(
         label: label.to_owned(),
         known,
         above_dialogs,
+        clones_ended: 0,
+    });
+}
+
+/// Opens the sheet for the clone `label` that a press is about to start: every clone that ended by now is not its own.
+pub fn begin_clone(state: &mut SheetState, view: &ReadView<'_>, label: &str) {
+    state.open = Some(Open {
+        label: label.to_owned(),
+        known: BTreeSet::new(),
+        above_dialogs: false,
+        clones_ended: view.slice::<CloneState>().map_or(0, CloneState::completed),
     });
 }
 
@@ -255,6 +314,41 @@ pub fn show(
         },
     );
     let process = follow(&open.known, &running, &finished);
+    // The Stop button cancels the repository's operation.
+    let stop = Intent::Run {
+        id: "operations.cancel".to_owned(),
+        params: serde_json::Value::Null,
+        repo: Some(session.0),
+    };
+    draw_sheet(ctx, state, &open, &process, stop, out);
+}
+
+/// Draws the sheet of a clone when one is open (it lives in the window, not in a screen: the new repository opens behind it) and applies
+/// what the user did; Stop cancels the clone.
+pub fn show_clone(ctx: &Context, view: &ReadView<'_>, state: &mut SheetState, out: &mut Vec<Intent>) {
+    let Some(open) = state.open.clone() else {
+        return;
+    };
+    let clone = view.slice::<CloneState>();
+    let process = clone_process(
+        open.clones_ended,
+        clone.map_or(0, CloneState::completed),
+        clone.and_then(CloneState::last),
+    );
+    // The Stop button cancels the clone in flight (there is no repository to name).
+    let stop = Intent::run("remote.cancelClone", serde_json::Value::Null);
+    draw_sheet(ctx, state, &open, &process, stop, out);
+}
+
+/// The sheet itself: title and body for `process`, Stop (running) or Close (ended) below, and what the person did with them.
+fn draw_sheet(
+    ctx: &Context,
+    state: &mut SheetState,
+    open: &Open,
+    process: &ProcessState,
+    stop_intent: Intent,
+    out: &mut Vec<Intent>,
+) {
     let running_now = matches!(process, ProcessState::Running(_));
     // 2. The sheet: running has Stop, ended has Close.
     let title = progress_title(&open.label);
@@ -279,7 +373,7 @@ pub fn show(
         test_id: "process-dialog",
         title: &title,
         icon: operation_icon(&open.label),
-        tint: tint_of(&process),
+        tint: tint_of(process),
         width: WIDTH,
         leading: Some(Leading {
             test_id: "process-details-toggle",
@@ -295,8 +389,8 @@ pub fn show(
     };
     let dark = ctx.style().visuals.dark_mode;
     let details = state.details;
-    let outcome = show_sheet(ctx, &spec, |ui| draw_body(ui, dark, &process, details));
-    // 3. What the user did.
+    let outcome = show_sheet(ctx, &spec, |ui| draw_body(ui, dark, process, details));
+    // What the user did.
     if outcome.leading {
         state.details = !state.details;
     }
@@ -309,11 +403,7 @@ pub fn show(
         state.open = None;
     }
     if outcome.pressed.as_deref() == Some("process-stop") {
-        out.push(Intent::Run {
-            id: "operations.cancel".to_owned(),
-            params: serde_json::Value::Null,
-            repo: Some(session.0),
-        });
+        out.push(stop_intent);
     }
 }
 
@@ -346,8 +436,8 @@ fn draw_body(ui: &mut egui::Ui, dark: bool, process: &ProcessState, details: boo
     // 2. The log: padding 6/8, 11 px monospace at 1.5 line height, on `--diff-gutter-bg`; empty it is just its padding.
     ui.add_space(BODY_GAP);
     let log = log_text(process);
-    let lines = log.lines().count().max(usize::from(!log.is_empty()));
-    let height = (2.0 * LOG_PAD.y + lines as f32 * LOG_LINE).min(LOG_MAX_HEIGHT);
+    let rows = log_rows(ui.ctx(), &log, width - 2.0 * LOG_PAD.x);
+    let height = (2.0 * LOG_PAD.y + rows.len() as f32 * LOG_LINE).min(LOG_MAX_HEIGHT);
     let (well, response) = ui.allocate_exact_size(Vec2::new(width, height), Sense::hover());
     tag(ui.ctx(), &response, Some("process-output"));
     name(ui.ctx(), &response, &log);
@@ -356,14 +446,14 @@ fn draw_body(ui: &mut egui::Ui, dark: bool, process: &ProcessState, details: boo
         .rect_filled(well, egui::CornerRadius::same(LOG_RADIUS), fill);
     let clip = Rect::from_min_max(well.min, well.max);
     let painter = ui.painter().with_clip_rect(clip);
-    for (index, line) in log.lines().enumerate() {
+    for (index, line) in rows.iter().enumerate() {
         painter.text(
             Pos2::new(
                 well.min.x + LOG_PAD.x,
                 well.min.y + LOG_PAD.y + index as f32 * LOG_LINE + LOG_LINE / 2.0,
             ),
             egui::Align2::LEFT_CENTER,
-            line,
+            line.as_str(),
             FontId::monospace(LOG_FONT),
             d.label_2,
         );
@@ -386,6 +476,86 @@ mod tests {
             stdout: stdout.to_owned(),
             stderr: stderr.to_owned(),
         }
+    }
+
+    /// The rows `log_rows` makes for `log` in a well of `width` px, with the real fonts.
+    fn rows_of(log: &str, width: f32) -> Vec<String> {
+        let ctx = egui::Context::default();
+        gx_ui_kit::fonts::install(&ctx);
+        let mut rows = Vec::new();
+        let _ = ctx.run(Default::default(), |ctx| rows = log_rows(ctx, log, width));
+        rows
+    }
+
+    /// Spec (`.process-output { white-space: pre-wrap }`): a long line wraps inside the well instead of running out of it, and nothing is
+    /// lost by the wrapping; short lines stay one row each; a carriage return is a space; an empty log has no rows.
+    #[test]
+    fn the_log_wraps_long_lines_and_keeps_short_ones() {
+        let sentence = "fatal: destination path '/work/copy' already exists and is not an empty directory because git says so. ".repeat(3);
+        let rows = rows_of(sentence.trim_end(), 200.0);
+        assert!(
+            rows.len() >= 4,
+            "a 300 character line in 200 px is one row: {rows:?}"
+        );
+        let joined: String = rows.concat();
+        assert_eq!(
+            joined.split_whitespace().collect::<Vec<_>>(),
+            sentence.split_whitespace().collect::<Vec<_>>()
+        );
+        assert_eq!(
+            rows_of("one\ntwo\n", 200.0),
+            vec!["one".to_owned(), "two".to_owned()]
+        );
+        assert_eq!(rows_of("a\rb", 200.0), vec!["a b".to_owned()]);
+        assert_eq!(rows_of("", 200.0), Vec::<String>::new());
+        // A blank line in the middle is a row of its own, as in a `<pre>`.
+        assert_eq!(
+            rows_of("a\n\nb", 200.0),
+            vec!["a".to_owned(), String::new(), "b".to_owned()]
+        );
+    }
+
+    fn clone_result(ok: bool, cancelled: bool, exit_code: i32, message: &str) -> CloneResult {
+        CloneResult {
+            path: "/work/copy".to_owned(),
+            ok,
+            cancelled,
+            message: message.to_owned(),
+            exit_code,
+        }
+    }
+
+    /// Spec (`runWithProcessWindow`): the sheet is there at once and "running" until the clone settles; an older clone's result (one that
+    /// ended before the sheet opened) is not this clone's, whatever it was.
+    #[test]
+    fn a_clone_runs_until_a_newer_result_exists() {
+        let old = clone_result(false, false, 128, "fatal: old");
+        assert_eq!(clone_process(3, 3, None), ProcessState::Running(None));
+        assert_eq!(clone_process(3, 3, Some(&old)), ProcessState::Running(None));
+        // A counter that is ahead but no result (cannot happen) still reads as running rather than inventing one.
+        assert_eq!(clone_process(3, 4, None), ProcessState::Running(None));
+    }
+
+    /// Spec (`renderResultStatus`, `getRawOutput`): a clone that ended says "Done" / "Failed (exit code N)" / "Stopped" and the log is
+    /// git's words.
+    #[test]
+    fn a_clone_that_ended_says_how_it_went_with_git_s_words() {
+        let worked = clone_result(true, false, 0, "Cloning into 'copy'...\n");
+        let done = clone_process(0, 1, Some(&worked));
+        assert_eq!(status_line(&done), ("Done".to_owned(), LineTone::Success));
+        assert_eq!(log_text(&done), "Cloning into 'copy'...\n");
+        assert_eq!(tint_of(&done), Tint::Success);
+        let refused = clone_result(false, false, 128, "fatal: destination path 'copy' already exists");
+        let failed = clone_process(1, 2, Some(&refused));
+        assert_eq!(
+            status_line(&failed),
+            ("Failed (exit code 128)".to_owned(), LineTone::Danger)
+        );
+        assert_eq!(log_text(&failed), "fatal: destination path 'copy' already exists");
+        assert_eq!(tint_of(&failed), Tint::Danger);
+        let stopped = clone_process(0, 1, Some(&clone_result(false, true, -1, "")));
+        assert_eq!(status_line(&stopped), ("Stopped".to_owned(), LineTone::Plain));
+        assert_eq!(log_text(&stopped), "");
     }
 
     /// `progress-title.ts` PATTERNS: the title words the operation ("Fetch" → "Fetching…"); anything else gains an ellipsis.

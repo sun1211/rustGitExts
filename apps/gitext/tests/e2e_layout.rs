@@ -2918,6 +2918,11 @@ fn ui_s13_04_clone_dialog_clones_a_repository() {
         .unwrap();
     app.wait_for("the clone is open", |n| n.iter().any(|x| x.id == "toolbar-push"))
         .unwrap();
+    // The process sheet (P6-06d) stays over the new repository until it is closed.
+    assert_eq!(process_ends(&mut app), "Done");
+    app.click_id("dialog-ok").unwrap();
+    app.wait_for("the sheet is closed", |n| absent(n, "process-dialog"))
+        .unwrap();
     let cloned = work.join("demo-repo");
     assert!(cloned.join(".git").is_dir(), "no repository in {cloned:?}");
     assert!(
@@ -2935,7 +2940,11 @@ fn ui_s13_04_clone_dialog_clones_a_repository() {
     app.key("Enter", false, false, false).unwrap();
     app.wait_for("the dialog is closed", |n| absent(n, "clone-dialog"))
         .unwrap();
-    app.wait_idle().unwrap();
+    // The failure is shown (P6-06d), not silent: the sheet says so and Close dismisses it.
+    assert_eq!(process_ends(&mut app), "Failed (exit code 128)");
+    app.click_id("dialog-ok").unwrap();
+    app.wait_for("the sheet is closed", |n| absent(n, "process-dialog"))
+        .unwrap();
     assert!(
         app.has_id("dashboard").unwrap(),
         "a failed clone opened a repository"
@@ -10422,5 +10431,349 @@ fn p6_06_16_default_pull_behaviour_is_saved_per_branch() {
     git_becomes(&repo, &["config", "branch.main.merge"], Some("refs/heads/other"));
     app.wait_for("the message is gone", |n| absent(n, "dialog-error"))
         .unwrap();
+    assert!(app.quit().unwrap());
+}
+
+/// Opens the dashboard's Clone dialog, types `from` and the destination `to` and presses Clone.
+fn start_clone(app: &mut App, from: &str, to: &std::path::Path) {
+    open_clone_dialog(app);
+    app.type_into("clone-from", from).unwrap();
+    app.type_into("clone-to", to.to_str().unwrap()).unwrap();
+    app.click_id("dialog-ok").unwrap();
+    app.wait_for("the dialog is closed", |n| absent(n, "clone-dialog"))
+        .unwrap();
+}
+
+/// Goes back from an open repository to the dashboard through the repository popover.
+fn back_to_dashboard(app: &mut App) {
+    app.click_id("toolbar-repo").unwrap();
+    app.wait_for_id("repo-popover-dashboard").unwrap();
+    app.click_id("repo-popover-dashboard").unwrap();
+    app.wait_for_id("dashboard").unwrap();
+}
+
+/// P6-06d (spec `remote-dialogs.tsx` `CloneDialog.submit`, `app-context.tsx` `runWithProcessWindow`): pressing Clone closes the dialog
+/// and opens the process sheet at once, titled after the source ("Clone <source>…"); it says "Done" with git's own words when the clone
+/// worked, and the new repository opens behind it while the sheet stays until Close; a clone git refuses says "Failed (exit code 128)"
+/// with git's refusal in the log and opens nothing. The second clone to the same place must show its own refusal, not the "Done" of the
+/// clone before.
+#[test]
+fn p6_06_17_a_clone_shows_its_sheet_and_ends_with_gits_words() {
+    let data = temp_dir("layout-clone-sheet").unwrap();
+    let work = temp_dir("layout-clone-sheet-work").unwrap();
+    let (repo, _remote) = TempRepo::demo().unwrap();
+    let source = repo.path().to_str().unwrap().to_owned();
+    let mut app = launch(&data);
+    // 1. A clone that works.
+    start_clone(&mut app, &source, &work);
+    app.wait_for_id("process-dialog").unwrap();
+    assert_eq!(process_ends(&mut app), "Done");
+    assert_eq!(
+        only_label(&mut app, "process-dialog"),
+        format!("Clone {source}…"),
+        "the title is the operation's name"
+    );
+    let log = only_label(&mut app, "process-output");
+    assert!(log.contains("Cloning into"), "git's words are the log: {log:?}");
+    // The repository opened behind the sheet, and the sheet is still there.
+    app.wait_for("the new repository is open behind the sheet", |n| {
+        n.iter().any(|x| x.id == "toolbar-push")
+    })
+    .unwrap();
+    assert!(
+        app.has_id("process-dialog").unwrap(),
+        "the sheet went with the screen"
+    );
+    assert!(work.join("demo-repo").join(".git").is_dir());
+    app.click_id("dialog-ok").unwrap();
+    app.wait_for("the sheet is closed", |n| absent(n, "process-dialog"))
+        .unwrap();
+    // 2. The same clone again: the folder is not empty, git refuses; the sheet shows this result, not the earlier "Done".
+    back_to_dashboard(&mut app);
+    start_clone(&mut app, &source, &work);
+    assert_eq!(process_ends(&mut app), "Failed (exit code 128)");
+    let log = only_label(&mut app, "process-output");
+    assert!(
+        log.contains("already exists"),
+        "git's refusal is the log: {log:?}"
+    );
+    app.key("Enter", false, false, false).unwrap();
+    app.wait_for("Enter closes the ended sheet", |n| absent(n, "process-dialog"))
+        .unwrap();
+    assert!(
+        app.has_id("dashboard").unwrap(),
+        "a refused clone opened a repository"
+    );
+    // 3. A source that is not a repository: git's words, nothing created.
+    let missing = work.join("no-such-source");
+    start_clone(&mut app, missing.to_str().unwrap(), &work);
+    assert_eq!(process_ends(&mut app), "Failed (exit code 128)");
+    let log = only_label(&mut app, "process-output");
+    assert!(
+        log.contains("does not exist"),
+        "git's refusal is the log: {log:?}"
+    );
+    app.key("Escape", false, false, false).unwrap();
+    app.wait_for("Escape closes the sheet", |n| absent(n, "process-dialog"))
+        .unwrap();
+    assert!(
+        !work.join("no-such-source").exists(),
+        "a refused clone left a folder"
+    );
+    assert!(app.quit().unwrap());
+}
+
+/// Waits until `predicate` holds for the window's nodes without waiting for the app to settle: a clone that is still running keeps it
+/// unsettled (it is work in progress), and `wait_for` would never return while the person looks at the running sheet.
+fn look_for(app: &mut App, what: &str, predicate: impl Fn(&[Node]) -> bool) {
+    let started = std::time::Instant::now();
+    loop {
+        let nodes = app.inspect().unwrap().0;
+        if predicate(&nodes) {
+            return;
+        }
+        assert!(started.elapsed().as_secs() < 30, "timed out waiting for {what}");
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+}
+
+/// P6-06d (spec `renderStopButton`, `operations.cancel` for a clone): while git waits (a server that accepts the connection and never
+/// answers) the sheet says "Working…" and offers Stop, not Close, even though a clone before it ended with "Done"; Stop kills git, the
+/// sheet says "Stopped" and offers Close, no git process is left, nothing is created and nothing opens.
+#[test]
+fn p6_06_18_a_running_clone_can_be_stopped() {
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+    use std::sync::Arc;
+    let data = temp_dir("layout-clone-stop").unwrap();
+    let work = temp_dir("layout-clone-stop-work").unwrap();
+    // A server that accepts and holds every connection.
+    let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+    listener.set_nonblocking(true).unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let (stop, accepted) = (Arc::new(AtomicBool::new(false)), Arc::new(AtomicUsize::new(0)));
+    let (flag, count) = (Arc::clone(&stop), Arc::clone(&accepted));
+    let server = std::thread::spawn(move || {
+        let mut held = Vec::new();
+        while !flag.load(Ordering::SeqCst) {
+            match listener.accept() {
+                Ok((stream, _)) => {
+                    held.push(stream);
+                    count.fetch_add(1, Ordering::SeqCst);
+                }
+                Err(_) => std::thread::sleep(std::time::Duration::from_millis(20)),
+            }
+        }
+    });
+    // The marker is in the destination, so a git process that outlives the stop would show in `pgrep -f`.
+    let marker = format!("stopclone{}", std::process::id());
+    // The system git config would add `credential.helper = osxkeychain`; nothing asks here, but the app must not reach the keychain.
+    let mut app = launch_with_env(&data, vec![("GIT_CONFIG_NOSYSTEM".to_owned(), "1".to_owned())]);
+    // 0. A clone that ended before ("Done"): the sheet of the next one must not show its result.
+    let (repo, _remote) = TempRepo::demo().unwrap();
+    start_clone(&mut app, repo.path().to_str().unwrap(), &work);
+    assert_eq!(process_ends(&mut app), "Done");
+    app.click_id("dialog-ok").unwrap();
+    app.wait_for("the sheet is closed", |n| absent(n, "process-dialog"))
+        .unwrap();
+    back_to_dashboard(&mut app);
+    open_clone_dialog(&mut app);
+    app.type_into("clone-from", &format!("http://127.0.0.1:{port}/r.git"))
+        .unwrap();
+    app.type_into("clone-to", work.to_str().unwrap()).unwrap();
+    app.type_into("clone-subdirectory", &marker).unwrap();
+    // The press that starts a clone git never finishes cannot be answered by `click_id`: it waits for the app to settle, and a running
+    // clone is work in progress.
+    app.call("ui.clickId", json!({ "id": "dialog-ok" })).unwrap();
+    // 1. Running: "Working…", Stop and no Close; git has connected.
+    look_for(&mut app, "the sheet", |n| !absent(n, "process-dialog"));
+    look_for(&mut app, "git has connected to the server", |_| {
+        accepted.load(Ordering::SeqCst) > 0
+    });
+    assert_eq!(only_label(&mut app, "process-status"), "Working…");
+    let nodes = app.inspect().unwrap().0;
+    assert!(!absent(&nodes, "process-stop"), "no Stop while it runs");
+    assert!(absent(&nodes, "dialog-ok"), "a Close while it runs");
+    // 2. Stop: the sheet says "Stopped" and offers Close; the log is empty (git was killed before it wrote anything of its own).
+    app.call("ui.clickId", json!({ "id": "process-stop" })).unwrap();
+    look_for(&mut app, "the sheet says Stopped", |n| {
+        n.iter()
+            .any(|x| x.id == "process-status" && x.label.as_deref() == Some("Stopped"))
+    });
+    let nodes = app.inspect().unwrap().0;
+    assert!(absent(&nodes, "process-stop"), "Stop after it ended");
+    assert!(!absent(&nodes, "dialog-ok"), "no Close after it ended");
+    // 3. No git is left, nothing was created and nothing opened.
+    let alive = std::process::Command::new("pgrep")
+        .args(["-f", &marker])
+        .output()
+        .unwrap();
+    assert!(
+        alive.stdout.is_empty(),
+        "{}",
+        String::from_utf8_lossy(&alive.stdout)
+    );
+    assert!(
+        !work.join(&marker).join(".git").exists(),
+        "a stopped clone left a repository"
+    );
+    app.click_id("dialog-ok").unwrap();
+    app.wait_for("the sheet is closed", |n| absent(n, "process-dialog"))
+        .unwrap();
+    assert!(
+        app.has_id("dashboard").unwrap(),
+        "a stopped clone opened a repository"
+    );
+    assert!(app.quit().unwrap());
+    stop.store(true, Ordering::SeqCst);
+    server.join().unwrap();
+}
+
+/// P6-06d (spec `CloneDialog.browse`): "Browse" next to "Repository to clone" and next to "Destination" asks for a folder and puts it
+/// into its box (replacing what was there); the source's folder suggests the new folder's name like typing does; a cancelled picker
+/// changes nothing; the clone then runs with the picked folders.
+#[test]
+fn p6_06_19_browse_puts_the_picked_folders_into_the_clone_dialog() {
+    let data = temp_dir("layout-clone-browse").unwrap();
+    let work = temp_dir("layout-clone-browse-work").unwrap();
+    let (repo, _remote) = TempRepo::demo().unwrap();
+    let source = repo.path().to_str().unwrap().to_owned();
+    let mut app = launch(&data);
+    open_clone_dialog(&mut app);
+    // 1. The source's Browse.
+    app.fake_pick_folder(repo.path()).unwrap();
+    app.click_id("clone-from-browse").unwrap();
+    app.wait_for("the source box holds the picked folder", |n| {
+        n.iter()
+            .any(|x| x.id == "clone-from" && x.label.as_deref() == Some(source.as_str()))
+    })
+    .unwrap();
+    assert_eq!(only_label(&mut app, "clone-subdirectory"), "demo-repo");
+    // 2. The destination's Browse.
+    app.fake_pick_folder(&work).unwrap();
+    app.click_id("clone-to-browse").unwrap();
+    app.wait_for("the destination box holds the picked folder", |n| {
+        n.iter()
+            .any(|x| x.id == "clone-to" && x.label.as_deref() == Some(work.to_str().unwrap()))
+    })
+    .unwrap();
+    assert_eq!(
+        only_label(&mut app, "clone-target"),
+        work.join("demo-repo").to_str().unwrap()
+    );
+    // 3. A cancelled picker (nothing queued) leaves both boxes as they were, and no message appears.
+    app.click_id("clone-to-browse").unwrap();
+    app.click_id("clone-from-browse").unwrap();
+    app.wait_idle().unwrap();
+    assert_eq!(only_label(&mut app, "clone-from"), source);
+    assert_eq!(only_label(&mut app, "clone-to"), work.to_str().unwrap());
+    assert!(
+        absent(&app.inspect().unwrap().0, "dialog-error"),
+        "a cancelled picker is not an error"
+    );
+    // 4. The clone uses the picked folders.
+    app.click_id("dialog-ok").unwrap();
+    assert_eq!(process_ends(&mut app), "Done");
+    assert!(work.join("demo-repo").join(".git").is_dir());
+    assert!(app.quit().unwrap());
+}
+
+/// P6-06d (spec `CloneDialog` + `credential-prompt-modal.tsx`: git's question comes up whatever is being run): a clone from an HTTP
+/// remote that wants a user and a password asks in the credential sheet above the clone's sheet, with no repository open. Escape gives
+/// up (git fails with exit code 128, the server saw no login, nothing is created); the right answers clone the repository, which opens;
+/// what was typed is in no node. The system git config (`osxkeychain` here) and the person's own are left out, and "Remember" stays
+/// off, so nothing reaches the keychain.
+#[test]
+fn p6_06_20_a_clone_that_needs_a_password_asks_for_it() {
+    let data = temp_dir("layout-clone-credential").unwrap();
+    let served = temp_dir("layout-clone-credential-served").unwrap();
+    let work = temp_dir("layout-clone-credential-work").unwrap();
+    let (repo, _remote) = TempRepo::demo().unwrap();
+    let branch = repo
+        .git(&["symbolic-ref", "--short", "HEAD"])
+        .unwrap()
+        .trim()
+        .to_owned();
+    let bare = served.join("r.git");
+    let bare_text = bare.to_string_lossy().into_owned();
+    repo.git(&["init", "-q", "--bare", &bare_text]).unwrap();
+    repo.git(&["push", "-q", &bare_text, &format!("HEAD:refs/heads/{branch}")])
+        .unwrap();
+    // The server's HEAD names the pushed branch, so a clone checks it out.
+    repo.git(&[
+        "--git-dir",
+        &bare_text,
+        "symbolic-ref",
+        "HEAD",
+        &format!("refs/heads/{branch}"),
+    ])
+    .unwrap();
+    let server = gx_test_support::GitHttpServer::start(&served, "alice", "s3cret").unwrap();
+    let host = server.url().trim_start_matches("http://").to_owned();
+    let url = format!("{}/r.git", server.url());
+    let mut app = launch_with_env(
+        &data,
+        vec![
+            ("GIT_CONFIG_NOSYSTEM".to_owned(), "1".to_owned()),
+            ("GIT_CONFIG_GLOBAL".to_owned(), "/dev/null".to_owned()),
+        ],
+    );
+    // 1. The first question is the user name, above the clone's sheet, on the Dashboard.
+    start_clone(&mut app, &url, &work);
+    app.wait_for_id("credential-prompt-dialog").unwrap();
+    assert!(app.has_id("dashboard").unwrap(), "no repository is open");
+    assert!(
+        app.has_id("process-dialog").unwrap(),
+        "the clone's sheet is under the question"
+    );
+    assert_eq!(
+        only_label(&mut app, "credential-prompt-dialog"),
+        format!("Sign in to {host}")
+    );
+    assert_eq!(
+        only_label(&mut app, "credential-text"),
+        format!("Username for 'http://{host}': ")
+    );
+    // 2. Escape gives up: git fails, the sheet says so, the server saw no login, nothing was created.
+    app.key("Escape", false, false, false).unwrap();
+    app.wait_for("the question is gone", |n| absent(n, "credential-prompt-dialog"))
+        .unwrap();
+    assert_eq!(process_ends(&mut app), "Failed (exit code 128)");
+    assert_eq!(server.served(), 0, "the server saw a login");
+    assert!(!work.join("r").exists(), "a refused clone left a folder");
+    app.click_id("dialog-ok").unwrap();
+    app.wait_for("the sheet is closed", |n| absent(n, "process-dialog"))
+        .unwrap();
+    // 3. The right answers: the user name, then the password with its own question.
+    start_clone(&mut app, &url, &work);
+    app.wait_for_id("credential-prompt-dialog").unwrap();
+    app.type_into("credential-input", "alice").unwrap();
+    app.click_id("dialog-ok").unwrap();
+    app.wait_for("the password question", |n| {
+        n.iter().any(|x| {
+            x.id == "credential-text" && x.label.as_deref().is_some_and(|l| l.starts_with("Password for"))
+        })
+    })
+    .unwrap();
+    app.type_into("credential-input", "s3cret").unwrap();
+    assert!(
+        !all_labels(&mut app).iter().any(|l| l.contains("s3cret")),
+        "the typed password is in a node"
+    );
+    app.click_id("dialog-ok").unwrap();
+    assert_eq!(process_ends(&mut app), "Done");
+    assert!(
+        !all_labels(&mut app).iter().any(|l| l.contains("s3cret")),
+        "the password reached a node"
+    );
+    assert!(server.served() > 0, "the server saw no authenticated request");
+    app.wait_for("the clone is open behind the sheet", |n| {
+        n.iter().any(|x| x.id == "toolbar-push")
+    })
+    .unwrap();
+    assert!(work.join("r").join(".git").is_dir());
+    assert!(
+        work.join("r").join("README.md").is_file(),
+        "the clone has no working files"
+    );
     assert!(app.quit().unwrap());
 }

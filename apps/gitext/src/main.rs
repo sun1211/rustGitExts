@@ -93,6 +93,13 @@ impl eframe::App for GitExtApp {
         // 4. The credential question and the alert are drawn above the screens; an answer is applied with the screens' intents.
         gx_screens::credential_dialog::show(ctx, &mut self.credential, credential_keys, &mut intents);
         gx_screens::alert_dialog::show(ctx, &mut self.alert, alert_keys);
+        // The sheet of a clone is the window's too: the new repository opens behind it and it stays until the person closes it.
+        gx_screens::clone_dialog::show_progress(
+            ctx,
+            &self.shell.kernel.view(),
+            &mut self.dashboard.clone,
+            &mut intents,
+        );
         // 5. Apply what the screens asked for; folder pickers answer from the fake queue in e2e builds, else cancel.
         #[cfg(feature = "e2e")]
         let mut pick = || {
@@ -114,6 +121,17 @@ impl eframe::App for GitExtApp {
             .any(|a| matches!(a, gitext::intents::Applied::PickCancelled))
         {
             ctx.request_repaint();
+        }
+        // A folder a Browse button asked for goes into the dialog's box; a cancelled picker changes nothing.
+        for answer in &applied {
+            if let gitext::intents::Applied::Browsed {
+                field,
+                path: Some(path),
+            } = answer
+            {
+                gx_screens::clone_dialog::set_browsed(&mut self.dashboard.clone, *field, path);
+                ctx.request_repaint();
+            }
         }
         #[cfg(feature = "e2e")]
         if let Some((_, pump)) = self.control.as_mut() {

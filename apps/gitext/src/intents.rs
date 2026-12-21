@@ -2,7 +2,7 @@
 
 use gx_contracts::Origin;
 use gx_kernel::{CommandRequest, Kernel, SessionId};
-use gx_screens::Intent;
+use gx_screens::{BrowseField, Intent};
 use serde_json::json;
 
 /// What happened to one intent (kept for banners and tests).
@@ -12,6 +12,11 @@ pub enum Applied {
     Ran { id: String, error: Option<String> },
     /// The user cancelled the folder picker (or none is available).
     PickCancelled,
+    /// A dialog's Browse button asked for a folder: the one chosen, or `None` when the picker was cancelled (or none is available).
+    Browsed {
+        field: BrowseField,
+        path: Option<String>,
+    },
     /// The user chose Exit.
     Quit,
 }
@@ -29,6 +34,14 @@ pub fn apply_intents(
             Intent::Run { id, params, repo } => (id, params, repo),
             Intent::Quit => {
                 results.push(Applied::Quit);
+                continue;
+            }
+            // A dialog's Browse button: no command runs, the answer goes back to the dialog.
+            Intent::Browse { field } => {
+                results.push(Applied::Browsed {
+                    field,
+                    path: pick_folder(),
+                });
                 continue;
             }
             Intent::PickFolder { command } => match pick_folder() {

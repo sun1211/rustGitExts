@@ -267,7 +267,7 @@ pub fn dashboard(ui: &mut Ui, view: &ReadView<'_>, state: &mut DashboardState, o
     );
     // 6. The dialogs the dashboard opens, over everything.
     crate::init_dialog::show(ui.ctx(), view, &mut state.init, out);
-    crate::clone_dialog::show(ui.ctx(), &mut state.clone, out);
+    crate::clone_dialog::show(ui.ctx(), view, &mut state.clone, out);
 }
 
 /// The card's inner box (inside its 1 px border) in a window area `full`.

@@ -2341,6 +2341,7 @@ dependencies = [
  "gx-feature-operations",
  "gx-feature-recent",
  "gx-feature-refs",
+ "gx-feature-remote",
  "gx-feature-revisions",
  "gx-feature-settings",
  "gx-feature-stash",
