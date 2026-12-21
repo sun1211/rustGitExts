@@ -120,27 +120,10 @@ pub fn commit_badge(changed_files: usize) -> Option<u32> {
 
 /// The intents of a toolbar button. The Fetch button fetches (native-toolbar spec: "the Fetch button fetches a commit pushed by
 /// someone else"); Refresh and Push are the classic toolbar's; the rest open popovers or dialogs of later cards.
-pub fn native_intents(
-    test_id: &str,
-    session: SessionId,
-    branch: Option<&str>,
-    filter: &BrowseFilter,
-) -> Vec<Intent> {
+pub fn native_intents(test_id: &str, session: SessionId, branch: Option<&str>) -> Vec<Intent> {
     match test_id {
-        // Refresh reloads the history under the filter the branch popover set, then the status.
-        "toolbar-refresh" => vec![
-            Intent::Run {
-                id: "revisions.load".to_owned(),
-                params: crate::browse_filter::load_params(filter),
-                repo: Some(session.0),
-            },
-            // Forced: a refresh the person asked for must not answer with a snapshot read under 30 s ago (`getStatus` is `refresh(true)`).
-            Intent::Run {
-                id: "status.refresh".to_owned(),
-                params: serde_json::json!({ "force": true }),
-                repo: Some(session.0),
-            },
-        ],
+        // Refresh runs no command here: the window fetches every remote, waits for it, and then reloads (`crate::refresh`).
+        "toolbar-refresh" => Vec::new(),
         "toolbar-pull" => vec![Intent::Run {
             id: "remote.fetch".to_owned(),
             params: serde_json::json!({}),
@@ -405,12 +388,7 @@ pub fn native_toolbar(
             state.popover.toggle(which);
             continue;
         }
-        out.extend(native_intents(
-            id,
-            session,
-            info.branch_name.as_deref(),
-            &state.filter,
-        ));
+        out.extend(native_intents(id, session, info.branch_name.as_deref()));
     }
     // 6. The open popover, over everything.
     let anchors = crate::popovers::Anchors {
@@ -853,29 +831,14 @@ mod tests {
             repo: Some(7),
         };
         assert_eq!(
-            native_intents("toolbar-pull", session, Some("main"), &BrowseFilter::default()),
+            native_intents("toolbar-pull", session, Some("main")),
             vec![on_repo("remote.fetch", serde_json::json!({}))]
         );
-        assert_eq!(
-            native_intents("toolbar-refresh", session, None, &BrowseFilter::default()),
-            vec![
-                on_repo("revisions.load", crate::browse::grid_load_params()),
-                // The person asked to look again: `getStatus` of the original is `status.refresh(true)`, never the cached snapshot.
-                on_repo("status.refresh", serde_json::json!({ "force": true })),
-            ]
-        );
-        // Refresh reloads under the filter the branch popover set.
-        let current_only = BrowseFilter {
-            branches: crate::browse_filter::Branches::Current,
-            ..BrowseFilter::default()
-        };
-        assert_eq!(
-            native_intents("toolbar-refresh", session, None, &current_only)[0],
-            on_repo("revisions.load", crate::browse_filter::load_params(&current_only))
-        );
+        // Refresh runs nothing from the button: the window fetches every remote, waits, and then reloads (`crate::refresh`).
+        assert!(native_intents("toolbar-refresh", session, None).is_empty());
         // Push opens its dialog and runs nothing by itself (the reference's states 019 and 028).
-        assert!(native_intents("toolbar-push", session, Some("main"), &BrowseFilter::default()).is_empty());
+        assert!(native_intents("toolbar-push", session, Some("main")).is_empty());
         // Settings, the pills and the rest open popovers or dialogs of later cards: no command yet.
-        assert!(native_intents("toolbar-settings", session, None, &BrowseFilter::default()).is_empty());
+        assert!(native_intents("toolbar-settings", session, None).is_empty());
     }
 }

@@ -29,8 +29,9 @@ impl eframe::App for GitExtApp {
             raw_input.events.extend(pump.take_events());
             // Why: `Response::has_focus` is false while the OS does not call the window focused, and a window started from a
             // test process often is not (then no field shows its focus ring and the pixel tests fail by chance). Keyboard focus
-            // is what the tests look at, not which application is in front, so the controlled window always counts as focused.
-            raw_input.focused = true;
+            // is what the tests look at, not which application is in front, so the controlled window counts as focused, unless a test
+            // says it lost the focus (`ui.focus`: a window that is switched back to).
+            raw_input.focused = pump.focused;
         }
     }
 

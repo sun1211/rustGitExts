@@ -25,6 +25,10 @@ pub struct BrowseState {
     pub grid: crate::revision_grid::GridState,
     /// The native lower pane's tab and what it asked for.
     pub lower: crate::lower_pane::LowerState,
+    /// A Refresh whose fetch has not ended yet (the window reloads when it has).
+    pub refresh: Option<crate::refresh::PendingRefresh>,
+    /// The window's focus edge and the throttle of the focus check.
+    pub focus: crate::focus_check::FocusCheck,
 }
 
 impl BrowseState {

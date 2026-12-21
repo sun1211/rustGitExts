@@ -60,6 +60,10 @@ pub struct RepoWatch {
 impl RepoWatch {
     /// Starts watching `working_dir`; `on_change` is called on a watcher thread.
     pub fn start(working_dir: &Path, load_ignored: LoadIgnoredFolders, on_change: OnRepoChange) -> Self {
+        // 0. The OS names real paths in what it reports (macOS `/var` and `/tmp` are links, and so is any project folder
+        //    that is one), so everything below works on the real folder, whatever path the repository was opened by.
+        let real = real_folder(working_dir);
+        let working_dir = real.as_path();
         // 1. The ignored folders: filled in after start-up (nothing is skipped until then, as before).
         let ignored = Arc::new(IgnoredFolders::new(IgnoredFoldersOptions {
             working_dir: working_dir.to_path_buf(),
@@ -170,6 +174,19 @@ impl Drop for RepoWatch {
     fn drop(&mut self) {
         // A dropped watch must not leave threads behind.
         self.stop();
+    }
+}
+
+/// `working_dir` with its links resolved (the OS reports these paths); the given path when it cannot be resolved. Unix only: a
+/// Windows path would come back in its `\\?\` form, which the event paths do not use.
+fn real_folder(working_dir: &Path) -> std::path::PathBuf {
+    #[cfg(unix)]
+    {
+        std::fs::canonicalize(working_dir).unwrap_or_else(|_| working_dir.to_path_buf())
+    }
+    #[cfg(not(unix))]
+    {
+        working_dir.to_path_buf()
     }
 }
 

@@ -332,6 +332,8 @@ pub struct GridState {
     decorations: Option<Decorations>,
     /// Sessions whose HEAD row was selected when their history first arrived.
     head_selected: BTreeSet<u64>,
+    /// What each session remembers to follow HEAD (`crate::head_jump`).
+    follow: std::collections::BTreeMap<u64, crate::head_jump::HeadFollow>,
     /// The open right-click menu: where it opened (the pointer).
     menu: Option<Rect>,
     /// What a row of the menu asked of the window (a dialog, Push); the window takes them.
@@ -430,6 +432,8 @@ struct GridData<'a> {
     page: &'a Page,
     refs_by_object: HashMap<&'a str, Vec<&'a GitRef>>,
     current_branch: Option<&'a str>,
+    /// Whether the overview (the branch) has arrived: until it has, HEAD's key is not complete.
+    settled: bool,
     tracking: &'a [BranchTracking],
     /// The configured `user.email` ("Highlight authored revisions"), when there is one.
     user_email: Option<&'a str>,
@@ -466,6 +470,7 @@ fn read_data<'a>(view: &ReadView<'a>, session: SessionId) -> Option<GridData<'a>
         page,
         refs_by_object,
         current_branch: overview.and_then(|o| o.current_branch.as_deref()),
+        settled: overview.is_some(),
         tracking: overview.map_or(&[][..], |o| o.tracking.as_slice()),
         user_email: overview
             .and_then(|o| o.user_email.as_deref())
@@ -565,6 +570,23 @@ fn apply_head_jump(state: &mut GridState, data: &GridData<'_>) {
     }
 }
 
+/// Once the checked-out branch or commit changes (a checkout, a commit, a reset, a fetch that moved the branch, in the app or in a
+/// terminal), the new HEAD's row is selected a single time, unless the person picked another row after the change (`HeadJumpGuard`).
+fn follow_head(state: &mut GridState, session: SessionId, data: &GridData<'_>) {
+    // 1. HEAD's key is the branch and the commit: wait until the overview has told the branch, or the key would "change" when it arrives.
+    if !data.settled {
+        return;
+    }
+    let follow = state.follow.entry(session.0).or_default();
+    if !follow.observe(data.current_branch, data.page.head_id.as_deref()) {
+        return;
+    }
+    // 2. The jump: HEAD's row, when the page has it.
+    if let Some(index) = data.head_index {
+        state.selected = BTreeSet::from([data.page.revisions[index].object_id.as_str().to_owned()]);
+    }
+}
+
 /// The first time a session's history arrives, HEAD's row is selected (the original jumps to and selects HEAD).
 fn select_head_once(state: &mut GridState, session: SessionId, data: &GridData<'_>) {
     if state.head_selected.contains(&session.0) || !state.selected.is_empty() {
@@ -604,8 +626,21 @@ pub fn native_grid(
         return;
     };
     refresh_decorations(state, &data);
+    // 2a. A selection other than the one the last frame left is the person's pick.
+    state
+        .follow
+        .entry(session.0)
+        .or_default()
+        .note_selection(&state.selected);
+    // 2b. The grid's own moves: the opening's pick of HEAD, a Refresh's return to it, and the follow of a HEAD that changed.
     select_head_once(state, session, &data);
     apply_head_jump(state, &data);
+    follow_head(state, session, &data);
+    state
+        .follow
+        .entry(session.0)
+        .or_default()
+        .leave_selection(&state.selected);
     state.primary = primary_of(&data, &state.selected);
     // 3. The rows with their graphs, and the column widths they need.
     draw_rows(ui, &d, dark, grid, &data, state);

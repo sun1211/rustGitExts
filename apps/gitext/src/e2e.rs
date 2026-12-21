@@ -93,6 +93,8 @@ pub struct Pump {
     pub harness: HarnessState,
     /// Whether the harness widgets are drawn (`GITEXT_E2E_HARNESS=1`, the harness suite only).
     pub show_harness: bool,
+    /// Whether the window reports itself focused (always, unless a test says the window lost the focus: `ui.focus`).
+    pub focused: bool,
 }
 
 /// Values behind the harness widgets.
@@ -116,6 +118,7 @@ impl Pump {
             screenshots: Vec::new(),
             harness: HarnessState::default(),
             show_harness: false,
+            focused: true,
         }
     }
 
@@ -338,6 +341,11 @@ impl Pump {
                 }
             }
             "ui.windows" => Ok(json!(shell.viewports.entries().len() + 1)),
+            // A window that loses the focus and gets it back (a test cannot make the OS do that): the frames report it.
+            "ui.focus" => {
+                self.focused = params.get("focused").and_then(Value::as_bool).unwrap_or(true);
+                Ok(json!(true))
+            }
             "ui.resize" => {
                 let w = params.get("width").and_then(Value::as_f64).unwrap_or(1280.0) as f32;
                 let h = params.get("height").and_then(Value::as_f64).unwrap_or(800.0) as f32;

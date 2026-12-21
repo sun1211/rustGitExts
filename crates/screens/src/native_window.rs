@@ -110,6 +110,78 @@ fn take_left_asks(state: &mut BrowseState, view: &ReadView<'_>, session: Session
     }
 }
 
+/// The ids of the operations of `session` that run and that ended.
+fn operation_ids(view: &ReadView<'_>, session: SessionId) -> (Vec<String>, Vec<String>) {
+    view.session::<gx_feature_operations::OperationsState>(session)
+        .map_or((Vec::new(), Vec::new()), |ops| {
+            (
+                ops.running().iter().map(|r| r.id.clone()).collect(),
+                ops.finished().iter().map(|f| f.id.clone()).collect(),
+            )
+        })
+}
+
+/// The press of Refresh (`refreshAndFocusHead`): fetch every remote and ask the grid to select HEAD once the reload has arrived.
+fn start_refresh(
+    state: &mut BrowseState,
+    view: &ReadView<'_>,
+    session: SessionId,
+    now: f64,
+    out: &mut Vec<Intent>,
+) {
+    // 1. A second press while the first is still fetching would only queue another round trip to the remotes.
+    if state.refresh.is_some() {
+        return;
+    }
+    // 2. What exists now is not this Refresh's fetch.
+    let (running, finished) = operation_ids(view, session);
+    state.refresh = Some(crate::refresh::PendingRefresh::begin(
+        running.into_iter().chain(finished).collect(),
+        now,
+    ));
+    // 3. `git fetch --all`: remote-tracking refs only, nothing is merged and the branch does not move.
+    out.push(Intent::Run {
+        id: "remote.fetch".to_owned(),
+        params: serde_json::json!({ "all": true }),
+        repo: Some(session.0),
+    });
+    crate::revision_grid::request_head_jump(&mut state.grid, view, session);
+}
+
+/// A Refresh waiting for its fetch: when the fetch ended (however it ended) everything is read again, so that a remote that cannot be
+/// reached still refreshes what is local.
+fn follow_refresh(
+    ctx: &egui::Context,
+    state: &mut BrowseState,
+    view: &ReadView<'_>,
+    session: SessionId,
+    now: f64,
+    out: &mut Vec<Intent>,
+) {
+    let Some(pending) = state.refresh.as_ref() else {
+        return;
+    };
+    let (running, finished) = operation_ids(view, session);
+    if pending.step(&running, &finished, now) == crate::refresh::Step::Wait {
+        // The fetch may take seconds: look again soon, whether or not anything else draws.
+        ctx.request_repaint_after(std::time::Duration::from_millis(100));
+        return;
+    }
+    state.refresh = None;
+    // `refresh()`: the history, the refs, the overview and the status are read again; a manual reason is "anything may differ".
+    let on_repo = |id: &str, params: serde_json::Value| Intent::Run {
+        id: id.to_owned(),
+        params,
+        repo: Some(session.0),
+    };
+    out.push(on_repo(
+        "status.repoChanged",
+        serde_json::json!({ "reason": "manual" }),
+    ));
+    // Forced: a refresh the person asked for must not answer with a snapshot read under 30 s ago (`getStatus` is `refresh(true)`).
+    out.push(on_repo("status.refresh", serde_json::json!({ "force": true })));
+}
+
 /// Draws the toolbar, the left panel and the content of `session`.
 pub fn native_window(
     ui: &mut Ui,
@@ -120,9 +192,18 @@ pub fn native_window(
 ) {
     let window = ui.max_rect();
     native_toolbar(ui, view, session, &mut state.toolbar, out);
-    // 0. A pressed Refresh asks the grid to select HEAD once the reload it started has arrived.
+    // 0. Refresh: fetch every remote, wait for it, reload, and go back to HEAD; focus: look once at what the watcher may have missed.
+    let (now, focused) = ui.ctx().input(|i| (i.time, i.focused));
     if std::mem::take(&mut state.toolbar.refresh_pressed) {
-        crate::revision_grid::request_head_jump(&mut state.grid, view, session);
+        start_refresh(state, view, session, now, out);
+    }
+    follow_refresh(ui.ctx(), state, view, session, now, out);
+    if state.focus.frame(focused, (now * 1000.0) as u64) {
+        out.push(Intent::Run {
+            id: "status.checkNow".to_owned(),
+            params: serde_json::Value::Null,
+            repo: Some(session.0),
+        });
     }
     // 1. Everything under the toolbar, split into panel | divider | content.
     let body = body_rect(window);

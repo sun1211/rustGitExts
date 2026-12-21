@@ -80,6 +80,38 @@ fn a_saved_file_is_a_worktree_change() {
     assert!(wait_for(&seen, R::Worktree));
 }
 
+/// A symlink to `target` in a folder of its own: how a repository is opened from `/tmp`, `/var` (macOS), or a project folder that is a
+/// link. The OS names the real paths in what it reports, so the watch must not depend on the path it was given.
+#[cfg(unix)]
+fn linked(target: &Path) -> (TempDir, std::path::PathBuf) {
+    let holder = tempfile::tempdir().unwrap();
+    let link = holder.path().join("project-link");
+    std::os::unix::fs::symlink(target, &link).unwrap();
+    (holder, link)
+}
+
+/// A repository opened through a symlink still reports a saved file (the watch is on the real folder).
+#[cfg(unix)]
+#[test]
+fn a_saved_file_is_a_worktree_change_when_the_repository_is_opened_through_a_symlink() {
+    let dir = repo();
+    let (_holder, link) = linked(dir.path());
+    let (_watch, seen) = start(&link, vec![]);
+    fs::write(link.join("a.txt"), "changed").unwrap();
+    assert!(wait_for(&seen, R::Worktree));
+}
+
+/// The same for a commit made outside the app: the git dir is found through the link too.
+#[cfg(unix)]
+#[test]
+fn a_new_commit_is_a_watcher_change_when_the_repository_is_opened_through_a_symlink() {
+    let dir = repo();
+    let (_holder, link) = linked(dir.path());
+    let (_watch, seen) = start(&link, vec![]);
+    git(&link, &["commit", "-q", "--allow-empty", "-m", "second"]);
+    assert!(wait_for(&seen, R::Watcher));
+}
+
 #[test]
 fn an_edit_of_gitmodules_is_a_config_change() {
     let dir = repo();

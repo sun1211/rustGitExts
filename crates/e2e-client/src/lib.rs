@@ -228,6 +228,13 @@ impl App {
         }
     }
 
+    /// Makes the window report that it has (`true`) or has not (`false`) the OS focus; a window that goes from not focused to focused
+    /// is one that was switched back to.
+    pub fn set_focused(&mut self, focused: bool) -> Result<(), String> {
+        self.call("ui.focus", json!({ "focused": focused }))?;
+        self.wait_settled()
+    }
+
     /// Waits for the app to be settled with nothing queued.
     pub fn wait_settled(&mut self) -> Result<(), String> {
         self.wait_for("settled", |_| true).map(|_| ())
