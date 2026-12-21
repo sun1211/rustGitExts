@@ -154,16 +154,12 @@ pub struct Opening {
     pub source: Source,
 }
 
-/// The sheet's fields and what is going on.
+/// The original's `BranchSelector` (`dialogs/pickers.tsx`): the choice of local or remote branches and the box with the name, with the
+/// matching names listed under it. The Checkout and the Merge dialog both hold one.
 #[derive(Clone, Debug)]
-pub struct CheckoutState {
-    source: Source,
-    branch: String,
-    strategy: Strategy,
-    custom: String,
-    changes: Changes,
-    run: Run,
-    error: Option<String>,
+pub struct Selector {
+    pub source: Source,
+    pub branch: String,
     /// The name box asks for the keyboard until it has it (the original's first field).
     opening: bool,
     /// The list of matching names under the name box is showing.
@@ -172,20 +168,162 @@ pub struct CheckoutState {
     name_box: Option<Rect>,
 }
 
+impl Selector {
+    /// A selector on `source` holding `branch`, the name box asking for the keyboard.
+    pub fn new(source: Source, branch: String) -> Self {
+        Self {
+            source,
+            branch,
+            opening: true,
+            suggesting: false,
+            name_box: None,
+        }
+    }
+
+    /// Hides the list of names (a command was sent).
+    pub fn close_list(&mut self) {
+        self.suggesting = false;
+    }
+
+    /// The height of the selector: the two radios, the gap and the row of the label and the box.
+    pub const HEIGHT: f32 = CHOICE_ROW + SELECTOR_GAP + FIELD_HEIGHT;
+
+    /// Draws the radios (node ids `ids`: local, remote) and the name box with the top left corner at `origin`, `width` wide; takes
+    /// [`Selector::HEIGHT`].
+    pub fn draw(&mut self, ui: &mut Ui, origin: Pos2, width: f32, ids: [&str; 2]) {
+        let d = Design::of(ui.ctx().style().visuals.dark_mode);
+        // 1. "Local branches" / "Remote branches" in a row, 14 px apart.
+        let mut x = 0.0;
+        for (label, source, id) in [
+            ("Local branches", Source::Local, ids[0]),
+            ("Remote branches", Source::Remote, ids[1]),
+        ] {
+            let (pressed, taken) = radio(
+                ui,
+                Pos2::new(origin.x + x, origin.y),
+                label,
+                self.source == source,
+                id,
+            );
+            if pressed && self.source != source {
+                self.source = source;
+                self.suggesting = false;
+            }
+            x += taken + RADIO_GAP_X;
+        }
+        // 2. "Select branch" and the box, 8 px apart, the box taking the rest of the row.
+        let row_top = CHOICE_ROW + SELECTOR_GAP;
+        let label_width = ui
+            .painter()
+            .layout_no_wrap(
+                "Select branch".to_owned(),
+                FontId::new(13.0, weight_family(400)),
+                d.label,
+            )
+            .size()
+            .x;
+        ui.painter().text(
+            Pos2::new(origin.x, origin.y + row_top + FIELD_HEIGHT / 2.0 + TEXT_NUDGE_Y),
+            Align2::LEFT_CENTER,
+            "Select branch",
+            FontId::new(13.0, weight_family(400)),
+            d.label,
+        );
+        let box_rect = Rect::from_min_size(
+            Pos2::new(origin.x + label_width + SELECTOR_GAP, origin.y + row_top),
+            Vec2::new(width - label_width - SELECTOR_GAP, FIELD_HEIGHT),
+        );
+        let before = self.branch.clone();
+        let response = text_box_hinted(
+            ui,
+            box_rect,
+            &mut self.branch,
+            true,
+            Some("branch-selector-input"),
+            "",
+        );
+        self.name_box = Some(box_rect);
+        if self.opening {
+            if response.has_focus() {
+                self.opening = false;
+            } else {
+                response.request_focus();
+            }
+        }
+        // The list opens when the box is pressed or its text changes, and goes with the keyboard.
+        if response.clicked() || self.branch != before {
+            self.suggesting = true;
+        }
+    }
+
+    /// The matching names as a list under the name box (the browser's `<datalist>`): a press on one fills the box.
+    pub fn show_suggestions(&mut self, ctx: &Context, local: &[String], remote: &[String]) {
+        let (Some(anchor), true) = (self.name_box, self.suggesting) else {
+            return;
+        };
+        let names = if self.source == Source::Local {
+            local
+        } else {
+            remote
+        };
+        let rows: Vec<Entry> = matching(names, &self.branch)
+            .into_iter()
+            .map(|name| {
+                Entry::Row(Row {
+                    id: name.clone(),
+                    test_id: "branch-selector-option".to_owned(),
+                    label: name,
+                    lead: Lead::Check(false),
+                    shortcut: None,
+                    enabled: true,
+                    tooltip: None,
+                })
+            })
+            .collect();
+        if rows.is_empty() {
+            self.suggesting = false;
+            return;
+        }
+        let outcome = popover_menu::show_ordered(
+            ctx,
+            SUGGEST_ID,
+            anchor,
+            anchor.width(),
+            &rows,
+            &mut [],
+            false,
+            egui::Order::Debug,
+        );
+        if let Some(chosen) = outcome.chosen {
+            self.branch = chosen;
+            self.suggesting = false;
+        } else if outcome.close {
+            self.suggesting = false;
+        }
+    }
+}
+
+/// The sheet's fields and what is going on.
+#[derive(Clone, Debug)]
+pub struct CheckoutState {
+    selector: Selector,
+    strategy: Strategy,
+    custom: String,
+    changes: Changes,
+    run: Run,
+    error: Option<String>,
+}
+
 impl CheckoutState {
     /// The fields as the original starts them: local branches, "Reset local branch…", "Don't change".
     pub fn new(opening: Opening) -> Self {
         Self {
-            source: opening.source,
-            branch: opening.branch,
+            selector: Selector::new(opening.source, opening.branch),
             strategy: Strategy::Reset,
             custom: String::new(),
             changes: Changes::DontChange,
             run: Run::default(),
             error: None,
-            opening: true,
-            suggesting: false,
-            name_box: None,
         }
     }
 }
@@ -263,11 +401,17 @@ pub fn show(
     }
     let facts = facts(view, session);
     // 2. The list under the name box, drawn first so that it takes Escape before the sheet does.
-    show_suggestions(ctx, &mut st, &facts);
+    st.selector.show_suggestions(ctx, &facts.local, &facts.remote);
     // 3. The sheet.
     let status_loading = facts.dirty.is_none();
     let busy = st.run.is_busy();
-    let can = can_checkout(st.source, &st.branch, st.strategy, &st.custom, status_loading) && !busy;
+    let can = can_checkout(
+        st.selector.source,
+        &st.selector.branch,
+        st.strategy,
+        &st.custom,
+        status_loading,
+    ) && !busy;
     let buttons = [
         FooterButton {
             label: "Cancel",
@@ -316,10 +460,10 @@ fn send(
     out: &mut Vec<Intent>,
 ) {
     st.error = None;
-    st.suggesting = false;
+    st.selector.close_list();
     let (id, params) = checkout_command(
-        st.source,
-        &st.branch,
+        st.selector.source,
+        &st.selector.branch,
         st.strategy,
         &st.custom,
         // The choice only counts while the tree has changes (the group is not shown otherwise).
@@ -338,128 +482,27 @@ fn send(
     st.run.start(view, session);
 }
 
-/// The matching names as a list under the name box (the browser's `<datalist>`): a press on one fills the box.
-fn show_suggestions(ctx: &Context, st: &mut CheckoutState, facts: &Facts) {
-    let (Some(anchor), true) = (st.name_box, st.suggesting) else {
-        return;
-    };
-    let names = if st.source == Source::Local {
-        &facts.local
-    } else {
-        &facts.remote
-    };
-    let rows: Vec<Entry> = matching(names, &st.branch)
-        .into_iter()
-        .map(|name| {
-            Entry::Row(Row {
-                id: name.clone(),
-                test_id: "branch-selector-option".to_owned(),
-                label: name,
-                lead: Lead::Check(false),
-                shortcut: None,
-                enabled: true,
-                tooltip: None,
-            })
-        })
-        .collect();
-    if rows.is_empty() {
-        st.suggesting = false;
-        return;
-    }
-    let outcome = popover_menu::show_ordered(
-        ctx,
-        SUGGEST_ID,
-        anchor,
-        anchor.width(),
-        &rows,
-        &mut [],
-        false,
-        egui::Order::Debug,
-    );
-    if let Some(chosen) = outcome.chosen {
-        st.branch = chosen;
-        st.suggesting = false;
-    } else if outcome.close {
-        st.suggesting = false;
-    }
-}
-
 /// The fields: the selector, the remote way and the local-changes choice.
 fn draw(ui: &mut Ui, st: &mut CheckoutState, facts: &Facts) {
     let origin = ui.cursor().min;
     let at = |y: f32| Pos2::new(origin.x, origin.y + y);
     let d = Design::of(ui.ctx().style().visuals.dark_mode);
-    // 1. "Local branches" / "Remote branches" in a row, 14 px apart.
-    let mut x = 0.0;
-    for (label, source, id) in [
-        ("Local branches", Source::Local, "checkout-source-local"),
-        ("Remote branches", Source::Remote, "checkout-source-remote"),
-    ] {
-        let (pressed, width) = radio(
-            ui,
-            Pos2::new(origin.x + x, origin.y),
-            label,
-            st.source == source,
-            id,
-        );
-        if pressed && st.source != source {
-            st.source = source;
-            st.suggesting = false;
-        }
-        x += width + RADIO_GAP_X;
-    }
-    // 2. "Select branch" and the box, 8 px apart, the box taking the rest of the row.
-    let row_top = CHOICE_ROW + SELECTOR_GAP;
-    let label_width = ui
-        .painter()
-        .layout_no_wrap(
-            "Select branch".to_owned(),
-            FontId::new(13.0, weight_family(400)),
-            d.label,
-        )
-        .size()
-        .x;
-    ui.painter().text(
-        Pos2::new(origin.x, origin.y + row_top + FIELD_HEIGHT / 2.0 + TEXT_NUDGE_Y),
-        Align2::LEFT_CENTER,
-        "Select branch",
-        FontId::new(13.0, weight_family(400)),
-        d.label,
-    );
-    let box_rect = Rect::from_min_size(
-        at(row_top) + Vec2::new(label_width + SELECTOR_GAP, 0.0),
-        Vec2::new(BODY_WIDTH - label_width - SELECTOR_GAP, FIELD_HEIGHT),
-    );
-    let before = st.branch.clone();
-    let response = text_box_hinted(
+    // 1. The choice of local or remote branches and the name box.
+    st.selector.draw(
         ui,
-        box_rect,
-        &mut st.branch,
-        true,
-        Some("branch-selector-input"),
-        "",
+        origin,
+        BODY_WIDTH,
+        ["checkout-source-local", "checkout-source-remote"],
     );
-    st.name_box = Some(box_rect);
-    if st.opening {
-        if response.has_focus() {
-            st.opening = false;
-        } else {
-            response.request_focus();
-        }
-    }
-    // The list opens when the box is pressed or its text changes, and goes with the keyboard.
-    if response.clicked() || st.branch != before {
-        st.suggesting = true;
-    }
-    let mut y = row_top + FIELD_HEIGHT;
+    let mut y = Selector::HEIGHT;
     // 3. A remote branch: the three ways, and the name of the new branch for the second.
-    if st.source == Source::Remote {
+    if st.selector.source == Source::Remote {
         y += SELECTOR_GAP_BLOCKS;
         group_head(ui, at(y), BODY_WIDTH, "Remote branch", "checkout-remote-group");
         y += GROUP_HEAD;
         let reset = format!(
             "Reset local branch with the name: {}",
-            local_name(&st.branch, &facts.remotes)
+            local_name(&st.selector.branch, &facts.remotes)
         );
         for (label, strategy, id) in [
             (reset.as_str(), Strategy::Reset, "checkout-strategy-reset"),

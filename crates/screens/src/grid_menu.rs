@@ -1,11 +1,12 @@
 //! The revision grid's right-click menu (spec: `browse/revision-grid/grid-context-menu.ts` `buildRevisionContextMenu`): a menu at the
 //! pointer, built from the refs on the commit that was clicked, in the original's order: "Checkout branch <name>" for the other local
 //! branches there, "Checkout branch <remote>/<name>…" for the remote ones, "Push branch…", then "Create new branch here…", "Rename branch
-//! <name>…", "Delete branch <name>…" (not for the current one), then "Create new tag here…" and "Delete tag <name>…" for each tag on the commit. Rows that need one
+//! <name>…", "Delete branch <name>…" (not for the current one), then "Create new tag here…" and "Delete tag <name>…" for each tag on the commit.
+//! "Merge into current branch…" follows "Push branch…" for one commit while a branch is checked out. Rows that need one
 //! commit are hidden when several are selected (the Delete tag rows stay, as in the original); a separator is dropped when no row follows it.
 //!
-//! Left out because what they open is not built yet (`parity/STATUS.md`): the bisect rows, "Copy to clipboard" (its submenu), "Merge into
-//! current branch…", "Reset current branch to here…", "Reset another branch to here…", "Checkout this commit…", "Revert…", "Cherry
+//! Left out because what they open is not built yet (`parity/STATUS.md`): the bisect rows, "Copy to clipboard" (its submenu),
+//! "Reset current branch to here…", "Reset another branch to here…", "Checkout this commit…", "Revert…", "Cherry
 //! pick…", "Archive…", "Advanced", "Compare", "Navigate", "Select in left panel", "View", and the menu of the uncommitted rows.
 
 use gx_ui_kit::widgets::popover_menu::{Entry, Lead, Row};
@@ -31,6 +32,9 @@ pub enum Pick {
     /// The Checkout sheet on the remote branches with this one typed.
     CheckoutRemote(String),
     Push,
+    /// The Merge branches sheet with this branch typed: the first other local branch on the commit, else the first remote one, else
+    /// `None` (the commit's id, `branchOrId`).
+    Merge(Option<String>),
     CreateBranch,
     Rename(String),
     Delete(String),
@@ -77,6 +81,21 @@ pub fn build(target: &Target) -> Menu {
     }
     if target.single && !target.local.is_empty() {
         groups[0].push((row("push-branch", "Push branch…", Lead::Icon("push")), Pick::Push));
+    }
+    // `hidden: !isSingle || browse.isDetached`: with no branch checked out there is nothing to merge into.
+    if target.single && target.current.is_some() {
+        let branch = others
+            .first()
+            .map(|b| (*b).clone())
+            .or_else(|| target.remote.first().cloned());
+        groups[0].push((
+            row(
+                "merge-into",
+                "Merge into current branch…",
+                Lead::Icon("pull-merge"),
+            ),
+            Pick::Merge(branch),
+        ));
     }
     if target.single {
         groups[1].push((
@@ -201,6 +220,7 @@ mod tests {
                 "Checkout branch side",
                 "Checkout branch origin/main…",
                 "Push branch…",
+                "Merge into current branch…",
                 "-",
                 "Create new branch here…",
                 "Rename branch main…",
@@ -213,9 +233,10 @@ mod tests {
         );
     }
 
-    /// The current branch is neither checked out nor deleted; a commit with no refs offers only the two "create" rows.
+    /// The current branch is neither checked out nor deleted; a commit with no refs offers the merge of the commit itself and the two
+    /// "create" rows.
     #[test]
-    fn a_bare_commit_offers_create_branch_and_create_tag() {
+    fn a_bare_commit_offers_merging_it_and_create_branch_and_create_tag() {
         let bare = Target {
             single: true,
             current: Some("main".to_owned()),
@@ -223,8 +244,56 @@ mod tests {
         };
         assert_eq!(
             labels(&build(&bare)),
-            ["Create new branch here…", "-", "Create new tag here…"]
+            [
+                "Merge into current branch…",
+                "-",
+                "Create new branch here…",
+                "-",
+                "Create new tag here…"
+            ]
         );
+    }
+
+    /// `hidden: !isSingle || browse.isDetached` and `branchOrId(otherBranches, remoteBranches, id)`: the sheet is opened on the first
+    /// other local branch on the commit, else the first remote one, else the commit itself (`None` here: the caller holds its id).
+    #[test]
+    fn merge_into_is_for_one_commit_with_a_branch_checked_out_and_names_a_branch_before_the_commit() {
+        let merge_of = |target: &Target| {
+            build(target)
+                .picks
+                .into_iter()
+                .find(|(id, _)| id == "merge-into")
+                .map(|(_, pick)| pick)
+        };
+        assert_eq!(
+            merge_of(&target()),
+            Some(Pick::Merge(Some("side".to_owned()))),
+            "the current branch is not an \"other\" branch"
+        );
+        let remote_only = Target {
+            local: names(&["main"]),
+            ..target()
+        };
+        assert_eq!(
+            merge_of(&remote_only),
+            Some(Pick::Merge(Some("origin/main".to_owned())))
+        );
+        let nothing = Target {
+            local: Vec::new(),
+            remote: Vec::new(),
+            ..target()
+        };
+        assert_eq!(merge_of(&nothing), Some(Pick::Merge(None)));
+        let detached = Target {
+            current: None,
+            ..target()
+        };
+        assert_eq!(merge_of(&detached), None, "no branch to merge into");
+        let several = Target {
+            single: false,
+            ..target()
+        };
+        assert_eq!(merge_of(&several), None, "needs one commit");
     }
 
     /// Several selected commits: the rows that need one commit are hidden (and the separators around them go).

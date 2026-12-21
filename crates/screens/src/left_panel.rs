@@ -365,6 +365,7 @@ fn apply_pick(
             serde_json::json!({ "stagedOnly": true }),
         )),
         Pick::StashManage => state.asks.push(LeftAsk::Dialog(Request::Stash)),
+        Pick::Merge(branch) => state.asks.push(LeftAsk::Dialog(Request::Merge { branch })),
         Pick::FetchCheckout(branch) => state.asks.push(LeftAsk::Dialog(Request::Checkout(
             crate::checkout_dialog::Opening {
                 branch,

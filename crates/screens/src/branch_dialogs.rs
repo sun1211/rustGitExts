@@ -140,6 +140,8 @@ pub enum Request {
     CreateTag { revision: String },
     /// The Delete tag sheet with `tag` typed.
     DeleteTag { tag: String },
+    /// The Merge branches sheet with `branch` typed.
+    Merge { branch: String },
 }
 
 /// The Create branch sheet's fields and what is going on.
@@ -228,6 +230,7 @@ pub struct BranchDialogs {
     tag: Option<crate::tag_dialog::TagState>,
     delete_tag: Option<crate::delete_tag_dialog::DeleteTagState>,
     stash: Option<crate::stash_dialog::StashDialogState>,
+    merge: Option<crate::merge_dialog::MergeState>,
 }
 
 impl BranchDialogs {
@@ -236,6 +239,9 @@ impl BranchDialogs {
         match request {
             Request::Stash => {
                 self.stash = Some(crate::stash_dialog::StashDialogState::new());
+            }
+            Request::Merge { branch } => {
+                self.merge = Some(crate::merge_dialog::MergeState::new(branch));
             }
             Request::CreateTag { revision } => {
                 self.tag = Some(crate::tag_dialog::TagState::new(revision));
@@ -280,6 +286,7 @@ impl BranchDialogs {
             || self.tag.is_some()
             || self.delete_tag.is_some()
             || self.stash.is_some()
+            || self.merge.is_some()
     }
 }
 
@@ -294,6 +301,7 @@ pub fn show(
     out: &mut Vec<Intent>,
 ) {
     crate::checkout_dialog::show(ctx, view, session, &mut state.checkout, out);
+    crate::merge_dialog::show(ctx, view, session, &mut state.merge, out);
     crate::tag_dialog::show(ctx, view, session, &mut state.tag, sheet, out);
     crate::delete_tag_dialog::show(ctx, view, session, &mut state.delete_tag, sheet, out);
     crate::rename_dialog::show(ctx, view, session, &mut state.rename, out);

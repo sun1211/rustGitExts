@@ -8059,8 +8059,9 @@ fn open_grid_menu(app: &mut App, subject: &str) {
 
 /// P5-05 (the revision grid's context menu; spec `grid-context-menu.ts` `buildRevisionContextMenu`, e2e `revision-grid.test.ts` row ids): a
 /// right click on a commit opens a menu of what git has on that commit: Checkout for the other local branches there and for the remote
-/// ones, Push, Create new branch here, Rename / Delete of the local branches (no Delete, no Checkout for the current one) and Create new
-/// tag here; a commit with no ref offers only the two "create" rows; the uncommitted rows open no menu; Escape and a press elsewhere
+/// ones, Push, Merge into current branch (one commit, a branch checked out), Create new branch here, Rename / Delete of the local branches
+/// (no Delete, no Checkout for the current one) and Create new tag here; a commit with no ref offers the merge of the commit itself and the
+/// two "create" rows; the uncommitted rows open no menu; Escape and a press elsewhere
 /// close it. Each row does what its name says: Checkout switches branch (git agrees), the others open their sheets with the branch or
 /// the commit's full id already in them.
 #[test]
@@ -8081,6 +8082,7 @@ fn p5_05_01_the_grid_menu_offers_what_git_has_on_the_clicked_commit() {
         [
             "Checkout branch feature/login",
             "Push branch…",
+            "Merge into current branch…",
             "-",
             "Create new branch here…",
             "Rename branch feature/login…",
@@ -8103,6 +8105,7 @@ fn p5_05_01_the_grid_menu_offers_what_git_has_on_the_clicked_commit() {
         [
             "Checkout branch origin/main…",
             "Push branch…",
+            "Merge into current branch…",
             "-",
             "Create new branch here…",
             "Rename branch main…",
@@ -8117,6 +8120,8 @@ fn p5_05_01_the_grid_menu_offers_what_git_has_on_the_clicked_commit() {
     assert_eq!(
         rows(&mut app, "Add app module"),
         [
+            "Merge into current branch…",
+            "-",
             "Create new branch here…",
             "-",
             "Create new tag here…",
@@ -10775,5 +10780,437 @@ fn p6_06_20_a_clone_that_needs_a_password_asks_for_it() {
         work.join("r").join("README.md").is_file(),
         "the clone has no working files"
     );
+    assert!(app.quit().unwrap());
+}
+
+/// Opens the Merge branches sheet from the left panel node `node` (its menu's "Merge into current branch…" row) and waits until it has
+/// drawn its fields.
+fn open_merge(app: &mut App, node: &str) {
+    open_left_menu(app, node);
+    pick_left_menu(app, "merge");
+    wait_merge_sheet(app);
+}
+
+/// Waits for the Merge sheet's selector, current-branch line and button to be drawn.
+fn wait_merge_sheet(app: &mut App) {
+    app.wait_for_id("merge-dialog").unwrap();
+    app.wait_for("the sheet's fields drew", |n| {
+        !absent(n, "branch-selector-input") && !absent(n, "merge-current-branch") && !absent(n, "dialog-ok")
+    })
+    .unwrap();
+}
+
+/// Writes `path` and commits only it (`TempRepo::commit_file` stages everything, which would take the demo's two uncommitted changes
+/// into the commit); what the demo left uncommitted stays uncommitted. Returns the new HEAD.
+fn commit_alone(repo: &TempRepo, path: &str, content: &str, message: &str) -> String {
+    repo.write(path, content).unwrap();
+    repo.git(&["add", "--", path]).unwrap();
+    repo.git(&["commit", "-q", "-m", message]).unwrap();
+    repo.git(&["rev-parse", "HEAD"]).unwrap()
+}
+
+/// A repository with `main` one commit past `base` (so nothing fast-forwards) and, for each `(branch, files)`, a branch that adds the
+/// files one commit each on top of `base`; HEAD is on `main` with the demo's two uncommitted changes. Returns `base`.
+fn repo_with_branches(repo: &TempRepo, branches: &[(&str, &[&str])]) -> String {
+    let base = repo.git(&["rev-parse", "HEAD"]).unwrap();
+    for (branch, files) in branches {
+        repo.git(&["checkout", "-q", "-b", branch, &base]).unwrap();
+        for file in *files {
+            commit_alone(repo, file, "x\n", &format!("Add {file}"));
+        }
+    }
+    repo.git(&["checkout", "-q", "main"]).unwrap();
+    commit_alone(repo, "main-only.txt", "m\n", "Only on main");
+    base
+}
+
+/// The words of `git rev-list --parents -n1 HEAD`: the commit and its parents.
+fn head_with_parents(repo: &TempRepo) -> usize {
+    repo.git(&["rev-list", "--parents", "-n1", "HEAD"])
+        .unwrap()
+        .split(' ')
+        .count()
+}
+
+/// P6-07 (Merge dialog, entries and refusals; spec `revision-dialogs.tsx` `MergeBranchDialog`, `repo-objects-tree.tsx` `buildNodeMenu`,
+/// `dialog-kit.tsx` `OperationDialog`): a local or remote branch of the left panel offers "Merge into current branch…" (the current one
+/// does not); the sheet is 560 px wide, its name box has the keyboard and holds the branch, the current branch is named under "Into
+/// current branch" and the button says Merge; it waits for a name git can read; a name git cannot merge keeps the sheet and the typed
+/// name and shows git's own words; a branch that is ahead of HEAD fast-forwards (HEAD becomes its tip, no merge commit).
+#[test]
+fn p6_07_01_merge_dialog_opens_from_the_branch_menus_refuses_in_gits_words_and_fast_forwards() {
+    let data = temp_dir("layout-merge-dialog").unwrap();
+    let (repo, _remote) = TempRepo::demo().unwrap();
+    // 1. `topic` is one commit ahead of main, which is HEAD.
+    repo.git(&["checkout", "-q", "-b", "topic"]).unwrap();
+    commit_alone(&repo, "topic.txt", "t\n", "Only on topic");
+    repo.git(&["checkout", "-q", "main"]).unwrap();
+    let topic_id = repo.git(&["rev-parse", "topic"]).unwrap();
+    let before = repo.git(&["rev-parse", "HEAD"]).unwrap();
+    let merges_before = repo.git(&["rev-list", "--merges", "--count", "HEAD"]).unwrap();
+    let mut app = launch(&data);
+    open_demo_with_refs(&mut app, &repo);
+    app.wait_for_id("branch:topic").unwrap();
+    // 2. The menus: the current branch has no such row, another local branch and a remote branch have it.
+    open_left_menu(&mut app, "branch:main");
+    assert!(
+        absent(&app.inspect().unwrap().0, "left-menu-merge"),
+        "not for the current branch"
+    );
+    app.key("Escape", false, false, false).unwrap();
+    app.wait_for("closed", |n| absent(n, "left-panel-menu")).unwrap();
+    open_left_menu(&mut app, "branch:topic");
+    assert_eq!(
+        only_label(&mut app, "left-menu-merge"),
+        "Merge into current branch…"
+    );
+    app.key("Escape", false, false, false).unwrap();
+    app.wait_for("closed", |n| absent(n, "left-panel-menu")).unwrap();
+    app.click_id("twisty:remote:origin").unwrap();
+    app.wait_for_id("remote-branch:origin/main").unwrap();
+    open_left_menu(&mut app, "remote-branch:origin/main");
+    assert!(
+        !absent(&app.inspect().unwrap().0, "left-menu-merge"),
+        "a remote branch"
+    );
+    app.key("Escape", false, false, false).unwrap();
+    app.wait_for("closed", |n| absent(n, "left-panel-menu")).unwrap();
+    // 3. The sheet from `topic`'s row: 560 px, the branch typed with the keyboard in its box, HEAD's branch named, the button Merge.
+    open_merge(&mut app, "branch:topic");
+    let (nodes, _, _) = app.inspect().unwrap();
+    let sheet = rect_in(&nodes, "merge-dialog");
+    assert!(
+        (sheet[2] - 560.0).abs() < 1.5,
+        "the sheet is 560 px wide: {sheet:?}"
+    );
+    assert_eq!(only_label(&mut app, "branch-selector-input"), "topic");
+    assert!(
+        nodes.iter().any(|n| n.id == "branch-selector-input" && n.focused),
+        "the name box has the keyboard (the selector's first field)"
+    );
+    assert_eq!(only_label(&mut app, "merge-current-branch"), "main");
+    let ok = nodes.iter().find(|n| n.id == "dialog-ok").unwrap();
+    assert_eq!((ok.label.as_deref(), ok.enabled), (Some("Merge"), true));
+    assert!(
+        absent(&nodes, "merge-advanced-panel"),
+        "the advanced options start folded"
+    );
+    // 4. The button waits for a name git can read: an empty box and one that starts with a dash leave it off.
+    app.click_id("branch-selector-input").unwrap();
+    app.key("A", true, false, false).unwrap();
+    app.key("Backspace", false, false, false).unwrap();
+    app.wait_for("the empty box turned the button off", |n| {
+        n.iter().any(|x| x.id == "dialog-ok" && !x.enabled)
+    })
+    .unwrap();
+    retype(&mut app, "branch-selector-input", "-f");
+    app.wait_for("a name git reads as an option kept it off", |n| {
+        n.iter().any(|x| x.id == "dialog-ok" && !x.enabled)
+    })
+    .unwrap();
+    assert_eq!(only_label(&mut app, "branch-selector-input"), "-f");
+    // 5. A name that is no branch: git says so, the sheet and the typed name stay, nothing changed.
+    retype(&mut app, "branch-selector-input", "nope");
+    app.click_id("dialog-ok").unwrap();
+    app.wait_for("git's refusal is shown", |n| !absent(n, "dialog-error"))
+        .unwrap();
+    assert!(
+        only_label(&mut app, "dialog-error").contains("nope"),
+        "git's words name the branch: {}",
+        only_label(&mut app, "dialog-error")
+    );
+    assert_eq!(
+        only_label(&mut app, "branch-selector-input"),
+        "nope",
+        "the name is kept"
+    );
+    assert_eq!(
+        repo.git(&["rev-parse", "HEAD"]).unwrap(),
+        before,
+        "git changed nothing"
+    );
+    // 6. Fixing the name and pressing Merge again fast-forwards: HEAD is topic's tip and no merge commit was made.
+    retype(&mut app, "branch-selector-input", "topic");
+    app.click_id("dialog-ok").unwrap();
+    app.wait_for("the sheet closed", |n| absent(n, "merge-dialog"))
+        .unwrap();
+    wait_for_git(&repo, &["rev-parse", "HEAD"], |head| head == topic_id);
+    assert_eq!(
+        repo.git(&["rev-list", "--merges", "--count", "HEAD"]).unwrap(),
+        merges_before,
+        "a fast forward makes no merge commit"
+    );
+    // 7. Escape on a fresh sheet closes it without a trace.
+    open_merge(&mut app, "branch:topic");
+    app.key("Escape", false, false, false).unwrap();
+    app.wait_for("closed", |n| absent(n, "merge-dialog")).unwrap();
+    assert!(app.quit().unwrap());
+}
+
+/// P6-07 (Merge options reach git; spec `MergeBranchDialog.submit`, `renderAdvanced`): "Show advanced options" unfolds the panel and makes
+/// the sheet taller; "Always create a new merge commit" with a typed message makes a merge commit (two parents) whose message is the typed
+/// words; "Add log messages" with 1 puts only the newest merged commit's one-line description into the message (git's `--log=1`).
+#[test]
+fn p6_07_02_a_new_merge_commit_says_the_typed_message_and_the_log_lines_asked_for() {
+    let data = temp_dir("layout-merge-options").unwrap();
+    let (repo, _remote) = TempRepo::demo().unwrap();
+    repo_with_branches(
+        &repo,
+        &[
+            ("side", &["side-a.txt", "side-b.txt"]),
+            ("side2", &["s2-a.txt", "s2-b.txt"]),
+        ],
+    );
+    let mut app = launch(&data);
+    open_demo_with_refs(&mut app, &repo);
+    app.wait_for_id("branch:side").unwrap();
+    // 1. The panel: folded at first, unfolded by "Show advanced options" with all its fields, and the sheet grows by its height.
+    open_merge(&mut app, "branch:side");
+    let folded = rect_in(&app.inspect().unwrap().0, "merge-dialog");
+    app.click_id("merge-advanced").unwrap();
+    app.wait_for_id("merge-advanced-panel").unwrap();
+    let (nodes, _, _) = app.inspect().unwrap();
+    for id in [
+        "merge-use-strategy",
+        "merge-strategy",
+        "merge-squash",
+        "merge-unrelated",
+        "merge-add-log",
+        "merge-log-count",
+        "merge-use-message",
+        "merge-message",
+    ] {
+        assert!(!absent(&nodes, id), "the panel holds {id}");
+    }
+    let open = rect_in(&nodes, "merge-dialog");
+    assert!(
+        open[3] > folded[3] + 150.0,
+        "the sheet grew by the panel: {folded:?} -> {open:?}"
+    );
+    // 2. A new merge commit with the typed words.
+    app.click_id("merge-no-fast-forward").unwrap();
+    app.click_id("merge-use-message").unwrap();
+    retype(&mut app, "merge-message", "Bring in side by hand");
+    app.click_id("dialog-ok").unwrap();
+    app.wait_for("the sheet closed", |n| absent(n, "merge-dialog"))
+        .unwrap();
+    wait_for_git(&repo, &["log", "-1", "--format=%s"], |s| {
+        s == "Bring in side by hand"
+    });
+    assert_eq!(head_with_parents(&repo), 3, "a merge commit has two parents");
+    // 3. The log: one line of the two commits that came in.
+    open_merge(&mut app, "branch:side2");
+    app.click_id("merge-no-fast-forward").unwrap();
+    app.click_id("merge-advanced").unwrap();
+    app.wait_for_id("merge-advanced-panel").unwrap();
+    app.click_id("merge-add-log").unwrap();
+    retype(&mut app, "merge-log-count", "1");
+    app.click_id("dialog-ok").unwrap();
+    app.wait_for("the sheet closed", |n| absent(n, "merge-dialog"))
+        .unwrap();
+    wait_for_git(&repo, &["log", "-1", "--format=%s"], |s| {
+        s == "Merge branch 'side2'"
+    });
+    let body = repo.git(&["log", "-1", "--format=%B"]).unwrap();
+    assert!(
+        body.contains("Add s2-b.txt"),
+        "the newest commit is listed: {body}"
+    );
+    assert!(
+        !body.contains("Add s2-a.txt"),
+        "only one line was asked for: {body}"
+    );
+    assert!(app.quit().unwrap());
+}
+
+/// P6-07 (Merge: unrelated histories, squash, do not commit; spec `MergeBranchDialog`): git refuses unrelated histories in its own words
+/// until "Allow unrelated histories" is ticked, and then merges; "Squash commits" stages the changes and leaves HEAD and a squash message
+/// (no merge commit); "Do not commit" stops before the commit with the merge in progress (`MERGE_HEAD`) and the changes staged.
+#[test]
+fn p6_07_03_unrelated_histories_squash_and_do_not_commit() {
+    let data = temp_dir("layout-merge-switches").unwrap();
+    let (repo, _remote) = TempRepo::demo().unwrap();
+    repo_with_branches(&repo, &[("sq", &["sq.txt"]), ("nc", &["nc.txt"])]);
+    // A commit with no history in common: the empty tree as its own root.
+    let root = repo
+        .git(&[
+            "commit-tree",
+            "4b825dc642cb6eb9a060e54bf8d69288fbee4904",
+            "-m",
+            "Unrelated root",
+        ])
+        .unwrap();
+    repo.git(&["branch", "alien", &root]).unwrap();
+    let mut app = launch(&data);
+    open_demo_with_refs(&mut app, &repo);
+    app.wait_for_id("branch:alien").unwrap();
+    // 1. Unrelated histories: git refuses in its words and the sheet stays; ticking the option merges.
+    open_merge(&mut app, "branch:alien");
+    app.click_id("dialog-ok").unwrap();
+    app.wait_for("git's refusal is shown", |n| !absent(n, "dialog-error"))
+        .unwrap();
+    assert!(
+        only_label(&mut app, "dialog-error").contains("unrelated histories"),
+        "{}",
+        only_label(&mut app, "dialog-error")
+    );
+    app.click_id("merge-advanced").unwrap();
+    app.wait_for_id("merge-advanced-panel").unwrap();
+    app.click_id("merge-unrelated").unwrap();
+    app.click_id("dialog-ok").unwrap();
+    app.wait_for("the sheet closed", |n| absent(n, "merge-dialog"))
+        .unwrap();
+    wait_for_git(&repo, &["rev-list", "--parents", "-n1", "HEAD"], |line| {
+        line.split(' ').count() == 3
+    });
+    assert!(
+        repo.git(&["merge-base", "--is-ancestor", &root, "HEAD"]).is_ok(),
+        "the unrelated root is in HEAD's history"
+    );
+    // 2. Squash: the changes are staged (besides what the demo had staged already), HEAD stays, git keeps the squash message.
+    let head = repo.git(&["rev-parse", "HEAD"]).unwrap();
+    let staged_before = repo.git(&["diff", "--cached", "--name-only"]).unwrap();
+    open_merge(&mut app, "branch:sq");
+    app.click_id("merge-advanced").unwrap();
+    app.wait_for_id("merge-advanced-panel").unwrap();
+    app.click_id("merge-squash").unwrap();
+    app.click_id("dialog-ok").unwrap();
+    app.wait_for("the sheet closed", |n| absent(n, "merge-dialog"))
+        .unwrap();
+    wait_for_git(&repo, &["diff", "--cached", "--name-only"], |names| {
+        let mut want: Vec<&str> = staged_before.lines().chain(["sq.txt"]).collect();
+        want.sort_unstable();
+        names.lines().collect::<Vec<_>>() == want
+    });
+    assert_eq!(
+        repo.git(&["rev-parse", "HEAD"]).unwrap(),
+        head,
+        "a squash makes no commit"
+    );
+    assert!(
+        repo.path().join(".git/SQUASH_MSG").exists(),
+        "git keeps the squash message"
+    );
+    // The staged squash is committed outside the app so the next merge starts from a clean index.
+    repo.git(&["commit", "-q", "-m", "Squashed sq"]).unwrap();
+    // 3. Do not commit: the merge stops before its commit, in progress, the changes staged.
+    let head = repo.git(&["rev-parse", "HEAD"]).unwrap();
+    open_merge(&mut app, "branch:nc");
+    app.click_id("merge-no-fast-forward").unwrap();
+    app.click_id("merge-no-commit").unwrap();
+    app.click_id("dialog-ok").unwrap();
+    app.wait_for("the sheet closed", |n| absent(n, "merge-dialog"))
+        .unwrap();
+    wait_for_git(&repo, &["diff", "--cached", "--name-only"], |names| {
+        names == "nc.txt"
+    });
+    assert!(
+        repo.path().join(".git/MERGE_HEAD").exists(),
+        "the merge is in progress"
+    );
+    assert_eq!(repo.git(&["rev-parse", "HEAD"]).unwrap(), head, "no commit yet");
+    assert!(app.quit().unwrap());
+}
+
+/// P6-07 (Merge: strategy and the other ways in; spec `renderAdvanced` strategy select, `grid-context-menu.ts` "Merge into current branch…",
+/// `repo-objects-tree.tsx`): the strategy select is off until "Use non-default merge strategy" is ticked, then lists the five strategies
+/// in the original's order, and `ours` makes a merge commit that keeps HEAD's files; the grid's menu opens the sheet on the branch of the
+/// clicked commit, or on the commit's own id when it has no branch; a remote branch from the left panel opens it typed with that branch;
+/// merging what HEAD already contains ends at once without a change.
+#[test]
+fn p6_07_04_the_strategy_select_and_the_entries_of_the_grid_and_the_remote_branches() {
+    let data = temp_dir("layout-merge-entries").unwrap();
+    let (repo, _remote) = TempRepo::demo().unwrap();
+    repo_with_branches(&repo, &[("st", &["st.txt"]), ("gm", &["gm.txt"])]);
+    let app_module = repo.git(&["rev-parse", "v1.0^{commit}"]).unwrap();
+    let mut app = launch(&data);
+    open_demo_with_refs(&mut app, &repo);
+    app.wait_for_id("branch:st").unwrap();
+    // 1. The select does not open while its box is off; ticked, it lists the five strategies in order and `ours` is chosen.
+    open_merge(&mut app, "branch:st");
+    app.click_id("merge-no-fast-forward").unwrap();
+    app.click_id("merge-advanced").unwrap();
+    app.wait_for_id("merge-advanced-panel").unwrap();
+    assert_eq!(only_label(&mut app, "merge-strategy"), "recursive", "the start");
+    app.call("ui.clickId", json!({ "id": "merge-strategy" })).unwrap();
+    app.wait_idle().unwrap();
+    assert!(
+        absent(&app.inspect().unwrap().0, "merge-strategy-option"),
+        "a switched-off select does not open"
+    );
+    app.click_id("merge-use-strategy").unwrap();
+    app.click_id("merge-strategy").unwrap();
+    app.wait_for_id("merge-strategy-option").unwrap();
+    let mut options: Vec<Node> = app
+        .inspect()
+        .unwrap()
+        .0
+        .into_iter()
+        .filter(|n| n.id == "merge-strategy-option")
+        .collect();
+    options.sort_by(|a, b| a.rect[1].total_cmp(&b.rect[1]));
+    assert_eq!(
+        options
+            .iter()
+            .map(|n| n.label.clone().unwrap_or_default())
+            .collect::<Vec<_>>(),
+        ["resolve", "recursive", "octopus", "ours", "subtree"]
+    );
+    // A `<select>`'s list shows every name whole: it is wider than the select when the names need it (the first screenshot cut them).
+    let select_width = rect_in(&app.inspect().unwrap().0, "merge-strategy")[2];
+    assert!(
+        options.iter().all(|o| rect_of(o)[2] > select_width),
+        "the list is wider than the select ({select_width}): {:?}",
+        options.iter().map(|o| rect_of(o)[2]).collect::<Vec<_>>()
+    );
+    app.click_id_with_label("merge-strategy-option", "ours").unwrap();
+    app.wait_for("the list closed", |n| absent(n, "merge-strategy-option"))
+        .unwrap();
+    assert_eq!(only_label(&mut app, "merge-strategy"), "ours");
+    app.click_id("dialog-ok").unwrap();
+    app.wait_for("the sheet closed", |n| absent(n, "merge-dialog"))
+        .unwrap();
+    wait_for_git(&repo, &["rev-list", "--parents", "-n1", "HEAD"], |line| {
+        line.split(' ').count() == 3
+    });
+    assert!(
+        !repo
+            .git(&["ls-tree", "-r", "--name-only", "HEAD"])
+            .unwrap()
+            .lines()
+            .any(|f| f == "st.txt"),
+        "`-s ours` keeps HEAD's files and drops the branch's"
+    );
+    // 2. The grid's menu: the clicked commit's own branch is typed.
+    open_grid_menu(&mut app, "Add gm.txt");
+    app.click_id("grid-menu-merge-into").unwrap();
+    wait_merge_sheet(&mut app);
+    assert_eq!(only_label(&mut app, "branch-selector-input"), "gm");
+    app.key("Escape", false, false, false).unwrap();
+    app.wait_for("closed", |n| absent(n, "merge-dialog")).unwrap();
+    // 3. A commit with no branch: its full id is typed, and merging what HEAD contains already ends at once without a change.
+    let head = repo.git(&["rev-parse", "HEAD"]).unwrap();
+    open_grid_menu(&mut app, "Add app module");
+    app.click_id("grid-menu-merge-into").unwrap();
+    wait_merge_sheet(&mut app);
+    assert_eq!(only_label(&mut app, "branch-selector-input"), app_module);
+    app.click_id("dialog-ok").unwrap();
+    app.wait_for("the sheet closed", |n| absent(n, "merge-dialog"))
+        .unwrap();
+    app.wait_idle().unwrap();
+    assert_eq!(
+        repo.git(&["rev-parse", "HEAD"]).unwrap(),
+        head,
+        "already up to date"
+    );
+    // 4. A remote branch of the left panel: typed with its name.
+    app.click_id("twisty:remote:origin").unwrap();
+    app.wait_for_id("remote-branch:origin/main").unwrap();
+    open_left_menu(&mut app, "remote-branch:origin/main");
+    pick_left_menu(&mut app, "merge");
+    wait_merge_sheet(&mut app);
+    assert_eq!(only_label(&mut app, "branch-selector-input"), "origin/main");
+    app.click_id("dialog-cancel").unwrap();
+    app.wait_for("closed", |n| absent(n, "merge-dialog")).unwrap();
     assert!(app.quit().unwrap());
 }

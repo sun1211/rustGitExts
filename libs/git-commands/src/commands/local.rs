@@ -485,6 +485,10 @@ pub struct MergeOptions {
     pub strategy: Option<String>,
     pub allow_unrelated_histories: bool,
     pub message_file: Option<String>,
+    /// `-m <message>`: the merge commit's message as one argument. The original hands a typed message to git as a file (`-F`), but
+    /// `git merge -F -` cannot read stdin and core writes no temp files, so the words travel in argv (never through a shell). A blank
+    /// message is no message.
+    pub message: Option<String>,
     /// `--log=<n>`: append up to n one-line summaries of the merged commits to the merge message.
     pub log_count: Option<i64>,
 }
@@ -498,13 +502,19 @@ impl Default for MergeOptions {
             strategy: None,
             allow_unrelated_histories: false,
             message_file: None,
+            message: None,
             log_count: None,
         }
     }
 }
 
+/// The words of [`MergeOptions::message`] when there are any besides blanks.
+fn typed_message(options: &MergeOptions) -> Option<&str> {
+    options.message.as_deref().filter(|m| !m.trim().is_empty())
+}
+
 /// `git merge [--no-ff] [--squash] [--no-commit] [-s <strategy>] [--allow-unrelated-histories] [--log=<n>]
-/// [-F <file>] <branch>`: a local merge (the branch is already fetched).
+/// [-F <file>] [-m <message>] <branch>`: a local merge (the branch is already fetched).
 pub fn merge_branch(branch: &str, options: &MergeOptions) -> GitCommand {
     let mut b = ArgBuilder::new();
     b.add("merge")
@@ -520,6 +530,9 @@ pub fn merge_branch(branch: &str, options: &MergeOptions) -> GitCommand {
         )
         .add_when(options.message_file.is_some(), "-F")
         .add_opt(options.message_file.as_deref())
+        // A blank message says nothing, so git writes its own ("Merge branch 'x'").
+        .add_when(typed_message(options).is_some(), "-m")
+        .add_opt(typed_message(options))
         .add(branch);
     mutate_command(b.to_argv())
 }
@@ -1049,6 +1062,29 @@ mod tests {
             },
         );
         assert!(has(&c, "-B") && !has(&c, "-b"));
+    }
+
+    #[test]
+    fn local_merge_sends_a_typed_message_as_one_argument_before_the_branch() {
+        let typed = merge_branch(
+            "side",
+            &MergeOptions {
+                message: Some("- keep this --as one".into()),
+                ..Default::default()
+            },
+        );
+        assert_eq!(typed.argv, ["merge", "-m", "- keep this --as one", "side"]);
+        // Blank words are no message; none at all adds nothing either.
+        for message in [Some("  \n ".to_owned()), None] {
+            let none = merge_branch(
+                "side",
+                &MergeOptions {
+                    message,
+                    ..Default::default()
+                },
+            );
+            assert_eq!(none.argv, ["merge", "side"]);
+        }
     }
 
     #[test]

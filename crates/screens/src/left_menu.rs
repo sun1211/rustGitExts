@@ -1,11 +1,12 @@
 //! The left panel's context menus (spec: `browse/left-panel/repo-objects-tree.tsx` `buildNodeMenu`, `buildRootMenu`): a right click on a
 //! node opens a menu for its kind. A local branch offers Checkout (not for the current one), Create branch…, Rename…, Delete… (not for
-//! the current one), Push…, Filter for selected and Copy to clipboard; a remote branch Fetch & checkout…, Delete remote branch…, Filter and Copy; the
+//! the current one), Merge into current branch… (not for the current one), Push…, Filter for selected and Copy to clipboard; a remote branch
+//! Fetch & checkout…, Merge into current branch…, Delete remote branch…, Filter and Copy; the
 //! "Branches" header Create branch… and Delete branches…; a stash Apply stash, Pop stash and Drop stash… (which asks); the "Stashes"
 //! header Stash changes, Stash staged changes and Manage stashes… (the Stash dialog); a tag Create branch…, Delete tag… and Copy to
 //! clipboard.
 //!
-//! Left out because what they open is not built yet (they are listed in `parity/STATUS.md`): Merge into current branch…, Rebase current
+//! Left out because what they open is not built yet (they are listed in `parity/STATUS.md`): Rebase current
 //! branch on…, Reset current branch to here… (P7), the tag menu's Checkout (detached HEAD)… (P7-03), and the menus of remotes,
 //! worktrees and submodules.
 
@@ -16,6 +17,8 @@ use gx_ui_kit::widgets::popover_menu::{Entry, Lead, Row};
 pub enum Pick {
     /// `branches.checkoutBranch` of the local branch.
     Checkout(String),
+    /// The Merge branches sheet with this branch typed.
+    Merge(String),
     /// The Create branch sheet starting at this ref (empty: HEAD).
     CreateBranch(String),
     Rename(String),
@@ -57,6 +60,11 @@ pub fn entries(id: &str, current: Option<&str>) -> Vec<Entry> {
         let is_current = Some(name) == current;
         if !is_current {
             rows.push(row("checkout", "Checkout", Lead::Icon("branch-checkout")));
+            rows.push(row(
+                "merge",
+                "Merge into current branch…",
+                Lead::Icon("pull-merge"),
+            ));
         }
         rule(&mut rows);
         rows.push(row("create", "Create branch…", Lead::Icon("branch-create")));
@@ -74,6 +82,11 @@ pub fn entries(id: &str, current: Option<&str>) -> Vec<Entry> {
             "fetch-checkout",
             "Fetch & checkout…",
             Lead::Icon("branch-checkout"),
+        ));
+        rows.push(row(
+            "merge",
+            "Merge into current branch…",
+            Lead::Icon("pull-merge"),
         ));
         // The original's "BranchDelete" glyph is not in the icon set: the slot stays empty.
         rows.push(row("delete", "Delete remote branch…", Lead::Check(false)));
@@ -118,6 +131,7 @@ pub fn pick(node: &str, row: &str) -> Option<Pick> {
     };
     match row {
         "checkout" if on_branch => Some(Pick::Checkout(name)),
+        "merge" if on_branch || node.starts_with("remote-branch:") => Some(Pick::Merge(name)),
         "create" if on_branch || on_header || on_tag => Some(Pick::CreateBranch(name)),
         "rename" if on_branch => Some(Pick::Rename(name)),
         "delete" if on_branch => Some(Pick::Delete(vec![name])),
@@ -171,6 +185,7 @@ mod tests {
             labels(&entries("branch:feature/x", Some("main"))),
             [
                 "Checkout",
+                "Merge into current branch…",
                 "-",
                 "Create branch…",
                 "Rename…",
@@ -201,11 +216,30 @@ mod tests {
             labels(&entries("remote-branch:origin/main", None)),
             [
                 "Fetch & checkout…",
+                "Merge into current branch…",
                 "Delete remote branch…",
                 "-",
                 "Filter for selected",
                 "Copy to clipboard"
             ]
+        );
+    }
+
+    /// `buildNodeMenu`: "Merge into current branch…" is hidden for the current branch and opens the Merge sheet on the node's own branch.
+    #[test]
+    fn merging_is_offered_for_any_other_branch_and_names_it() {
+        assert_eq!(
+            pick("branch:feature/x", "merge"),
+            Some(Pick::Merge("feature/x".to_owned()))
+        );
+        assert_eq!(
+            pick("remote-branch:origin/main", "merge"),
+            Some(Pick::Merge("origin/main".to_owned()))
+        );
+        assert_eq!(pick("tag:v1.0", "merge"), None, "tags have no such row");
+        assert!(
+            !labels(&entries("branch:main", Some("main"))).contains(&"Merge into current branch…".to_owned()),
+            "not for the branch HEAD is on"
         );
     }
 

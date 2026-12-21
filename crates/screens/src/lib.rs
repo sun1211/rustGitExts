@@ -36,6 +36,7 @@ pub mod left_panel;
 pub mod lower_model;
 pub mod lower_pane;
 pub mod menu;
+pub mod merge_dialog;
 pub mod native_toolbar;
 pub mod native_window;
 pub mod operation_dialog;

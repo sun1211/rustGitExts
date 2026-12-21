@@ -112,6 +112,50 @@ fn a_clean_merge_runs_and_a_conflicted_one_stops_in_the_merging_state() {
     );
 }
 
+/// The Merge dialog's "Specify merge message": the typed words become the merge commit's message, as one argument (git cannot read
+/// `merge -F -` from stdin, and core writes no temp files), and a fast-forward, which makes no commit, ignores them.
+#[test]
+fn a_typed_merge_message_becomes_the_merge_commit_s_message() {
+    let repo = TempRepo::new().unwrap();
+    repo.commit_file("a.txt", "base\n", "base").unwrap();
+    repo.git(&["checkout", "-q", "-b", "side"]).unwrap();
+    repo.commit_file("b.txt", "side\n", "side").unwrap();
+    repo.git(&["checkout", "-q", "-"]).unwrap();
+    repo.commit_file("c.txt", "main\n", "main").unwrap();
+    let mut k = kernel();
+    let id = open(&mut k, &repo);
+    let words = "- Bring in side: --not-an-option\n\nSecond paragraph.";
+    on(
+        &mut k,
+        id,
+        "history.merge",
+        json!({ "branch": "side", "options": { "allowFastForward": false, "message": words } }),
+    )
+    .unwrap();
+    assert_eq!(last(&k, id).outcome, Outcome::Succeeded);
+    assert_eq!(
+        repo.git(&["log", "-1", "--format=%B"]).unwrap().trim(),
+        words,
+        "the merge commit says what was typed, dashes and paragraphs included"
+    );
+    // A message that is blank is no message: git's own "Merge branch 'side2'" is used.
+    repo.git(&["checkout", "-q", "-b", "side2", "HEAD~1"]).unwrap();
+    repo.commit_file("d.txt", "side2\n", "side2").unwrap();
+    repo.git(&["checkout", "-q", "main"]).unwrap();
+    on(
+        &mut k,
+        id,
+        "history.merge",
+        json!({ "branch": "side2", "options": { "allowFastForward": false, "message": "   " } }),
+    )
+    .unwrap();
+    assert_eq!(
+        repo.git(&["log", "-1", "--format=%s"]).unwrap(),
+        "Merge branch 'side2'",
+        "a blank message sends nothing"
+    );
+}
+
 #[test]
 fn a_conflicted_merge_is_announced_and_abort_puts_head_and_files_back() {
     let repo = conflicted();

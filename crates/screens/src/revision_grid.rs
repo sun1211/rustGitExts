@@ -813,6 +813,9 @@ fn show_menu(
                 },
             ))),
             Pick::Push => state.asks.push(LeftAsk::Push),
+            Pick::Merge(branch) => state.asks.push(LeftAsk::Dialog(Request::Merge {
+                branch: branch.unwrap_or(commit),
+            })),
             Pick::CreateBranch => state
                 .asks
                 .push(LeftAsk::Dialog(Request::Create { start: commit })),
