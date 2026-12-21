@@ -76,6 +76,7 @@ impl Feature for WorkspaceFeature {
             last_error: None,
             failures: 0,
             scan: None,
+            scans_finished: 0,
             dashboard: None,
             init: None,
         })?;
@@ -609,7 +610,9 @@ impl Command for Scanned {
         if p.cancelled {
             return Ok(());
         }
-        ctx.slice_mut::<WorkspaceState>()?.scan = Some(ScanView {
+        let state = ctx.slice_mut::<WorkspaceState>()?;
+        state.scans_finished += 1;
+        state.scan = Some(ScanView {
             root: p.root,
             repositories: p
                 .repositories

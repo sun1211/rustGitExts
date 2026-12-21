@@ -43,6 +43,8 @@ pub mod native_toolbar;
 pub mod native_window;
 pub mod operation_dialog;
 pub mod patch_apply;
+pub mod pick_dialog;
+pub mod pick_model;
 pub mod popovers;
 pub mod process_sheet;
 pub mod prompt_dialog;

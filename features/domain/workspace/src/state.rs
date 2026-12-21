@@ -66,6 +66,9 @@ pub struct WorkspaceState {
     /// How many opens were refused so far (a screen tells the person once per refusal, also for the same folder).
     pub(crate) failures: u64,
     pub(crate) scan: Option<ScanView>,
+    /// How many scans were answered so far: a screen that asked for one waits until this grows, so the answer to an older scan of the
+    /// same folder is not taken for its own.
+    pub(crate) scans_finished: u64,
     pub(crate) dashboard: Option<DashboardView>,
     pub(crate) init: Option<InitView>,
 }
@@ -84,6 +87,10 @@ impl WorkspaceState {
     /// The last scan.
     pub fn scan(&self) -> Option<&ScanView> {
         self.scan.as_ref()
+    }
+    /// The number of scans that were answered since the app started (a cancelled one, replaced by a newer scan, is not counted).
+    pub fn scans_finished(&self) -> u64 {
+        self.scans_finished
     }
     /// The last Dashboard lookup.
     pub fn dashboard(&self) -> Option<&DashboardView> {

@@ -96,6 +96,12 @@ impl AlertState {
 
 /// Asks the alert for the latest refused open of the workspace, once per refusal. Called every frame, before anything is drawn.
 pub fn watch(view: &ReadView<'_>, state: &mut AlertState) {
+    watch_with(view, state, |_, _| false);
+}
+
+/// [`watch`] where a new refusal may be taken over: `taken(folder, key)` answers true when something else deals with it (the search of a
+/// folder that holds repositories), and then no alert is asked for.
+pub fn watch_with(view: &ReadView<'_>, state: &mut AlertState, mut taken: impl FnMut(&str, &str) -> bool) {
     let Some(workspace) = view.slice::<WorkspaceState>() else {
         return;
     };
@@ -103,8 +109,11 @@ pub fn watch(view: &ReadView<'_>, state: &mut AlertState) {
     let last = workspace
         .last_error()
         .map(|failure| (failure.path.as_str(), failure.key.as_str()));
-    if let Some(alert) = refusal_to_tell(state.seen, refused, last) {
-        state.ask(alert);
+    // A new refusal is told, unless it is taken over.
+    if let (Some(alert), Some((path, key))) = (refusal_to_tell(state.seen, refused, last), last) {
+        if !taken(path, key) {
+            state.ask(alert);
+        }
     }
     state.seen = refused;
 }

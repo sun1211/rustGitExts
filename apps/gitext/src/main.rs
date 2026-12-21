@@ -11,6 +11,8 @@ struct GitExtApp {
     browse: gx_screens::browse::BrowseState,
     /// The alert that tells the person an open was refused; it belongs to the window, not to a screen (the Dashboard has no toolbar).
     alert: gx_screens::alert_dialog::AlertState,
+    /// The dialog that offers the repositories found in a folder that is not one itself, and the opening of the ones ticked.
+    pick: gx_screens::pick_dialog::PickState,
     /// The question git asks while an operation waits for a password; also the window's, whatever screen shows.
     credential: gx_screens::credential_dialog::CredentialState,
     exit_after_first_frame: bool,
@@ -38,14 +40,20 @@ impl eframe::App for GitExtApp {
     fn update(&mut self, ctx: &eframe::egui::Context, _frame: &mut eframe::Frame) {
         // 1. The shell polls the kernel and draws banners.
         self.shell.update(ctx);
-        // 2. An alert takes Escape and Enter before any screen below it can; a new refusal of the workspace opens one.
-        gx_screens::alert_dialog::watch(&self.shell.kernel.view(), &mut self.alert);
+        // 2. An alert takes Escape and Enter before any screen below it can; a new refusal of the workspace opens one, unless the folder
+        //    holds repositories: then it is searched and the dialog offers them.
+        let mut intents = Vec::new();
+        gx_screens::pick_dialog::watch(
+            &self.shell.kernel.view(),
+            &mut self.alert,
+            &mut self.pick,
+            &mut intents,
+        );
         // A credential question comes first: git waits for it, and it sits above the process sheet that is open under it.
         let credential_keys =
             gx_screens::credential_dialog::take_keys(ctx, &self.shell.kernel.view(), &mut self.credential);
         let alert_keys = gx_screens::alert_dialog::take_keys(ctx, &mut self.alert);
         // 3. The central area shows the browse window of the current repository, or the dashboard.
-        let mut intents = Vec::new();
         // The native layout draws edge to edge; the classic one keeps egui's panel margin.
         let frame = if self.native {
             // Why: nothing else paints the area behind the screens; without a fill the clear colour shows through.
@@ -92,6 +100,7 @@ impl eframe::App for GitExtApp {
                 }
             });
         // 4. The credential question and the alert are drawn above the screens; an answer is applied with the screens' intents.
+        gx_screens::pick_dialog::show(ctx, &mut self.pick);
         gx_screens::credential_dialog::show(ctx, &mut self.credential, credential_keys, &mut intents);
         gx_screens::alert_dialog::show(ctx, &mut self.alert, alert_keys);
         // The sheet of a clone is the window's too: the new repository opens behind it and it stays until the person closes it.
@@ -186,6 +195,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         dashboard: Default::default(),
                         browse: Default::default(),
                         alert: Default::default(),
+                        pick: Default::default(),
                         credential: Default::default(),
                         exit_after_first_frame: smoke_exit,
                         native: env("GITEXT_INTERFACE_STYLE").as_deref() != Some("classic"),

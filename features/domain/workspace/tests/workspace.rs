@@ -524,6 +524,26 @@ fn scan_lists_the_repositories_below_a_folder_and_does_not_search_inside_them() 
     assert_eq!(events(&k, "Workspace.ScanFinished").len(), 1);
 }
 
+/// A screen waiting for a scan must tell the answer to its own request from the one before it, also when both searched the same folder
+/// (`pick-repositories-dialog.tsx`: each "Open" of a projects folder asks again).
+#[test]
+fn every_finished_scan_is_counted_also_for_the_same_folder() {
+    let dir = tempfile::tempdir().unwrap();
+    git_init(&dir.path().join("alpha"));
+    let mut k = kernel();
+    assert_eq!(state(&k).scans_finished(), 0, "nothing was scanned yet");
+    k.run("workspace.scan", json!({ "path": text(dir.path()) }))
+        .unwrap();
+    assert_eq!(state(&k).scans_finished(), 1);
+    k.run("workspace.scan", json!({ "path": text(dir.path()) }))
+        .unwrap();
+    assert_eq!(
+        state(&k).scans_finished(),
+        2,
+        "the same folder scanned again is a new answer"
+    );
+}
+
 #[test]
 fn scan_of_a_folder_that_is_missing_finds_nothing() {
     let dir = tempfile::tempdir().unwrap();

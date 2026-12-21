@@ -20,7 +20,7 @@ const CHEVRON_RIGHT: f32 = 8.0;
 const DISABLED_OPACITY: f32 = 0.5;
 /// The radio and checkbox box, and its gap to the label.
 pub const CHOICE_SIZE: f32 = 15.0;
-const CHOICE_GAP: f32 = 7.0;
+pub const CHOICE_GAP: f32 = 7.0;
 /// The border of a radio or checkbox box.
 const CHOICE_BORDER: f32 = 1.0;
 /// A tab: 32 px high, 14 px padding each side, an empty 14 px icon slot with a 6 px gap before the label, 2 px between tabs.
@@ -291,7 +291,7 @@ pub fn choice_shifted(
     test_id: &str,
     label_dy: f32,
 ) -> Response {
-    choice_impl(ui, top_left, label, checked, radio, test_id, label_dy, true)
+    choice_impl(ui, top_left, label, checked, radio, test_id, label_dy, true, None)
 }
 
 /// The width of a check box and its label (what [`choice`] covers), for a row that places something after it.
@@ -316,7 +316,60 @@ pub fn choice_enabled(
     test_id: &str,
     enabled: bool,
 ) -> Response {
-    choice_impl(ui, top_left, label, checked, false, test_id, 0.0, enabled)
+    choice_impl(ui, top_left, label, checked, false, test_id, 0.0, enabled, None)
+}
+
+/// A check box whose label wraps at `text_width` on lines `line_height` apart (a long label in a narrow list: `.ui-checkbox` is a flex
+/// row with `align-items: center`, so the box is centred against all the lines). The response covers the box and the text.
+pub fn choice_wrapped(
+    ui: &mut Ui,
+    top_left: Pos2,
+    label: &str,
+    checked: bool,
+    test_id: &str,
+    text_width: f32,
+    line_height: f32,
+) -> Response {
+    choice_impl(
+        ui,
+        top_left,
+        label,
+        checked,
+        false,
+        test_id,
+        0.0,
+        true,
+        Some((text_width, line_height)),
+    )
+}
+
+/// How high [`choice_wrapped`] is for `label`: the lines, or the box when they are lower than it.
+pub fn choice_wrapped_height(ui: &Ui, label: &str, text_width: f32, line_height: f32) -> f32 {
+    wrapped_row_height(&wrapped_galley(ui, label, text_width, line_height), line_height)
+}
+
+/// The lines of `galley` at the CSS line pitch (the galley's own height is rounded up to whole points per line, which would drift a long
+/// list off the page's layout), or the box when they are lower than it.
+fn wrapped_row_height(galley: &egui::Galley, line_height: f32) -> f32 {
+    (galley.rows.len() as f32 * line_height).max(CHOICE_SIZE)
+}
+
+/// The label laid out at `width` on lines `line_height` apart (a word longer than the line is broken where it must).
+fn wrapped_galley(ui: &Ui, label: &str, width: f32, line_height: f32) -> std::sync::Arc<egui::Galley> {
+    let d = Design::of(ui.visuals().dark_mode);
+    let mut job = egui::text::LayoutJob::default();
+    job.wrap.max_width = width;
+    job.append(
+        label,
+        0.0,
+        egui::text::TextFormat {
+            font_id: FontId::new(FIELD_FONT, weight_family(400)),
+            color: d.label,
+            line_height: Some(line_height),
+            ..egui::text::TextFormat::default()
+        },
+    );
+    ui.painter().layout_job(job)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -329,6 +382,7 @@ fn choice_impl(
     test_id: &str,
     label_dy: f32,
     enabled: bool,
+    wrap: Option<(f32, f32)>,
 ) -> Response {
     let d = Design::of(ui.visuals().dark_mode);
     // 0. The box's colours at full strength, or at 40 % when the box is off.
@@ -340,10 +394,21 @@ fn choice_impl(
         }
     };
     let font = FontId::new(FIELD_FONT, weight_family(400));
-    let galley = ui.painter().layout_no_wrap(label.to_owned(), font, d.label);
+    // A wrapped label makes the row as high as its lines, with the box centred against them; one that does not wrap is the box's height.
+    let (galley, row_height) = match wrap {
+        Some((width, line)) => {
+            let galley = wrapped_galley(ui, label, width, line);
+            let height = wrapped_row_height(&galley, line);
+            (galley, height)
+        }
+        None => (
+            ui.painter().layout_no_wrap(label.to_owned(), font, d.label),
+            CHOICE_SIZE,
+        ),
+    };
     let rect = Rect::from_min_size(
         top_left,
-        Vec2::new(CHOICE_SIZE + CHOICE_GAP + galley.size().x, CHOICE_SIZE),
+        Vec2::new(CHOICE_SIZE + CHOICE_GAP + galley.size().x, row_height),
     );
     let sense = if enabled { Sense::click() } else { Sense::hover() };
     let response = ui.interact(rect, ui.id().with(("choice", test_id)), sense);
@@ -356,7 +421,10 @@ fn choice_impl(
         enabled && response.enabled(),
     );
     name(ui.ctx(), &response, label);
-    let boxed = Rect::from_min_size(top_left, Vec2::splat(CHOICE_SIZE));
+    let boxed = Rect::from_min_size(
+        Pos2::new(top_left.x, top_left.y + (row_height - CHOICE_SIZE) / 2.0),
+        Vec2::splat(CHOICE_SIZE),
+    );
     let centre = boxed.center();
     // 1. The box: the CSS border is 1.4 px, which Chrome draws as one device pixel (picture 019: the ring is 1 px wide), inside the
     //    15 px square.
@@ -476,6 +544,62 @@ mod tests {
     use super::*;
     use crate::theme::design::Design;
     use egui::Color32;
+
+    /// Runs `body` in one frame of a bare egui context and returns what it returned.
+    fn in_frame<R>(body: impl FnOnce(&mut egui::Ui) -> R) -> R {
+        let ctx = egui::Context::default();
+        let mut out = None;
+        let mut body = Some(body);
+        let _ = ctx.run(egui::RawInput::default(), |ctx| {
+            egui::CentralPanel::default().show(ctx, |ui| {
+                if let Some(body) = body.take() {
+                    out = Some(body(ui));
+                }
+            });
+        });
+        out.unwrap()
+    }
+
+    /// A label that fits is one line (the box is lower than a line, so the row is the line); a long one wraps at the width given and the
+    /// row grows with its lines, a word that is longer than the line being broken where it must so nothing runs past the width.
+    #[test]
+    fn a_wrapped_label_grows_the_row_and_never_runs_past_its_width() {
+        let (short, long, wide) = in_frame(|ui| {
+            let short = choice_wrapped_height(ui, "alpha", 400.0, 17.55);
+            let words = "word ".repeat(60);
+            let long = choice_wrapped_height(ui, &words, 400.0, 17.55);
+            let unbroken = "/".to_owned() + &"x".repeat(300);
+            let r = choice_wrapped(ui, Pos2::new(0.0, 0.0), &unbroken, false, "wide", 400.0, 17.55);
+            (short, long, r.rect)
+        });
+        assert!((short - 17.55).abs() < 0.01, "one line: {short}");
+        assert!(
+            long > 2.0 * 17.55,
+            "sixty words in 400 px take several lines: {long}"
+        );
+        assert!(
+            wide.width() <= CHOICE_SIZE + CHOICE_GAP + 400.0 + 0.5,
+            "an unbroken word is broken at the width: {wide:?}"
+        );
+    }
+
+    /// The box sits in the middle of the lines (`align-items: center`), and an unwrapped check box is exactly as before: the box at the
+    /// top of its 15 px row.
+    #[test]
+    fn the_box_is_centred_against_the_lines_of_a_wrapped_label() {
+        let (wrapped_box_top, plain_rect) = in_frame(|ui| {
+            let words = "word ".repeat(60);
+            let height = choice_wrapped_height(ui, &words, 400.0, 17.55);
+            let plain = choice(ui, Pos2::new(10.0, 20.0), "alpha", false, false, "plain");
+            (20.0 + (height - CHOICE_SIZE) / 2.0, plain.rect)
+        });
+        assert!(
+            wrapped_box_top > 20.0 + 15.0,
+            "the box is lower than the first line: {wrapped_box_top}"
+        );
+        assert_eq!(plain_rect.min, Pos2::new(10.0, 20.0));
+        assert_eq!(plain_rect.height(), CHOICE_SIZE);
+    }
 
     /// Dump `019`: the tabs are 138, 106 and 186 px wide: padding 14, an empty 14 px icon slot and its 6 px gap, the label, padding 14
     /// (so the width is the label's plus 48). The labels' widths in the reference font are 90, 58 and 138.
