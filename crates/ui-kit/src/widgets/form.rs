@@ -4,7 +4,7 @@
 use egui::{Color32, CornerRadius, FontId, Pos2, Rect, Response, Sense, Stroke, Ui, Vec2};
 
 use super::a11y::{name, tag, tag_with};
-use super::native::{over, paint_icon_at, FOCUS_RING_WIDTH, TEXT_NUDGE_Y};
+use super::native::{over, paint_icon_at, search_edge_colors, FOCUS_RING_WIDTH, TEXT_NUDGE_Y};
 use crate::fonts::{designed_width, weight_family};
 use crate::theme::design::{Design, RADIUS_CONTROL};
 use crate::theme::Rgba;
@@ -97,16 +97,21 @@ fn paint_field(ui: &Ui, rect: Rect, d: &Design, enabled: bool) {
 
 /// With the keyboard in it a field has the accent border and a 3 px ring outside (`.ui-textbox:focus`).
 fn paint_focus(ui: &Ui, rect: Rect, d: &Design) {
+    paint_edge(ui, rect, d.accent, d.focus);
+}
+
+/// A border of `border` inside the box and a 3 px ring of `ring` outside it: the keyboard's look, or the invalid one.
+fn paint_edge(ui: &Ui, rect: Rect, border: Color32, ring: Color32) {
     ui.painter().rect_stroke(
         rect,
         CornerRadius::same(RADIUS_CONTROL + FOCUS_RING_WIDTH as u8),
-        Stroke::new(FOCUS_RING_WIDTH, d.focus),
+        Stroke::new(FOCUS_RING_WIDTH, ring),
         egui::StrokeKind::Outside,
     );
     ui.painter().rect_stroke(
         rect,
         CornerRadius::same(RADIUS_CONTROL),
-        Stroke::new(1.0_f32, d.accent),
+        Stroke::new(1.0_f32, border),
         egui::StrokeKind::Inside,
     );
 }
@@ -131,7 +136,20 @@ pub fn text_box_hinted(
     test_id: Option<&str>,
     hint: &str,
 ) -> Response {
-    edit_box(ui, rect, text, enabled, test_id, hint, None)
+    edit_box(ui, rect, text, enabled, test_id, hint, None, false)
+}
+
+/// [`text_box_hinted`] that is drawn as a field whose text is refused when `invalid` (`.ui-textbox-invalid`: the danger border and a 3 px
+/// ring of the danger tint, with or without the keyboard).
+pub fn text_box_invalid(
+    ui: &mut Ui,
+    rect: Rect,
+    text: &mut String,
+    test_id: Option<&str>,
+    hint: &str,
+    invalid: bool,
+) -> Response {
+    edit_box(ui, rect, text, true, test_id, hint, None, invalid)
 }
 
 /// A text box for a secret (a password, a passphrase): the same field, but its node is named `label` and never holds the text, so
@@ -145,10 +163,20 @@ pub fn secret_box(
     label: &str,
     masked: bool,
 ) -> Response {
-    edit_box(ui, rect, text, true, Some(test_id), "", Some((label, masked)))
+    edit_box(
+        ui,
+        rect,
+        text,
+        true,
+        Some(test_id),
+        "",
+        Some((label, masked)),
+        false,
+    )
 }
 
 /// The field behind [`text_box_hinted`] and [`secret_box`]; `secret` is the node's name and whether to mask.
+#[allow(clippy::too_many_arguments)]
 fn edit_box(
     ui: &mut Ui,
     rect: Rect,
@@ -157,6 +185,7 @@ fn edit_box(
     test_id: Option<&str>,
     hint: &str,
     secret: Option<(&str, bool)>,
+    invalid: bool,
 ) -> Response {
     let d = Design::of(ui.visuals().dark_mode);
     paint_field(ui, rect, &d, enabled);
@@ -184,9 +213,9 @@ fn edit_box(
             secret.map_or(text.as_str(), |(label, _)| label),
         );
     }
-    // 2. The keyboard is in it: accent border and ring.
-    if response.has_focus() {
-        paint_focus(ui, rect, &d);
+    // 2. A refused text is red whether or not the keyboard is in it; otherwise the keyboard gives the accent border and ring.
+    if let Some((border, ring)) = search_edge_colors(&d, invalid, response.has_focus()) {
+        paint_edge(ui, rect, border, ring);
     }
     response
 }

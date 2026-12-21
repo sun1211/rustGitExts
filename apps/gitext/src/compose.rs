@@ -55,6 +55,61 @@ pub struct Composed {
     pub inbox: InboxHandle,
 }
 
+/// The OS service: none of it exists yet, except that an e2e build with `GITEXT_E2E_REVEAL_LOG` set records what core asks the file
+/// manager to show, so a test sees "Show in folder" without a window of the real Finder opening on the developer's desk.
+fn os_integration() -> Arc<dyn OsIntegration> {
+    #[cfg(feature = "e2e")]
+    if let Some(log) = std::env::var_os("GITEXT_E2E_REVEAL_LOG") {
+        return Arc::new(RevealRecorder {
+            log: PathBuf::from(log),
+        });
+    }
+    Arc::new(UnsupportedPlatform)
+}
+
+/// E2E builds only: the OS service of [`os_integration`] that writes one line per reveal request into `log`; every other call is
+/// unsupported, as in the shipped build.
+#[cfg(feature = "e2e")]
+struct RevealRecorder {
+    log: PathBuf,
+}
+
+#[cfg(feature = "e2e")]
+impl OsIntegration for RevealRecorder {
+    fn add_recent_document(&self, path: &std::path::Path) -> Result<(), gx_platform::Unsupported> {
+        UnsupportedPlatform.add_recent_document(path)
+    }
+    fn clear_recent_documents(&self) -> Result<(), gx_platform::Unsupported> {
+        UnsupportedPlatform.clear_recent_documents()
+    }
+    fn set_dock_badge(&self, text: &str) -> Result<(), gx_platform::Unsupported> {
+        UnsupportedPlatform.set_dock_badge(text)
+    }
+    fn bounce_dock(&self) -> Result<(), gx_platform::Unsupported> {
+        UnsupportedPlatform.bounce_dock()
+    }
+    fn open_in_terminal(
+        &self,
+        app_name: &str,
+        directory: &std::path::Path,
+    ) -> Result<bool, gx_platform::Unsupported> {
+        UnsupportedPlatform.open_in_terminal(app_name, directory)
+    }
+    fn reveal_in_file_manager(&self, path: &std::path::Path) -> Result<(), gx_platform::Unsupported> {
+        use std::io::Write;
+        // 1. The request is one line appended to the log; a log that cannot be written reports the call as unsupported.
+        let mut file = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&self.log)
+            .map_err(|_| gx_platform::Unsupported)?;
+        writeln!(file, "{}", path.display()).map_err(|_| gx_platform::Unsupported)
+    }
+    fn open_external(&self, url: &str) -> Result<(), gx_platform::Unsupported> {
+        UnsupportedPlatform.open_external(url)
+    }
+}
+
 /// The OS this build runs on.
 pub fn current_platform_name() -> PlatformName {
     if cfg!(target_os = "macos") {
@@ -109,7 +164,7 @@ pub fn compose(options: &ComposeOptions) -> Result<Composed, ComposeError> {
     services.insert::<Arc<dyn FileSystem>>(Arc::new(StdFileSystem));
     services.insert::<Arc<dyn HttpClient>>(Arc::new(UreqHttpClient));
     services.insert::<Arc<dyn Launcher>>(Arc::new(StdLauncher));
-    services.insert::<Arc<dyn OsIntegration>>(Arc::new(UnsupportedPlatform));
+    services.insert::<Arc<dyn OsIntegration>>(os_integration());
     services.insert(AskpassSetup {
         executable,
         broker: Arc::clone(&broker),

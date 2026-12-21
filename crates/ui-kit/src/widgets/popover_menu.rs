@@ -137,6 +137,15 @@ pub const KEY_ADVANCE: f32 = 11.0;
 /// The keys' ink is centred this far above the row's centre (the caps of the letter that follows sit above it).
 const KEY_LIFT: f32 = 1.5;
 
+/// How far above the row's centre an icon of a shortcut is drawn: a modifier key sits with the caps of the letter after it; a
+/// submenu's chevron is centred.
+pub fn key_lift(icon: &str) -> f32 {
+    if icon == "chevron-right" {
+        return 0.0;
+    }
+    KEY_LIFT
+}
+
 /// One piece of a shortcut: a modifier key drawn as the named icon, or text.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Part {
@@ -154,6 +163,8 @@ pub fn shortcut_parts(shortcut: &str) -> Vec<Part> {
             '⌘' => Some("key-command"),
             '⌥' => Some("key-option"),
             '⌃' => Some("chevron-up"),
+            // 1b. A submenu's mark (`.ui-menu-arrow`).
+            '▸' => Some("chevron-right"),
             _ => None,
         };
         match (key, parts.last_mut()) {
@@ -215,16 +226,34 @@ pub fn show_ordered(
     opening: bool,
     order: egui::Order,
 ) -> Outcome {
+    // The box goes under the anchor, slid inside the window.
+    let size = popover_size(width, entries);
+    let origin = popover_origin(anchor, size, ctx.screen_rect().size());
+    show_placed(ctx, id, origin, anchor, width, entries, searches, opening, order)
+}
+
+/// [`show_ordered`] with the box's top-left corner given: a context menu opens where the pointer was, not under an anchor. A press
+/// inside `anchor` (the row that opened a submenu) does not close it.
+#[allow(clippy::too_many_arguments)]
+pub fn show_placed(
+    ctx: &egui::Context,
+    id: &str,
+    origin: Pos2,
+    anchor: Rect,
+    width: f32,
+    entries: &[Entry],
+    searches: &mut [SearchSlot<'_>],
+    opening: bool,
+    order: egui::Order,
+) -> Outcome {
     let d = Design::of(ctx.style().visuals.dark_mode);
     let mut outcome = Outcome::default();
     // 1. Escape closes it (consumed, so a dialog below it does not also close).
     if ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape)) {
         outcome.close = true;
     }
-    // 2. The box: its size from the entries, its place from the anchor and the window.
+    // 2. The box: its size from the entries, its place as given.
     let size = popover_size(width, entries);
-    let screen = ctx.screen_rect();
-    let origin = popover_origin(anchor, size, screen.size());
     let area = egui::Area::new(egui::Id::new(("popover-menu", id)))
         .order(order)
         .fixed_pos(origin)
@@ -332,7 +361,7 @@ fn paint_shortcut(ui: &Ui, x: f32, cy: f32, shortcut: &str, ink: Color32) {
             Part::Key(icon) => {
                 // The box is 12 px, the advance 11: the icon's 1.5 px margin overlaps the gap.
                 let left = x - (KEY_BOX - KEY_ADVANCE) / 2.0;
-                paint_icon_at(ui, icon, Pos2::new(left, cy - KEY_LIFT), KEY_BOX, ink);
+                paint_icon_at(ui, icon, Pos2::new(left, cy - key_lift(icon)), KEY_BOX, ink);
                 x += KEY_ADVANCE;
             }
             Part::Text(text) => x += put(ui, x, cy, &text, KBD_SIZE, ink),
@@ -438,6 +467,15 @@ fn paint_search(ui: &mut Ui, block: Rect, slot: Option<&mut SearchSlot<'_>>, tak
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A submenu's mark (`▸` of `.ui-menu-arrow`) is the chevron icon in the shortcut's slot, not a font glyph Inter lacks.
+    #[test]
+    fn the_submenu_mark_is_the_chevron_icon() {
+        assert_eq!(shortcut_parts("▸"), vec![Part::Key("chevron-right")]);
+        // It is not lifted like a modifier key: the lift is for the caps of the letter that follows a modifier.
+        assert_eq!(key_lift("chevron-right"), 0.0);
+        assert_eq!(key_lift("key-command"), KEY_LIFT);
+    }
 
     fn row(label: &str) -> Entry {
         Entry::Row(Row {

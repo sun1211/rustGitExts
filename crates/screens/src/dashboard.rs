@@ -26,6 +26,10 @@ pub struct DashboardState {
     pub init: crate::init_dialog::InitState,
     /// The "Clone" dialog that "Clone Repository…" opens.
     pub clone: crate::clone_dialog::CloneState,
+    /// The context menu of a repository row.
+    pub menu: crate::dashboard_menu::MenuState,
+    /// The Prompt that asks for a new category's name.
+    pub prompt: crate::prompt_dialog::PromptState,
 }
 
 /// Entries matching the filter (case-insensitive, over the path), in list order.
@@ -111,6 +115,8 @@ struct RowData {
     favorite: bool,
     /// Milliseconds since the epoch of the last time the repository was opened.
     opened_ms: i64,
+    /// The dashboard group the repository is in.
+    category: Option<String>,
 }
 
 /// "just now", "yesterday" or the grid's relative text: when a repository was last opened (`formatOpened`).
@@ -187,12 +193,79 @@ fn history_rows(view: &ReadView<'_>) -> Vec<RowData> {
                 .map(|e| RowData {
                     path: e.path,
                     favorite: e.is_favorite,
+                    category: e.category,
                     // A stored time is a JSON number; a float one is rounded, an unreadable one reads as the epoch.
                     opened_ms: e
                         .last_opened_at
                         .as_i64()
                         .or_else(|| e.last_opened_at.as_f64().map(|f| f.round() as i64))
                         .unwrap_or(0),
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// The two lists the Dashboard shows: the rail's Pinned list and the main list.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+struct Lists {
+    pinned: Vec<RowData>,
+    listed: Vec<RowData>,
+}
+
+/// `buildGroups` and `getListGroups` of the mac layout: the rows matching `filter` (a path, trimmed, in any case), the pinned ones in
+/// the rail, and the main list as each category (alphabetical, the group's rows in history order) followed by the rest. A pinned
+/// repository is in the rail only, whatever its category.
+fn build_lists(rows: &[RowData], filter: &str) -> Lists {
+    // 1. The rows whose path holds the filter.
+    let needle = filter.trim().to_lowercase();
+    let visible: Vec<&RowData> = rows
+        .iter()
+        .filter(|r| needle.is_empty() || r.path.to_lowercase().contains(&needle))
+        .collect();
+    // 2. The rail: the pinned ones.
+    let pinned = visible
+        .iter()
+        .filter(|r| r.favorite)
+        .map(|r| (*r).clone())
+        .collect();
+    // 3. The categories of the rows that stay in the list, each once, sorted.
+    let mut names: Vec<&str> = visible
+        .iter()
+        .filter(|r| !r.favorite)
+        .filter_map(|r| r.category.as_deref())
+        .collect();
+    names.sort_unstable();
+    names.dedup();
+    // 4. The list: a category's rows after the previous category's, then the rows with none.
+    let mut listed: Vec<RowData> = Vec::new();
+    for name in names {
+        listed.extend(
+            visible
+                .iter()
+                .filter(|r| !r.favorite && r.category.as_deref() == Some(name))
+                .map(|r| (*r).clone()),
+        );
+    }
+    listed.extend(
+        visible
+            .iter()
+            .filter(|r| !r.favorite && r.category.is_none())
+            .map(|r| (*r).clone()),
+    );
+    Lists { pinned, listed }
+}
+
+/// Every repository of the history (not only the first `LIST_LIMIT`), as the row menu sees it.
+fn menu_targets(view: &ReadView<'_>) -> Vec<crate::dashboard_menu::Target> {
+    view.slice::<RecentState>()
+        .map(|r| {
+            r.all()
+                .into_iter()
+                .map(|e| crate::dashboard_menu::Target {
+                    path: e.path,
+                    favorite: e.is_favorite,
+                    category: e.category,
                 })
                 .collect()
         })
@@ -212,6 +285,8 @@ pub fn repo_name(path: &str) -> String {
 /// repositories on the right.
 pub fn dashboard(ui: &mut Ui, view: &ReadView<'_>, state: &mut DashboardState, out: &mut Vec<Intent>) {
     let d = Design::of(ui.visuals().dark_mode);
+    // 0. A Prompt for a new category's name takes Escape and Enter before anything below it is drawn.
+    let prompt_keys = crate::prompt_dialog::take_keys(ui.ctx(), &mut state.prompt);
     // 1. The window colour fills everything; the card sits inside its margins.
     let full = ui.max_rect();
     ui.painter().rect_filled(full, 0.0, d.window);
@@ -242,7 +317,7 @@ pub fn dashboard(ui: &mut Ui, view: &ReadView<'_>, state: &mut DashboardState, o
                 Some("dashboard-search"),
             );
             ui.add_space(10.0);
-            render_list(ui, view, state, &d, out);
+            render_list(ui, view, &state.filter, &mut state.menu, &d, out);
         },
     );
     // 5. The divider and the right column.
@@ -262,12 +337,25 @@ pub fn dashboard(ui: &mut Ui, view: &ReadView<'_>, state: &mut DashboardState, o
             ui.spacing_mut().item_spacing = Vec2::ZERO;
             render_start(ui, state, out);
             ui.add_space(10.0);
-            render_pinned(ui, view, &d, out);
+            render_pinned(ui, view, &state.filter, &mut state.menu, &d, out);
         },
     );
     // 6. The dialogs the dashboard opens, over everything.
     crate::init_dialog::show(ui.ctx(), view, &mut state.init, out);
     crate::clone_dialog::show(ui.ctx(), view, &mut state.clone, out);
+    // 7. The row menu, then the Prompt it may have opened; a name typed there becomes the repository's category.
+    crate::dashboard_menu::show(
+        ui.ctx(),
+        &menu_targets(view),
+        &mut state.menu,
+        &mut state.prompt,
+        out,
+    );
+    crate::prompt_dialog::show(ui.ctx(), &mut state.prompt, prompt_keys);
+    out.extend(crate::dashboard_menu::take_category_answer(
+        &mut state.menu,
+        &mut state.prompt,
+    ));
 }
 
 /// The card's inner box (inside its 1 px border) in a window area `full`.
@@ -320,17 +408,22 @@ fn paint_title(ui: &Ui, card: Rect, d: &Design) {
 }
 
 /// The recent list: the empty-state sentence, or one row per matching repository.
-fn render_list(ui: &mut Ui, view: &ReadView<'_>, state: &DashboardState, d: &Design, out: &mut Vec<Intent>) {
-    let rows = history_rows(view);
-    let paths: Vec<String> = rows.iter().map(|r| r.path.clone()).collect();
-    let shown_paths = filter_entries(&paths, &state.filter);
-    let shown: Vec<&RowData> = rows.iter().filter(|r| shown_paths.contains(&r.path)).collect();
+fn render_list(
+    ui: &mut Ui,
+    view: &ReadView<'_>,
+    filter: &str,
+    menu: &mut crate::dashboard_menu::MenuState,
+    d: &Design,
+    out: &mut Vec<Intent>,
+) {
+    let shown = build_lists(&history_rows(view), filter).listed;
     let area = ui.available_rect_before_wrap();
     // 1. The list rectangle is one node, with or without rows.
     let list = ui.interact(area, ui.id().with("dashboard-list"), Sense::hover());
     tag(ui.ctx(), &list, Some("dashboard-list"));
-    // 2. Nothing yet: the sentence of the reference picture, as a label so assistive technology and the e2e inspector see it.
-    if rows.is_empty() {
+    // 2. Nothing to list (no history, a filter that matches nothing, or every repository pinned): the sentence of the reference
+    //    picture, as a label so assistive technology and the e2e inspector see it (`renderEmpty`).
+    if shown.is_empty() {
         let rect = Rect::from_min_size(
             egui::pos2(area.min.x + 10.0, area.min.y + 28.0),
             Vec2::new(area.width() - 20.0, 16.0),
@@ -345,8 +438,10 @@ fn render_list(ui: &mut Ui, view: &ReadView<'_>, state: &DashboardState, d: &Des
                 )
                 .selectable(false),
             );
-            // egui exposes a non-selectable label's text as the node value; the name makes it findable by label.
+            // egui exposes a non-selectable label's text as the node value; the name makes it findable by label, and the test id
+            // (the original's `.dashboard-empty` paragraph) lets the e2e inspector read it.
             name(ui.ctx(), &response, EMPTY_LIST_TEXT);
+            tag(ui.ctx(), &response, Some("dashboard-empty"));
         });
         return;
     }
@@ -356,7 +451,7 @@ fn render_list(ui: &mut Ui, view: &ReadView<'_>, state: &DashboardState, d: &Des
         .auto_shrink([false, false])
         .show(ui, |ui| {
             for (index, row) in shown.iter().enumerate() {
-                render_row(ui, row, index == 0, now, d, out);
+                render_row(ui, row, index == 0, now, menu, d, out);
             }
         });
 }
@@ -368,6 +463,7 @@ fn render_row(
     row: &RowData,
     first_listed: bool,
     now_ms: i64,
+    menu: &mut crate::dashboard_menu::MenuState,
     d: &Design,
     out: &mut Vec<Intent>,
 ) {
@@ -439,7 +535,12 @@ fn render_row(
         star_opacity(row.favorite, row_hot, star.hovered()),
         d,
     );
-    // 6. A press on the star toggles the favourite; one on the row opens the repository.
+    // 6. A right click on the row opens its menu with the corner at the pointer.
+    if let (true, Some(at)) = (response.secondary_clicked(), response.interact_pointer_pos()) {
+        menu.open_at(&row.path, at);
+        return;
+    }
+    // 7. A press on the star toggles the favourite; one on the row opens the repository.
     if star.clicked() {
         out.push(Intent::run(
             "recent.setFavorite",
@@ -532,15 +633,23 @@ fn press_start(action: Start, state: &mut DashboardState, out: &mut Vec<Intent>)
 }
 
 /// PINNED: the favourite repositories, or the hint with a star.
-fn render_pinned(ui: &mut Ui, view: &ReadView<'_>, d: &Design, out: &mut Vec<Intent>) {
+fn render_pinned(
+    ui: &mut Ui,
+    view: &ReadView<'_>,
+    filter: &str,
+    menu: &mut crate::dashboard_menu::MenuState,
+    d: &Design,
+    out: &mut Vec<Intent>,
+) {
     section_label(ui, "Pinned");
     ui.add_space(14.0);
-    let pinned: Vec<RowData> = history_rows(view).into_iter().filter(|r| r.favorite).collect();
+    // The search narrows the rail too (`buildGroups` filters before it groups).
+    let pinned = build_lists(&history_rows(view), filter).pinned;
     // 1. Favourites are rows like the recent ones (none of them has the accent folder).
     if !pinned.is_empty() {
         let now = now_ms();
         for row in &pinned {
-            render_row(ui, row, false, now, d, out);
+            render_row(ui, row, false, now, menu, d, out);
         }
         return;
     }
@@ -629,6 +738,52 @@ mod tests {
     fn the_star_is_named_after_its_action() {
         assert_eq!(favorite_label(false), "Add to favorites");
         assert_eq!(favorite_label(true), "Remove from favorites");
+    }
+
+    fn data(path: &str, favorite: bool, category: Option<&str>) -> RowData {
+        RowData {
+            path: path.to_owned(),
+            favorite,
+            opened_ms: 0,
+            category: category.map(str::to_owned),
+        }
+    }
+
+    fn paths(rows: &[RowData]) -> Vec<&str> {
+        rows.iter().map(|r| r.path.as_str()).collect()
+    }
+
+    /// `buildGroups` + `getListGroups` (mac): the Pinned group is the rail's, so the list leaves it out; the list is each category
+    /// (alphabetical) and then the rest, every group in history order; a pinned repository is in the rail only, whatever its category.
+    #[test]
+    fn pinned_rows_leave_the_list_and_categories_come_before_the_rest() {
+        let rows = [
+            data("/p/a", false, None),
+            data("/p/b", true, None),
+            data("/p/c", false, Some("Work")),
+            data("/p/d", false, Some("OSS")),
+            data("/p/e", false, None),
+            data("/p/f", true, Some("Work")),
+            data("/p/g", false, Some("Work")),
+        ];
+        let lists = build_lists(&rows, "");
+        assert_eq!(paths(&lists.pinned), ["/p/b", "/p/f"]);
+        assert_eq!(paths(&lists.listed), ["/p/d", "/p/c", "/p/g", "/p/a", "/p/e"]);
+    }
+
+    /// The filter is the path, trimmed and in any case, for the list and the rail alike (`buildGroups` filters before it groups).
+    #[test]
+    fn the_filter_cuts_both_lists_by_path() {
+        let rows = [
+            data("/p/Alpha", false, None),
+            data("/p/beta", true, None),
+            data("/q/betamax", false, Some("Work")),
+        ];
+        let lists = build_lists(&rows, "  BETA ");
+        assert_eq!(paths(&lists.pinned), ["/p/beta"]);
+        assert_eq!(paths(&lists.listed), ["/q/betamax"]);
+        let none = build_lists(&rows, "zzz");
+        assert!(none.pinned.is_empty() && none.listed.is_empty());
     }
 
     /// A row shows the last path component, for both separators and with a trailing one.

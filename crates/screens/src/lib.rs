@@ -19,6 +19,7 @@ pub mod commit_patch;
 pub mod confirm_dialog;
 pub mod credential_dialog;
 pub mod dashboard;
+pub mod dashboard_menu;
 pub mod delete_branch_dialog;
 pub mod delete_remote_dialog;
 pub mod delete_tag_dialog;

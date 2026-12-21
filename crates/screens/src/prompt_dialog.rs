@@ -3,8 +3,9 @@
 //! whoever asked; Cancel, Escape and the close control hand nothing. Whoever asked names itself with a token and takes the answer on a
 //! later frame, as it does for the confirmation sheet.
 //!
-//! Not built: the original's `validate` hook (OK disabled, a red field and an error line for a value the asker refuses). Neither
-//! asker that exists (GPG key, author) passes a rule, so it would be code nothing runs; the first asker that needs one adds it.
+//! The original's `validate` hook is built as a list of values the asker refuses with the words to tell (`Prompt::refusing`): the box
+//! turns red, the words show under it, OK is disabled and Enter submits nothing while the value is refused; nothing is said before
+//! the person has typed anything. The Dashboard's "Add new…" category is the asker that needs it (it refuses an existing category).
 //!
 //! No reference picture exists for it (the 42 captured states have none), so its geometry comes from the CSS and is tested against
 //! those numbers, not against a photograph.
@@ -13,7 +14,7 @@ use egui::{Align2, Context, FontId, Pos2, Rect, Sense, Ui, Vec2};
 use gx_ui_kit::fonts::{drawn_size, weight_family};
 use gx_ui_kit::theme::design::Design;
 use gx_ui_kit::widgets::a11y::{name, tag};
-use gx_ui_kit::widgets::form::{text_box_hinted, FIELD_HEIGHT};
+use gx_ui_kit::widgets::form::{text_box_invalid, FIELD_HEIGHT};
 use gx_ui_kit::widgets::native::TEXT_NUDGE_Y;
 use gx_ui_kit::widgets::sheet::{show_sheet, FooterButton, SheetSpec, Tint};
 
@@ -39,6 +40,9 @@ pub struct Prompt {
     pub initial: String,
     /// `okLabel`, "OK" unless the asker words it.
     pub ok_label: String,
+    /// The values the asker refuses (`validate`), compared exactly, and the words to tell when the box holds one.
+    refused: Vec<String>,
+    refusal: String,
 }
 
 impl Prompt {
@@ -50,7 +54,40 @@ impl Prompt {
             label: label.to_owned(),
             initial: initial.to_owned(),
             ok_label: "OK".to_owned(),
+            refused: Vec::new(),
+            refusal: String::new(),
         }
+    }
+
+    /// The same prompt refusing `taken` with the words `message` (`validate: (value) => taken.includes(value) ? message : undefined`).
+    pub fn refusing(mut self, taken: Vec<String>, message: &str) -> Self {
+        self.refused = taken;
+        self.refusal = message.to_owned();
+        self
+    }
+
+    /// The words to tell when `value` is one the asker refuses.
+    pub fn refusal_of(&self, value: &str) -> Option<&str> {
+        self.refused
+            .iter()
+            .any(|taken| taken == value)
+            .then_some(self.refusal.as_str())
+    }
+}
+
+/// What the box shows under itself: the refusal, once something was typed (`pick(value.length === 0, undefined, error)`).
+fn shown_refusal<'a>(refusal: Option<&'a str>, value: &str) -> Option<&'a str> {
+    if value.is_empty() {
+        return None;
+    }
+    refusal
+}
+
+/// How a frame ends the dialog: OK and Enter do nothing while the value is refused (`submit` checks the error); Cancel always ends it.
+fn settle(ended: Option<Ended>, refused: bool) -> Option<Ended> {
+    match ended {
+        Some(Ended::Ok) if refused => None,
+        other => other,
     }
 }
 
@@ -185,6 +222,9 @@ pub fn show(ctx: &Context, state: &mut PromptState, keys: Keys) {
     let title = asked.prompt.title.clone();
     let label = asked.prompt.label.clone();
     let ok_label = asked.prompt.ok_label.clone();
+    // The asker may refuse what the box holds: OK is off then, and the words show under the box once something was typed.
+    let refusal = asked.prompt.refusal_of(&asked.value).map(str::to_owned);
+    let shown = shown_refusal(refusal.as_deref(), &asked.value).map(str::to_owned);
     let buttons = [
         FooterButton {
             label: "Cancel",
@@ -196,7 +236,7 @@ pub fn show(ctx: &Context, state: &mut PromptState, keys: Keys) {
             label: &ok_label,
             test_id: "dialog-ok",
             primary: true,
-            enabled: true,
+            enabled: refusal.is_none(),
         },
     ];
     let spec = SheetSpec {
@@ -214,22 +254,29 @@ pub fn show(ctx: &Context, state: &mut PromptState, keys: Keys) {
         above_dialogs: true,
     };
     let outcome = show_sheet(ctx, &spec, |ui| {
-        draw_body(ui, &label, &mut asked.value, opening, scale);
+        draw_body(ui, &label, &mut asked.value, opening, scale, shown.as_deref());
     });
     // The keys were taken before the dialog below was drawn; the sheet's own read of them finds none.
     let keys = Keys {
         escape: keys.escape || outcome.escape,
         enter: keys.enter || outcome.enter,
     };
-    let ended = decide(keys, outcome.pressed.as_deref(), outcome.close);
+    let ended = settle(
+        decide(keys, outcome.pressed.as_deref(), outcome.close),
+        refusal.is_some(),
+    );
     state.asked = Some(asked);
     if let Some(ended) = ended {
         state.finish(ended);
     }
 }
 
-/// The label over the box.
-fn draw_body(ui: &mut Ui, label: &str, value: &mut String, opening: bool, scale: f32) {
+/// `.field-error` (`mac.css`): 11 px text on a 14.85 px line, 3 px above it, and 12 px under the box (`.ui-dialog-body`'s gap).
+const ERROR_LINE: f32 = 14.85;
+const ERROR_TOP: f32 = 12.0 + 3.0;
+
+/// The label over the box, and the words of a refusal under it.
+fn draw_body(ui: &mut Ui, label: &str, value: &mut String, opening: bool, scale: f32, refusal: Option<&str>) {
     let d = Design::of(ui.ctx().style().visuals.dark_mode);
     let font = FontId::new(LABEL_FONT, weight_family(400));
     // 1. The label, wrapped by the design's width, one 14 px line at a time.
@@ -263,9 +310,26 @@ fn draw_body(ui: &mut Ui, label: &str, value: &mut String, opening: bool, scale:
         Pos2::new(area.min.x, area.min.y + lines as f32 * LABEL_LINE + GAP),
         Vec2::new(BODY_WIDTH, FIELD_HEIGHT),
     );
-    let field = text_box_hinted(ui, field_rect, value, true, Some("prompt-input"), "");
+    let field = text_box_invalid(ui, field_rect, value, Some("prompt-input"), "", refusal.is_some());
     if opening {
         field.request_focus();
+    }
+    // 3. A refused value: its words in the danger ink under the box.
+    if let Some(words) = refusal {
+        let (line, _) = ui.allocate_exact_size(Vec2::new(BODY_WIDTH, ERROR_TOP + ERROR_LINE), Sense::hover());
+        ui.painter().text(
+            Pos2::new(
+                line.min.x,
+                line.min.y + ERROR_TOP + ERROR_LINE / 2.0 + TEXT_NUDGE_Y,
+            ),
+            Align2::LEFT_CENTER,
+            words,
+            FontId::new(LABEL_FONT, weight_family(400)),
+            d.danger,
+        );
+        let node = ui.interact(line, ui.id().with("prompt-error"), Sense::hover());
+        tag(ui.ctx(), &node, Some("prompt-error"));
+        name(ui.ctx(), &node, words);
     }
 }
 
@@ -316,6 +380,47 @@ mod tests {
                 "{scale}: {wide}"
             );
         }
+    }
+
+    /// `validate` of `PromptDialog`: the asker names the values it refuses and the words to tell; the exact value is compared (the
+    /// original asks `categories.includes(value)`), so a different case or an empty box is not refused.
+    #[test]
+    fn a_prompt_refuses_the_values_its_asker_names() {
+        let prompt = Prompt::new("cat", "Category", "Category name", "").refusing(
+            vec!["Work".to_owned(), "OSS".to_owned()],
+            "That category already exists.",
+        );
+        assert_eq!(prompt.refusal_of("Work"), Some("That category already exists."));
+        assert_eq!(prompt.refusal_of("OSS"), Some("That category already exists."));
+        assert_eq!(prompt.refusal_of("work"), None, "the comparison is exact");
+        assert_eq!(prompt.refusal_of(""), None);
+        // An asker that names nothing refuses nothing.
+        assert_eq!(
+            Prompt::new("gpg", "GPG key", "Key id", "").refusal_of("Work"),
+            None
+        );
+    }
+
+    /// `PromptDialog`: "Don't nag before the user has typed anything" (the error is shown for a non-empty value only), and a refused
+    /// value cannot be submitted, by OK or by Enter (`submit` does nothing while there is an error); Cancel always works.
+    #[test]
+    fn a_refused_value_is_not_submitted_and_nothing_is_said_before_typing() {
+        assert_eq!(
+            shown_refusal(Some("That category already exists."), "Work"),
+            Some("That category already exists.")
+        );
+        assert_eq!(
+            shown_refusal(Some("That category already exists."), ""),
+            None,
+            "an empty box is not nagged"
+        );
+        assert_eq!(shown_refusal(None, "Work"), None);
+        // OK or Enter on a refused value: the dialog stays; on an accepted value it ends.
+        assert_eq!(settle(Some(Ended::Ok), true), None);
+        assert_eq!(settle(Some(Ended::Ok), false), Some(Ended::Ok));
+        // Cancel ends it either way, and nothing pressed ends nothing.
+        assert_eq!(settle(Some(Ended::Cancel), true), Some(Ended::Cancel));
+        assert_eq!(settle(None, true), None);
     }
 
     /// The answer is kept for the asker that named itself, once: `Some(Some(text))` for OK, `Some(None)` for a cancel.
