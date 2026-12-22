@@ -29,6 +29,18 @@ pub enum Which {
     More,
     /// The Fetch button's drop-down (`pull_menu`).
     Pull,
+    /// The funnel button's menu: reset the path filter, reset every filter, "Advanced filter…".
+    Filter,
+}
+
+/// What a row of the funnel's menu asks the window to do, beyond the reload the popover itself starts.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FilterChoice {
+    /// "Advanced filter…": the Advanced filter dialog opens.
+    Advanced,
+    /// "Reset revision filters": the filter is back to its default (`DEFAULT_FILTER_STATE`), which also empties the typed text and
+    /// switches the field's toggles off; the popover resets the history's filter, the window the rest.
+    ResetAll,
 }
 
 /// UI-only state of the popovers.
@@ -43,6 +55,8 @@ pub struct PopoverState {
     pub request: Option<crate::branch_dialogs::Request>,
     /// A row of the Fetch drop-down that was chosen; the window starts what it runs (it owns the process sheet).
     pub pull: Option<crate::pull_menu::Choice>,
+    /// A row of the funnel's menu that the window carries out; the window takes it.
+    pub filter: Option<FilterChoice>,
 }
 
 impl PopoverState {
@@ -73,6 +87,8 @@ pub struct Anchors {
     pub more: Rect,
     /// The whole Fetch split button: the original anchors its drop-down to it, not to the arrow.
     pub fetch: Rect,
+    /// The funnel button.
+    pub filter: Rect,
 }
 
 /// The shortcut texts the rows show ("⇧⌘D"); `None` when the command is unbound.
@@ -103,6 +119,10 @@ pub enum Action {
     CheckoutDialog,
     /// "Stash…": the Stash dialog opens, asked for through [`PopoverState::request`].
     StashDialog,
+    /// "Reset path filter": the history is no longer narrowed to a path.
+    ResetPath,
+    /// "Reset revision filters" and "Advanced filter…", carried out by the window (see [`FilterChoice`]).
+    Filter(FilterChoice),
     /// Opens a dialog of a later card (command log) or a program (terminal).
     NotYet,
 }
@@ -287,6 +307,36 @@ pub fn more_entries() -> Vec<Entry> {
     ]
 }
 
+/// The funnel's menu (spec `buildFilterOptionsItem`): "Reset path filter", "Reset revision filters", a rule, "Advanced filter…". The
+/// four rows above them, which choose what the filter field matches (Message, Author, Committer, Diff contains), belong to the field's
+/// own filtering, which is not built yet, so they are not drawn.
+pub fn filter_entries() -> Vec<Entry> {
+    vec![
+        row(
+            "filter:reset-path",
+            "filter-menu-reset-path",
+            "Reset path filter",
+            Lead::Check(false),
+            None,
+        ),
+        row(
+            "filter:reset-all",
+            "filter-menu-reset-all",
+            "Reset revision filters",
+            Lead::Check(false),
+            None,
+        ),
+        Entry::Rule,
+        row(
+            "filter:advanced",
+            "filter-menu-advanced",
+            "Advanced filter…",
+            Lead::Check(false),
+            None,
+        ),
+    ]
+}
+
 /// What the row with this id does in the popover `which`.
 pub fn action_of(id: &str) -> Action {
     if id == "repo:current" {
@@ -309,6 +359,9 @@ pub fn action_of(id: &str) -> Action {
         "new-branch" => Action::NewBranch,
         "checkout" => Action::CheckoutDialog,
         "more:stash" => Action::StashDialog,
+        "filter:reset-path" => Action::ResetPath,
+        "filter:reset-all" => Action::Filter(FilterChoice::ResetAll),
+        "filter:advanced" => Action::Filter(FilterChoice::Advanced),
         _ => Action::NotYet,
     }
 }
@@ -377,8 +430,26 @@ pub fn apply(
                 close: false,
             }
         }
+        Action::ResetPath => {
+            filter.path_filter.clear();
+            Applied {
+                intents: vec![reload(filter)],
+                close: true,
+            }
+        }
+        Action::Filter(FilterChoice::ResetAll) => {
+            *filter = BrowseFilter::default();
+            Applied {
+                intents: vec![reload(filter)],
+                close: true,
+            }
+        }
         // The dialog is opened by the caller (it owns the dialogs' state); the popover only closes.
-        Action::NotYet | Action::NewBranch | Action::CheckoutDialog | Action::StashDialog => Applied {
+        Action::Filter(FilterChoice::Advanced)
+        | Action::NotYet
+        | Action::NewBranch
+        | Action::CheckoutDialog
+        | Action::StashDialog => Applied {
             intents: Vec::new(),
             close: true,
         },
@@ -446,6 +517,11 @@ pub fn show_open(
             (entries, anchors.branch, BRANCH_WIDTH, "branch-popover")
         }
         Which::More => (more_entries(), anchors.more, MORE_WIDTH, "more-menu"),
+        Which::Filter => {
+            let entries = filter_entries();
+            let width = crate::commit_dialog::menu_width(ctx, &entries);
+            (entries, anchors.filter, width, "filter-menu")
+        }
         Which::Pull => {
             let entries = crate::pull_menu::entries();
             let width = crate::commit_dialog::menu_width(ctx, &entries);
@@ -484,6 +560,10 @@ pub fn show_open(
         // A row of the Fetch drop-down is the window's to run; the popover only closes.
         popover.pull = crate::pull_menu::choice_of(&row);
         let action = action_of(&row);
+        // A row of the funnel's menu that the window carries out.
+        if let Action::Filter(choice) = action {
+            popover.filter = Some(choice);
+        }
         // "New Branch…" asks the window to open the Create branch sheet at HEAD (`createBranchDialog()` with no start point).
         if action == Action::NewBranch {
             popover.request = Some(crate::branch_dialogs::Request::Create {
@@ -692,6 +772,74 @@ mod tests {
         assert!(other.close);
         let same = apply(&action_of("branch:main"), 4, Some("main"), &mut filter);
         assert!(same.intents.is_empty() && same.close);
+    }
+
+    /// Spec `buildFilterOptionsItem`: the funnel's menu is "Reset path filter", "Reset revision filters", a rule and "Advanced filter…".
+    #[test]
+    fn the_funnel_menu_lists_two_resets_a_rule_and_advanced() {
+        let entries = filter_entries();
+        assert_eq!(
+            labels(&entries),
+            [
+                "Reset path filter",
+                "Reset revision filters",
+                "-",
+                "Advanced filter…"
+            ]
+        );
+    }
+
+    /// Spec: "Reset path filter" is `pathFilter: ""` and nothing else changes; the history is read again and the menu closes.
+    #[test]
+    fn reset_path_filter_clears_only_the_path() {
+        let mut filter = BrowseFilter {
+            path_filter: "src".into(),
+            first_parent_only: true,
+            ..BrowseFilter::default()
+        };
+        let applied = apply(&action_of("filter:reset-path"), 4, None, &mut filter);
+        assert_eq!(filter.path_filter, "");
+        assert!(filter.first_parent_only, "the other switches stay");
+        assert!(applied.close);
+        assert_eq!(
+            applied.intents,
+            vec![Intent::Run {
+                id: "revisions.load".into(),
+                params: load_params(&filter),
+                repo: Some(4)
+            }]
+        );
+    }
+
+    /// Spec `resetFilters`: "Reset revision filters" is `DEFAULT_FILTER_STATE`: every switch, scope, path and advanced field is back.
+    #[test]
+    fn reset_revision_filters_gives_back_the_default_filter() {
+        let mut filter = BrowseFilter {
+            branches: Branches::Current,
+            branch_filter: "x".into(),
+            show_reflog: true,
+            first_parent_only: true,
+            path_filter: "src".into(),
+            advanced: crate::browse_filter::Advanced {
+                author: Some("Ann".into()),
+                hide_merges: true,
+                ..Default::default()
+            },
+        };
+        let applied = apply(&action_of("filter:reset-all"), 4, None, &mut filter);
+        assert_eq!(filter, BrowseFilter::default());
+        assert!(applied.close);
+        assert_eq!(applied.intents.len(), 1);
+    }
+
+    /// "Advanced filter…" only closes the menu: the window opens the dialog.
+    #[test]
+    fn advanced_filter_only_closes_the_menu() {
+        let mut filter = BrowseFilter::default();
+        let applied = apply(&action_of("filter:advanced"), 4, None, &mut filter);
+        assert!(applied.close);
+        assert!(applied.intents.is_empty());
+        assert_eq!(filter, BrowseFilter::default());
     }
 
     /// Spec `setFilter`: the scope, reflog and first-parent rows change the filter, reload the history with it and leave the

@@ -205,6 +205,19 @@ pub struct ToolbarState {
     pub filter: BrowseFilter,
     /// The open popover and its search text.
     pub popover: PopoverState,
+    /// The Advanced filter dialog the funnel's menu opens (P7-03f).
+    pub revision_filter: Option<crate::revision_filter_dialog::FilterDialog>,
+}
+
+impl ToolbarState {
+    /// The filter field as `DEFAULT_FILTER_STATE` has it: no text, and Match case, Whole word, Regex and Smart switched off.
+    pub fn clear_field(&mut self) {
+        self.query.clear();
+        self.match_case = false;
+        self.whole_word = false;
+        self.regex = false;
+        self.smart = false;
+    }
 }
 
 /// Draws the toolbar of `session` at the top of `ui`, which must start at the window's top left; also registers the
@@ -406,6 +419,7 @@ pub fn native_toolbar(
         branch: at.branch,
         more: at.more,
         fetch: at.fetch_frame,
+        filter: at.filter,
     };
     crate::popovers::show_open(
         ui.ctx(),
@@ -419,6 +433,15 @@ pub fn native_toolbar(
     // 6b. A row of the popover asked for a dialog.
     if let Some(request) = state.popover.request.take() {
         state.branch_dialogs.open(request);
+    }
+    // 6b2. A row of the funnel's menu: "Advanced filter…" opens its dialog; "Reset revision filters" also empties the typed text and switches
+    //      the field's toggles off (the popover already reset the history's filter).
+    match state.popover.filter.take() {
+        Some(crate::popovers::FilterChoice::Advanced) => {
+            crate::revision_filter_dialog::open(&mut state.revision_filter, &state.filter);
+        }
+        Some(crate::popovers::FilterChoice::ResetAll) => state.clear_field(),
+        None => {}
     }
     // 6c. A row of the Fetch drop-down: "Open pull dialog…" opens the dialog; the others run their command in the process sheet.
     if let Some(choice) = state.popover.pull.take() {
@@ -473,6 +496,16 @@ pub fn native_toolbar(
         &mut state.sheet,
         out,
     );
+    // 7c. The Advanced filter dialog; OK also empties the typed text (`textFilter: ""`).
+    if crate::revision_filter_dialog::show(
+        ui.ctx(),
+        session.0,
+        &mut state.revision_filter,
+        &mut state.filter,
+        out,
+    ) {
+        state.query.clear();
+    }
     // 8. The Settings dialog.
     crate::settings_dialog::show(ui.ctx(), view, &mut state.settings);
     // 9. The Commit dialog.
@@ -508,6 +541,8 @@ fn popover_of(test_id: &str) -> Option<Which> {
         "toolbar-repo" => Some(Which::Repo),
         "toolbar-branch" => Some(Which::Branch),
         "toolbar-more" => Some(Which::More),
+        // The funnel.
+        "toolbar-filter-options" => Some(Which::Filter),
         // The arrow of the Fetch split button.
         "toolbar-pull-menu" => Some(Which::Pull),
         _ => None,
@@ -633,6 +668,8 @@ fn draw_search(ui: &mut Ui, d: &Design, at: &Slots, state: &mut ToolbarState) {
     let mut child = ui.new_child(egui::UiBuilder::new().max_rect(at.search));
     let response = child.add_sized(at.search.size(), edit);
     tag(ui.ctx(), &response, Some("toolbar-search"));
+    // The field is named by what it holds, as every text box is (so a test, and a screen reader, can read it).
+    gx_ui_kit::widgets::a11y::name(ui.ctx(), &response, &state.query);
     // The ring and the accent border while the focus is inside the field; the press positions decide when it leaves.
     let (pressed_inside, pressed_outside) = ui.input(|i| {
         let press = i

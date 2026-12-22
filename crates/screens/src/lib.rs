@@ -67,6 +67,7 @@ pub mod rename_dialog;
 pub mod repo_banner;
 pub mod reset_changes_dialog;
 pub mod reset_dialogs;
+pub mod revision_filter_dialog;
 pub mod revision_grid;
 pub mod settings_dialog;
 pub mod sidebar_model;

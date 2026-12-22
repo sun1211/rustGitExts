@@ -1,5 +1,6 @@
-//! E2E suite `revision_dialogs` (card P7-03): the revision dialogs — here Checkout revision (P7-03a), the commit chooser (P7-03b) and
-//! Navigate / Go to commit (P7-03c) — driven through the real window and
+//! E2E suite `revision_dialogs` (card P7-03): the revision dialogs — here Checkout revision (P7-03a), the commit chooser (P7-03b),
+//! Navigate / Go to commit (P7-03c), Compare (P7-03d), Advanced (P7-03e) and the Advanced filter dialog (P7-03f, from `toolbars.test.ts`; the
+//! original opens it from the funnel's menu too, `advanced-filter` being the other skin's button) — driven through the real window and
 //! proven with real git in a real repository.
 //!
 //! Ported from the original `revision-dialogs.test.ts` ("Checkout revision and checkout branch": the detached-HEAD warning, "checks a commit
@@ -1471,4 +1472,378 @@ fn rv_25_advanced_rebase_on_this_commit_opens_the_rebase_panel_with_the_commit_t
         .unwrap();
     assert_eq!(git(&repo, &["rev-parse", "HEAD"]), third);
     assert_eq!(git(&repo, &["status", "--porcelain"]), "");
+}
+
+/// The commit subjects the grid lists, top to bottom.
+fn subjects_of(nodes: &[Node]) -> Vec<String> {
+    let mut rows: Vec<&Node> = nodes.iter().filter(|n| n.id == "row-commit").collect();
+    rows.sort_by(|a, b| a.rect[1].total_cmp(&b.rect[1]));
+    rows.iter().filter_map(|n| n.label.clone()).collect()
+}
+
+/// Waits until the grid lists exactly the commits in `want`, in any order (the failure names what was awaited).
+fn wait_for_subjects(app: &mut App, want: &[&str]) {
+    let mut want: Vec<String> = want.iter().map(|s| (*s).to_owned()).collect();
+    want.sort();
+    app.wait_for(&format!("the grid lists exactly {want:?}"), |n| {
+        let mut got = subjects_of(n);
+        got.sort();
+        got == want
+    })
+    .unwrap();
+}
+
+/// Empties the box `id` (select all, then Backspace: an empty text event inserts nothing, so `replace_text` with "" would leave the text
+/// where it is) and checks that it is empty.
+fn clear_box(app: &mut App, id: &str) {
+    app.click_id(id).unwrap();
+    app.key("A", true, false, false).unwrap();
+    app.key("Backspace", false, false, false).unwrap();
+    app.wait_for(&format!("{id} is empty"), |n| says(n, id, ""))
+        .unwrap();
+}
+
+/// Waits until the grid lists nothing and then makes sure it stays that way: a grid that is still being read lists nothing too, so the
+/// first look alone would also pass while the rows are on their way. Git on this repository answers in milliseconds.
+fn wait_for_an_empty_grid(app: &mut App) {
+    wait_for_subjects(app, &[]);
+    std::thread::sleep(std::time::Duration::from_millis(2000));
+    let (nodes, _, _) = app.inspect().unwrap();
+    assert_eq!(
+        subjects_of(&nodes),
+        Vec::<String>::new(),
+        "the grid is empty and stays empty"
+    );
+}
+
+/// Every commit of `filter_repo`, as the grid lists them with no filter set.
+const EVERYTHING: [&str; 6] = [
+    "Merge feature",
+    "Written by other",
+    "Feature work",
+    "Add b",
+    "First",
+    "Only on lonely",
+];
+
+/// The history `toolbars.test.ts` builds for its filter cases: "First" and "Add b" (b.txt holds `bee`) on main, a branch `feature` with
+/// "Feature work" (feat.txt), "Written by other" by and committed by Filter Author, "Merge feature" (a merge commit), and a branch `lonely`
+/// with "Only on lonely". main is checked out.
+fn filter_repo() -> TempRepo {
+    let repo = TempRepo::new().unwrap();
+    repo.commit_file("a.txt", "one\n", "First").unwrap();
+    repo.commit_file("b.txt", "bee\n", "Add b").unwrap();
+    git(&repo, &["checkout", "-q", "-b", "feature"]);
+    repo.commit_file("feat.txt", "f\n", "Feature work").unwrap();
+    git(&repo, &["checkout", "-q", "main"]);
+    git(
+        &repo,
+        &[
+            "-c",
+            "user.name=Filter Author",
+            "-c",
+            "user.email=filter@example.com",
+            "commit",
+            "-q",
+            "--allow-empty",
+            "--author=Filter Author <filter@example.com>",
+            "-m",
+            "Written by other",
+        ],
+    );
+    git(
+        &repo,
+        &["merge", "-q", "--no-ff", "feature", "-m", "Merge feature"],
+    );
+    git(&repo, &["checkout", "-q", "-b", "lonely"]);
+    repo.commit_file("lonely.txt", "l\n", "Only on lonely").unwrap();
+    git(&repo, &["checkout", "-q", "main"]);
+    repo
+}
+
+/// Presses the funnel button and chooses `row` (`reset-path`, `reset-all` or `advanced`) of its menu.
+fn filter_menu(app: &mut App, row: &str) {
+    app.click_id("toolbar-filter-options").unwrap();
+    app.wait_for_id(&format!("filter-menu-{row}")).unwrap();
+    app.click_id(&format!("filter-menu-{row}")).unwrap();
+    app.wait_for("the menu closed", |n| absent(n, &format!("filter-menu-{row}")))
+        .unwrap();
+}
+
+/// Opens the Advanced filter dialog from the funnel's menu.
+fn open_filter(app: &mut App) {
+    filter_menu(app, "advanced");
+    app.wait_for_id("revision-filter-dialog").unwrap();
+}
+
+/// Presses OK and waits for the dialog to close.
+fn apply_filter(app: &mut App) {
+    app.click_id("dialog-ok").unwrap();
+    app.wait_for("the dialog closed", |n| absent(n, "revision-filter-dialog"))
+        .unwrap();
+}
+
+/// The day `offset` days from today, as `YYYY-MM-DD` (UTC): the original computes "tomorrow" in the test too, so the case does not rot.
+fn day_text(offset: i64) -> String {
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs() as i64;
+    // Howard Hinnant's civil_from_days.
+    let z = now.div_euclid(86_400) + offset + 719_468;
+    let era = z.div_euclid(146_097);
+    let day_of_era = z - era * 146_097;
+    let year_of_era = (day_of_era - day_of_era / 1460 + day_of_era / 36_524 - day_of_era / 146_096) / 365;
+    let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
+    let mp = (5 * day_of_year + 2) / 153;
+    let day = day_of_year - (153 * mp + 2) / 5 + 1;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = year_of_era + era * 400 + i64::from(month <= 2);
+    format!("{year:04}-{month:02}-{day:02}")
+}
+
+/// `toolbars.test.ts` "Advanced filter… filters by author, message, limit and hides merges; Reset revision filters clears it all": each
+/// field narrows the history as git would, Reset revision filters brings every commit back and empties the typed filter text, and the
+/// dialog starts with the first box holding the keyboard.
+#[test]
+fn rv_26_advanced_filter_narrows_by_author_message_limit_and_merges_and_reset_clears_it() {
+    let repo = filter_repo();
+    let mut app = launch("rv26", &repo);
+    wait_for_subjects(&mut app, &EVERYTHING);
+    // The filter field's own text is emptied by OK, as `textFilter: ""` does.
+    app.click_id("toolbar-search").unwrap();
+    app.call("ui.text", json!({ "text": "typed" })).unwrap();
+    app.wait_for("the text is in the field", |n| says(n, "toolbar-search", "typed"))
+        .unwrap();
+    // Author: only the commit Filter Author wrote.
+    open_filter(&mut app);
+    app.wait_for("the first box has the keyboard", |n| {
+        n.iter().any(|x| x.id == "filter-since" && x.focused)
+    })
+    .unwrap();
+    replace_text(&mut app, "filter-author", "Filter Author");
+    apply_filter(&mut app);
+    wait_for_subjects(&mut app, &["Written by other"]);
+    assert_eq!(
+        label_of(&mut app, "toolbar-search").unwrap_or_default(),
+        "",
+        "OK empties the typed text"
+    );
+    // Reset revision filters: every commit is back, and what git answers for the same question agrees.
+    filter_menu(&mut app, "reset-all");
+    wait_for_subjects(&mut app, &EVERYTHING);
+    // Message: git's --grep is case sensitive, so only "Feature work" matches "Feature" ("Merge feature" does not).
+    open_filter(&mut app);
+    replace_text(&mut app, "filter-message", "Feature");
+    apply_filter(&mut app);
+    wait_for_subjects(&mut app, &["Feature work"]);
+    filter_menu(&mut app, "reset-all");
+    wait_for_subjects(&mut app, &EVERYTHING);
+    // Limit: the page is two commits long.
+    open_filter(&mut app);
+    replace_text(&mut app, "filter-limit", "2");
+    apply_filter(&mut app);
+    app.wait_for("two commits", |n| subjects_of(n).len() == 2)
+        .unwrap();
+    filter_menu(&mut app, "reset-all");
+    wait_for_subjects(&mut app, &EVERYTHING);
+    // Hide merge commits: the merge goes, everything else stays.
+    open_filter(&mut app);
+    app.click_id("filter-hide-merges").unwrap();
+    apply_filter(&mut app);
+    let without_merge: Vec<&str> = EVERYTHING
+        .iter()
+        .copied()
+        .filter(|s| *s != "Merge feature")
+        .collect();
+    wait_for_subjects(&mut app, &without_merge);
+    // Reset brings it back and switches the field's text off too.
+    app.click_id("toolbar-search").unwrap();
+    app.call("ui.text", json!({ "text": "again" })).unwrap();
+    filter_menu(&mut app, "reset-all");
+    wait_for_subjects(&mut app, &EVERYTHING);
+    assert_eq!(label_of(&mut app, "toolbar-search").unwrap_or_default(), "");
+}
+
+/// `toolbars.test.ts` "Advanced filter… also filters by diff, path, committer, dates and a branch list; Cancel changes nothing": the other
+/// fields, Reset path filter (only the path), a day window that holds the commit and one that does not, and Cancel.
+#[test]
+fn rv_27_advanced_filter_narrows_by_diff_path_committer_dates_and_branches_and_cancel_changes_nothing() {
+    let repo = filter_repo();
+    let mut app = launch("rv27", &repo);
+    wait_for_subjects(&mut app, &EVERYTHING);
+    // Diff contains: only "Add b" added `bee`.
+    open_filter(&mut app);
+    replace_text(&mut app, "filter-diff", "bee");
+    apply_filter(&mut app);
+    wait_for_subjects(&mut app, &["Add b"]);
+    filter_menu(&mut app, "reset-all");
+    wait_for_subjects(&mut app, &EVERYTHING);
+    // Path (with merges hidden too): what git lists for the path, which has no "Add b"; Reset path filter brings the other commits back
+    // and nothing else changes, so the merge stays hidden.
+    open_filter(&mut app);
+    replace_text(&mut app, "filter-path", "feat.txt");
+    app.click_id("filter-hide-merges").unwrap();
+    apply_filter(&mut app);
+    let for_path = git(
+        &repo,
+        &["log", "--all", "--no-merges", "--format=%s", "--", "feat.txt"],
+    );
+    let for_path: Vec<&str> = for_path.lines().collect();
+    assert!(
+        !for_path.contains(&"Add b"),
+        "the fixture: git has no 'Add b' for that path"
+    );
+    wait_for_subjects(&mut app, &for_path);
+    filter_menu(&mut app, "reset-path");
+    let without_merge: Vec<&str> = EVERYTHING
+        .iter()
+        .copied()
+        .filter(|s| *s != "Merge feature")
+        .collect();
+    wait_for_subjects(&mut app, &without_merge);
+    filter_menu(&mut app, "reset-all");
+    wait_for_subjects(&mut app, &EVERYTHING);
+    // Committer and a window of days around today: only the commit Filter Author committed.
+    open_filter(&mut app);
+    replace_text(&mut app, "filter-committer", "Filter Author");
+    replace_text(&mut app, "filter-since", "2000-01-01");
+    replace_text(&mut app, "filter-until", &day_text(1));
+    apply_filter(&mut app);
+    wait_for_subjects(&mut app, &["Written by other"]);
+    // The dialog opens on what the filter holds.
+    open_filter(&mut app);
+    assert_eq!(
+        label_of(&mut app, "filter-committer").as_deref(),
+        Some("Filter Author")
+    );
+    assert_eq!(label_of(&mut app, "filter-since").as_deref(), Some("2000-01-01"));
+    assert_eq!(label_of(&mut app, "filter-until"), Some(day_text(1)));
+    // A window that ended in 2000 holds nothing, and one that starts tomorrow holds nothing either.
+    clear_box(&mut app, "filter-since");
+    replace_text(&mut app, "filter-until", "2000-01-02");
+    apply_filter(&mut app);
+    wait_for_an_empty_grid(&mut app);
+    open_filter(&mut app);
+    clear_box(&mut app, "filter-until");
+    replace_text(&mut app, "filter-since", &day_text(1));
+    apply_filter(&mut app);
+    wait_for_an_empty_grid(&mut app);
+    filter_menu(&mut app, "reset-all");
+    wait_for_subjects(&mut app, &EVERYTHING);
+    // Branches: the history of `feature` only, as git lists it.
+    open_filter(&mut app);
+    replace_text(&mut app, "filter-branches", "feature");
+    apply_filter(&mut app);
+    let of_feature = git(&repo, &["log", "--format=%s", "feature"]);
+    let of_feature: Vec<&str> = of_feature.lines().collect();
+    wait_for_subjects(&mut app, &of_feature);
+    filter_menu(&mut app, "reset-all");
+    wait_for_subjects(&mut app, &EVERYTHING);
+    // Cancel: a typed author is dropped, the grid is as it was, and the dialog opens empty again.
+    open_filter(&mut app);
+    replace_text(&mut app, "filter-author", "Filter Author");
+    app.click_id("dialog-cancel").unwrap();
+    app.wait_for("the dialog closed", |n| absent(n, "revision-filter-dialog"))
+        .unwrap();
+    wait_for_subjects(&mut app, &EVERYTHING);
+    open_filter(&mut app);
+    assert_eq!(label_of(&mut app, "filter-author").unwrap_or_default(), "");
+}
+
+/// `toolbars.test.ts` "the 'current branch only' option in the advanced filter matches the scope menu": ticking it hides a side branch's
+/// own commits; the dialog then opens with it ticked, and unticking it brings them back.
+#[test]
+fn rv_28_current_branch_only_hides_the_side_branch_and_unticking_it_brings_it_back() {
+    let repo = filter_repo();
+    let mut app = launch("rv28", &repo);
+    wait_for_subjects(&mut app, &EVERYTHING);
+    open_filter(&mut app);
+    app.click_id("filter-current-only").unwrap();
+    apply_filter(&mut app);
+    let without_lonely: Vec<&str> = EVERYTHING
+        .iter()
+        .copied()
+        .filter(|s| *s != "Only on lonely")
+        .collect();
+    wait_for_subjects(&mut app, &without_lonely);
+    // It starts ticked: one press unticks it (a box that started empty would be ticked by the same press, and the grid would not change).
+    open_filter(&mut app);
+    app.click_id("filter-current-only").unwrap();
+    apply_filter(&mut app);
+    wait_for_subjects(&mut app, &EVERYTHING);
+}
+
+/// The dialog's layout from its CSS (`.ui-dialog-sheet`: a 24 px box under an 11 px caption 4 px above it, 12 px between the blocks, the
+/// body 418 px wide inside a 460 px sheet): the nine boxes and the four check boxes are where the CSS puts them.
+#[test]
+fn rv_29_the_dialog_lays_out_nine_boxes_and_four_check_boxes_as_the_css_does() {
+    let repo = filter_repo();
+    let mut app = launch("rv29", &repo);
+    open_filter(&mut app);
+    let (nodes, _, _) = app.inspect().unwrap();
+    let rect = |id: &str| nodes.iter().find(|n| n.id == id).unwrap().rect;
+    let sheet = rect("revision-filter-dialog");
+    let sheet_width = sheet[2] - sheet[0];
+    assert!(
+        (sheet_width - 460.0).abs() < 0.6,
+        "the sheet is 460 px wide, it is {sheet_width}"
+    );
+    let boxes = [
+        "filter-since",
+        "filter-until",
+        "filter-author",
+        "filter-committer",
+        "filter-message",
+        "filter-diff",
+        "filter-limit",
+        "filter-path",
+        "filter-branches",
+    ];
+    for id in boxes {
+        let r = rect(id);
+        let (width, height) = (r[2] - r[0], r[3] - r[1]);
+        assert!((width - 418.0).abs() < 0.6, "{id} is 418 px wide, it is {width}");
+        assert!((height - 24.0).abs() < 0.6, "{id} is 24 px high, it is {height}");
+        assert!(
+            (r[0] - (sheet[0] + 21.0)).abs() < 0.6,
+            "{id} starts 21 px inside the sheet (border and padding)"
+        );
+    }
+    // A caption (14.85) + 4 + a box (24), then the 12 px gap between blocks.
+    for pair in boxes.windows(2) {
+        let pitch = rect(pair[1])[1] - rect(pair[0])[1];
+        assert!(
+            (pitch - 54.85).abs() < 0.6,
+            "{} to {} is 54.85 px, it is {pitch}",
+            pair[0],
+            pair[1]
+        );
+    }
+    // The check boxes follow, a 17.55 px line and 12 px apart.
+    let checks = [
+        "filter-reflog",
+        "filter-current-only",
+        "filter-first-parent",
+        "filter-hide-merges",
+    ];
+    for pair in checks.windows(2) {
+        let pitch = rect(pair[1])[1] - rect(pair[0])[1];
+        assert!(
+            (pitch - 29.55).abs() < 0.6,
+            "{} to {} is 29.55 px, it is {pitch}",
+            pair[0],
+            pair[1]
+        );
+    }
+    let gap = rect(checks[0])[1] - rect("filter-branches")[3];
+    assert!(
+        (gap - 12.0).abs() < 0.6,
+        "the first check box is 12 px under the last box, it is {gap}"
+    );
+    // The dialog fits the window.
+    assert!(
+        sheet[1] >= 0.0 && sheet[3] <= WINDOW.1,
+        "the sheet {sheet:?} is inside the window"
+    );
 }

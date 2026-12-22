@@ -1,6 +1,6 @@
 //! The branch part of the browse window's filter and the history query it makes (spec `browse-types.ts`
-//! `BrowseFilterState`, `to-revision-filter.ts`, `branch-popover.tsx`). The text filter, the path filter and the advanced
-//! dialog's patterns are other cards.
+//! `BrowseFilterState`, `to-revision-filter.ts`, `branch-popover.tsx`) and the path filter and the Advanced filter dialog's patterns
+//! (`misc-dialogs.tsx` `RevisionFilterDialog`). The filter field's own text is another card (it filters nothing yet).
 
 use serde_json::{json, Value};
 
@@ -21,6 +21,29 @@ pub struct BrowseFilter {
     pub branch_filter: String,
     pub show_reflog: bool,
     pub first_parent_only: bool,
+    /// The path the history is narrowed to (`pathFilter`); empty narrows nothing.
+    pub path_filter: String,
+    /// What the Advanced filter dialog sets (`advanced`).
+    pub advanced: Advanced,
+}
+
+/// The Advanced filter dialog's own part of the filter (the original's `advanced: RevisionFilter`): every field is unset until the
+/// dialog sets it, and a set field wins over what the grid asks for by default (`...filter.advanced` comes last).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Advanced {
+    /// `--since` / `--until`, milliseconds since the epoch.
+    pub since_ms: Option<i64>,
+    pub until_ms: Option<i64>,
+    pub author: Option<String>,
+    pub committer: Option<String>,
+    /// `--grep`.
+    pub message: Option<String>,
+    /// `-G`.
+    pub diff_contains: Option<String>,
+    /// The page size that replaces the default 1000 (`maxCount`).
+    pub max_count: Option<u64>,
+    /// `showMerges: false`: merge commits are hidden.
+    pub hide_merges: bool,
 }
 
 /// The extra revision arguments of the query: the reflog walk wins, then a named selection of "Filtered branches".
@@ -50,6 +73,35 @@ pub fn load_params(filter: &BrowseFilter) -> Value {
     let revisions = revision_args(filter);
     if !revisions.is_empty() {
         query["revisions"] = json!(revisions);
+    }
+    // The path filter narrows the walk to that path (`paths: [filter.pathFilter]` when it is not empty).
+    if !filter.path_filter.is_empty() {
+        query["paths"] = json!([filter.path_filter]);
+    }
+    // The dialog's fields come last, so a set one replaces what was there (`...filter.advanced`).
+    let advanced = &filter.advanced;
+    let strings = [
+        ("author", &advanced.author),
+        ("committer", &advanced.committer),
+        ("messagePattern", &advanced.message),
+        ("diffContainsPattern", &advanced.diff_contains),
+    ];
+    for (key, value) in strings {
+        if let Some(value) = value {
+            query[key] = json!(value);
+        }
+    }
+    if let Some(since) = advanced.since_ms {
+        query["sinceUnixMs"] = json!(since);
+    }
+    if let Some(until) = advanced.until_ms {
+        query["untilUnixMs"] = json!(until);
+    }
+    if let Some(count) = advanced.max_count {
+        query["maxCount"] = json!(count);
+    }
+    if advanced.hide_merges {
+        query["showMerges"] = json!(false);
     }
     json!({ "filter": query })
 }
@@ -108,6 +160,65 @@ mod tests {
         });
         assert_eq!(params["filter"]["revisions"], json!(["--walk-reflogs"]));
         assert_eq!(params["filter"]["allBranches"], json!(false));
+    }
+
+    /// Spec `toRevisionFilter`: a path filter is `paths: [pathFilter]`, an empty one adds nothing.
+    #[test]
+    fn a_path_filter_narrows_the_walk_to_that_path() {
+        let params = load_params(&BrowseFilter {
+            path_filter: "src/a.txt".to_owned(),
+            ..BrowseFilter::default()
+        });
+        assert_eq!(params["filter"]["paths"], json!(["src/a.txt"]));
+        assert!(load_params(&BrowseFilter::default())["filter"]
+            .get("paths")
+            .is_none());
+    }
+
+    /// Spec `toRevisionFilter`: the dialog's fields are spread last, so each one set shows in the query under core's names and the
+    /// page size replaces the default one.
+    #[test]
+    fn the_advanced_fields_are_sent_and_the_limit_replaces_the_page_size() {
+        let params = load_params(&BrowseFilter {
+            advanced: Advanced {
+                since_ms: Some(1_700_000_000_000),
+                until_ms: Some(1_800_000_000_000),
+                author: Some("Ann".to_owned()),
+                committer: Some("Bob".to_owned()),
+                message: Some("fix".to_owned()),
+                diff_contains: Some("TODO".to_owned()),
+                max_count: Some(7),
+                hide_merges: true,
+            },
+            ..BrowseFilter::default()
+        });
+        let query = &params["filter"];
+        assert_eq!(query["sinceUnixMs"], json!(1_700_000_000_000_i64));
+        assert_eq!(query["untilUnixMs"], json!(1_800_000_000_000_i64));
+        assert_eq!(query["author"], json!("Ann"));
+        assert_eq!(query["committer"], json!("Bob"));
+        assert_eq!(query["messagePattern"], json!("fix"));
+        assert_eq!(query["diffContainsPattern"], json!("TODO"));
+        assert_eq!(query["maxCount"], json!(7));
+        assert_eq!(query["showMerges"], json!(false));
+    }
+
+    /// Spec: only a set field is sent, and merges are hidden only when asked (`showMerges: false`, never `true`).
+    #[test]
+    fn an_unset_advanced_filter_adds_nothing() {
+        let query = &load_params(&BrowseFilter::default())["filter"];
+        for key in [
+            "sinceUnixMs",
+            "untilUnixMs",
+            "author",
+            "committer",
+            "messagePattern",
+            "diffContainsPattern",
+            "showMerges",
+        ] {
+            assert!(query.get(key).is_none(), "{key} was sent");
+        }
+        assert_eq!(query["maxCount"], json!(1000));
     }
 
     /// Spec `toRevisionFilter`: "Show only first parent" is the `firstParentOnly` flag.
