@@ -4,8 +4,10 @@
 //! commit's subject and `branch · hash`, "Checkout after create" and Cancel / "Create Branch". The name is normalised the way git's
 //! `check-ref-format` wants it (a space becomes `_`) before it is sent; git's refusal shows in the red box with the input kept.
 //!
-//! Not built: the card's "Choose…" button (the commit chooser dialog is `revision-dialogs`), the hand-over to the conflict banner
-//! (P7), and the Checkout, Rename and Delete sheets of this file, which come with their entry points.
+//! The card's "Choose…" button opens the commit chooser (`choose_commit_dialog.rs`, P7-03b).
+//!
+//! Not built: the hand-over to the conflict banner (P7), and the Checkout, Rename and Delete sheets of this file, which come with
+//! their entry points.
 //!
 //! No reference picture exists for it (the 42 captured states have none), so its geometry comes from the CSS and is tested against
 //! those numbers, not against a photograph.
@@ -539,7 +541,7 @@ pub(crate) fn draw_card_choosing(
     choose: bool,
 ) -> (f32, bool) {
     let d = Design::of(ui.ctx().style().visuals.dark_mode);
-    let height = card_height(card);
+    let (height, text_dy) = card_metrics(card, choose);
     let rect = Rect::from_min_size(top_left, Vec2::new(width, height));
     ui.painter()
         .rect_filled(rect, CornerRadius::same(CARD_RADIUS), d.content);
@@ -587,7 +589,7 @@ pub(crate) fn draw_card_choosing(
             name(ui.ctx(), &node, sentence);
             paint_line(
                 ui,
-                Pos2::new(text_left, rect.min.y + 1.0 + CARD_PAD.y),
+                Pos2::new(text_left, rect.min.y + 1.0 + CARD_PAD.y + text_dy),
                 text_width,
                 sentence,
                 SUBJECT_FONT,
@@ -607,7 +609,7 @@ pub(crate) fn draw_card_choosing(
                 StrokeKind::Inside,
             );
             name(ui.ctx(), &node, subject);
-            let top = rect.min.y + 1.0 + CARD_PAD.y;
+            let top = rect.min.y + 1.0 + CARD_PAD.y + text_dy;
             paint_line(
                 ui,
                 Pos2::new(text_left, top),
@@ -628,10 +630,15 @@ pub(crate) fn draw_card_choosing(
             tag(ui.ctx(), &meta_node, Some("commit-summary-meta"));
             name(ui.ctx(), &meta_node, &format!("{lead}{id}"));
             let centre = meta_top + META_LINE / 2.0 + TEXT_NUDGE_Y;
+            // A meta line longer than the room left of the button is cut at the text's edge (the original wraps it onto a second line).
+            let meta_painter = ui.painter().with_clip_rect(Rect::from_min_size(
+                Pos2::new(text_left, meta_top),
+                Vec2::new(text_width, META_LINE),
+            ));
             let lead_width = if lead.is_empty() {
                 0.0
             } else {
-                ui.painter()
+                meta_painter
                     .text(
                         Pos2::new(text_left, centre),
                         Align2::LEFT_CENTER,
@@ -641,7 +648,7 @@ pub(crate) fn draw_card_choosing(
                     )
                     .width()
             };
-            ui.painter().text(
+            meta_painter.text(
                 Pos2::new(text_left + lead_width, centre),
                 Align2::LEFT_CENTER,
                 id,
@@ -653,13 +660,16 @@ pub(crate) fn draw_card_choosing(
     (height, pressed)
 }
 
-/// The card's height: its padding and border around the subject, and the meta line when there is a commit.
-fn card_height(card: &Card) -> f32 {
-    let lines = match card {
+/// The card's height and how far its text sits below the top of the padding box. The card is a flex row with `align-items: center`: its
+/// height is the taller of the text (the subject, and the meta line when there is a commit) and the "Choose…" button, plus the padding
+/// and the border; the text is centred in what is left over (a one-line sentence beside the 26 px button).
+pub(crate) fn card_metrics(card: &Card, choose: bool) -> (f32, f32) {
+    let text = match card {
         Card::Empty(_) => SUBJECT_LINE,
         Card::Commit { .. } => SUBJECT_LINE + META_LINE,
     };
-    lines + 2.0 * CARD_PAD.y + 2.0
+    let content = if choose { text.max(CHOOSE_HEIGHT) } else { text };
+    (content + 2.0 * CARD_PAD.y + 2.0, (content - text) / 2.0)
 }
 
 /// One line of text cut with an ellipsis where it does not fit (`white-space: nowrap; text-overflow: ellipsis`).
@@ -699,6 +709,27 @@ fn paint_line(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// `mac.css` `.commit-summary-card { display: flex; align-items: center; padding: 8px 10px; border: 1px }` with a 26 px
+    /// `.ui-button-sm`: the card is the taller of its text and the button, plus 16 and 2; the one-line sentence of the empty card is centred
+    /// beside the button (44 px high), the two-line commit card is taller than the button (49.725 px, text at the top).
+    #[test]
+    fn the_card_is_as_tall_as_its_text_or_the_choose_button_whichever_is_taller() {
+        let empty = Card::Empty("Nothing");
+        let commit = Card::Commit {
+            subject: "Base".to_owned(),
+            reference: None,
+            id: "a1b2c3d4".to_owned(),
+        };
+        // Without the button nothing changed: 16.875 + 16 + 2, and 16.875 + 14.85 + 16 + 2.
+        assert_eq!(card_metrics(&empty, false), (34.875, 0.0));
+        assert_eq!(card_metrics(&commit, false), (49.725, 0.0));
+        // With it: 26 + 16 + 2 = 44, the sentence centred in the 26 px; the commit card is taller than the button already.
+        let (height, dy) = card_metrics(&empty, true);
+        assert!((height - 44.0).abs() < 1e-4, "{height}");
+        assert!((dy - (26.0 - 16.875) / 2.0).abs() < 1e-4, "{dy}");
+        assert_eq!(card_metrics(&commit, true), (49.725, 0.0));
+    }
 
     /// `normalizeBranchName`: a space becomes `_`, the ends are trimmed; a name git accepts is left as it is.
     #[test]

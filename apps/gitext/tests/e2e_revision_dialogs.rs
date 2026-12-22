@@ -348,7 +348,7 @@ fn human_pause() {
     std::thread::sleep(std::time::Duration::from_millis(700));
 }
 
-/// The ids of the rows the chooser lists, by subject.
+/// The words of the rows the chooser lists (a row's name is what it shows: `<8-character id> subject — author`).
 fn chooser_rows(app: &mut App) -> Vec<String> {
     let (nodes, _, _) = app.inspect().unwrap();
     nodes
@@ -356,6 +356,35 @@ fn chooser_rows(app: &mut App) -> Vec<String> {
         .filter(|n| n.id == "choose-commit-row")
         .filter_map(|n| n.label.clone())
         .collect()
+}
+
+/// What the row of `rev` with `subject` shows (`pickers.tsx`: `<code>{shortId}</code> {subject} <span>— {author}</span>`, `shortId` = 8
+/// characters); the author is the test repository's.
+fn row_words(repo: &TempRepo, rev: &str, subject: &str) -> String {
+    let id = git(repo, &["rev-parse", rev]);
+    format!("{} {subject} \u{2014} E2E Tester", &id[..8])
+}
+
+/// The words of the row that shows `subject` (waits until it is listed).
+fn row_of(app: &mut App, subject: &str) -> String {
+    let nodes = app
+        .wait_for(&format!("the row \"{subject}\""), |n| {
+            n.iter().any(|x| {
+                x.id == "choose-commit-row" && x.label.as_deref().is_some_and(|l| l.contains(subject))
+            })
+        })
+        .unwrap();
+    nodes
+        .iter()
+        .find(|x| x.id == "choose-commit-row" && x.label.as_deref().is_some_and(|l| l.contains(subject)))
+        .and_then(|x| x.label.clone())
+        .unwrap()
+}
+
+/// Clicks the row that shows `subject`.
+fn click_row(app: &mut App, subject: &str) {
+    let words = row_of(app, subject);
+    app.click_id_with_label("choose-commit-row", &words).unwrap();
 }
 
 /// `misc-components.test.ts` "the commit picker's … button lists the commits, filters them by text and puts the chosen one in the field" and
@@ -382,8 +411,14 @@ fn rv_08_choose_lists_every_branch_filters_and_puts_the_pick_in_the_box() {
     .unwrap();
     let mut all = chooser_rows(&mut app);
     all.sort();
-    assert_eq!(all, ["Base", "Only on side", "Second"]);
-    // 2. The filter narrows by text (the author is matched too); OK waits for a row.
+    let mut expected = vec![
+        row_words(&repo, &base, "Base"),
+        row_words(&repo, "side", "Only on side"),
+        row_words(&repo, "main", "Second"),
+    ];
+    expected.sort();
+    assert_eq!(all, expected, "the id, the subject and the author of every row");
+    // 2. The filter narrows by text; OK waits for a row.
     assert!(!enabled(&app.inspect().unwrap().0, "choose-commit-ok"));
     app.type_into("choose-commit-filter", "Base").unwrap();
     app.wait_for("only Base", |n| {
@@ -392,7 +427,7 @@ fn rv_08_choose_lists_every_branch_filters_and_puts_the_pick_in_the_box() {
     .unwrap();
     // 3. A click selects the row and OK picks it: the box holds Base's full id and the card follows.
     human_pause();
-    app.click_id_with_label("choose-commit-row", "Base").unwrap();
+    click_row(&mut app, "Base");
     app.wait_for("OK is on", |n| enabled(n, "choose-commit-ok"))
         .unwrap();
     app.click_id("choose-commit-ok").unwrap();
@@ -435,7 +470,8 @@ fn rv_09_a_double_click_picks_and_escape_closes_only_the_chooser() {
     })
     .unwrap();
     human_pause();
-    app.dbl_click_id_with_label("choose-commit-row", "Base").unwrap();
+    let words = row_of(&mut app, "Base");
+    app.dbl_click_id_with_label("choose-commit-row", &words).unwrap();
     app.wait_for("the chooser closed", |n| absent(n, "choose-commit-dialog"))
         .unwrap();
     assert_eq!(
@@ -457,13 +493,9 @@ fn rv_09_a_double_click_picks_and_escape_closes_only_the_chooser() {
 /// Opens the chooser from the card's "Choose…", picks the row `subject` (a click, then OK) and waits until the chooser is gone.
 fn choose_row(app: &mut App, subject: &str) {
     app.click_id("commit-summary-choose").unwrap();
-    app.wait_for("the chooser lists commits", |n| {
-        n.iter()
-            .any(|x| x.id == "choose-commit-row" && x.label.as_deref() == Some(subject))
-    })
-    .unwrap();
+    row_of(app, subject);
     human_pause();
-    app.click_id_with_label("choose-commit-row", subject).unwrap();
+    click_row(app, subject);
     app.wait_for("OK is on", |n| enabled(n, "choose-commit-ok"))
         .unwrap();
     app.click_id("choose-commit-ok").unwrap();
@@ -722,4 +754,245 @@ fn rv_16_the_same_expression_typed_again_is_answered_again() {
     app.wait_for("the sheet closed", |n| absent(n, "go-to-commit-dialog"))
         .unwrap();
     selected_is(&mut app, &base, "HEAD is Base now, not the first answer's Third");
+}
+
+/// Opens the chooser from the Checkout revision sheet that `open_on_row` opened and waits until it lists `rows` commits.
+fn open_chooser(app: &mut App, rows: usize) {
+    app.click_id("commit-summary-choose").unwrap();
+    app.wait_for("the rows", |n| {
+        n.iter().filter(|x| x.id == "choose-commit-row").count() == rows
+    })
+    .unwrap();
+}
+
+/// `ListBox` (`list-box.tsx`) and `pickers.tsx`: `selectedId` is plain state, so a selection the filter hides stays, OK stays on and picks
+/// it; with the list focused ArrowDown / ArrowUp move the selection one row and Enter picks it.
+#[test]
+fn rv_17_a_hidden_selection_stays_and_the_arrow_keys_and_enter_work_on_the_list() {
+    let (repo, base) = two_commits();
+    let second = git(&repo, &["rev-parse", "HEAD"]);
+    let mut app = launch("rv17", &repo);
+    open_on_row(&mut app, "Second");
+    // 1. Select "Base", then type a filter that hides it: OK is still on and picks Base.
+    open_chooser(&mut app, 2);
+    human_pause();
+    click_row(&mut app, "Base");
+    app.wait_for("OK is on", |n| enabled(n, "choose-commit-ok"))
+        .unwrap();
+    app.type_into("choose-commit-filter", "Second").unwrap();
+    app.wait_for("only Second", |n| {
+        n.iter().filter(|x| x.id == "choose-commit-row").count() == 1
+    })
+    .unwrap();
+    assert!(
+        enabled(&app.inspect().unwrap().0, "choose-commit-ok"),
+        "the hidden selection keeps OK on"
+    );
+    app.click_id("choose-commit-ok").unwrap();
+    app.wait_for("the chooser closed", |n| absent(n, "choose-commit-dialog"))
+        .unwrap();
+    assert_eq!(
+        label_of(&mut app, "checkout-revision").as_deref(),
+        Some(base.as_str())
+    );
+    // 2. A click on "Second" gives the list the keyboard: ArrowDown selects the row below ("Base"), Enter picks it.
+    open_chooser(&mut app, 2);
+    human_pause();
+    click_row(&mut app, "Second");
+    app.key("ArrowDown", false, false, false).unwrap();
+    app.key("Enter", false, false, false).unwrap();
+    app.wait_for("the chooser closed", |n| absent(n, "choose-commit-dialog"))
+        .unwrap();
+    assert_eq!(
+        label_of(&mut app, "checkout-revision").as_deref(),
+        Some(base.as_str())
+    );
+    // 3. ArrowUp from "Base" selects "Second"; the sheet below the chooser did not take the Enter (HEAD is where it was).
+    open_chooser(&mut app, 2);
+    human_pause();
+    click_row(&mut app, "Base");
+    app.key("ArrowUp", false, false, false).unwrap();
+    app.key("Enter", false, false, false).unwrap();
+    app.wait_for("the chooser closed", |n| absent(n, "choose-commit-dialog"))
+        .unwrap();
+    assert_eq!(
+        label_of(&mut app, "checkout-revision").as_deref(),
+        Some(second.as_str())
+    );
+    assert!(
+        !absent(&app.inspect().unwrap().0, "checkout-revision-dialog"),
+        "the sheet stays"
+    );
+    assert_eq!(git(&repo, &["rev-parse", "HEAD"]), second);
+}
+
+/// The chooser's own buttons and words: Enter with nothing selected does nothing (the sheet below does not take it), Cancel and the
+/// title bar's close control close only the chooser, the empty list says "No commits match the filter.", and the panel is 760 × 480.
+#[test]
+fn rv_18_enter_without_a_selection_cancel_and_the_close_control_touch_only_the_chooser() {
+    let (repo, _base) = two_commits();
+    let head = git(&repo, &["rev-parse", "HEAD"]);
+    let mut app = launch("rv18", &repo);
+    open_on_row(&mut app, "Second");
+    open_chooser(&mut app, 2);
+    // 1. The panel's size (`width={760} height={480}`).
+    let panel = app.wait_for_id("choose-commit-dialog").unwrap();
+    assert_eq!(
+        (
+            (panel.rect[2] - panel.rect[0]).round(),
+            (panel.rect[3] - panel.rect[1]).round()
+        ),
+        (760.0, 480.0)
+    );
+    // 2. Enter with nothing selected: the chooser stays, the sheet under it did not run Checkout.
+    app.key("Enter", false, false, false).unwrap();
+    app.wait_idle().unwrap();
+    let nodes = app.inspect().unwrap().0;
+    assert!(!absent(&nodes, "choose-commit-dialog") && !absent(&nodes, "checkout-revision-dialog"));
+    assert_eq!(git(&repo, &["rev-parse", "HEAD"]), head);
+    assert_eq!(git(&repo, &["branch", "--show-current"]), "main");
+    // 3. A filter that matches nothing says so, and OK stays off.
+    app.type_into("choose-commit-filter", "zzz-no-such-commit")
+        .unwrap();
+    app.wait_for("the empty words", |n| !absent(n, "choose-commit-empty"))
+        .unwrap();
+    assert_eq!(
+        label_of(&mut app, "choose-commit-empty").as_deref(),
+        Some("No commits match the filter.")
+    );
+    assert!(!enabled(&app.inspect().unwrap().0, "choose-commit-ok"));
+    // 4. Cancel closes only the chooser.
+    app.click_id("choose-commit-cancel").unwrap();
+    app.wait_for("the chooser closed", |n| absent(n, "choose-commit-dialog"))
+        .unwrap();
+    assert!(!absent(&app.inspect().unwrap().0, "checkout-revision-dialog"));
+    // 5. The round close control of the chooser's title bar closes only the chooser (the sheet has one too: the one inside the chooser).
+    open_chooser(&mut app, 2);
+    let nodes = app.inspect().unwrap().0;
+    let panel = nodes
+        .iter()
+        .find(|n| n.id == "choose-commit-dialog")
+        .unwrap()
+        .rect;
+    let close = nodes
+        .iter()
+        .filter(|n| n.id == "dialog-close")
+        .find(|n| {
+            n.rect[0] >= panel[0] && n.rect[2] <= panel[2] && n.rect[1] >= panel[1] && n.rect[3] <= panel[3]
+        })
+        .expect("the chooser's close control")
+        .rect;
+    app.click_at((close[0] + close[2]) / 2.0, (close[1] + close[3]) / 2.0)
+        .unwrap();
+    app.wait_for("the chooser closed", |n| absent(n, "choose-commit-dialog"))
+        .unwrap();
+    assert!(!absent(&app.inspect().unwrap().0, "checkout-revision-dialog"));
+    assert_eq!(git(&repo, &["rev-parse", "HEAD"]), head);
+    // 6. The card with nothing in the box is 44 px high beside the 26 px button (`.commit-summary-card`: the taller of its one line of text
+    //    and the button, plus 8 + 8 of padding and 1 + 1 of border); with a commit in it, it is 49.7.
+    let card = |app: &mut App| -> f64 {
+        let r = app
+            .inspect()
+            .unwrap()
+            .0
+            .into_iter()
+            .find(|n| n.id == "commit-summary")
+            .unwrap()
+            .rect;
+        r[3] - r[1]
+    };
+    assert!(
+        (card(&mut app) - 49.7).abs() < 0.5,
+        "a commit card is {}",
+        card(&mut app)
+    );
+    app.click_id("checkout-revision").unwrap();
+    app.key("A", true, false, false).unwrap();
+    app.key("Backspace", false, false, false).unwrap();
+    app.wait_for("the empty card", |n| absent(n, "commit-summary-meta"))
+        .unwrap();
+    assert!(
+        (card(&mut app) - 44.0).abs() < 0.5,
+        "an empty card is {}",
+        card(&mut app)
+    );
+}
+
+/// The reading of the filter in the real window (`matchesRevision`: subject, author in any case, the start of the id) and what a row looks
+/// like (`.ui-list-item`: 30 px high; the selected one is the accent's tint, `--c-selection-tint` = rgba(9, 105, 218, .13) over the list's
+/// white, not the solid accent).
+#[test]
+fn rv_19_the_filter_reads_author_and_id_and_a_row_is_30_px_with_a_tinted_selection() {
+    let (repo, base) = two_commits();
+    git(
+        &repo,
+        &[
+            "commit",
+            "-q",
+            "--allow-empty",
+            "--author=Zed Zimmer <zed@example.com>",
+            "-m",
+            "By Zed",
+        ],
+    );
+    let mut app = launch("rv19", &repo);
+    open_on_row(&mut app, "Second");
+    open_chooser(&mut app, 3);
+    // 1. By author, in any case.
+    app.type_into("choose-commit-filter", "ZIMMER").unwrap();
+    app.wait_for("only the commit by Zed", |n| {
+        n.iter().filter(|x| x.id == "choose-commit-row").count() == 1
+    })
+    .unwrap();
+    let rows = chooser_rows(&mut app);
+    assert!(rows[0].contains("By Zed \u{2014} Zed Zimmer"), "{rows:?}");
+    // 2. By the start of the id (typed in capitals), not by its middle.
+    replace_text(&mut app, "choose-commit-filter", &base[..6].to_uppercase());
+    app.wait_for("only Base", |n| {
+        n.iter().filter(|x| x.id == "choose-commit-row").count() == 1
+    })
+    .unwrap();
+    assert_eq!(chooser_rows(&mut app), [row_words(&repo, &base, "Base")]);
+    replace_text(&mut app, "choose-commit-filter", &base[2..8]);
+    app.wait_for("no commit", |n| !absent(n, "choose-commit-empty"))
+        .unwrap();
+    // 3. A row is 30 px high, and the selected one is painted with the tint.
+    replace_text(&mut app, "choose-commit-filter", "Base");
+    app.wait_for("only Base", |n| {
+        n.iter().filter(|x| x.id == "choose-commit-row").count() == 1
+    })
+    .unwrap();
+    human_pause();
+    click_row(&mut app, "Base");
+    app.wait_for("OK is on", |n| enabled(n, "choose-commit-ok"))
+        .unwrap();
+    let row = app
+        .inspect()
+        .unwrap()
+        .0
+        .into_iter()
+        .find(|n| n.id == "choose-commit-row")
+        .unwrap()
+        .rect;
+    assert!(
+        (row[3] - row[1] - 30.0).abs() < 0.5,
+        "row height {}",
+        row[3] - row[1]
+    );
+    let path = temp_dir("rv19-shot").unwrap().join("window.png");
+    app.screenshot(&path).unwrap();
+    let picture = image::open(&path).unwrap().to_rgba8();
+    let scale = f64::from(picture.width()) / WINDOW.0;
+    // 3 points inside the row's left edge, on its middle line: the row's own background (the text starts 10 points in).
+    let at = picture.get_pixel(
+        ((row[0] + 3.0) * scale) as u32,
+        (((row[1] + row[3]) / 2.0) * scale) as u32,
+    );
+    // 255 * (1 - .13) + (9, 105, 218) * .13 = (223.0, 235.5, 250.2)
+    for (got, want) in [(at[0], 223.0), (at[1], 235.5), (at[2], 250.2)] {
+        assert!(
+            (f64::from(got) - want).abs() <= 3.0,
+            "the selected row is {at:?}, the tint is (223, 235, 250)"
+        );
+    }
 }

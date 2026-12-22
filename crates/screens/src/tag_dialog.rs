@@ -5,7 +5,7 @@
 //! (4 rows, not for a lightweight tag) and "Push tag to '<remote>'". Cancel / "Create Tag". The tag is created at the commit the text names
 //! (resolved first, as `resolveRevision` does); with "Push tag" ticked the push follows as its own operation in the process sheet.
 //!
-//! Not built: the card's "Choose…" button (the commit chooser is `revision-dialogs`).
+//! The card's "Choose…" button opens the commit chooser (`choose_commit_dialog.rs`, P7-03b); its pick fills the box.
 
 use egui::{Context, Pos2, Rect, Ui, Vec2};
 use gx_feature_refs::RefsState;

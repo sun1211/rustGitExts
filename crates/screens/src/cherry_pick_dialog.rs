@@ -9,7 +9,10 @@
 //! Like the original, the sheet closes as soon as the button is pressed and the operation runs on its own; nothing shows while it runs or
 //! when it ended well, and a failure opens the process window with git's output (`ui.operations.run` without `showOutput`).
 //!
-//! Not built: the card's "Choose…" button (the chooser dialog is P7-03), the toast after a stopped operation (no toasts yet).
+//! The Cherry pick card's "Choose…" button opens the commit chooser (`choose_commit_dialog.rs`, P7-03b); Revert has none, as in the
+//! original.
+//!
+//! Not built: the toast after a stopped operation (no toasts yet).
 
 use egui::{Context, CornerRadius, FontId, Pos2, Rect, Sense, Ui, Vec2};
 use gx_feature_revisions::{ParentSummary, RevisionsState};

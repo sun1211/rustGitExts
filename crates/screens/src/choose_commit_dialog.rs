@@ -33,10 +33,12 @@ const BODY_WIDTH: f32 = WIDTH - 2.0 - 12.0 - 24.0;
 const BODY_HEIGHT: f32 = HEIGHT - 2.0 - TITLE_BAR - 1.0 - 57.0 - 24.0;
 /// `.choose-commit { gap: 6px }`.
 const GAP: f32 = 6.0;
-/// A row of the list: 13 px text with 4 px above and below and the list's own padding.
-const ROW: f32 = 24.0;
-const LIST_PAD: f32 = 4.0;
-const FONT: f32 = 13.0;
+/// A row of the list (`.ui-list-item`, the mac skin): 30 px high, 12.5 px text, 10 px at the sides, 8 px between the id, the subject and the
+/// author; the list itself (`.ui-list`) has no padding.
+const ROW: f32 = 30.0;
+const ROW_PAD: f32 = 10.0;
+const ROW_GAP: f32 = 8.0;
+const FONT: f32 = 12.5;
 /// How many rows the list shows at most (`shown.slice(0, 500)`).
 const SHOWN: usize = 500;
 /// Ids are shown with eight characters (`shortId`).
@@ -51,12 +53,55 @@ pub fn matches(entry: &RecentEntry, needle: &str) -> bool {
 
 /// The rows the list shows for `filter`: all of them when it is blank, else the ones that match; at most [`SHOWN`].
 pub fn shown<'a>(entries: &'a [RecentEntry], filter: &str) -> Vec<&'a RecentEntry> {
+    // 1. The filter's text is trimmed and compared in lower case; a blank one lets every row through.
     let needle = filter.trim().to_lowercase();
+    // 2. The cap comes after the filter (`shown.slice(0, 500)` of the rows that matched), so a match far down the list is still found.
     entries
         .iter()
         .filter(|e| needle.is_empty() || matches(e, &needle))
         .take(SHOWN)
         .collect()
+}
+
+/// The words of a row (`<code>shortId</code> subject <span>— author</span>`), which is also the row's accessible name.
+pub fn row_text(entry: &RecentEntry) -> String {
+    let short: String = entry.object_id.chars().take(SHORT).collect();
+    if entry.author.is_empty() {
+        format!("{short} {}", entry.subject)
+    } else {
+        format!("{short} {} \u{2014} {}", entry.subject, entry.author)
+    }
+}
+
+/// `ListBox` `handleKeyDown`: ArrowDown / ArrowUp (`step` +1 / -1) select the row after / before the selected one, clamped to the ends; with
+/// nothing selected (or a selection the filter hides) the position counts as -1, so either key lands on the first row.
+pub fn step(rows: &[&RecentEntry], selected: Option<&str>, step: i32) -> Option<usize> {
+    if rows.is_empty() {
+        return None;
+    }
+    let current = selected
+        .and_then(|id| rows.iter().position(|r| r.object_id == id))
+        .map_or(-1, |p| p as i32);
+    Some((current + step).clamp(0, rows.len() as i32 - 1) as usize)
+}
+
+/// What the list says when it has no rows: the read is on its way (`None`), it failed (`Some(Some(error))`), or the filter matches nothing.
+pub fn empty_words(answer: Option<Option<&str>>) -> String {
+    match answer {
+        None => "Loading\u{2026}".to_owned(),
+        Some(Some(error)) => error.to_owned(),
+        Some(None) => "No commits match the filter.".to_owned(),
+    }
+}
+
+/// The answer a frame may draw: the frame that asks for the read still holds the answer of an earlier opening (core clears it only when the
+/// request arrives), so that frame draws "Loading…" instead.
+pub fn answer_for_frame<T>(first_frame: bool, answer: Option<T>) -> Option<T> {
+    if first_frame {
+        None
+    } else {
+        answer
+    }
 }
 
 /// What the chooser is doing.
@@ -68,6 +113,8 @@ pub struct Chooser {
     asked: bool,
     /// The first frames: the filter box asks for the keyboard until it has it (`autoFocus`).
     opening: bool,
+    /// The list has the keyboard (a row was clicked): the arrow keys step through the rows, as in the original's focused `ListBox`.
+    list_focus: bool,
 }
 
 impl Chooser {
@@ -78,6 +125,7 @@ impl Chooser {
             selected: None,
             asked: false,
             opening: true,
+            list_focus: false,
         }
     }
 }
@@ -98,6 +146,7 @@ pub fn show(
 ) -> Option<String> {
     let mut st = slot.take()?;
     // 1. The first frame asks for the list; the answer replaces nothing the grid shows.
+    let first_frame = !st.asked;
     if !st.asked {
         out.push(Intent::Run {
             id: "revisions.recent".to_owned(),
@@ -106,18 +155,14 @@ pub fn show(
         });
         st.asked = true;
     }
-    let answer = view
-        .session::<RevisionsState>(session)
-        .and_then(RevisionsState::recent);
-    // 2. Only a row that is still listed can stay selected (the filter may have taken it away).
+    let answer = answer_for_frame(
+        first_frame,
+        view.session::<RevisionsState>(session)
+            .and_then(RevisionsState::recent),
+    );
+    // 2. The rows the filter lets through. A selection stays when the filter hides its row (`selectedId` is plain state in the original:
+    //    OK stays on and picks it).
     let rows = answer.map_or_else(Vec::new, |a| shown(&a.entries, &st.filter));
-    if st
-        .selected
-        .as_ref()
-        .is_some_and(|id| !rows.iter().any(|r| &r.object_id == id))
-    {
-        st.selected = None;
-    }
     let buttons = [
         FooterButton {
             label: "Cancel",
@@ -189,31 +234,49 @@ fn draw(
             edit.request_focus();
         }
     }
-    // 2. The list: a bordered box (`.choose-commit-list`), the rows inside it with 4 px around.
+    // The box taking the keyboard back ends the list's turn at it.
+    if edit.has_focus() {
+        st.list_focus = false;
+    }
+    // 2. The list: a bordered box (`.choose-commit-list`), the rows inside it (no padding: `.ui-list` has none).
     let list_top = origin.y + FIELD_HEIGHT + GAP;
     let list = Rect::from_min_size(
         Pos2::new(origin.x, list_top),
         Vec2::new(BODY_WIDTH, BODY_HEIGHT - FIELD_HEIGHT - GAP),
     );
+    // The list's own background (`.ui-list { background: var(--c-content) }`), then its border (`.choose-commit-list`).
+    ui.painter().rect_filled(list, CornerRadius::same(8), d.content);
     ui.painter().rect_stroke(
         list,
         CornerRadius::same(8),
         Stroke::new(1.0_f32, d.separator),
         StrokeKind::Inside,
     );
-    let node = ui.interact(list, ui.id().with("choose-commit-list"), Sense::hover());
+    let node = ui.interact(list, ui.id().with("choose-commit-list"), Sense::click());
     tag(ui.ctx(), &node, Some("choose-commit-list"));
-    let inner = list.shrink(1.0 + LIST_PAD);
+    if node.clicked() {
+        st.list_focus = true;
+    }
+    let inner = list.shrink(1.0);
     let mut picked = None;
+    // 2a. The arrow keys, while the list has the keyboard: one row up or down, which is then scrolled into view.
+    let mut reveal = None;
+    if st.list_focus {
+        let down = ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowDown));
+        let up = ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::ArrowUp));
+        let key = i32::from(down) - i32::from(up);
+        if key != 0 {
+            if let Some(index) = step(rows, st.selected.as_deref(), key) {
+                st.selected = Some(rows[index].object_id.clone());
+                reveal = Some(index);
+            }
+        }
+    }
     // 3. What the list says when it has no rows: the read is on its way, it failed, or the filter matches nothing.
     if rows.is_empty() {
-        let words = match answer {
-            None => "Loading\u{2026}".to_owned(),
-            Some(Some(error)) => error.to_owned(),
-            Some(None) => "No commits match the filter.".to_owned(),
-        };
+        let words = empty_words(answer);
         ui.painter().text(
-            Pos2::new(inner.min.x + 4.0, inner.min.y + ROW / 2.0 + TEXT_NUDGE_Y),
+            Pos2::new(inner.min.x + ROW_PAD, inner.min.y + ROW / 2.0 + TEXT_NUDGE_Y),
             Align2::LEFT_CENTER,
             &words,
             FontId::new(FONT, weight_family(400)),
@@ -229,6 +292,16 @@ fn draw(
             .id_salt("choose-commit-scroll")
             .auto_shrink([false, false])
             .show_rows(&mut child, ROW, rows.len(), |ui, range| {
+                // A row the arrow keys moved to is brought into view (the least scrolling that shows it).
+                if let Some(index) = reveal {
+                    ui.scroll_to_rect(
+                        Rect::from_min_size(
+                            Pos2::new(inner.min.x, ui.min_rect().min.y + index as f32 * ROW),
+                            Vec2::new(inner.width(), ROW),
+                        ),
+                        None,
+                    );
+                }
                 for entry in &rows[range] {
                     if let Some(id) = draw_row(ui, st, entry, inner.width()) {
                         picked = Some(id);
@@ -243,24 +316,27 @@ fn draw(
 /// One row: the short id in the mono font (muted), the subject, and `— author` (muted). A click selects it, a double click picks it.
 fn draw_row(ui: &mut Ui, st: &mut Chooser, entry: &RecentEntry, width: f32) -> Option<String> {
     let d = Design::of(ui.ctx().style().visuals.dark_mode);
-    let (rect, response) = ui.allocate_exact_size(Vec2::new(width - 8.0, ROW), Sense::click());
+    let (rect, response) = ui.allocate_exact_size(Vec2::new(width, ROW), Sense::click());
     let selected = st.selected.as_deref() == Some(entry.object_id.as_str());
+    // 1. The background: the accent's tint for the selected row (the text keeps its ink), the hover colour under the pointer.
     if selected {
-        ui.painter().rect_filled(rect, CornerRadius::same(6), d.selection);
+        ui.painter()
+            .rect_filled(rect, CornerRadius::same(6), d.selection_tint);
     } else if response.hovered() {
         ui.painter()
             .rect_filled(rect, CornerRadius::same(6), d.control_hover);
     }
     let centre = rect.center().y + TEXT_NUDGE_Y;
     let short: String = entry.object_id.chars().take(SHORT).collect();
+    // 2. The short id in the mono font, then the subject, then `— author` in the secondary ink, each ROW_GAP apart, cut at the row's edge.
     let id_galley = ui.painter().text(
-        Pos2::new(rect.min.x + 8.0, centre),
+        Pos2::new(rect.min.x + ROW_PAD, centre),
         Align2::LEFT_CENTER,
         &short,
         FontId::new(12.0, FontFamily::Monospace),
         d.label_2,
     );
-    let subject_x = id_galley.max.x + 6.0;
+    let subject_x = id_galley.max.x + ROW_GAP;
     let clip = ui.painter().with_clip_rect(rect);
     let subject = clip.text(
         Pos2::new(subject_x, centre),
@@ -271,7 +347,7 @@ fn draw_row(ui: &mut Ui, st: &mut Chooser, entry: &RecentEntry, width: f32) -> O
     );
     if !entry.author.is_empty() {
         clip.text(
-            Pos2::new(subject.max.x + 6.0, centre),
+            Pos2::new(subject.max.x + ROW_GAP, centre),
             Align2::LEFT_CENTER,
             format!("\u{2014} {}", entry.author),
             FontId::new(FONT, weight_family(400)),
@@ -279,12 +355,14 @@ fn draw_row(ui: &mut Ui, st: &mut Chooser, entry: &RecentEntry, width: f32) -> O
         );
     }
     tag(ui.ctx(), &response, Some("choose-commit-row"));
-    name(ui.ctx(), &response, &entry.subject);
+    name(ui.ctx(), &response, &row_text(entry));
+    // 3. A double click picks (checked first: a double click is also a click); a click selects and gives the list the keyboard.
     if response.double_clicked() {
         return Some(entry.object_id.clone());
     }
     if response.clicked() {
         st.selected = Some(entry.object_id.clone());
+        st.list_focus = true;
     }
     None
 }
@@ -307,6 +385,71 @@ mod tests {
             entry("0f9e8d7c6b", "Add Search box", "Bob Builder"),
             entry("deadbeef00", "Merge branch 'x'", ""),
         ]
+    }
+
+    /// Spec (`shown.slice(0, 500)` after the filter): the 500-row cap counts the rows that matched, so a match behind 600 others is shown.
+    #[test]
+    fn the_cap_counts_matching_rows_not_all_rows() {
+        let mut all: Vec<RecentEntry> = (0..600)
+            .map(|i| entry(&format!("{i:040x}"), &format!("filler {i}"), "Ann"))
+            .collect();
+        all.push(entry(&"f".repeat(40), "the needle", "Ann"));
+        let found = shown(&all, "needle");
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].subject, "the needle");
+        assert_eq!(shown(&all, "").len(), 500, "no filter: the cap");
+    }
+
+    /// Spec `renderRow` (`pickers.tsx`): `<code>shortId</code> subject <span>— author</span>`, the id cut to 8 characters (`shortId`); a commit
+    /// with no author has no dash.
+    #[test]
+    fn a_row_reads_short_id_subject_and_author() {
+        let all = sample();
+        assert_eq!(
+            row_text(&all[0]),
+            "a1b2c3d4 Fix login redirect \u{2014} Ann Author"
+        );
+        assert_eq!(row_text(&all[2]), "deadbeef Merge branch 'x'");
+    }
+
+    /// Spec `ListBox.handleKeyDown`: ArrowDown / ArrowUp move one row, clamped to both ends; with nothing selected or a selection that is not
+    /// listed, either key lands on the first row; an empty list does nothing.
+    #[test]
+    fn the_arrow_keys_step_one_row_and_stop_at_the_ends() {
+        let all = sample();
+        let rows: Vec<&RecentEntry> = all.iter().collect();
+        assert_eq!(step(&rows, Some("a1b2c3d4e5"), 1), Some(1));
+        assert_eq!(step(&rows, Some("0f9e8d7c6b"), -1), Some(0));
+        assert_eq!(
+            step(&rows, Some("deadbeef00"), 1),
+            Some(2),
+            "stays on the last row"
+        );
+        assert_eq!(
+            step(&rows, Some("a1b2c3d4e5"), -1),
+            Some(0),
+            "stays on the first row"
+        );
+        assert_eq!(step(&rows, None, 1), Some(0));
+        assert_eq!(step(&rows, None, -1), Some(0));
+        assert_eq!(step(&rows, Some("not-listed"), 1), Some(0));
+        assert_eq!(step(&[], Some("a1b2c3d4e5"), 1), None);
+    }
+
+    /// The three things an empty list can say (`pickers.tsx`: the read is on its way, git's error, "No commits match the filter.").
+    #[test]
+    fn an_empty_list_says_loading_git_s_error_or_that_nothing_matches() {
+        assert_eq!(empty_words(None), "Loading\u{2026}");
+        assert_eq!(empty_words(Some(Some("fatal: bad object"))), "fatal: bad object");
+        assert_eq!(empty_words(Some(None)), "No commits match the filter.");
+    }
+
+    /// The frame that asks for the read must not draw the list an earlier opening left behind.
+    #[test]
+    fn the_asking_frame_draws_no_old_answer() {
+        assert_eq!(answer_for_frame(true, Some(1)), None);
+        assert_eq!(answer_for_frame(false, Some(1)), Some(1));
+        assert_eq!(answer_for_frame::<i32>(false, None), None);
     }
 
     /// Spec (`matchesRevision`): the subject and the author match in any case, the id matches only at its start; a blank filter shows all.

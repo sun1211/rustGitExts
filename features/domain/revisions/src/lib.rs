@@ -886,7 +886,7 @@ impl Command for Ranged {
 /// How many commits the commit chooser lists at most (`maxCount: 1000` of the original's `ChooseCommitDialog`).
 const RECENT_LIMIT: u64 = 1000;
 
-/// `revisions.recent`: the newest commits of every branch, newest first, for the commit chooser. A read of its own: the page the history
+/// `revisions.recent`: the newest commits of every branch, in git's topological order, for the commit chooser. A read of its own: the page the history
 /// grid shows is not touched (the original's `getRevisions` has no state).
 struct Recent;
 
@@ -908,10 +908,12 @@ impl Command for Recent {
             name: "revisions-recent",
             run: Box::new(move |env| {
                 let module = GitModule::new(Arc::clone(env.git), cwd);
-                // 2. Every ref (`--all`), the newest first (git's own order), at most RECENT_LIMIT of them.
+                // 2. Every ref (`--all`), in topological order (`buildLogOptionsFromFilter` sets `topoOrder` for a walk that is not a reflog),
+                //    at most RECENT_LIMIT of them.
                 let options = LogOptions {
                     extra_args: vec!["--all".to_owned()],
                     max_count: Some(RECENT_LIMIT),
+                    topo_order: true,
                     ..LogOptions::default()
                 };
                 let result = module.get_revisions(&options).map(|revisions| {
@@ -924,6 +926,7 @@ impl Command for Recent {
                         })
                         .collect::<Vec<_>>()
                 });
+                // 3. A failed read becomes an empty list with git's words, which the chooser shows in place of the rows.
                 let (entries, error) = match result {
                     Ok(entries) => (entries, None),
                     Err(e) => (Vec::new(), Some(e.to_string())),

@@ -1058,6 +1058,36 @@ fn recent_lists_the_commits_of_every_branch_newest_first_with_their_author() {
     );
 }
 
+/// Spec: `getRevisions({ allBranches: true, ... })` goes through `buildLogOptionsFromFilter`, which sets `topoOrder` (`filter.ts:95`,
+/// `filter.test.ts:43`), so git runs with `--topo-order`: the lines of history are not interleaved by date. The expected order is what git
+/// itself prints with that flag; the history is made so that the default order (by date) differs from it.
+#[test]
+fn recent_is_in_git_s_topological_order_not_interleaved_by_date() {
+    let repo = TempRepo::new().unwrap();
+    // 1. `main` and `side` both start at "base" and their commits alternate in time: main 200, side 300, main 400, side 500.
+    let script = [
+        import_commit("main", None, 1_700_000_100, "base"),
+        import_commit("side", Some("refs/heads/main"), 1_700_000_300, "side 1"),
+        import_commit("side", None, 1_700_000_500, "side 2"),
+        import_commit("main", None, 1_700_000_200, "main 1"),
+        import_commit("main", None, 1_700_000_400, "main 2"),
+    ]
+    .concat();
+    import(&repo, &script);
+    let order =
+        |args: &[&str]| -> Vec<String> { repo.git(args).unwrap().lines().map(str::to_owned).collect() };
+    let topo = order(&["log", "--all", "--topo-order", "--format=%s"]);
+    let by_date = order(&["log", "--all", "--format=%s"]);
+    assert_ne!(topo, by_date, "the history must tell the two orders apart");
+    // 2. The chooser's list is git's topological order.
+    let mut k = kernel();
+    let id = open(&mut k, &repo);
+    on(&mut k, id, "revisions.recent", json!({})).unwrap();
+    let answer = state(&k, id).recent().cloned().unwrap();
+    let subjects: Vec<String> = answer.entries.iter().map(|e| e.subject.clone()).collect();
+    assert_eq!(subjects, topo);
+}
+
 /// Spec (`maxCount: 1000`): a longer history is cut at a thousand commits, the newest ones.
 #[test]
 fn recent_stops_at_a_thousand_commits() {

@@ -7,7 +7,7 @@
 //! Checkout puts HEAD on the commit the text names (resolved first, as `resolveRevision` does): with the box off a change in the working
 //! tree that the checkout would overwrite stops it and git's words show in the red box; with it on the local changes are reset.
 //!
-//! Not built: the card's "Choose…" button (the commit chooser is `ChooseCommitDialog`, a later step of the card).
+//! The card's "Choose…" button opens the commit chooser (`choose_commit_dialog.rs`, P7-03b); its pick fills the box.
 
 use egui::{Context, Pos2, Rect, Ui, Vec2};
 use gx_feature_refs::RefsState;
