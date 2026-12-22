@@ -101,6 +101,8 @@ pub fn lower_pane(
             crate::file_tree_tab::file_tree_tab(ui, view, session, body, primary, &mut state.tree, out)
         }
     }
+    // 4. The Blame dialog opened from the File tree's header lies over the window, whatever the pane shows now.
+    crate::blame_dialog::show(ui.ctx(), view, session, &mut state.tree.blame, out);
 }
 
 /// Draws `text` with its left edge at `x`, centred on `cy`; returns the width the design gives it.

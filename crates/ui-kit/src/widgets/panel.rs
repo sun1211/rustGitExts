@@ -191,6 +191,9 @@ pub fn show_panel_with_footer(
         .order(Order::Tooltip)
         .fixed_pos(at.panel.min)
         .show(ctx, |ui| {
+            // The box is painted, not laid out, so the area would be as small as what the widgets in it allocate: egui finds the
+            // layer under the pointer by the area's size, and a scroll area in the body would never see the wheel.
+            ui.expand_to_include_rect(at.panel);
             paint_box(ui, &d, at.panel);
             let node = ui.interact(at.panel, ui.id().with("box"), Sense::hover());
             tag(ui.ctx(), &node, Some(spec.test_id));
@@ -395,6 +398,56 @@ mod tests {
 
     fn window() -> Rect {
         Rect::from_min_size(pos2(0.0, 0.0), vec2(1280.0, 773.0))
+    }
+
+    /// A scroll area in the body gets the mouse wheel only when egui finds the panel's layer under the pointer, and it finds a layer by the
+    /// size of its area: the box is painted, not laid out, so the area must be made as large as the box. Over the body, over the title
+    /// bar and over the footer alike the pointer is on the panel's box, not on the scrim under it.
+    #[test]
+    fn the_layer_under_the_pointer_is_the_panels_box_everywhere_inside_it() {
+        let ctx = egui::Context::default();
+        crate::fonts::install(&ctx);
+        crate::icons::install(&ctx);
+        let buttons = [crate::widgets::sheet::FooterButton {
+            label: "Close",
+            test_id: "dialog-ok",
+            primary: true,
+            enabled: true,
+        }];
+        let spec = PanelSpec {
+            test_id: "wheel-probe",
+            title: "Probe",
+            icon: "diff",
+            width: 660.0,
+            height: 470.0,
+            buttons: &buttons,
+            keys: false,
+            plain_body: true,
+            footer_strip: None,
+            over_dialog: false,
+            covered: false,
+        };
+        // Three frames: the fonts arrive with the first, and an area has its size from the frame before.
+        for _ in 0..3 {
+            let input = egui::RawInput {
+                screen_rect: Some(window()),
+                ..egui::RawInput::default()
+            };
+            let _ = ctx.run(input, |ctx| {
+                show_panel(ctx, &spec, |_| {});
+            });
+        }
+        let at = panel_rects(window(), 660.0, 470.0);
+        let box_layer = egui::LayerId::new(Order::Tooltip, Id::new(("panel-box", "wheel-probe")));
+        for (what, point) in [
+            ("the body", at.body.center()),
+            ("the title bar", at.panel.min + vec2(40.0, 14.0)),
+            ("the footer", at.panel.max - vec2(40.0, 14.0)),
+        ] {
+            assert_eq!(ctx.layer_id_at(point), Some(box_layer), "{what}");
+        }
+        // Outside the box the scrim is still the layer that takes the pointer.
+        assert_ne!(ctx.layer_id_at(pos2(5.0, 5.0)), Some(box_layer));
     }
 
     /// Picture `020`: a panel whose footer holds a 15 px strip (the Commit dialog's status line) has a 40 px footer, so its body ends at

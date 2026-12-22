@@ -3,7 +3,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use egui::{Color32, FontId, Pos2, Rect, ScrollArea, Sense, Ui, UiBuilder, Vec2};
+use egui::{Color32, CornerRadius, FontId, Pos2, Rect, ScrollArea, Sense, Ui, UiBuilder, Vec2};
 use gx_feature_files::{FilesState, Output, Request};
 use gx_git_parsers::tree::TreeEntryKind;
 use gx_kernel::{ReadView, SessionId};
@@ -24,6 +24,14 @@ const ROW_HEIGHT: f32 = 24.0;
 const INDENT: f32 = 16.0;
 /// The size of the empty-state hints (the reference draws them at 12 px).
 const HINT_SIZE: f32 = 12.0;
+/// The selected file's header above its text (`.file-tree-header`: 32 px high, 12 px of padding at the sides, 8 px between its parts,
+/// 12 px monospace, a rule under it) and its flat icon buttons (`.ui-button-sm.ui-button-icon`: 26 px square, a 15 px glyph, 6 px corners).
+const HEADER_HEIGHT: f32 = 32.0;
+const HEADER_PAD: f32 = 12.0;
+const HEADER_GAP: f32 = 8.0;
+const HEADER_BUTTON: f32 = 26.0;
+const HEADER_ICON: f32 = 15.0;
+const HEADER_BUTTON_RADIUS: u8 = 6;
 
 /// UI-only state of the File tree tab.
 #[derive(Clone, Debug, Default)]
@@ -36,10 +44,12 @@ pub struct TreeState {
     /// The folders whose listing was asked for, and the file whose content was.
     requested: BTreeSet<String>,
     content_for: Option<String>,
+    /// The Blame dialog of the selected file; it belongs to the pane, not to the commit, so a new commit leaves it be.
+    pub blame: Option<crate::blame_dialog::BlameState>,
 }
 
 /// A `files.read` intent.
-fn read_request(session: SessionId, request: serde_json::Value) -> Intent {
+pub(crate) fn read_request(session: SessionId, request: serde_json::Value) -> Intent {
     Intent::Run {
         id: "files.read".into(),
         params: serde_json::json!({ "request": request }),
@@ -91,6 +101,7 @@ pub fn file_tree_tab(
     if state.revision.as_deref() != Some(&revision) {
         *state = TreeState {
             revision: Some(revision.clone()),
+            blame: state.blame.take(),
             ..TreeState::default()
         };
         state.requested.insert(ROOT.to_owned());
@@ -305,7 +316,7 @@ fn tree_row(
     }
 }
 
-/// The detail column: the selected file's text, or the hint.
+/// The detail column: the selected file's header and text, or the hint.
 #[allow(clippy::too_many_arguments)]
 fn file_detail(
     ui: &mut Ui,
@@ -318,11 +329,11 @@ fn file_detail(
     out: &mut Vec<Intent>,
 ) {
     // The detail hint is 13 px in the reference (the list hints are 12 px).
-    let hint = |ui: &Ui, text: &str| {
+    let hint = |ui: &Ui, area: Rect, text: &str| {
         put(
             ui,
-            detail.min.x + 12.0,
-            detail.min.y + 20.0,
+            area.min.x + 12.0,
+            area.min.y + 20.0,
             text,
             FontId::new(13.0, weight_family(400)),
             d.label_2,
@@ -337,10 +348,14 @@ fn file_detail(
             .is_some_and(|l| l.iter().any(|n| &n.path == path && !n.is_dir))
     });
     let (true, Some(path)) = (is_file, state.selected.clone()) else {
-        hint(ui, "Select a file to see its content.");
+        hint(ui, detail, "Select a file to see its content.");
         return;
     };
-    // 2. Ask for the content once per file.
+    // 2. The file's header on top, its text in what is left (`.file-tree-detail` is a column of the two).
+    let header = Rect::from_min_size(detail.min, Vec2::new(detail.width(), HEADER_HEIGHT));
+    let detail = Rect::from_min_max(Pos2::new(detail.min.x, header.max.y), detail.max);
+    file_header(ui, d, header, &path, revision, state);
+    // 3. Ask for the content once per file.
     let key = format!("{revision}|{path}");
     if state.content_for.as_deref() != Some(&key) {
         state.content_for = Some(key);
@@ -349,25 +364,84 @@ fn file_detail(
             serde_json::json!({ "kind": "fileContent", "revision": revision, "path": path }),
         ));
     }
-    // 3. Its answer, when it is the one for this file.
+    // 4. Its answer, when it is the one for this file.
     let answer = view
         .session::<FilesState>(session)
         .and_then(|s| s.answer("fileContent"));
     let current = answer.filter(|a| matches!(&a.request, Request::FileContent { revision: r, path: p } if r == revision && *p == path));
     match current.map(|a| &a.result) {
         Some(Ok(Output::Content(text))) if text.is_binary => {
-            hint(ui, "Binary file.");
+            hint(ui, detail, "Binary file.");
         }
         Some(Ok(Output::Content(text))) => text_lines(ui, d, detail, &text.text),
         Some(Ok(Output::TooLarge { .. })) => {
-            hint(ui, "The file is too large to show.");
+            hint(ui, detail, "The file is too large to show.");
         }
         Some(Err(error)) => {
-            hint(ui, error);
+            hint(ui, detail, error);
         }
         _ => {
-            hint(ui, "Loading…");
+            hint(ui, detail, "Loading…");
         }
+    }
+}
+
+/// The header of the selected file (`renderFileHeader`): its path in monospace, and at the right the flat icon button "Blame", which
+/// opens the Blame dialog on the file as it is in the tree's commit. (File history's button is the card's next slice.)
+fn file_header(ui: &mut Ui, d: &Design, header: Rect, path: &str, revision: &str, state: &mut TreeState) {
+    // 1. The node, the rule under the bar and the path, cut before the button.
+    let node = ui.interact(header, ui.id().with("file-tree-file-header"), Sense::hover());
+    tag(ui.ctx(), &node, Some("file-tree-file-header"));
+    name(ui.ctx(), &node, path);
+    let rule = Rect::from_min_size(
+        Pos2::new(header.min.x, header.max.y - 1.0),
+        Vec2::new(header.width(), 1.0),
+    );
+    ui.painter().rect_filled(rule, 0.0, d.separator);
+    // The bar's content box is the 31 px above the rule, so the centre is half a pixel up.
+    let middle = header.center().y - 0.5;
+    let button = Rect::from_center_size(
+        Pos2::new(header.max.x - HEADER_PAD - HEADER_BUTTON / 2.0, middle),
+        Vec2::splat(HEADER_BUTTON),
+    );
+    let text_area = Rect::from_min_max(
+        Pos2::new(header.min.x + HEADER_PAD, header.min.y),
+        Pos2::new(button.min.x - HEADER_GAP, header.max.y),
+    );
+    let galley = ui
+        .painter()
+        .layout_no_wrap(path.to_owned(), FontId::monospace(12.0), d.label);
+    ui.painter().with_clip_rect(text_area).galley(
+        Pos2::new(text_area.min.x, middle - galley.size().y / 2.0),
+        galley,
+        d.label,
+    );
+    // 2. The button: no fill until the pointer is on it, then the control tints.
+    let response = ui.interact(button, ui.id().with("file-tree-blame"), Sense::click());
+    tag(ui.ctx(), &response, Some("file-tree-blame"));
+    name(ui.ctx(), &response, "Blame");
+    let fill = if response.is_pointer_button_down_on() {
+        Some(d.control_active)
+    } else if response.hovered() {
+        Some(d.control_hover)
+    } else {
+        None
+    };
+    if let Some(fill) = fill {
+        ui.painter()
+            .rect_filled(button, CornerRadius::same(HEADER_BUTTON_RADIUS), fill);
+    }
+    paint_icon_at(
+        ui,
+        "text-search",
+        Pos2::new(button.center().x - HEADER_ICON / 2.0, button.center().y),
+        HEADER_ICON,
+        d.label,
+    );
+    let response = response.on_hover_text("Blame");
+    // 3. A press opens the dialog on this file in this commit.
+    if response.clicked() {
+        state.blame = Some(crate::blame_dialog::BlameState::new(path, Some(revision)));
     }
 }
 

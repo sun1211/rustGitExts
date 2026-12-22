@@ -4,6 +4,7 @@
 use serde_json::Value;
 
 pub mod alert_dialog;
+pub mod blame_dialog;
 pub mod branch_dialogs;
 pub mod browse;
 pub mod browse_filter;

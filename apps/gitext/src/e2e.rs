@@ -353,6 +353,21 @@ impl Pump {
                     self.queue_drag(from, from + egui::vec2(delta("dx"), delta("dy")));
                     Ok(json!(true))
                 }),
+            // A turn of the mouse wheel over the middle of a widget: `dy` points down (negative: up), the way a trackpad scrolls a list.
+            "ui.scrollId" => str_param("id")
+                .ok_or_else(|| "missing id".to_owned())
+                .and_then(|id| {
+                    let at = self.center_of(&id, None)?;
+                    let dy = params.get("dy").and_then(Value::as_f64).unwrap_or(0.0) as f32;
+                    self.queued.push(Event::PointerMoved(at));
+                    // The wheel's own sign is the opposite of the scroll: a positive delta moves the content down.
+                    self.queued.push(Event::MouseWheel {
+                        unit: egui::MouseWheelUnit::Point,
+                        delta: egui::vec2(0.0, -dy),
+                        modifiers: egui::Modifiers::NONE,
+                    });
+                    Ok(json!(true))
+                }),
             "ui.text" => str_param("text")
                 .ok_or_else(|| "missing text".to_owned())
                 .map(|text| {

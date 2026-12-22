@@ -402,6 +402,13 @@ impl App {
         self.wait_settled()
     }
 
+    /// Turns the mouse wheel over the middle of the widget `id`: `dy` points down (negative: up).
+    pub fn scroll_id(&mut self, id: &str, dy: f64) -> Result<(), String> {
+        self.wait_for_id(id)?;
+        self.call("ui.scrollId", json!({ "id": id, "dy": dy }))?;
+        self.wait_settled()
+    }
+
     /// Presses a key chord with the Command key (the Mac's Cmd; `shift` too when asked).
     pub fn key_cmd(&mut self, key: &str, shift: bool) -> Result<(), String> {
         self.call("ui.key", json!({ "key": key, "cmd": true, "shift": shift }))?;
