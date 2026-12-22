@@ -1404,3 +1404,71 @@ fn rv_23_choose_fills_one_box_and_the_splitter_keeps_its_limits_and_its_width() 
     app.wait_for("Enter closed the dialog", |n| absent(n, "compare-dialog"))
         .unwrap();
 }
+
+// ---------------------------------------------------------------------------------------------------------------------------------
+// Advanced (P7-03e)
+// ---------------------------------------------------------------------------------------------------------------------------------
+
+/// Stages a new file `name` in the repository.
+fn stage_new_file(repo: &TempRepo, name: &str) {
+    std::fs::write(repo.path().join(name), "staged\n").unwrap();
+    git(repo, &["add", name]);
+}
+
+/// `revision-grid.test.ts` "Advanced ▸ Create a fixup / squash / amend commit records `fixup!`, `squash!` and `amend!` commits": with a file
+/// staged, each of the three rows of Advanced records a commit on top of HEAD whose subject is the clicked commit's subject behind
+/// `fixup! `, `squash! ` or `amend! `, takes the staged file into it and leaves nothing staged; the clicked commit itself is untouched.
+#[test]
+fn rv_24_advanced_records_fixup_squash_and_amend_commits_of_the_clicked_commit() {
+    let (repo, _base, second, third) = three_commits();
+    let mut app = launch("rv24", &repo);
+    wait_for_row(&mut app, "Second");
+    let mut head = third;
+    for (row, prefix, file) in [
+        ("fixup", "fixup! ", "fix.txt"),
+        ("squash", "squash! ", "squash.txt"),
+        ("amend", "amend! ", "amend.txt"),
+    ] {
+        stage_new_file(&repo, file);
+        submenu(&mut app, "Second", "advanced", row);
+        wait_for_git(&repo, &["log", "-1", "--format=%s"], |s| {
+            s == format!("{prefix}Second")
+        });
+        // The new commit sits on the old HEAD, holds the staged file, and nothing is staged any more.
+        assert_eq!(
+            git(&repo, &["rev-parse", "HEAD~1"]),
+            head,
+            "{row}: on top of the old HEAD"
+        );
+        assert_eq!(
+            git(&repo, &["show", "--name-only", "--format=", "HEAD"]),
+            file,
+            "{row}: the staged file is in it"
+        );
+        assert_eq!(
+            git(&repo, &["diff", "--cached", "--name-only"]),
+            "",
+            "{row}: nothing is left staged"
+        );
+        head = git(&repo, &["rev-parse", "HEAD"]);
+        // The commit it is about is where it was.
+        assert_eq!(git(&repo, &["log", "-1", "--format=%s", &second]), "Second");
+    }
+}
+
+/// `revision-grid.test.ts` "Advanced ▸ Rebase current branch on this commit… opens the rebase dialog": the row opens the Rebase panel with
+/// the clicked commit's full id in the branch box; Escape closes it and nothing moved.
+#[test]
+fn rv_25_advanced_rebase_on_this_commit_opens_the_rebase_panel_with_the_commit_typed() {
+    let (repo, base, _second, third) = three_commits();
+    let mut app = launch("rv25", &repo);
+    submenu(&mut app, "Base", "advanced", "rebase-onto");
+    app.wait_for_id("rebase-dialog").unwrap();
+    app.wait_for("the commit is typed", |n| says(n, "branch-selector-input", &base))
+        .unwrap();
+    app.key("Escape", false, false, false).unwrap();
+    app.wait_for("the panel closed", |n| absent(n, "rebase-dialog"))
+        .unwrap();
+    assert_eq!(git(&repo, &["rev-parse", "HEAD"]), third);
+    assert_eq!(git(&repo, &["status", "--porcelain"]), "");
+}

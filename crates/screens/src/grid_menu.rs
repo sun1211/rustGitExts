@@ -13,11 +13,14 @@
 //! "Navigate" closes the menu: a row with the submenu's mark that opens "Go to parent commit", "Go to child commit", "Go to current
 //! revision" and "Go to commit…" (P7-03c).
 //!
+//! "Advanced" (P7-03e, one commit) ends the revision group and opens "Create a fixup commit…", "Create a squash commit…", "Create an
+//! amend commit…" (each records `fixup! <subject>` and so on from the staged changes) and "Rebase current branch on this commit…".
+//!
 //! "Compare" (P7-03d) opens "Compare selected commits" for two or more selected commits, and for one commit "Compare to branch…",
 //! "Compare with current branch" and "Compare to working directory".
 //!
 //! Left out because what they open is not built yet (`parity/STATUS.md`): the bisect rows, "Copy to clipboard" (its submenu),
-//! "Archive…", "Advanced", "Select in left panel" and "View".
+//! "Archive…", "Select in left panel" and "View".
 
 use gx_ui_kit::widgets::popover_menu::{Entry, Lead, Row};
 
@@ -65,6 +68,10 @@ pub enum Pick {
     Revert,
     /// The Cherry pick sheet with the clicked commit typed.
     CherryPick,
+    /// A fixup, squash or amend commit of the commit (`commit.fixup` with this kind).
+    CreateFixup(&'static str),
+    /// The Rebase panel with the commit typed (`rebase-onto`).
+    RebaseOnto,
     /// The Compare sheet for the two selected commits (`cmp-selected`).
     CompareSelected,
     /// The Compare to branch sheet (`cmp-branch`).
@@ -249,13 +256,36 @@ pub fn build(target: &Target) -> Menu {
             menu.entries.push(entry);
         }
     }
+    // 2b. "Advanced" (the sliders glyph, one commit only) ends the revision group: three commits that fix up an older one from the staged
+    //     changes, a rule, and "Rebase current branch on this commit…".
+    if target.single {
+        menu.entries
+            .push(icon_submenu_row("advanced", "Advanced", "sliders-horizontal"));
+        let mut advanced = Vec::new();
+        for (id, label, pick) in [
+            ("fixup", "Create a fixup commit…", Pick::CreateFixup("fixup")),
+            ("squash", "Create a squash commit…", Pick::CreateFixup("squash")),
+            ("amend", "Create an amend commit…", Pick::CreateFixup("amend")),
+        ] {
+            advanced.push(row(id, label, Lead::Check(false)));
+            menu.picks.push((id.to_owned(), pick));
+        }
+        advanced.push(Entry::Rule);
+        advanced.push(row(
+            "rebase-onto",
+            "Rebase current branch on this commit…",
+            Lead::Check(false),
+        ));
+        menu.picks.push(("rebase-onto".to_owned(), Pick::RebaseOnto));
+        menu.submenus.push(("advanced".to_owned(), advanced));
+    }
     // 3. "Compare" (the diff icon) opens the rows the number of selected commits allows (`hidden: second === undefined` for the one that
     //    compares the selected commits, `second !== undefined` for the three that compare one commit with something else); a rule
     //    stands before it and another between it and "Navigate".
     if !menu.entries.is_empty() {
         menu.entries.push(Entry::Rule);
     }
-    menu.entries.push(compare_row());
+    menu.entries.push(icon_submenu_row("compare", "Compare", "diff"));
     let compare_rows: Vec<(&str, &str, Pick)> = if target.single {
         vec![
             ("cmp-branch", "Compare to branch…", Pick::CompareToBranch),
@@ -331,13 +361,13 @@ pub fn build_uncommitted(row_kind: Uncommitted) -> Menu {
     menu
 }
 
-/// The "Compare" row: the diff glyph and the submenu's mark.
-fn compare_row() -> Entry {
+/// A row that opens a submenu and has a glyph (Advanced, Compare), with the submenu's mark.
+fn icon_submenu_row(id: &str, label: &str, icon: &'static str) -> Entry {
     Entry::Row(Row {
-        id: "compare".to_owned(),
-        test_id: "grid-menu-compare".to_owned(),
-        label: "Compare".to_owned(),
-        lead: Lead::Icon("diff"),
+        id: id.to_owned(),
+        test_id: format!("grid-menu-{id}"),
+        label: label.to_owned(),
+        lead: Lead::Icon(icon),
         shortcut: Some("▸".to_owned()),
         enabled: true,
         tooltip: None,
@@ -421,6 +451,7 @@ mod tests {
                 "Checkout this commit…",
                 "Revert this commit…",
                 "Cherry pick this commit…",
+                "Advanced",
                 "-",
                 "Compare",
                 "-",
@@ -452,6 +483,7 @@ mod tests {
                 "Checkout this commit…",
                 "Revert this commit…",
                 "Cherry pick this commit…",
+                "Advanced",
                 "-",
                 "Compare",
                 "-",
@@ -700,6 +732,80 @@ mod tests {
         for id in rows {
             assert!(pick(&id).is_some(), "{id}");
         }
+    }
+
+    /// `grid-context-menu.ts` "advanced": for one commit a row with the sliders glyph that opens "Create a fixup commit…", "Create a squash
+    /// commit…", "Create an amend commit…", a rule and "Rebase current branch on this commit…"; it ends the revision group (after
+    /// "Cherry pick this commit…") and is not there for several commits (`hidden: !isSingle`).
+    #[test]
+    fn advanced_opens_the_three_fixup_commits_a_rule_and_the_rebase_for_one_commit_only() {
+        let menu = build(&target());
+        let labels: Vec<String> = menu
+            .entries
+            .iter()
+            .map(|e| match e {
+                Entry::Row(r) => r.label.clone(),
+                _ => "-".to_owned(),
+            })
+            .collect();
+        let at = labels
+            .iter()
+            .position(|l| l == "Advanced")
+            .expect("an Advanced row");
+        assert_eq!(
+            labels[at - 1],
+            "Cherry pick this commit…",
+            "it ends the revision group"
+        );
+        assert_eq!(labels[at + 1], "-");
+        assert_eq!(labels[at + 2], "Compare");
+        let Some(Entry::Row(opener)) = menu.entries.get(at) else {
+            panic!("not a row");
+        };
+        assert_eq!(opener.id, "advanced");
+        assert_eq!(opener.lead, Lead::Icon("sliders-horizontal"));
+        assert_eq!(opener.shortcut.as_deref(), Some("▸"));
+        let children = &menu
+            .submenus
+            .iter()
+            .find(|(row, _)| row == "advanced")
+            .expect("an Advanced submenu")
+            .1;
+        let shown: Vec<(String, String)> = children
+            .iter()
+            .map(|e| match e {
+                Entry::Row(r) => (r.id.clone(), r.label.clone()),
+                _ => ("-".to_owned(), "-".to_owned()),
+            })
+            .collect();
+        assert_eq!(
+            shown,
+            [
+                ("fixup".to_owned(), "Create a fixup commit…".to_owned()),
+                ("squash".to_owned(), "Create a squash commit…".to_owned()),
+                ("amend".to_owned(), "Create an amend commit…".to_owned()),
+                ("-".to_owned(), "-".to_owned()),
+                (
+                    "rebase-onto".to_owned(),
+                    "Rebase current branch on this commit…".to_owned()
+                ),
+            ]
+        );
+        let pick = |id: &str| menu.picks.iter().find(|(i, _)| i == id).map(|(_, p)| p.clone());
+        assert_eq!(pick("fixup"), Some(Pick::CreateFixup("fixup")));
+        assert_eq!(pick("squash"), Some(Pick::CreateFixup("squash")));
+        assert_eq!(pick("amend"), Some(Pick::CreateFixup("amend")));
+        assert_eq!(pick("rebase-onto"), Some(Pick::RebaseOnto));
+        // Several commits: no Advanced row and no submenu for it.
+        let several = build(&Target {
+            single: false,
+            ..target()
+        });
+        assert!(several.submenus.iter().all(|(row, _)| row != "advanced"));
+        assert!(several
+            .entries
+            .iter()
+            .all(|e| !matches!(e, Entry::Row(r) if r.id == "advanced")));
     }
 
     /// `grid-context-menu.ts` `buildCompareEntries`: "Compare" (the diff icon) opens rows that depend on how many commits are selected:
