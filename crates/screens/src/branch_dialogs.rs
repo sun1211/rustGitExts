@@ -168,6 +168,8 @@ pub enum Request {
     Compare { first: String, second: String },
     /// The Compare to branch sheet for `commit`; Compare opens the Compare dialog for it and the branch.
     CompareToBranch { commit: String },
+    /// The Grep dialog over the files of `revision`.
+    Grep { revision: String },
 }
 
 /// The Create branch sheet's fields and what is going on.
@@ -287,6 +289,7 @@ pub struct BranchDialogs {
     go_to: Option<crate::go_to_commit_dialog::GoToState>,
     compare: Option<crate::compare_dialog::CompareState>,
     compare_branch: Option<crate::compare_branch_dialog::CompareBranchState>,
+    grep: Option<crate::grep_dialog::GrepState>,
     /// The commit the Go to commit sheet resolved; the window hands it to the grid.
     pub go_to_target: Option<String>,
 }
@@ -329,6 +332,9 @@ impl BranchDialogs {
             }
             Request::CompareToBranch { commit } => {
                 self.compare_branch = Some(crate::compare_branch_dialog::CompareBranchState::new(commit));
+            }
+            Request::Grep { revision } => {
+                self.grep = Some(crate::grep_dialog::GrepState::new(&revision));
             }
             Request::ResetChanges { paths } => {
                 self.reset_changes = Some(crate::reset_changes_dialog::ResetChangesState::new(paths));
@@ -387,6 +393,7 @@ impl BranchDialogs {
             || self.checkout_revision.is_some()
             || self.compare.is_some()
             || self.compare_branch.is_some()
+            || self.grep.is_some()
     }
 }
 
@@ -417,6 +424,7 @@ pub fn show(
         state.compare = Some(crate::compare_dialog::CompareState::new(commit, branch));
     }
     crate::compare_dialog::show(ctx, view, session, &mut state.compare, out);
+    crate::grep_dialog::show(ctx, view, session, &mut state.grep, out);
     crate::cherry_pick_dialog::show_pick(ctx, view, session, &mut state.cherry_pick, sheet, out);
     crate::cherry_pick_dialog::show_revert(ctx, view, session, &mut state.revert, sheet, out);
     crate::tag_dialog::show(ctx, view, session, &mut state.tag, sheet, out);

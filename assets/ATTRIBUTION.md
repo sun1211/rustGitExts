@@ -10,6 +10,7 @@
 | The Advanced filter dialog's title icon `FunnelPencil`, copied from `apps/desktop/src/renderer/assets/icons-mac/FunnelPencil.svg` with its stroke recoloured to `currentColor` | `assets/icons/funnel-pencil.svg` | the project's own | this repository |
 | The commit chooser's and the Navigate menu's icons: lucide `check-check` (`SelectRevision`), `locate` (`GotoCommit`) and `locate-fixed` (`GotoCurrentRevision`), the last two copied from `apps/desktop/src/renderer/assets/icons-mac/GotoCommit.svg` and `GotoCurrentRevision.svg`, all drawn with the kit's stroke width 1.75 | `assets/icons/{check-check,locate,locate-fixed}.svg` | ISC | https://lucide.dev |
 | The Blame dialog's title icon and the File tree header's Blame button: lucide `text-search` (`Blame`), copied from `apps/desktop/src/renderer/assets/icons-mac/Blame.svg` and drawn with the kit's stroke width 1.75 | `assets/icons/text-search.svg` | ISC | https://lucide.dev |
+| The Grep dialog's title icon: lucide `eye` (`Preview`), copied from `apps/desktop/src/renderer/assets/icons-mac/Preview.svg` and drawn with the kit's stroke width 1.75 | `assets/icons/eye.svg` | ISC | https://lucide.dev |
 
 The design tokens in `crates/ui-kit/src/theme/design_data.rs` are generated from `docs/design/design-system-artifact-snapshot.html`
 (`node tools/gen-design-tokens.mjs`).

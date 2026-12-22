@@ -1067,6 +1067,9 @@ fn show_menu(
                     navigate_target(&data.page.revisions, data.page.head_id.as_deref(), &pick, &commit);
             }
             Pick::GoToCommit => state.asks.push(LeftAsk::Dialog(Request::GoToCommit)),
+            Pick::Grep => state
+                .asks
+                .push(LeftAsk::Dialog(Request::Grep { revision: commit })),
             Pick::Copy(text) => ctx.copy_text(text),
             Pick::CopyFullMessage => {
                 // The whole message is copied now when it is known; else it is read first and copied when it has arrived.

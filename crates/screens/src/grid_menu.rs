@@ -10,8 +10,9 @@
 //!
 //! The uncommitted rows have their own small menu (`buildUncommittedMenu`): "Reset changes…" (the work-tree row only) and "Commit…".
 //!
-//! "Navigate" closes the menu: a row with the submenu's mark that opens "Go to parent commit", "Go to child commit", "Go to current
-//! revision" and "Go to commit…" (P7-03c).
+//! "Navigate" (P7-03c) opens "Go to parent commit", "Go to child commit", "Go to current revision" and "Go to commit…"; "View" (P7-04)
+//! closes the menu, straight after it with no rule, and opens "File history of the selected path…" (always disabled, as in the original)
+//! and "Find in this commit's files…", which opens the Grep dialog.
 //!
 //! "Advanced" (P7-03e, one commit) ends the revision group and opens "Create a fixup commit…", "Create a squash commit…", "Create an
 //! amend commit…" (each records `fixup! <subject>` and so on from the staged changes) and "Rebase current branch on this commit…".
@@ -93,6 +94,8 @@ pub enum Pick {
     CreateFixup(&'static str),
     /// The Rebase panel with the commit typed (`rebase-onto`).
     RebaseOnto,
+    /// The Grep dialog over the clicked commit's files ("Find in this commit's files…").
+    Grep,
     /// The Compare sheet for the two selected commits (`cmp-selected`).
     CompareSelected,
     /// The Compare to branch sheet (`cmp-branch`).
@@ -355,6 +358,26 @@ pub fn build(target: &Target) -> Menu {
         menu.picks.push((id.to_owned(), pick));
     }
     menu.submenus.push(("navigate".to_owned(), children));
+    // 5. "View" follows with no rule (the original puts "Select in left panel" and then "View" straight after "Navigate"): "File history of
+    //    the selected path…" is always disabled (`disabled: true`, its dialog is opened from a file, not from here), and "Find in this
+    //    commit's files…" opens the Grep dialog.
+    menu.entries.push(submenu_row("view", "View"));
+    let mut view = vec![Entry::Row(Row {
+        id: "view-history".to_owned(),
+        test_id: "grid-menu-view-history".to_owned(),
+        label: "File history of the selected path…".to_owned(),
+        lead: Lead::Check(false),
+        shortcut: None,
+        enabled: false,
+        tooltip: None,
+    })];
+    view.push(row(
+        "view-grep",
+        "Find in this commit's files…",
+        Lead::Check(false),
+    ));
+    menu.picks.push(("view-grep".to_owned(), Pick::Grep));
+    menu.submenus.push(("view".to_owned(), view));
     menu
 }
 
@@ -596,6 +619,7 @@ mod tests {
                 "Compare",
                 "-",
                 "Navigate",
+                "View",
             ]
         );
     }
@@ -630,6 +654,7 @@ mod tests {
                 "Compare",
                 "-",
                 "Navigate",
+                "View",
             ]
         );
     }
@@ -702,6 +727,7 @@ mod tests {
                 "Compare",
                 "-",
                 "Navigate",
+                "View",
             ]
         );
     }
@@ -861,14 +887,15 @@ mod tests {
         unique.sort();
         unique.dedup();
         assert_eq!(unique.len(), ids.len(), "{ids:?}");
-        // Every row that acts has a pick, and every pick a row: a row that opens a submenu acts through its children.
+        // Every row that acts has a pick, and every pick a row: a row that opens a submenu acts through its children, and a disabled row
+        // (the View submenu's "File history of the selected path…") does not act.
         let opens: Vec<&String> = menu.submenus.iter().map(|(row, _)| row).collect();
         let rows: Vec<String> = menu
             .entries
             .iter()
             .chain(menu.submenus.iter().flat_map(|(_, children)| children.iter()))
             .filter_map(|e| match e {
-                Entry::Row(r) if !opens.contains(&&r.id) => Some(r.id.clone()),
+                Entry::Row(r) if r.enabled && !opens.contains(&&r.id) => Some(r.id.clone()),
                 _ => None,
             })
             .collect();
@@ -1011,6 +1038,57 @@ mod tests {
         assert_eq!(pick(&several, "cmp-selected"), Some(Pick::CompareSelected));
         for kind in [Uncommitted::WorkTree, Uncommitted::Index] {
             assert!(build_uncommitted(kind).submenus.is_empty());
+        }
+    }
+
+    /// `grid-context-menu.ts` "view": a row with no icon that opens "File history of the selected path…" (`disabled: true`, no action) and
+    /// "Find in this commit's files…" (the Grep dialog); nothing hides it, so it is there for one commit and for several, and it is the
+    /// last row, straight after "Navigate" with no rule between them.
+    #[test]
+    fn view_opens_a_disabled_file_history_row_and_the_grep_dialog() {
+        for single in [true, false] {
+            let menu = build(&Target { single, ..target() });
+            let labels: Vec<&str> = menu
+                .entries
+                .iter()
+                .rev()
+                .take(2)
+                .filter_map(|e| match e {
+                    Entry::Row(r) => Some(r.label.as_str()),
+                    _ => None,
+                })
+                .collect();
+            assert_eq!(
+                labels,
+                ["View", "Navigate"],
+                "View follows Navigate directly (single: {single})"
+            );
+            let (_, children) = menu
+                .submenus
+                .iter()
+                .find(|(row, _)| row == "view")
+                .expect("its rows");
+            let rows: Vec<(&str, &str, bool)> = children
+                .iter()
+                .filter_map(|e| match e {
+                    Entry::Row(r) => Some((r.id.as_str(), r.label.as_str(), r.enabled)),
+                    _ => None,
+                })
+                .collect();
+            assert_eq!(
+                rows,
+                [
+                    ("view-history", "File history of the selected path…", false),
+                    ("view-grep", "Find in this commit's files…", true),
+                ]
+            );
+            let picks: Vec<&Pick> = menu
+                .picks
+                .iter()
+                .filter(|(id, _)| id.starts_with("view-"))
+                .map(|(_, pick)| pick)
+                .collect();
+            assert_eq!(picks, [&Pick::Grep], "only the Grep row does something");
         }
     }
 
