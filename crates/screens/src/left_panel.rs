@@ -193,6 +193,8 @@ pub enum LeftAsk {
     DropStash(String),
     /// The tab's close button: the window asks `Close "<name>"?` first (it owns the question) and then closes the repository.
     CloseRepository(String),
+    /// Open the Commit dialog (the uncommitted rows' menu).
+    Commit,
 }
 
 /// Roots and folders open and close; they are not selected (`selectable: false` in the original). Empty-section rows are not

@@ -243,7 +243,16 @@ pub fn show(ctx: &Context, state: &mut ConfirmState, keys: Keys, out: &mut Vec<I
         danger_ok: asked.danger,
         above_dialogs: true,
     };
-    let outcome = show_sheet(ctx, &spec, |ui| draw_body(ui, &asked));
+    let outcome = show_sheet(ctx, &spec, |ui| {
+        draw_question(
+            ui,
+            BODY_WIDTH,
+            &asked.question,
+            &asked.message,
+            asked.danger,
+            ("confirm-question", "confirm-message"),
+        )
+    });
     // The keys were taken before the dialog below was drawn; the sheet's own read of them finds none.
     let keys = Keys {
         escape: keys.escape || outcome.escape,
@@ -286,13 +295,22 @@ pub(crate) fn lay_out(
     ui.painter().layout_job(job)
 }
 
-/// The badge beside the question and the message.
-fn draw_body(ui: &mut Ui, asked: &Confirmation) {
+/// The badge beside the question and the message (`ConfirmSheetBody`), `body_width` wide; the two texts are nodes with the ids given.
+pub(crate) fn draw_question(
+    ui: &mut Ui,
+    body_width: f32,
+    question: &str,
+    message: &str,
+    danger: bool,
+    ids: (&str, &str),
+) {
     let d = Design::of(ui.ctx().style().visuals.dark_mode);
-    let text_width = BODY_WIDTH - BADGE - GAP;
+    let text_width = body_width - BADGE - GAP;
+    let question_text = question;
+    let message_text = message;
     let question = lay_out(
         ui,
-        &asked.question,
+        question_text,
         FontId::new(QUESTION_FONT, weight_family(600)),
         d.label,
         -0.1,
@@ -301,7 +319,7 @@ fn draw_body(ui: &mut Ui, asked: &Confirmation) {
     );
     let message = lay_out(
         ui,
-        &asked.message,
+        message_text,
         FontId::new(MESSAGE_FONT, weight_family(400)),
         d.label_2,
         0.0,
@@ -309,9 +327,9 @@ fn draw_body(ui: &mut Ui, asked: &Confirmation) {
         text_width,
     );
     let height = body_height(question.size().y, message.size().y);
-    let (area, _) = ui.allocate_exact_size(Vec2::new(BODY_WIDTH, height), Sense::hover());
+    let (area, _) = ui.allocate_exact_size(Vec2::new(body_width, height), Sense::hover());
     // 1. The badge: a tinted rounded square with the icon centred in it.
-    let (icon, red) = badge(asked.danger);
+    let (icon, red) = badge(danger);
     let (tint, ink) = if red {
         (d.danger_tint, d.danger)
     } else {
@@ -331,12 +349,12 @@ fn draw_body(ui: &mut Ui, asked: &Confirmation) {
     ui.painter().galley(question_rect.min, question, d.label);
     ui.painter().galley(message_rect.min, message, d.label_2);
     // 3. Nodes for the tests and the accessibility tree.
-    let node = ui.interact(question_rect, ui.id().with("confirm-question"), Sense::hover());
-    tag(ui.ctx(), &node, Some("confirm-question"));
-    name(ui.ctx(), &node, &asked.question);
-    let node = ui.interact(message_rect, ui.id().with("confirm-message"), Sense::hover());
-    tag(ui.ctx(), &node, Some("confirm-message"));
-    name(ui.ctx(), &node, &asked.message);
+    let node = ui.interact(question_rect, ui.id().with(ids.0), Sense::hover());
+    tag(ui.ctx(), &node, Some(ids.0));
+    name(ui.ctx(), &node, question_text);
+    let node = ui.interact(message_rect, ui.id().with(ids.1), Sense::hover());
+    tag(ui.ctx(), &node, Some(ids.1));
+    name(ui.ctx(), &node, message_text);
 }
 
 #[cfg(test)]

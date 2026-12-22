@@ -795,6 +795,16 @@ fn menu_target(data: &GridData<'_>, state: &GridState) -> Option<(crate::grid_me
     ))
 }
 
+/// Which uncommitted row the menu is for: the first selected one, top first, when no commit is selected (`commits.length === 0`).
+fn uncommitted_target(data: &GridData<'_>, state: &GridState) -> Option<crate::grid_menu::Uncommitted> {
+    use crate::grid_menu::Uncommitted;
+    data.slots.iter().find_map(|slot| match slot {
+        RowSlot::Worktree(_) if state.selected.contains(WORK_TREE_ROW_ID) => Some(Uncommitted::WorkTree),
+        RowSlot::Index(_) if state.selected.contains(INDEX_ROW_ID) => Some(Uncommitted::Index),
+        _ => None,
+    })
+}
+
 /// The open right-click menu, above everything: a row acts and closes it; Escape or a press elsewhere closes it too.
 fn show_menu(
     ctx: &egui::Context,
@@ -809,12 +819,18 @@ fn show_menu(
     let Some(anchor) = state.menu else {
         return;
     };
-    // A selection with no commit (the uncommitted rows) has no menu yet.
-    let Some((target, commit)) = menu_target(data, state) else {
-        state.menu = None;
-        return;
+    // The menu of the commits selected; a selection with no commit has the small menu of the uncommitted row (`buildUncommittedMenu`),
+    // and nothing else selected has none.
+    let (menu, commit) = match menu_target(data, state) {
+        Some((target, commit)) => (crate::grid_menu::build(&target), commit),
+        None => match uncommitted_target(data, state) {
+            Some(row) => (crate::grid_menu::build_uncommitted(row), String::new()),
+            None => {
+                state.menu = None;
+                return;
+            }
+        },
     };
-    let menu = crate::grid_menu::build(&target);
     if menu.entries.is_empty() {
         state.menu = None;
         return;
@@ -862,6 +878,10 @@ fn show_menu(
                 .asks
                 .push(LeftAsk::Dialog(Request::CreateTag { revision: commit })),
             Pick::DeleteTag(tag) => state.asks.push(LeftAsk::Dialog(Request::DeleteTag { tag })),
+            Pick::ResetChanges => state
+                .asks
+                .push(LeftAsk::Dialog(Request::ResetChanges { paths: None })),
+            Pick::Commit => state.asks.push(LeftAsk::Commit),
             Pick::ResetCurrent => state
                 .asks
                 .push(LeftAsk::Dialog(Request::ResetCurrent { revision: commit })),

@@ -152,6 +152,8 @@ pub enum Request {
     ResetCurrent { revision: String },
     /// The Reset another branch sheet with the branch to reset still to be chosen; it will point at `revision`.
     ResetAnother { revision: String },
+    /// The Reset changes sheet for these files (`None`: every change in the working tree).
+    ResetChanges { paths: Option<Vec<String>> },
 }
 
 /// The Create branch sheet's fields and what is going on.
@@ -246,6 +248,7 @@ pub struct BranchDialogs {
     rebase: Option<crate::rebase_dialog::RebaseState>,
     reset_current: Option<crate::reset_dialogs::ResetBranchState>,
     reset_another: Option<crate::reset_dialogs::ResetAnotherState>,
+    reset_changes: Option<crate::reset_changes_dialog::ResetChangesState>,
 }
 
 impl BranchDialogs {
@@ -272,6 +275,9 @@ impl BranchDialogs {
             }
             Request::ResetAnother { revision } => {
                 self.reset_another = Some(crate::reset_dialogs::ResetAnotherState::new(revision));
+            }
+            Request::ResetChanges { paths } => {
+                self.reset_changes = Some(crate::reset_changes_dialog::ResetChangesState::new(paths));
             }
             Request::CreateTag { revision } => {
                 self.tag = Some(crate::tag_dialog::TagState::new(revision));
@@ -322,6 +328,7 @@ impl BranchDialogs {
             || self.rebase.is_some()
             || self.reset_current.is_some()
             || self.reset_another.is_some()
+            || self.reset_changes.is_some()
     }
 }
 
@@ -340,6 +347,7 @@ pub fn show(
     crate::rebase_dialog::show(ctx, view, session, &mut state.rebase, sheet, out);
     crate::reset_dialogs::show_current(ctx, view, session, &mut state.reset_current, out);
     crate::reset_dialogs::show_another(ctx, view, session, &mut state.reset_another, out);
+    crate::reset_changes_dialog::show(ctx, view, session, &mut state.reset_changes, out);
     crate::cherry_pick_dialog::show_pick(ctx, view, session, &mut state.cherry_pick, sheet, out);
     crate::cherry_pick_dialog::show_revert(ctx, view, session, &mut state.revert, sheet, out);
     crate::tag_dialog::show(ctx, view, session, &mut state.tag, sheet, out);

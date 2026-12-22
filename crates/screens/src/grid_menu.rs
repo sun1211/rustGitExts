@@ -8,8 +8,10 @@
 //! "Reset current branch to here…" follows "Merge into current branch…" (the same rule) and "Reset another branch to here…" follows "Create new
 //! branch here…".
 //!
+//! The uncommitted rows have their own small menu (`buildUncommittedMenu`): "Reset changes…" (the work-tree row only) and "Commit…".
+//!
 //! Left out because what they open is not built yet (`parity/STATUS.md`): the bisect rows, "Copy to clipboard" (its submenu),
-//! "Checkout this commit…", "Archive…", "Advanced", "Compare", "Navigate", "Select in left panel", "View", and the menu of the uncommitted rows.
+//! "Checkout this commit…", "Archive…", "Advanced", "Compare", "Navigate", "Select in left panel" and "View".
 
 use gx_ui_kit::widgets::popover_menu::{Entry, Lead, Row};
 
@@ -47,6 +49,10 @@ pub enum Pick {
     ResetCurrent,
     /// The Reset another branch sheet for the clicked commit.
     ResetAnother,
+    /// The Reset changes sheet for every change in the working tree (the uncommitted row's menu).
+    ResetChanges,
+    /// The Commit dialog (the uncommitted rows' menu).
+    Commit,
     /// The Revert commit sheet for the clicked commit.
     Revert,
     /// The Cherry pick sheet with the clicked commit typed.
@@ -211,6 +217,35 @@ pub fn build(target: &Target) -> Menu {
             menu.entries.push(entry);
         }
     }
+    menu
+}
+
+/// Which of the two uncommitted rows was clicked.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Uncommitted {
+    /// "Uncommitted changes" (`WORK_TREE_ROW_ID`).
+    WorkTree,
+    /// "Staged" (`INDEX_ROW_ID`).
+    Index,
+}
+
+/// The menu of an uncommitted row (`buildUncommittedMenu`): "Reset changes…" only on the work-tree row, "Commit…" on both.
+pub fn build_uncommitted(row_kind: Uncommitted) -> Menu {
+    let mut menu = Menu::default();
+    let mut add = |id: &str, label: &str, lead: Lead, pick: Pick| {
+        menu.entries.push(row(id, label, lead));
+        menu.picks.push((id.to_owned(), pick));
+    };
+    if row_kind == Uncommitted::WorkTree {
+        add(
+            "reset-changes",
+            "Reset changes…",
+            Lead::Icon("rotate-ccw"),
+            Pick::ResetChanges,
+        );
+    }
+    // `RepoStateStaged` is the design's check mark.
+    add("commit", "Commit…", Lead::Icon("check"), Pick::Commit);
     menu
 }
 
@@ -409,6 +444,23 @@ mod tests {
             "nothing to reset on a detached HEAD"
         );
         assert_eq!(pick(&detached, "reset-another"), Some(Pick::ResetAnother));
+    }
+
+    /// Spec (`buildUncommittedMenu`): the "Uncommitted changes" row offers "Reset changes…" and "Commit…"; the "Staged" row only "Commit…".
+    #[test]
+    fn the_uncommitted_rows_have_their_own_small_menus() {
+        let work = build_uncommitted(Uncommitted::WorkTree);
+        assert_eq!(labels(&work), ["Reset changes…", "Commit…"]);
+        assert_eq!(
+            work.picks,
+            [
+                ("reset-changes".to_owned(), Pick::ResetChanges),
+                ("commit".to_owned(), Pick::Commit)
+            ]
+        );
+        let index = build_uncommitted(Uncommitted::Index);
+        assert_eq!(labels(&index), ["Commit…"]);
+        assert_eq!(index.picks, [("commit".to_owned(), Pick::Commit)]);
     }
 
     #[test]

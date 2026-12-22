@@ -1,9 +1,13 @@
-//! E2E suite `reset_clean` (card P7-02): Reset current branch, Reset another branch (and, in later steps of the card, Reset changes and
+//! E2E suite `reset_clean` (card P7-02): Reset current branch, Reset another branch, Reset changes (and, in a later step of the card,
 //! Cleanup), driven through the real window and proven with real git in a real repository.
 //!
 //! Ported from the original `revision-dialogs.test.ts` ("Reset another branch"), `branches-tags.test.ts` ("resets the current branch to a commit
 //! with a chosen mode (soft keeps the index)"), `left-panel.test.ts` ("… Reset current branch to here… open their dialogs with the branch
 //! chosen") and `user-flows.test.ts` case 10. Adaptations, each because of how the Rust window differs from the browser one:
+//! - the original opens Reset changes from the Commands menu (`chooseMenu(page, "commands", "Reset changes")`) and from the file lists' menu;
+//!   neither has a host here (the native macOS menu is the owner's decision, the lower pane's file menu is not built), so the dialog is
+//!   opened from the right-click menu of the "Uncommitted changes" row, which the original has too (`buildUncommittedMenu`), and covers
+//!   every change in the working tree (the paths variant is proven by unit tests only);
 //! - what the browser tests read from the DOM (a select's options) is read from the named nodes here; the state of a radio is proven by what
 //!   git did (a mixed reset leaves the file untracked, a soft one leaves it staged, a hard one removes it);
 //! - the original's case 10 opens the Reflog dialog (P7-04) and presses a confirmation that its dialog does not ask for (the test accepts
@@ -341,4 +345,165 @@ fn rc_08_git_refusing_shows_its_words_and_keeps_the_sheet() {
         held,
         "the branch did not move"
     );
+}
+
+/// Opens the Reset changes sheet from the menu of the "Uncommitted changes" row and waits until it has read the working tree (the box and
+/// Reset are drawn for what it found).
+fn open_reset_changes(app: &mut App) {
+    app.wait_for_id("row-worktree").unwrap();
+    app.right_click_id("row-worktree").unwrap();
+    app.wait_for_id("grid-menu").unwrap();
+    app.click_id("grid-menu-reset-changes").unwrap();
+    app.wait_for("the sheet drawn", |n| !absent(n, "reset-changes-dialog"))
+        .unwrap();
+    app.wait_for("the read of the working tree answered", |n| {
+        absent(n, "reset-changes-loading") && enabled(n, "dialog-ok")
+    })
+    .unwrap();
+}
+
+/// A repository with `a.txt` and `b.txt` committed.
+fn two_files() -> TempRepo {
+    let repo = TempRepo::new().unwrap();
+    repo.commit_file("a.txt", "a\n", "Add a").unwrap();
+    repo.commit_file("b.txt", "b\n", "Add b").unwrap();
+    repo
+}
+
+/// `branches-tags.test.ts` "discards changes only after the reset dialog is confirmed, optionally deleting new files": with a modified
+/// file and a new one the box is the person's; Cancel changes nothing; ticking it and pressing Reset leaves the working tree clean. A
+/// change that is staged goes too (the reset is `git reset --hard`, not a checkout of the files).
+#[test]
+fn rc_09_reset_changes_discards_everything_after_the_question_and_the_box_deletes_new_files() {
+    let repo = two_files();
+    repo.write("a.txt", "changed\n").unwrap();
+    repo.write("b.txt", "staged\n").unwrap();
+    git(&repo, &["add", "b.txt"]);
+    repo.write("brand-new.txt", "new\n").unwrap();
+    let mut app = launch("rc09", &repo);
+    open_reset_changes(&mut app);
+    // 1. Both kinds of file exist, so the box is the person's choice.
+    assert!(enabled(&app.inspect().unwrap().0, "reset-delete-new"));
+    // 2. Cancel changes nothing.
+    app.click_id("dialog-cancel").unwrap();
+    app.wait_for("the sheet closed", |n| absent(n, "reset-changes-dialog"))
+        .unwrap();
+    // (The helper trims the output, which drops the leading space of the first line's ` M`.)
+    assert_eq!(
+        git(&repo, &["status", "--porcelain"]),
+        "M a.txt\nM  b.txt\n?? brand-new.txt"
+    );
+    // 3. Ticking the box and pressing Reset throws every change away, the staged one and the new file too.
+    open_reset_changes(&mut app);
+    app.click_id("reset-delete-new").unwrap();
+    app.click_id("dialog-ok").unwrap();
+    app.wait_for("the sheet closed", |n| absent(n, "reset-changes-dialog"))
+        .unwrap();
+    wait_for_git(&repo, &["status", "--porcelain"], str::is_empty);
+    assert_eq!(std::fs::read_to_string(repo.path().join("a.txt")).unwrap(), "a\n");
+    assert_eq!(std::fs::read_to_string(repo.path().join("b.txt")).unwrap(), "b\n");
+    assert!(!repo.path().join("brand-new.txt").exists());
+}
+
+/// The box starts off: with a modified file and a new one, Reset restores the file and leaves the new one where it is.
+#[test]
+fn rc_10_the_box_starts_off_so_new_files_stay() {
+    let repo = two_files();
+    repo.write("a.txt", "changed\n").unwrap();
+    repo.write("brand-new.txt", "new\n").unwrap();
+    let mut app = launch("rc10", &repo);
+    open_reset_changes(&mut app);
+    app.click_id("dialog-ok").unwrap();
+    app.wait_for("the sheet closed", |n| absent(n, "reset-changes-dialog"))
+        .unwrap();
+    wait_for_git(&repo, &["status", "--porcelain"], |out| out == "?? brand-new.txt");
+    assert_eq!(std::fs::read_to_string(repo.path().join("a.txt")).unwrap(), "a\n");
+    assert!(repo.path().join("brand-new.txt").exists());
+}
+
+/// Only new files: nothing else can be reset, so the box is on and cannot be turned off, and Reset deletes them (a new directory with its
+/// file too).
+#[test]
+fn rc_11_with_only_new_files_deleting_them_is_not_a_choice() {
+    let repo = two_files();
+    repo.write("brand-new.txt", "new\n").unwrap();
+    repo.write("new-dir/inner.txt", "inner\n").unwrap();
+    let mut app = launch("rc11", &repo);
+    open_reset_changes(&mut app);
+    assert!(
+        !enabled(&app.inspect().unwrap().0, "reset-delete-new"),
+        "the box is fixed"
+    );
+    // A press on a fixed box changes nothing: the files still go.
+    let _ = app.click_id("reset-delete-new");
+    app.click_id("dialog-ok").unwrap();
+    app.wait_for("the sheet closed", |n| absent(n, "reset-changes-dialog"))
+        .unwrap();
+    wait_for_git(&repo, &["status", "--porcelain"], str::is_empty);
+    assert!(!repo.path().join("brand-new.txt").exists());
+    assert!(!repo.path().join("new-dir").exists(), "the directory went too");
+}
+
+/// Only tracked files: the box is off and fixed, and Reset restores them.
+#[test]
+fn rc_12_with_only_tracked_files_the_box_is_fixed_off() {
+    let repo = two_files();
+    repo.write("a.txt", "changed\n").unwrap();
+    let mut app = launch("rc12", &repo);
+    open_reset_changes(&mut app);
+    assert!(!enabled(&app.inspect().unwrap().0, "reset-delete-new"));
+    app.click_id("dialog-ok").unwrap();
+    app.wait_for("the sheet closed", |n| absent(n, "reset-changes-dialog"))
+        .unwrap();
+    wait_for_git(&repo, &["status", "--porcelain"], str::is_empty);
+    assert_eq!(std::fs::read_to_string(repo.path().join("a.txt")).unwrap(), "a\n");
+}
+
+/// The sheet is the confirmation and Cancel is the focused button: Enter and Escape close it without resetting anything.
+#[test]
+fn rc_13_enter_and_escape_cancel() {
+    let repo = two_files();
+    repo.write("a.txt", "changed\n").unwrap();
+    let mut app = launch("rc13", &repo);
+    open_reset_changes(&mut app);
+    app.key("Enter", false, false, false).unwrap();
+    app.wait_for("Enter closed the sheet", |n| absent(n, "reset-changes-dialog"))
+        .unwrap();
+    open_reset_changes(&mut app);
+    app.key("Escape", false, false, false).unwrap();
+    app.wait_for("Escape closed the sheet", |n| absent(n, "reset-changes-dialog"))
+        .unwrap();
+    // (Trimmed: ` M a.txt` is a change in the working tree only, still there.)
+    assert_eq!(git(&repo, &["status", "--porcelain"]), "M a.txt");
+    assert_eq!(
+        std::fs::read_to_string(repo.path().join("a.txt")).unwrap(),
+        "changed\n"
+    );
+}
+
+/// `buildUncommittedMenu`: the "Uncommitted changes" row offers "Reset changes…" and "Commit…", the "Staged" row only "Commit…"; "Commit…"
+/// opens the Commit dialog.
+#[test]
+fn rc_14_the_uncommitted_rows_menus() {
+    let repo = two_files();
+    repo.write("a.txt", "changed\n").unwrap();
+    repo.write("b.txt", "staged\n").unwrap();
+    git(&repo, &["add", "b.txt"]);
+    let mut app = launch("rc14", &repo);
+    app.wait_for_id("row-worktree").unwrap();
+    app.right_click_id("row-worktree").unwrap();
+    app.wait_for_id("grid-menu").unwrap();
+    assert_eq!(
+        app.labels_of_all("grid-menu-reset-changes").unwrap(),
+        ["Reset changes…"]
+    );
+    assert!(!absent(&app.inspect().unwrap().0, "grid-menu-commit"));
+    app.key("Escape", false, false, false).unwrap();
+    app.wait_for("closed", |n| absent(n, "grid-menu")).unwrap();
+    app.wait_for_id("row-index").unwrap();
+    app.right_click_id("row-index").unwrap();
+    app.wait_for_id("grid-menu").unwrap();
+    assert!(absent(&app.inspect().unwrap().0, "grid-menu-reset-changes"));
+    app.click_id("grid-menu-commit").unwrap();
+    app.wait_for_id("commit-dialog").unwrap();
 }

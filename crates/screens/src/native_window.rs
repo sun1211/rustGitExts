@@ -70,6 +70,12 @@ fn take_left_asks(state: &mut BrowseState, view: &ReadView<'_>, session: Session
             crate::left_panel::LeftAsk::Push => {
                 crate::push_dialog::open(&mut state.toolbar.push, view, session)
             }
+            // The same as the toolbar's Commit button: the dialog opens and the author the strip shows is asked of core.
+            crate::left_panel::LeftAsk::Commit => crate::commit_dialog::open(
+                &mut state.toolbar.commit_dialog,
+                gx_feature_workspace::current_path(view).as_deref(),
+                out,
+            ),
             crate::left_panel::LeftAsk::DropStash(name) => {
                 // `stashDrop`: asks unless the setting is off, then drops (core refuses a drop that was not confirmed).
                 let (question, message) = crate::stash_dialog::drop_question(&name);

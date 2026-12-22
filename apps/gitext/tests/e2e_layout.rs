@@ -8064,7 +8064,7 @@ fn open_grid_menu(app: &mut App, subject: &str) {
 /// ones, Push, Merge into current branch and Reset current branch to here (one commit, a branch checked out), Create new branch here and
 /// Reset another branch to here (one commit), Rename / Delete of the local branches
 /// (no Delete, no Checkout for the current one), Create new tag here, then (P7-01a) Revert this commit and Cherry pick this commit; a
-/// commit with no ref offers the merge of the commit itself and the two "create" rows; the uncommitted rows open no menu; Escape and a press elsewhere
+/// commit with no ref offers the merge of the commit itself and the two "create" rows; the uncommitted row opens a small menu of its own (Reset changes…, Commit…); Escape and a press elsewhere
 /// close it. Each row does what its name says: Checkout switches branch (git agrees), the others open their sheets with the branch or
 /// the commit's full id already in them.
 #[test]
@@ -8193,10 +8193,12 @@ fn p5_05_01_the_grid_menu_offers_what_git_has_on_the_clicked_commit() {
     app.wait_for_id("push-dialog").unwrap();
     app.click_id("dialog-cancel").unwrap();
     app.wait_for("closed", |n| absent(n, "push-dialog")).unwrap();
-    // 8. The uncommitted rows have no commit to act on: no menu.
+    // 8. The uncommitted row has its own small menu (`buildUncommittedMenu`): Reset changes… and Commit….
     app.right_click_id("row-worktree").unwrap();
-    app.wait_idle().unwrap();
-    assert!(absent(&app.inspect().unwrap().0, "grid-menu"));
+    app.wait_for_id("grid-menu").unwrap();
+    assert_eq!(grid_menu_rows(&mut app), ["Reset changes…", "Commit…"]);
+    app.key("Escape", false, false, false).unwrap();
+    app.wait_for("closed", |n| absent(n, "grid-menu")).unwrap();
     // 9. "Checkout branch feature/login" switches to it: git reports the new HEAD.
     assert_eq!(repo.git(&["rev-parse", "--abbrev-ref", "HEAD"]).unwrap(), "main");
     open_grid_menu(&mut app, "Fix login redirect");

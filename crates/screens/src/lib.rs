@@ -60,6 +60,7 @@ pub mod refresh;
 pub mod remotes_dialog;
 pub mod rename_dialog;
 pub mod repo_banner;
+pub mod reset_changes_dialog;
 pub mod reset_dialogs;
 pub mod revision_grid;
 pub mod settings_dialog;
