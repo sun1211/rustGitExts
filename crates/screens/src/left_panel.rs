@@ -368,6 +368,7 @@ fn apply_pick(
         )),
         Pick::StashManage => state.asks.push(LeftAsk::Dialog(Request::Stash)),
         Pick::Merge(branch) => state.asks.push(LeftAsk::Dialog(Request::Merge { branch })),
+        Pick::Rebase(onto) => state.asks.push(LeftAsk::Dialog(Request::Rebase { onto })),
         Pick::FetchCheckout(branch) => state.asks.push(LeftAsk::Dialog(Request::Checkout(
             crate::checkout_dialog::Opening {
                 branch,

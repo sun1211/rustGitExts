@@ -271,13 +271,13 @@ impl MergeState {
 }
 
 /// What the repository tells the sheet.
-struct Facts {
-    local: Vec<String>,
-    remote: Vec<String>,
-    current: String,
+pub(crate) struct Facts {
+    pub(crate) local: Vec<String>,
+    pub(crate) remote: Vec<String>,
+    pub(crate) current: String,
 }
 
-fn facts(view: &ReadView<'_>, session: SessionId) -> Facts {
+pub(crate) fn facts(view: &ReadView<'_>, session: SessionId) -> Facts {
     let refs = view.session::<RefsState>(session);
     let names = |list: Vec<&gx_git_model::GitRef>| {
         let mut names: Vec<String> = list.iter().map(|r| r.name.clone()).collect();

@@ -24,7 +24,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use gx_contracts::{Origin, RepoSessionInfo};
-use gx_git_commands::commands::read::{rev_list_ids, rev_parse};
+use gx_git_commands::commands::read::{rev_list_ids, rev_parse, LogOptions};
 use gx_git_engine::{ExecuteOptions, GitModule};
 use gx_git_model::GitRevision;
 use gx_graph::GraphRow;
@@ -69,6 +69,8 @@ impl Feature for RevisionsFeature {
         installer.command::<Located>()?;
         installer.command::<Resolve>()?;
         installer.command::<Resolved>()?;
+        installer.command::<Range>()?;
+        installer.command::<Ranged>()?;
         installer.command::<MergeBase>()?;
         installer.command::<MergeBaseDone>()?;
         // A history change (a commit, checkout or fetch) invalidates what was read; a working-tree save or a config
@@ -161,6 +163,27 @@ pub struct ResolveAnswer {
     pub summary: Option<CommitSummary>,
 }
 
+/// One commit a rebase would re-apply.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RangeEntry {
+    pub object_id: String,
+    pub subject: String,
+    /// Its whole message (what a `reword` starts from).
+    pub message: String,
+}
+
+/// The answer of the last `revisions.range`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RangeAnswer {
+    /// The commit the range was read from.
+    pub onto: String,
+    /// What HEAD has and `onto` has not, oldest first.
+    pub entries: Vec<RangeEntry>,
+    /// Why git could not list them.
+    pub error: Option<String>,
+}
+
 /// The answer of the last `revisions.mergeBase`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MergeBaseAnswer {
@@ -187,6 +210,7 @@ pub struct RevisionsState {
     graph_scheduled: bool,
     located: Option<LocateAnswer>,
     resolved: Option<ResolveAnswer>,
+    ranged: Option<RangeAnswer>,
     merge_base: Option<MergeBaseAnswer>,
 }
 
@@ -212,6 +236,10 @@ impl RevisionsState {
     /// The newest resolve answer.
     pub fn resolved(&self) -> Option<&ResolveAnswer> {
         self.resolved.as_ref()
+    }
+    /// The newest range answer.
+    pub fn ranged(&self) -> Option<&RangeAnswer> {
+        self.ranged.as_ref()
     }
     /// The newest merge-base answer.
     pub fn merge_base(&self) -> Option<&MergeBaseAnswer> {
@@ -720,6 +748,104 @@ impl Command for Resolved {
             summary: p.summary,
         });
         ctx.emit("Revisions.Resolved", Some(id), Value::Null);
+        Ok(())
+    }
+}
+
+/// How many commits a rebase lists at most (`maxCount: 500` of the original's Rebase dialog).
+const RANGE_LIMIT: u64 = 500;
+
+/// What `revisions.range` takes.
+#[derive(Debug, Deserialize)]
+struct RangeParams {
+    onto: String,
+}
+
+/// `revisions.range`: the commits a rebase onto `onto` would re-apply (everything HEAD has and `onto` has not), oldest first, with
+/// their whole messages. A read of its own: the page the history grid shows is not touched (the original's `getRevisions` has no state).
+struct Range;
+
+impl Command for Range {
+    const ID: &'static str = "revisions.range";
+    type Params = RangeParams;
+    type Output = ();
+    fn metadata() -> CommandMeta {
+        scoped("revisions.range")
+    }
+    fn run(ctx: &mut Ctx<'_>, p: RangeParams) -> Result<(), CommandError> {
+        let id = session(ctx)?;
+        // 1. Only a commit id goes into the range: anything else could be read by git as an option or name more than one revision.
+        let is_id = (4..=64).contains(&p.onto.len()) && p.onto.bytes().all(|b| b.is_ascii_hexdigit());
+        if !is_id {
+            return Err(CommandError::InvalidParams("onto must be a commit id".into()));
+        }
+        let cwd = working_dir(ctx, id)?;
+        // 2. The answer of an earlier request goes away now, not when the new one arrives: a reader that asks again must never find the old
+        //    answer (for the same commit or another) and take it for the new one.
+        ctx.session_mut::<RevisionsState>(id)?.ranged = None;
+        ctx.spawn(JobSpec {
+            pool: Pool::Io,
+            key: Some(JobKey::new(format!("revisions/range/{}", id.0))),
+            name: "revisions-range",
+            run: Box::new(move |env| {
+                let module = GitModule::new(Arc::clone(env.git), cwd);
+                let options = LogOptions {
+                    extra_args: vec![format!("{}..HEAD", p.onto)],
+                    max_count: Some(RANGE_LIMIT),
+                    ..LogOptions::default()
+                };
+                // 3. Newest first from git; the rebase replays oldest first. A commit without a loaded body has a one-line message.
+                let result = module.get_revisions(&options).map(|revisions| {
+                    revisions
+                        .into_iter()
+                        .rev()
+                        .map(|r| RangeEntry {
+                            object_id: r.object_id.as_str().to_owned(),
+                            message: r.body.clone().unwrap_or_else(|| r.subject.clone()),
+                            subject: r.subject,
+                        })
+                        .collect::<Vec<_>>()
+                });
+                let (entries, error) = match result {
+                    Ok(entries) => (entries, None),
+                    Err(e) => (Vec::new(), Some(e.to_string())),
+                };
+                CommandRequest::new(Ranged::ID, Origin::Job)
+                    .with_params(json!({ "onto": p.onto, "entries": entries, "error": error }))
+                    .on_repo(id)
+            }),
+        });
+        Ok(())
+    }
+}
+
+/// What the range job reports.
+#[derive(Debug, Deserialize)]
+struct RangedParams {
+    onto: String,
+    entries: Vec<RangeEntry>,
+    #[serde(default)]
+    error: Option<String>,
+}
+
+/// `revisions.ranged`: the range job's answer.
+struct Ranged;
+
+impl Command for Ranged {
+    const ID: &'static str = "revisions.ranged";
+    type Params = RangedParams;
+    type Output = ();
+    fn metadata() -> CommandMeta {
+        job_only("revisions.ranged")
+    }
+    fn run(ctx: &mut Ctx<'_>, p: RangedParams) -> Result<(), CommandError> {
+        let id = session(ctx)?;
+        ctx.session_mut::<RevisionsState>(id)?.ranged = Some(RangeAnswer {
+            onto: p.onto,
+            entries: p.entries,
+            error: p.error,
+        });
+        ctx.emit("Revisions.Ranged", Some(id), Value::Null);
         Ok(())
     }
 }

@@ -296,6 +296,168 @@ fn rebase_needs_from_and_onto_together_and_refuses_hostile_names() {
     assert_eq!(ops(&k, id), 0);
 }
 
+/// `feature` has three commits on top of `base` (each its own file) and `main` has moved on by one. Returns the repository (on `feature`)
+/// and the three commits' ids, oldest first.
+fn stacked() -> (TempRepo, [String; 3]) {
+    let repo = TempRepo::new().unwrap();
+    repo.commit_file("base.txt", "base\n", "base").unwrap();
+    repo.git(&["checkout", "-q", "-b", "feature"]).unwrap();
+    let ids = ["first", "second", "third"].map(|name| {
+        repo.commit_file(&format!("{name}.txt"), &format!("{name}\n"), name)
+            .unwrap();
+        head(&repo)
+    });
+    repo.git(&["checkout", "-q", "main"]).unwrap();
+    repo.commit_file("main.txt", "main\n", "main moved on").unwrap();
+    repo.git(&["checkout", "-q", "feature"]).unwrap();
+    (repo, ids)
+}
+
+fn todo(entries: &[(&str, &str, &str, Option<&str>)]) -> Value {
+    Value::Array(
+        entries
+            .iter()
+            .map(|(action, id, subject, message)| {
+                let mut entry = json!({ "action": action, "objectId": id, "subject": subject });
+                if let Some(message) = message {
+                    entry["message"] = json!(message);
+                }
+                entry
+            })
+            .collect(),
+    )
+}
+
+fn subjects(repo: &TempRepo, range: &str) -> Vec<String> {
+    repo.git(&["log", "--format=%s", range])
+        .unwrap()
+        .lines()
+        .map(str::to_owned)
+        .collect()
+}
+
+/// Spec (`rebase()` of the original's main process: the arranged todo and the reword messages go to temp files and git's sequence editor
+/// copies the todo into place): dropping a commit and rewording another leaves the branch with the kept commits, the reworded one under
+/// its new message, on top of the moved `main`.
+#[test]
+fn a_todo_arranged_in_the_editor_drops_and_rewords_commits() {
+    let (repo, [first, second, third]) = stacked();
+    let mut k = kernel();
+    let id = open(&mut k, &repo);
+    on(
+        &mut k,
+        id,
+        "history.rebase",
+        json!({
+            "branchName": "main",
+            "todo": todo(&[
+                ("pick", &first, "first", None),
+                ("drop", &second, "second", None),
+                ("reword", &third, "third", Some("third, said better\n\nwith a body")),
+            ]),
+        }),
+    )
+    .unwrap();
+    assert_eq!(last(&k, id).outcome, Outcome::Succeeded, "{:?}", last(&k, id));
+    // Newest first: the reworded commit, then the first; `second` is gone; both sit on `main`.
+    assert_eq!(subjects(&repo, "main..HEAD"), ["third, said better", "first"]);
+    assert_eq!(
+        repo.git(&["log", "-1", "--format=%b"]).unwrap().trim(),
+        "with a body"
+    );
+    assert!(!repo.path().join("second.txt").exists());
+    assert!(
+        repo.path().join("main.txt").exists(),
+        "rebased onto the moved main"
+    );
+    assert!(!git_dir_has(&repo, "rebase-merge"));
+}
+
+/// Spec (`RebaseAction`: pick, reword, edit, squash, fixup, drop; the list may be reordered): a new order and a fixup are what git does.
+#[test]
+fn a_todo_may_reorder_and_fold_a_commit_into_the_one_before() {
+    let (repo, [first, second, third]) = stacked();
+    let mut k = kernel();
+    let id = open(&mut k, &repo);
+    on(
+        &mut k,
+        id,
+        "history.rebase",
+        json!({
+            "branchName": "main",
+            "todo": todo(&[
+                ("pick", &third, "third", None),
+                ("pick", &first, "first", None),
+                ("fixup", &second, "second", None),
+            ]),
+        }),
+    )
+    .unwrap();
+    assert_eq!(last(&k, id).outcome, Outcome::Succeeded, "{:?}", last(&k, id));
+    assert_eq!(subjects(&repo, "main..HEAD"), ["first", "third"]);
+    // The folded commit's file is still in the branch.
+    assert!(repo.path().join("second.txt").exists());
+}
+
+/// Spec (`validateRebaseTodo`): a todo whose first kept commit is a squash or a fixup, or whose commits are all dropped, is refused
+/// before git runs; nothing is started and the branch is untouched.
+#[test]
+fn a_todo_git_would_refuse_is_refused_before_anything_runs() {
+    let (repo, [first, second, _]) = stacked();
+    let before = head(&repo);
+    let mut k = kernel();
+    let id = open(&mut k, &repo);
+    for entries in [
+        todo(&[
+            ("squash", &first, "first", None),
+            ("pick", &second, "second", None),
+        ]),
+        todo(&[
+            ("drop", &first, "first", None),
+            ("fixup", &second, "second", None),
+        ]),
+        todo(&[("drop", &first, "first", None), ("drop", &second, "second", None)]),
+    ] {
+        let err = on(
+            &mut k,
+            id,
+            "history.rebase",
+            json!({ "branchName": "main", "todo": entries }),
+        )
+        .unwrap_err();
+        assert!(
+            matches!(err, CommandError::Failed { ref key, .. } if key == "history.badTodo"),
+            "{err:?}"
+        );
+    }
+    assert_eq!(ops(&k, id), 0);
+    assert_eq!(head(&repo), before);
+}
+
+/// An object id goes into the todo file, which git reads line by line: one with a line break would add an `exec` line of its own.
+/// Only a hexadecimal id is accepted, and nothing is written or run for anything else.
+#[test]
+fn an_object_id_that_could_add_a_line_to_the_todo_is_refused() {
+    let (repo, [first, ..]) = stacked();
+    let marker = repo.path().join("pwned.txt");
+    let hostile = format!("{first}\nexec touch {}", marker.display());
+    let mut k = kernel();
+    let id = open(&mut k, &repo);
+    let err = on(
+        &mut k,
+        id,
+        "history.rebase",
+        json!({ "branchName": "main", "todo": todo(&[("pick", &hostile, "first", None)]) }),
+    )
+    .unwrap_err();
+    assert!(
+        matches!(err, CommandError::Failed { ref key, .. } if key == "history.badTodo"),
+        "{err:?}"
+    );
+    assert_eq!(ops(&k, id), 0);
+    assert!(!marker.exists());
+}
+
 // -- cherry-pick, revert, mailbox ------------------------------------------------------------------------------
 
 #[test]

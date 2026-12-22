@@ -146,6 +146,8 @@ pub enum Request {
     CherryPick { revision: String },
     /// The Revert commit sheet for `revision`.
     Revert { revision: String },
+    /// The Rebase panel with `onto` typed (empty: nothing typed).
+    Rebase { onto: String },
 }
 
 /// The Create branch sheet's fields and what is going on.
@@ -237,6 +239,7 @@ pub struct BranchDialogs {
     merge: Option<crate::merge_dialog::MergeState>,
     cherry_pick: Option<crate::cherry_pick_dialog::PickState>,
     revert: Option<crate::cherry_pick_dialog::RevertState>,
+    rebase: Option<crate::rebase_dialog::RebaseState>,
 }
 
 impl BranchDialogs {
@@ -254,6 +257,9 @@ impl BranchDialogs {
             }
             Request::Revert { revision } => {
                 self.revert = Some(crate::cherry_pick_dialog::RevertState::new(revision));
+            }
+            Request::Rebase { onto } => {
+                self.rebase = Some(crate::rebase_dialog::RebaseState::new(onto));
             }
             Request::CreateTag { revision } => {
                 self.tag = Some(crate::tag_dialog::TagState::new(revision));
@@ -301,6 +307,7 @@ impl BranchDialogs {
             || self.merge.is_some()
             || self.cherry_pick.is_some()
             || self.revert.is_some()
+            || self.rebase.is_some()
     }
 }
 
@@ -316,6 +323,7 @@ pub fn show(
 ) {
     crate::checkout_dialog::show(ctx, view, session, &mut state.checkout, out);
     crate::merge_dialog::show(ctx, view, session, &mut state.merge, out);
+    crate::rebase_dialog::show(ctx, view, session, &mut state.rebase, sheet, out);
     crate::cherry_pick_dialog::show_pick(ctx, view, session, &mut state.cherry_pick, sheet, out);
     crate::cherry_pick_dialog::show_revert(ctx, view, session, &mut state.revert, sheet, out);
     crate::tag_dialog::show(ctx, view, session, &mut state.tag, sheet, out);

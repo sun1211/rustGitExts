@@ -34,6 +34,7 @@ use gx_kernel::{
     JobKey, JobSpec, Pool, SessionId, Slice,
 };
 use gx_repo_model::reasons::to_repo_changed_reason;
+use gx_repo_model::rebase_todo::{build_rebase_todo, validate_rebase_todo, RebaseAction, RebaseTodoEntry};
 use serde::Deserialize;
 use serde_json::json;
 
@@ -372,6 +373,72 @@ struct RebaseParams {
     options: RebaseOptions,
     #[serde(default)]
     hooks: Hooks,
+    /// A todo list arranged in the Rebase dialog (the original passes it next to the options): git is given it instead of its own.
+    #[serde(default)]
+    todo: Option<Vec<RebaseTodoEntry>>,
+}
+
+/// A commit id as it may stand in a todo line: hexadecimal only. The id is read by git line by line, so one with a line break would
+/// add a line of its own (an `exec` line runs a command).
+fn check_todo_id(id: &str) -> Result<(), CommandError> {
+    let hex = id.len() >= 4 && id.len() <= 64 && id.bytes().all(|b| b.is_ascii_hexdigit());
+    if hex {
+        return Ok(());
+    }
+    Err(CommandError::Failed {
+        key: "history.badTodo".into(),
+        detail: "A commit in the list has no valid id.".into(),
+    })
+}
+
+/// Writes the arranged todo (and the message of each reworded commit) into a folder of its own in the temporary directory, readable by
+/// this user only (the messages are repository content), and returns the todo file's path. Git copies the todo into place through
+/// `sequence.editor` and reads the message files while the rebase goes on, so the folder stays; the operating system clears it.
+fn write_todo(entries: &[RebaseTodoEntry]) -> Result<String, CommandError> {
+    use std::os::unix::fs::DirBuilderExt;
+    static COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let failed = |why: std::io::Error| CommandError::Failed {
+        key: "history.todoFile".into(),
+        detail: why.kind().to_string(),
+    };
+    // 1. A folder no other program is using: the counter and the clock make the name, and `create` (not the recursive kind) fails when
+    //    the name exists, so a folder of another run or another program is never taken over; then the next name is tried.
+    let mut made = None;
+    for _ in 0..100 {
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.subsec_nanos());
+        let candidate = std::env::temp_dir().join(format!(
+            "gitext-rebase-{}-{nanos}",
+            COUNTER.fetch_add(1, std::sync::atomic::Ordering::SeqCst)
+        ));
+        match std::fs::DirBuilder::new().mode(0o700).create(&candidate) {
+            // 1a. The folder is ours.
+            Ok(()) => {
+                made = Some(candidate);
+                break;
+            }
+            // 1b. Taken: try another name.
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
+            // 1c. Anything else (no space, no right) is the answer.
+            Err(e) => return Err(failed(e)),
+        }
+    }
+    let Some(dir) = made else {
+        return Err(failed(std::io::ErrorKind::AlreadyExists.into()));
+    };
+    // 2. The todo names the message file of each reworded commit (`exec git commit --amend -F <file>`); the files are written under
+    //    those names.
+    let name_of = |index: usize| dir.join(format!("message-{index}.txt"));
+    let text = build_rebase_todo(entries, |index| name_of(index).to_string_lossy().into_owned());
+    for (index, entry) in entries.iter().enumerate() {
+        if entry.action == RebaseAction::Reword {
+            std::fs::write(name_of(index), entry.message.as_deref().unwrap_or_default()).map_err(failed)?;
+        }
+    }
+    let todo = dir.join("todo.txt");
+    std::fs::write(&todo, text).map_err(failed)?;
+    Ok(todo.to_string_lossy().into_owned())
 }
 
 /// `history.rebase`.
@@ -389,15 +456,30 @@ impl Command for Rebase {
         for revision in [&p.options.onto, &p.options.from].into_iter().flatten() {
             check_name(revision)?;
         }
+        // An arranged todo: refused when git would refuse it (or it could add a line of its own), else written for git to copy in.
+        let mut options = p.options;
+        if let Some(entries) = &p.todo {
+            for entry in entries {
+                check_todo_id(&entry.object_id)?;
+            }
+            if let Some(problem) = validate_rebase_todo(entries) {
+                return Err(CommandError::Failed {
+                    key: "history.badTodo".into(),
+                    detail: problem,
+                });
+            }
+            options.interactive = true;
+            options.todo_file = Some(write_todo(entries)?);
+        }
         // `from` and `onto` only make sense together.
-        let command = rebase(&p.options).map_err(|_| CommandError::Failed {
+        let command = rebase(&options).map_err(|_| CommandError::Failed {
             key: "history.badRebase".into(),
             detail: String::new(),
         })?;
         run(
             ctx,
             &spec(
-                &format!("Rebase {}", p.options.branch_name),
+                &format!("Rebase {}", options.branch_name),
                 command,
                 Guard::CanStartOperation,
                 true,

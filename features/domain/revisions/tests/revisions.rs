@@ -666,6 +666,121 @@ fn resolve_also_reads_the_subject_and_the_refs_that_contain_the_commit() {
     assert_eq!(state(&k, id).resolved().cloned().unwrap().summary, None);
 }
 
+/// Spec (`RebaseDialog`: `getRevisions({ revisions: ["<onto>..HEAD"], maxCount: 500 })`, reversed, `message: revision.body ?? revision.subject`):
+/// the commits a rebase would re-apply are everything on HEAD that `onto` does not have, oldest first, each with its full message. The read
+/// does not touch the page the history grid shows.
+#[test]
+fn range_lists_what_head_has_and_onto_has_not_oldest_first_with_the_full_message() {
+    let repo = repo_with(2);
+    repo.git(&["checkout", "-q", "-b", "feature"]).unwrap();
+    repo.commit_file("a.txt", "a", "first of feature").unwrap();
+    repo.commit_file("b.txt", "b", "second of feature\n\nwith a body\nof two lines")
+        .unwrap();
+    repo.git(&["checkout", "-q", "main"]).unwrap();
+    repo.commit_file("m.txt", "m", "main moved on").unwrap();
+    repo.git(&["checkout", "-q", "feature"]).unwrap();
+    let main = repo.git(&["rev-parse", "main"]).unwrap().trim().to_owned();
+    let mut k = kernel();
+    let id = open(&mut k, &repo);
+    on(&mut k, id, "revisions.load", json!({})).unwrap();
+    let page_before = state(&k, id).page().map(|p| p.seq);
+    on(&mut k, id, "revisions.range", json!({ "onto": main })).unwrap();
+    let answer = state(&k, id).ranged().cloned().expect("an answer");
+    assert_eq!(answer.onto, main);
+    assert_eq!(answer.error, None);
+    let subjects: Vec<&str> = answer.entries.iter().map(|e| e.subject.as_str()).collect();
+    assert_eq!(
+        subjects,
+        ["first of feature", "second of feature"],
+        "oldest first, main's own commit absent"
+    );
+    // The ids are the real commits', the message is git's whole message.
+    assert_eq!(
+        answer.entries[0].object_id,
+        repo.git(&["rev-parse", "HEAD~1"]).unwrap().trim()
+    );
+    assert_eq!(
+        answer.entries[1].message,
+        repo.git(&["log", "-1", "--format=%B", "HEAD"])
+            .unwrap()
+            .trim_end()
+    );
+    assert_eq!(
+        state(&k, id).page().map(|p| p.seq),
+        page_before,
+        "the grid's page is left alone"
+    );
+}
+
+/// Nothing to re-apply when `onto` already has everything: an answer with no entries, not an error. A revision that is not an id (it could
+/// be read by git as an option) is refused before any process starts.
+#[test]
+fn range_is_empty_when_onto_has_it_all_and_refuses_what_is_not_an_id() {
+    let repo = repo_with(3);
+    let head = repo.git(&["rev-parse", "HEAD"]).unwrap().trim().to_owned();
+    let mut k = kernel();
+    let id = open(&mut k, &repo);
+    on(&mut k, id, "revisions.range", json!({ "onto": head })).unwrap();
+    let answer = state(&k, id).ranged().cloned().unwrap();
+    assert!(answer.entries.is_empty());
+    assert_eq!(answer.error, None);
+    for hostile in ["--all", "main", "", "abc\n--all", "zzzz"] {
+        let err = on(&mut k, id, "revisions.range", json!({ "onto": hostile })).unwrap_err();
+        assert!(
+            matches!(err, CommandError::InvalidParams(_)),
+            "{hostile:?}: {err:?}"
+        );
+    }
+}
+
+/// A new request takes the old answer away at once: a dialog that asks for the range of another commit (or the same one, a second time)
+/// must never find the answer to an earlier request and seed its list of commits from it. The answer returns only when the job is done.
+#[test]
+fn a_new_range_request_removes_the_old_answer_until_its_own_arrives() {
+    let repo = repo_with(3);
+    let head = repo.git(&["rev-parse", "HEAD"]).unwrap().trim().to_owned();
+    let first = repo.git(&["rev-parse", "HEAD~2"]).unwrap().trim().to_owned();
+    let mut k = kernel();
+    let id = open(&mut k, &repo);
+    on(&mut k, id, "revisions.range", json!({ "onto": first })).unwrap();
+    assert_eq!(state(&k, id).ranged().map(|a| a.entries.len()), Some(2));
+    // 1. The second request is accepted but not answered yet (no `settle`): nothing is left to read.
+    k.kernel
+        .dispatch(
+            CommandRequest::new("revisions.range", Origin::Ui)
+                .on_repo(id)
+                .with_params(json!({ "onto": head })),
+        )
+        .unwrap();
+    assert!(
+        state(&k, id).ranged().is_none(),
+        "the earlier answer is still there"
+    );
+    // 2. Its own answer arrives: no commits, because `onto` is HEAD.
+    k.settle();
+    let answer = state(&k, id).ranged().cloned().unwrap();
+    assert_eq!((answer.onto, answer.entries.len()), (head, 0));
+}
+
+/// An id that names no commit is git's own refusal: the answer carries git's words and no entries (the dialog shows "Could not list the
+/// commits to re-apply: …" with Retry).
+#[test]
+fn range_of_an_id_git_does_not_know_answers_with_an_error() {
+    let repo = repo_with(1);
+    let mut k = kernel();
+    let id = open(&mut k, &repo);
+    on(
+        &mut k,
+        id,
+        "revisions.range",
+        json!({ "onto": "0123456789abcdef0123456789abcdef01234567" }),
+    )
+    .unwrap();
+    let answer = state(&k, id).ranged().cloned().unwrap();
+    assert!(answer.entries.is_empty());
+    assert!(answer.error.is_some_and(|e| !e.is_empty()));
+}
+
 /// Spec (`useParents` in `rebase-dialogs.tsx`): only a merge (two or more parents) has its parents listed, numbered from 1, each with the
 /// subject, author and date of that parent; any other commit lists none (a cherry pick of it needs no mainline).
 #[test]
