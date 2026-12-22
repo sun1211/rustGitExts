@@ -84,6 +84,34 @@ pub fn start_from_env(
     Some((server, pump))
 }
 
+/// e2e on macOS: with `GITEXT_E2E_BEHIND=1` the window opens behind every other window of every program (window level just under the
+/// normal one) and the program never becomes the active one (no Dock icon, no focus taken from the person at the keyboard), so a test run
+/// does not pop up over their work and their typing never reaches the test window. The tests do not depend on the operating system's
+/// idea of the front window: input comes through the control channel and the window counts as focused by itself (`raw_input_hook`).
+/// Without the variable nothing changes.
+#[cfg(target_os = "macos")]
+pub fn behind_if_asked(
+    mut options: eframe::NativeOptions,
+    env: &dyn Fn(&str) -> Option<String>,
+) -> eframe::NativeOptions {
+    use winit::platform::macos::{ActivationPolicy, EventLoopBuilderExtMacOS};
+    // 1. Not asked: the window opens as it always did.
+    if env("GITEXT_E2E_BEHIND").as_deref() != Some("1") {
+        return options;
+    }
+    // 2. The window: below the normal level and not made the key window when it opens.
+    options.viewport = options
+        .viewport
+        .with_window_level(eframe::egui::WindowLevel::AlwaysOnBottom)
+        .with_active(false);
+    // 3. The program: an accessory (no Dock icon, never frontmost by itself) that does not pull itself in front of the other programs.
+    options.event_loop_builder = Some(Box::new(|builder| {
+        builder.with_activation_policy(ActivationPolicy::Accessory);
+        builder.with_activate_ignoring_other_apps(false);
+    }));
+    options
+}
+
 /// UI-thread state of the control channel.
 pub struct Pump {
     rx: Receiver<Request>,

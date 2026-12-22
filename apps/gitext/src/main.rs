@@ -226,6 +226,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 viewport: gitext::session::viewport(stored),
                 ..Default::default()
             };
+            // e2e on macOS: the window stays behind the other programs when the harness asks for it.
+            #[cfg(all(feature = "e2e", target_os = "macos"))]
+            let options = gitext::e2e::behind_if_asked(options, &env);
             let invoked_with_path = cli.path.is_some();
             eframe::run_native(
                 "GitExt",

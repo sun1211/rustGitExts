@@ -96,6 +96,11 @@ pub fn launch_app(options: &LaunchOptions) -> Result<App, String> {
         .env(gx_control_env_token(), &token)
         .stdout(Stdio::piped())
         .stderr(Stdio::inherit());
+    // The window opens behind every other program's windows and takes no focus, so a test run does not pop up over the person's work
+    // (macOS; other systems ignore it). `GITEXT_E2E_BEHIND=0` in the environment of the run keeps the window in front, as it used to be.
+    if std::env::var_os("GITEXT_E2E_BEHIND").is_none() {
+        command.env("GITEXT_E2E_BEHIND", "1");
+    }
     for (key, value) in &options.env {
         command.env(key, value);
     }

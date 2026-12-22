@@ -10,7 +10,7 @@ workspace = true
 
 [features]
 # The control channel exists only in e2e builds (ARCHITECTURE §17.3).
-e2e = ["dep:gx-control", "dep:image"]
+e2e = ["dep:gx-control", "dep:image", "dep:winit"]
 
 [dependencies]
 eframe = { version = "0.31", default-features = false, features = ["glow", "x11", "wayland", "default_fonts", "accesskit"] }
@@ -36,3 +36,8 @@ image = { version = "0.25", default-features = false, features = ["png"], option
 gx-test-support = { path = "../../crates/test-support" }
 gx-e2e-client = { path = "../../crates/e2e-client" }
 gx-feature-revisions = { path = "../../features/domain/revisions" }
+
+# The e2e window can be kept behind every other window without taking the focus (`GITEXT_E2E_BEHIND=1`): that needs winit's macOS
+# extension, which eframe does not re-export. The version is the one eframe already uses (Cargo.lock gets no new package).
+[target.'cfg(target_os = "macos")'.dependencies]
+winit = { version = "0.30", default-features = false, optional = true }
