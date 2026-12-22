@@ -8061,7 +8061,8 @@ fn open_grid_menu(app: &mut App, subject: &str) {
 
 /// P5-05 (the revision grid's context menu; spec `grid-context-menu.ts` `buildRevisionContextMenu`, e2e `revision-grid.test.ts` row ids): a
 /// right click on a commit opens a menu of what git has on that commit: Checkout for the other local branches there and for the remote
-/// ones, Push, Merge into current branch (one commit, a branch checked out), Create new branch here, Rename / Delete of the local branches
+/// ones, Push, Merge into current branch and Reset current branch to here (one commit, a branch checked out), Create new branch here and
+/// Reset another branch to here (one commit), Rename / Delete of the local branches
 /// (no Delete, no Checkout for the current one), Create new tag here, then (P7-01a) Revert this commit and Cherry pick this commit; a
 /// commit with no ref offers the merge of the commit itself and the two "create" rows; the uncommitted rows open no menu; Escape and a press elsewhere
 /// close it. Each row does what its name says: Checkout switches branch (git agrees), the others open their sheets with the branch or
@@ -8085,8 +8086,10 @@ fn p5_05_01_the_grid_menu_offers_what_git_has_on_the_clicked_commit() {
             "Checkout branch feature/login",
             "Push branch…",
             "Merge into current branch…",
+            "Reset current branch to here…",
             "-",
             "Create new branch here…",
+            "Reset another branch to here…",
             "Rename branch feature/login…",
             "Delete branch feature/login…",
             "-",
@@ -8111,8 +8114,10 @@ fn p5_05_01_the_grid_menu_offers_what_git_has_on_the_clicked_commit() {
             "Checkout branch origin/main…",
             "Push branch…",
             "Merge into current branch…",
+            "Reset current branch to here…",
             "-",
             "Create new branch here…",
+            "Reset another branch to here…",
             "Rename branch main…",
             "-",
             "Create new tag here…",
@@ -8129,8 +8134,10 @@ fn p5_05_01_the_grid_menu_offers_what_git_has_on_the_clicked_commit() {
         rows(&mut app, "Add app module"),
         [
             "Merge into current branch…",
+            "Reset current branch to here…",
             "-",
             "Create new branch here…",
+            "Reset another branch to here…",
             "-",
             "Create new tag here…",
             "Delete tag v1.0…",

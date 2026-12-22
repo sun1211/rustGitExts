@@ -1,14 +1,13 @@
 //! The left panel's context menus (spec: `browse/left-panel/repo-objects-tree.tsx` `buildNodeMenu`, `buildRootMenu`): a right click on a
 //! node opens a menu for its kind. A local branch offers Checkout (not for the current one), Create branch…, Rename…, Delete… (not for
-//! the current one), Merge into current branch… and Rebase current branch on… (neither for the current one), Push…, Filter for selected
+//! the current one), Merge into current branch…, Rebase current branch on… and Reset current branch to here… (none for the current one), Push…, Filter for selected
 //! and Copy to clipboard; a remote branch
 //! Fetch & checkout…, Merge into current branch…, Delete remote branch…, Filter and Copy; the
 //! "Branches" header Create branch… and Delete branches…; a stash Apply stash, Pop stash and Drop stash… (which asks); the "Stashes"
 //! header Stash changes, Stash staged changes and Manage stashes… (the Stash dialog); a tag Create branch…, Delete tag… and Copy to
 //! clipboard.
 //!
-//! Left out because what they open is not built yet (they are listed in `parity/STATUS.md`): Reset current
-//! branch to here… (P7-02), the tag menu's Checkout (detached HEAD)… (P7-03), and the menus of remotes,
+//! Left out because what they open is not built yet (they are listed in `parity/STATUS.md`): the tag menu's Checkout (detached HEAD)… (P7-03), and the menus of remotes,
 //! worktrees and submodules.
 
 use gx_ui_kit::widgets::popover_menu::{Entry, Lead, Row};
@@ -22,6 +21,8 @@ pub enum Pick {
     Merge(String),
     /// The Rebase panel with this branch typed.
     Rebase(String),
+    /// The Reset current branch sheet with this branch as the target.
+    Reset(String),
     /// The Create branch sheet starting at this ref (empty: HEAD).
     CreateBranch(String),
     Rename(String),
@@ -72,6 +73,11 @@ pub fn entries(id: &str, current: Option<&str>) -> Vec<Entry> {
                 "rebase",
                 "Rebase current branch on…",
                 Lead::Icon("pull-rebase"),
+            ));
+            rows.push(row(
+                "reset",
+                "Reset current branch to here…",
+                Lead::Icon("reset-current-branch-to-here"),
             ));
         }
         rule(&mut rows);
@@ -141,6 +147,7 @@ pub fn pick(node: &str, row: &str) -> Option<Pick> {
         "checkout" if on_branch => Some(Pick::Checkout(name)),
         "merge" if on_branch || node.starts_with("remote-branch:") => Some(Pick::Merge(name)),
         "rebase" if on_branch => Some(Pick::Rebase(name)),
+        "reset" if on_branch => Some(Pick::Reset(name)),
         "create" if on_branch || on_header || on_tag => Some(Pick::CreateBranch(name)),
         "rename" if on_branch => Some(Pick::Rename(name)),
         "delete" if on_branch => Some(Pick::Delete(vec![name])),
@@ -196,6 +203,7 @@ mod tests {
                 "Checkout",
                 "Merge into current branch…",
                 "Rebase current branch on…",
+                "Reset current branch to here…",
                 "-",
                 "Create branch…",
                 "Rename…",
@@ -265,6 +273,29 @@ mod tests {
         assert_eq!(pick("tag:v1.0", "rebase"), None);
         assert!(
             !labels(&entries("branch:main", Some("main"))).contains(&"Rebase current branch on…".to_owned()),
+            "not for the branch HEAD is on"
+        );
+    }
+
+    /// `buildNodeMenu`: "Reset current branch to here…" sits under the rebase row, is hidden for the current branch, exists for local branches
+    /// only, and opens the Reset sheet with the node's branch as the target.
+    #[test]
+    fn resetting_is_offered_for_another_local_branch_and_names_it() {
+        assert_eq!(
+            pick("branch:feature/x", "reset"),
+            Some(Pick::Reset("feature/x".to_owned()))
+        );
+        assert_eq!(pick("remote-branch:origin/main", "reset"), None);
+        assert_eq!(pick("tag:v1.0", "reset"), None);
+        let other = labels(&entries("branch:topic", Some("main")));
+        let at = |l: &str| other.iter().position(|x| x == l).unwrap();
+        assert_eq!(
+            at("Reset current branch to here…"),
+            at("Rebase current branch on…") + 1
+        );
+        assert!(
+            !labels(&entries("branch:main", Some("main")))
+                .contains(&"Reset current branch to here…".to_owned()),
             "not for the branch HEAD is on"
         );
     }

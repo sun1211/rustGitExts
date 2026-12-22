@@ -5,9 +5,11 @@
 //! "Merge into current branch…" follows "Push branch…" for one commit while a branch is checked out. Rows that need one
 //! commit are hidden when several are selected (the Delete tag rows stay, as in the original); a separator is dropped when no row follows it.
 //!
+//! "Reset current branch to here…" follows "Merge into current branch…" (the same rule) and "Reset another branch to here…" follows "Create new
+//! branch here…".
+//!
 //! Left out because what they open is not built yet (`parity/STATUS.md`): the bisect rows, "Copy to clipboard" (its submenu),
-//! "Reset current branch to here…", "Reset another branch to here…", "Checkout this commit…",
-//! "Archive…", "Advanced", "Compare", "Navigate", "Select in left panel", "View", and the menu of the uncommitted rows.
+//! "Checkout this commit…", "Archive…", "Advanced", "Compare", "Navigate", "Select in left panel", "View", and the menu of the uncommitted rows.
 
 use gx_ui_kit::widgets::popover_menu::{Entry, Lead, Row};
 
@@ -41,6 +43,10 @@ pub enum Pick {
     CreateTag,
     /// The Delete tag sheet with this tag typed.
     DeleteTag(String),
+    /// The Reset current branch sheet for the clicked commit.
+    ResetCurrent,
+    /// The Reset another branch sheet for the clicked commit.
+    ResetAnother,
     /// The Revert commit sheet for the clicked commit.
     Revert,
     /// The Cherry pick sheet with the clicked commit typed.
@@ -100,6 +106,15 @@ pub fn build(target: &Target) -> Menu {
             ),
             Pick::Merge(branch),
         ));
+        // `reset-current` has the same rule as `merge-into` and follows it.
+        groups[0].push((
+            row(
+                "reset-current",
+                "Reset current branch to here…",
+                Lead::Icon("reset-current-branch-to-here"),
+            ),
+            Pick::ResetCurrent,
+        ));
     }
     if target.single {
         groups[1].push((
@@ -109,6 +124,15 @@ pub fn build(target: &Target) -> Menu {
                 Lead::Icon("branch-create"),
             ),
             Pick::CreateBranch,
+        ));
+        // `reset-another` is hidden only for several commits and follows "Create new branch here…".
+        groups[1].push((
+            row(
+                "reset-another",
+                "Reset another branch to here…",
+                Lead::Icon("reset-current-branch-to-here"),
+            ),
+            Pick::ResetAnother,
         ));
     }
     for branch in &target.local {
@@ -240,8 +264,10 @@ mod tests {
                 "Checkout branch origin/main…",
                 "Push branch…",
                 "Merge into current branch…",
+                "Reset current branch to here…",
                 "-",
                 "Create new branch here…",
+                "Reset another branch to here…",
                 "Rename branch main…",
                 "Rename branch side…",
                 "Delete branch side…",
@@ -268,8 +294,10 @@ mod tests {
             labels(&build(&bare)),
             [
                 "Merge into current branch…",
+                "Reset current branch to here…",
                 "-",
                 "Create new branch here…",
+                "Reset another branch to here…",
                 "-",
                 "Create new tag here…",
                 "-",
@@ -346,6 +374,43 @@ mod tests {
     }
 
     /// `revert` is `hidden: !isSingle`, `cherry-pick` has no `hidden`; each opens its own sheet.
+    /// Spec (`buildRevisionContextMenu`): "Reset current branch to here…" follows "Merge into current branch…" in the first group and is
+    /// hidden for several commits and on a detached HEAD; "Reset another branch to here…" follows "Create new branch here…" in the second
+    /// and is hidden only for several commits.
+    #[test]
+    fn the_reset_rows_sit_where_the_original_puts_them_and_hide_by_its_rules() {
+        let menu = build(&target());
+        let all = labels(&menu);
+        let at = |label: &str| all.iter().position(|l| l == label).unwrap();
+        assert_eq!(
+            at("Reset current branch to here…"),
+            at("Merge into current branch…") + 1
+        );
+        assert_eq!(
+            at("Reset another branch to here…"),
+            at("Create new branch here…") + 1
+        );
+        let pick = |t: &Target, id: &str| build(t).picks.into_iter().find(|(i, _)| i == id).map(|(_, p)| p);
+        assert_eq!(pick(&target(), "reset-current"), Some(Pick::ResetCurrent));
+        assert_eq!(pick(&target(), "reset-another"), Some(Pick::ResetAnother));
+        let several = Target {
+            single: false,
+            ..target()
+        };
+        assert_eq!(pick(&several, "reset-current"), None, "needs one commit");
+        assert_eq!(pick(&several, "reset-another"), None, "needs one commit");
+        let detached = Target {
+            current: None,
+            ..target()
+        };
+        assert_eq!(
+            pick(&detached, "reset-current"),
+            None,
+            "nothing to reset on a detached HEAD"
+        );
+        assert_eq!(pick(&detached, "reset-another"), Some(Pick::ResetAnother));
+    }
+
     #[test]
     fn revert_is_for_one_commit_and_cherry_pick_for_any() {
         let pick_of = |target: &Target, id: &str| {
