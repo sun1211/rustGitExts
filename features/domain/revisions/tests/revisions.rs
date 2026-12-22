@@ -661,6 +661,63 @@ fn every_resolve_answer_is_numbered_so_a_new_one_can_be_told_from_an_old_one() {
     assert_eq!(answer.object_id, Some(new_head));
 }
 
+/// The Compare dialog has two boxes that each show the commit they name (`useResolvedCommit` twice): their lookups must not take each
+/// other's place. A resolve names a slot; each slot keeps its own newest answer and its own numbers, and the slot-less one stays as it was.
+#[test]
+fn each_slot_keeps_its_own_resolve_answer_and_numbers() {
+    let repo = repo_with(3);
+    let mut k = kernel();
+    let id = open(&mut k, &repo);
+    let head = repo.git(&["rev-parse", "HEAD"]).unwrap().trim().to_owned();
+    let parent = repo.git(&["rev-parse", "HEAD~1"]).unwrap().trim().to_owned();
+    on(
+        &mut k,
+        id,
+        "revisions.resolve",
+        json!({ "expression": "HEAD", "slot": "base" }),
+    )
+    .unwrap();
+    on(
+        &mut k,
+        id,
+        "revisions.resolve",
+        json!({ "expression": "HEAD~1", "slot": "compare" }),
+    )
+    .unwrap();
+    // 1. Both answers are there, each for its own text.
+    let base = state(&k, id).resolved_in("base").cloned().expect("base");
+    let compare = state(&k, id).resolved_in("compare").cloned().expect("compare");
+    assert_eq!(
+        (base.expression.as_str(), base.object_id.as_deref()),
+        ("HEAD", Some(head.as_str()))
+    );
+    assert_eq!(
+        (compare.expression.as_str(), compare.object_id.as_deref()),
+        ("HEAD~1", Some(parent.as_str()))
+    );
+    // 2. A slot's numbers count its own answers only.
+    on(
+        &mut k,
+        id,
+        "revisions.resolve",
+        json!({ "expression": "HEAD~2", "slot": "base" }),
+    )
+    .unwrap();
+    assert_eq!(state(&k, id).resolved_in("base").unwrap().seq, base.seq + 1);
+    assert_eq!(state(&k, id).resolved_in("compare").unwrap().seq, compare.seq);
+    // 3. Without a slot the answer is the one `resolved()` has always held, and no slot's answer leaks into it.
+    assert!(state(&k, id).resolved().is_none());
+    on(&mut k, id, "revisions.resolve", json!({ "expression": "HEAD" })).unwrap();
+    assert_eq!(
+        state(&k, id).resolved().map(|a| a.expression.as_str()),
+        Some("HEAD")
+    );
+    assert_eq!(
+        state(&k, id).resolved_in("").map(|a| a.expression.as_str()),
+        Some("HEAD")
+    );
+}
+
 /// What the creating dialogs show under the box (`CommitSummary`): the commit's subject and the branches and tags that contain it.
 #[test]
 fn resolve_also_reads_the_subject_and_the_refs_that_contain_the_commit() {

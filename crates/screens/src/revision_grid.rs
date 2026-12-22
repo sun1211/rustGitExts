@@ -857,6 +857,19 @@ fn menu_target(data: &GridData<'_>, state: &GridState) -> Option<(crate::grid_me
     ))
 }
 
+/// The ids of the selected commits, in the order the grid lists them.
+fn selected_ids(data: &GridData<'_>, state: &GridState) -> Vec<String> {
+    data.slots
+        .iter()
+        .filter_map(|slot| match slot {
+            RowSlot::Commit(i) => Some(data.page.revisions[*i].object_id.as_str()),
+            _ => None,
+        })
+        .filter(|id| state.selected.contains(*id))
+        .map(str::to_owned)
+        .collect()
+}
+
 /// Which uncommitted row the menu is for: the first selected one, top first, when no commit is selected (`commits.length === 0`).
 fn uncommitted_target(data: &GridData<'_>, state: &GridState) -> Option<crate::grid_menu::Uncommitted> {
     use crate::grid_menu::Uncommitted;
@@ -969,6 +982,24 @@ fn show_menu(
             Pick::CherryPick => state
                 .asks
                 .push(LeftAsk::Dialog(Request::CherryPick { revision: commit })),
+            // Compare: two selected commits are compared as they stand in the grid (topmost first, `[first, second] = commits`); one commit
+            // is compared with HEAD or with a branch the sheet asks for.
+            Pick::CompareSelected => {
+                let ids = selected_ids(data, state);
+                if let [first, second, ..] = ids.as_slice() {
+                    state.asks.push(LeftAsk::Dialog(Request::Compare {
+                        first: first.clone(),
+                        second: second.clone(),
+                    }));
+                }
+            }
+            Pick::CompareToBranch => state
+                .asks
+                .push(LeftAsk::Dialog(Request::CompareToBranch { commit })),
+            Pick::CompareWithCurrent => state.asks.push(LeftAsk::Dialog(Request::Compare {
+                first: commit,
+                second: "HEAD".to_owned(),
+            })),
             // Navigate: the parent, the child and the current revision are selected in the grid; Go to commit asks for a sheet.
             Pick::GoToParent | Pick::GoToChild | Pick::GoToCurrent => {
                 state.go_to =

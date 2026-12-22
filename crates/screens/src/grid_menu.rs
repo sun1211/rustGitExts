@@ -13,8 +13,11 @@
 //! "Navigate" closes the menu: a row with the submenu's mark that opens "Go to parent commit", "Go to child commit", "Go to current
 //! revision" and "Go to commit…" (P7-03c).
 //!
+//! "Compare" (P7-03d) opens "Compare selected commits" for two or more selected commits, and for one commit "Compare to branch…",
+//! "Compare with current branch" and "Compare to working directory".
+//!
 //! Left out because what they open is not built yet (`parity/STATUS.md`): the bisect rows, "Copy to clipboard" (its submenu),
-//! "Archive…", "Advanced", "Compare", "Select in left panel" and "View".
+//! "Archive…", "Advanced", "Select in left panel" and "View".
 
 use gx_ui_kit::widgets::popover_menu::{Entry, Lead, Row};
 
@@ -62,6 +65,12 @@ pub enum Pick {
     Revert,
     /// The Cherry pick sheet with the clicked commit typed.
     CherryPick,
+    /// The Compare sheet for the two selected commits (`cmp-selected`).
+    CompareSelected,
+    /// The Compare to branch sheet (`cmp-branch`).
+    CompareToBranch,
+    /// The Compare sheet for the commit and HEAD (`cmp-current` and `cmp-worktree`).
+    CompareWithCurrent,
     /// Select the first selected commit's first parent (`goToParent`).
     GoToParent,
     /// Select the first commit listed that has the selected commit as a parent (`goToChild`).
@@ -240,10 +249,39 @@ pub fn build(target: &Target) -> Menu {
             menu.entries.push(entry);
         }
     }
-    // 3. "Navigate" (no `hidden`: any selection has it) closes the menu after a rule; it has no icon and opens four rows.
+    // 3. "Compare" (the diff icon) opens the rows the number of selected commits allows (`hidden: second === undefined` for the one that
+    //    compares the selected commits, `second !== undefined` for the three that compare one commit with something else); a rule
+    //    stands before it and another between it and "Navigate".
     if !menu.entries.is_empty() {
         menu.entries.push(Entry::Rule);
     }
+    menu.entries.push(compare_row());
+    let compare_rows: Vec<(&str, &str, Pick)> = if target.single {
+        vec![
+            ("cmp-branch", "Compare to branch…", Pick::CompareToBranch),
+            (
+                "cmp-current",
+                "Compare with current branch",
+                Pick::CompareWithCurrent,
+            ),
+            // The original opens the very same comparison (the commit against HEAD) for the working directory.
+            (
+                "cmp-worktree",
+                "Compare to working directory",
+                Pick::CompareWithCurrent,
+            ),
+        ]
+    } else {
+        vec![("cmp-selected", "Compare selected commits", Pick::CompareSelected)]
+    };
+    let mut compare_children = Vec::new();
+    for (id, label, pick) in compare_rows {
+        compare_children.push(row(id, label, Lead::Check(false)));
+        menu.picks.push((id.to_owned(), pick));
+    }
+    menu.submenus.push(("compare".to_owned(), compare_children));
+    // 4. "Navigate" (no `hidden`: any selection has it) closes the menu after a rule; it has no icon and opens four rows.
+    menu.entries.push(Entry::Rule);
     menu.entries.push(submenu_row("navigate", "Navigate"));
     let mut children = Vec::new();
     for (id, label, icon, pick) in [
@@ -291,6 +329,19 @@ pub fn build_uncommitted(row_kind: Uncommitted) -> Menu {
     // `RepoStateStaged` is the design's check mark.
     add("commit", "Commit…", Lead::Icon("check"), Pick::Commit);
     menu
+}
+
+/// The "Compare" row: the diff glyph and the submenu's mark.
+fn compare_row() -> Entry {
+    Entry::Row(Row {
+        id: "compare".to_owned(),
+        test_id: "grid-menu-compare".to_owned(),
+        label: "Compare".to_owned(),
+        lead: Lead::Icon("diff"),
+        shortcut: Some("▸".to_owned()),
+        enabled: true,
+        tooltip: None,
+    })
 }
 
 /// A row that opens a submenu: no glyph, and the submenu's mark (`▸`, `ui-menu-arrow`) where a shortcut would be.
@@ -371,6 +422,8 @@ mod tests {
                 "Revert this commit…",
                 "Cherry pick this commit…",
                 "-",
+                "Compare",
+                "-",
                 "Navigate",
             ]
         );
@@ -399,6 +452,8 @@ mod tests {
                 "Checkout this commit…",
                 "Revert this commit…",
                 "Cherry pick this commit…",
+                "-",
+                "Compare",
                 "-",
                 "Navigate",
             ]
@@ -467,6 +522,8 @@ mod tests {
                 "Delete tag v1…",
                 "-",
                 "Cherry pick this commit…",
+                "-",
+                "Compare",
                 "-",
                 "Navigate",
             ]
@@ -642,6 +699,68 @@ mod tests {
         assert_eq!(rows.len(), menu.picks.len());
         for id in rows {
             assert!(pick(&id).is_some(), "{id}");
+        }
+    }
+
+    /// `grid-context-menu.ts` `buildCompareEntries`: "Compare" (the diff icon) opens rows that depend on how many commits are selected:
+    /// two or more offer "Compare selected commits" alone; one offers "Compare to branch…", "Compare with current branch" and "Compare to
+    /// working directory" (`hidden: second === undefined` / `second !== undefined`).
+    #[test]
+    fn compare_opens_the_rows_the_number_of_selected_commits_allows() {
+        let rows_of = |single: bool| -> (Menu, Vec<(String, String)>) {
+            let menu = build(&Target { single, ..target() });
+            let children = menu
+                .submenus
+                .iter()
+                .find(|(row, _)| row == "compare")
+                .map(|(_, c)| c.clone())
+                .expect("a Compare submenu");
+            let rows = children
+                .iter()
+                .filter_map(|e| match e {
+                    Entry::Row(r) => Some((r.id.clone(), r.label.clone())),
+                    _ => None,
+                })
+                .collect();
+            (menu, rows)
+        };
+        let (one, one_rows) = rows_of(true);
+        assert_eq!(
+            one_rows,
+            [
+                ("cmp-branch".to_owned(), "Compare to branch…".to_owned()),
+                ("cmp-current".to_owned(), "Compare with current branch".to_owned()),
+                (
+                    "cmp-worktree".to_owned(),
+                    "Compare to working directory".to_owned()
+                ),
+            ]
+        );
+        let (several, several_rows) = rows_of(false);
+        assert_eq!(
+            several_rows,
+            [("cmp-selected".to_owned(), "Compare selected commits".to_owned())]
+        );
+        // The opener is a row with the diff icon and the submenu's mark, between two rules, just before Navigate.
+        for menu in [&one, &several] {
+            let Some(Entry::Row(opener)) = menu
+                .entries
+                .iter()
+                .find(|e| matches!(e, Entry::Row(r) if r.id == "compare"))
+            else {
+                panic!("no Compare row");
+            };
+            assert_eq!(opener.label, "Compare");
+            assert_eq!(opener.shortcut.as_deref(), Some("▸"));
+            assert_eq!(opener.lead, Lead::Icon("diff"));
+        }
+        let pick = |menu: &Menu, id: &str| menu.picks.iter().find(|(i, _)| i == id).map(|(_, p)| p.clone());
+        assert_eq!(pick(&one, "cmp-branch"), Some(Pick::CompareToBranch));
+        assert_eq!(pick(&one, "cmp-current"), Some(Pick::CompareWithCurrent));
+        assert_eq!(pick(&one, "cmp-worktree"), Some(Pick::CompareWithCurrent));
+        assert_eq!(pick(&several, "cmp-selected"), Some(Pick::CompareSelected));
+        for kind in [Uncommitted::WorkTree, Uncommitted::Index] {
+            assert!(build_uncommitted(kind).submenus.is_empty());
         }
     }
 

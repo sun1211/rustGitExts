@@ -47,6 +47,7 @@ pub struct Design {
     pub danger_tint: Color32,
     pub warning: Color32,
     pub success: Color32,
+    pub success_tint: Color32,
     pub branch_local: Color32,
     pub branch_remote: Color32,
     pub tag: Color32,
@@ -129,6 +130,7 @@ impl Design {
             danger_tint: c("danger-tint"),
             warning: c("warning"),
             success: c("success"),
+            success_tint: c("success-tint"),
             branch_local: c("branch-local"),
             branch_remote: c("branch-remote"),
             tag: c("tag"),
@@ -291,6 +293,7 @@ mod tests {
             expect("danger-tint", d.danger_tint);
             expect("warning", d.warning);
             expect("success", d.success);
+            expect("success-tint", d.success_tint);
             expect("branch-local", d.branch_local);
             expect("branch-remote", d.branch_remote);
             expect("tag", d.tag);

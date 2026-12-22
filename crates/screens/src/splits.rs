@@ -224,6 +224,93 @@ pub fn splitter(
     }
 }
 
+/// The first column's width kept inside its limits (`minFirst` / `minSecond` of `SplitContainer`): the first column keeps `min_first`,
+/// the second `min_second` and the splitter its size; a total too small for both keeps the first column's own minimum.
+pub fn clamp_first(size: f32, total: f32, min_first: f32, min_second: f32) -> f32 {
+    // 1. What the second column's minimum and the splitter leave to the first.
+    let max = min_first.max(total - min_second - SPLITTER);
+    size.max(min_first).min(max)
+}
+
+/// The first column's width when the pointer is `along` px from the container's start: rounded and clamped (`sizeFromPointer`).
+pub fn first_from_pointer(along: f32, total: f32, min_first: f32, min_second: f32) -> f32 {
+    // The pointer is in the middle of the splitter, which the first column's width does not include.
+    clamp_first(along - SPLITTER / 2.0, total, min_first, min_second).round()
+}
+
+/// The first column's width after an arrow key: the one toward the end grows it by 16 px, the other shrinks it.
+pub fn first_after_key(toward_end: bool, size: f32, total: f32, min_first: f32, min_second: f32) -> f32 {
+    let delta = if toward_end { KEY_STEP } else { -KEY_STEP };
+    clamp_first(size + delta, total, min_first, min_second).round()
+}
+
+/// The vertical splitter of a dialog's two columns (`.ui-splitter`): a 1 px `line` with a 4 px grab area on each side, accent while
+/// hovered, dragged or holding the keyboard. `size` is the first column's width and `resize` the width being dragged; it is remembered
+/// under `pref` when the pointer lets go, or at once for an arrow key. `page` is the container the two columns share.
+#[allow(clippy::too_many_arguments)]
+pub fn column_splitter(
+    ui: &mut Ui,
+    d: &Design,
+    test_id: &str,
+    line: Rect,
+    page: Rect,
+    size: &mut f32,
+    resize: &mut Option<f32>,
+    minimums: (f32, f32),
+    pref: &str,
+    out: &mut Vec<Intent>,
+) {
+    let (min_first, min_second) = minimums;
+    let remember = |width: f32| Intent::Run {
+        id: "uiPrefs.set".to_owned(),
+        params: serde_json::json!({ "key": pref, "value": width }),
+        repo: None,
+    };
+    let grab = line.expand2(Vec2::new(4.0, 0.0));
+    let response = ui.interact(grab, ui.id().with(test_id), Sense::click_and_drag());
+    tag(ui.ctx(), &response, Some(test_id));
+    if response.hovered() || response.dragged() {
+        ui.ctx().set_cursor_icon(CursorIcon::ResizeHorizontal);
+    }
+    // 1. A drag shows the width under the pointer; letting go keeps and remembers it.
+    if let (true, Some(at)) = (response.dragged(), response.interact_pointer_pos()) {
+        *resize = Some(first_from_pointer(
+            at.x - page.min.x,
+            page.width(),
+            min_first,
+            min_second,
+        ));
+    }
+    if response.drag_stopped() {
+        if let Some(width) = resize.take() {
+            *size = width;
+            out.push(remember(width));
+        }
+    }
+    // 2. With the keyboard on it, the arrows move it (and the focus stays: they are the splitter's).
+    if response.has_focus() {
+        ui.memory_mut(|m| {
+            m.set_focus_lock_filter(
+                response.id,
+                EventFilter {
+                    horizontal_arrows: true,
+                    ..Default::default()
+                },
+            );
+        });
+        for (key, toward_end) in [(Key::ArrowLeft, false), (Key::ArrowRight, true)] {
+            if ui.input_mut(|i| i.consume_key(Modifiers::NONE, key)) {
+                let width = first_after_key(toward_end, *size, page.width(), min_first, min_second);
+                *size = width;
+                out.push(remember(width));
+            }
+        }
+    }
+    if response.hovered() || response.dragged() || response.has_focus() {
+        ui.painter().rect_filled(line, 0.0, d.accent);
+    }
+}
+
 /// Remembers a split's size (`uiPrefs.set`).
 pub fn remember_split(split: Split, size: f32) -> Intent {
     Intent::Run {

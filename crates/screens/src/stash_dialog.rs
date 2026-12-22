@@ -32,7 +32,7 @@ use crate::diff_tab::{
 use crate::operation_dialog::{
     caption, error_box, error_height, Ended, Run, CAPTION_GAP, CAPTION_LINE, CHOICE_ROW,
 };
-use crate::splits::{KEY_STEP, SPLITTER};
+use crate::splits::{clamp_first, column_splitter, first_after_key, first_from_pointer};
 use crate::Intent;
 
 /// The sheet's size (`width={960} height={620}`).
@@ -153,21 +153,18 @@ pub fn diff_request(name: &str, path: &str, context: u32) -> Value {
 
 /// The list column's width kept inside its limits: the list keeps 180 px, the viewer 260 px and the splitter its 5 px.
 pub fn clamp_list_width(size: f32, total: f32) -> f32 {
-    // 1. The viewer's minimum and the splitter leave this much to the list; a window too small for both keeps the list's own minimum.
-    let max = LIST_MIN.max(total - VIEWER_MIN - SPLITTER);
-    size.max(LIST_MIN).min(max)
+    // The viewer's minimum and the splitter leave the rest to the list; a window too small for both keeps the list's own minimum.
+    clamp_first(size, total, LIST_MIN, VIEWER_MIN)
 }
 
 /// The width when the pointer is `along` px from the container's start: rounded and clamped (`sizeFromPointer`).
 pub fn list_width_from_pointer(along: f32, total: f32) -> f32 {
-    // The pointer is in the middle of the splitter, which the list's width does not include.
-    clamp_list_width(along - SPLITTER / 2.0, total).round()
+    first_from_pointer(along, total, LIST_MIN, VIEWER_MIN)
 }
 
 /// The width after an arrow key: the one toward the end grows the list by 16 px, the other shrinks it.
 pub fn list_width_after_key(toward_end: bool, size: f32, total: f32) -> f32 {
-    let delta = if toward_end { KEY_STEP } else { -KEY_STEP };
-    clamp_list_width(size + delta, total).round()
+    first_after_key(toward_end, size, total, LIST_MIN, VIEWER_MIN)
 }
 
 /// Where a wrapping row of buttons puts each: `(line, x)`, a button that does not fit after the one before starts a new line
@@ -797,8 +794,7 @@ fn draw_stashes(
     }
 }
 
-/// The splitter between the list column and the viewer (`.ui-splitter`): a 1 px line with a 4 px grab area on each side, accent while
-/// hovered, dragged or holding the keyboard; the width is remembered when the pointer lets go, or at once for an arrow key.
+/// The splitter between the list column and the viewer: the shared column splitter, remembering the width under `stash.listWidth`.
 fn draw_splitter(
     ui: &mut Ui,
     d: &Design,
@@ -807,42 +803,18 @@ fn draw_splitter(
     page: Rect,
     out: &mut Vec<Intent>,
 ) {
-    let grab = line.expand2(Vec2::new(4.0, 0.0));
-    let response = ui.interact(grab, ui.id().with("stash-split"), Sense::click_and_drag());
-    tag(ui.ctx(), &response, Some("stash-split"));
-    if response.hovered() || response.dragged() {
-        ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeHorizontal);
-    }
-    if let (true, Some(at)) = (response.dragged(), response.interact_pointer_pos()) {
-        st.resize = Some(list_width_from_pointer(at.x - page.min.x, page.width()));
-    }
-    if response.drag_stopped() {
-        if let Some(width) = st.resize.take() {
-            st.list_width = width;
-            out.push(remember("stash.listWidth", json!(width)));
-        }
-    }
-    if response.has_focus() {
-        ui.memory_mut(|m| {
-            m.set_focus_lock_filter(
-                response.id,
-                egui::EventFilter {
-                    horizontal_arrows: true,
-                    ..Default::default()
-                },
-            );
-        });
-        for (key, toward_end) in [(egui::Key::ArrowLeft, false), (egui::Key::ArrowRight, true)] {
-            if ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, key)) {
-                let width = list_width_after_key(toward_end, st.list_width, page.width());
-                st.list_width = width;
-                out.push(remember("stash.listWidth", json!(width)));
-            }
-        }
-    }
-    if response.hovered() || response.dragged() || response.has_focus() {
-        ui.painter().rect_filled(line, 0.0, d.accent);
-    }
+    column_splitter(
+        ui,
+        d,
+        "stash-split",
+        line,
+        page,
+        &mut st.list_width,
+        &mut st.resize,
+        (LIST_MIN, VIEWER_MIN),
+        "stash.listWidth",
+        out,
+    );
 }
 
 /// The stashes (`ListBox`, `.stash-list`): a bordered, rounded list of 30 px rows "stash@{n}: message"; a click chooses one.

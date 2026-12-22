@@ -8099,6 +8099,8 @@ fn p5_05_01_the_grid_menu_offers_what_git_has_on_the_clicked_commit() {
             "Revert this commit…",
             "Cherry pick this commit…",
             "-",
+            "Compare",
+            "-",
             "Navigate",
         ]
     );
@@ -8130,6 +8132,8 @@ fn p5_05_01_the_grid_menu_offers_what_git_has_on_the_clicked_commit() {
             "Revert this commit…",
             "Cherry pick this commit…",
             "-",
+            "Compare",
+            "-",
             "Navigate",
         ]
     );
@@ -8151,6 +8155,8 @@ fn p5_05_01_the_grid_menu_offers_what_git_has_on_the_clicked_commit() {
             "Checkout this commit…",
             "Revert this commit…",
             "Cherry pick this commit…",
+            "-",
+            "Compare",
             "-",
             "Navigate",
         ]

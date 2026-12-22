@@ -117,6 +117,9 @@ pub struct Pump {
     rx: Receiver<Request>,
     nodes: Vec<UiNode>,
     queued: Vec<Event>,
+    /// The keys held down during the frame that carries the queued clicks (a click with Command or Shift, which the grid reads from the
+    /// frame's modifiers); cleared once that frame took them.
+    held: Option<egui::Modifiers>,
     /// Input played one step per frame (a drag needs the pointer to move across frames before egui calls it a drag).
     script: VecDeque<Vec<Event>>,
     frame: u64,
@@ -145,6 +148,7 @@ impl Pump {
             rx,
             nodes: Vec::new(),
             queued: Vec::new(),
+            held: None,
             script: VecDeque::new(),
             frame: 0,
             quiet_frames: 0,
@@ -164,6 +168,12 @@ impl Pump {
             events.extend(step);
         }
         events
+    }
+
+    /// The keys held during the next frame (called from `raw_input_hook`, with [`Pump::take_events`]): a click with Command or Shift
+    /// reads them from the frame's modifiers, the press events alone do not carry them to `Ui::input`.
+    pub fn take_held(&mut self) -> Option<egui::Modifiers> {
+        self.held.take()
     }
 
     /// Next answer the fake folder picker gives.
@@ -236,15 +246,19 @@ impl Pump {
         ))
     }
 
-    fn queue_clicks(&mut self, pos: Pos2, button: PointerButton, count: usize) {
+    fn queue_clicks(&mut self, pos: Pos2, button: PointerButton, count: usize, modifiers: egui::Modifiers) {
         self.queued.push(Event::PointerMoved(pos));
+        // The keys are down for the whole frame the clicks arrive in.
+        if modifiers != egui::Modifiers::NONE {
+            self.held = Some(modifiers);
+        }
         for _ in 0..count {
             for pressed in [true, false] {
                 self.queued.push(Event::PointerButton {
                     pos,
                     button,
                     pressed,
-                    modifiers: egui::Modifiers::NONE,
+                    modifiers,
                 });
             }
         }
@@ -309,7 +323,15 @@ impl Pump {
                         "ui.dblClickId" => (PointerButton::Primary, 2),
                         _ => (PointerButton::Primary, 1),
                     };
-                    self.queue_clicks(pos, button, count);
+                    // `cmd` and `shift` hold the Command or Shift key down for the click (a toggle or a range in a list).
+                    let flag = |n: &str| params.get(n).and_then(Value::as_bool).unwrap_or(false);
+                    let modifiers = egui::Modifiers {
+                        shift: flag("shift"),
+                        mac_cmd: flag("cmd"),
+                        command: flag("cmd"),
+                        ..egui::Modifiers::NONE
+                    };
+                    self.queue_clicks(pos, button, count, modifiers);
                     Ok(json!(true))
                 }),
             // A click at a point, for a widget that has no node of its own where the press must land (the colour picker's square).
@@ -317,7 +339,7 @@ impl Pump {
                 let coordinate = |name: &str| params.get(name).and_then(Value::as_f64).map(|v| v as f32);
                 match (coordinate("x"), coordinate("y")) {
                     (Some(x), Some(y)) => {
-                        self.queue_clicks(Pos2::new(x, y), PointerButton::Primary, 1);
+                        self.queue_clicks(Pos2::new(x, y), PointerButton::Primary, 1, egui::Modifiers::NONE);
                         Ok(json!(true))
                     }
                     _ => Err("missing x or y".to_owned()),

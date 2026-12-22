@@ -234,6 +234,8 @@ pub struct RevisionsState {
     graph_scheduled: bool,
     located: Option<LocateAnswer>,
     resolved: Option<ResolveAnswer>,
+    /// The newest resolve answer of each named slot (`revisions.resolve` with a `slot`).
+    resolved_slots: std::collections::BTreeMap<String, ResolveAnswer>,
     ranged: Option<RangeAnswer>,
     recent: Option<RecentAnswer>,
     merge_base: Option<MergeBaseAnswer>,
@@ -261,6 +263,15 @@ impl RevisionsState {
     /// The newest resolve answer.
     pub fn resolved(&self) -> Option<&ResolveAnswer> {
         self.resolved.as_ref()
+    }
+    /// The newest resolve answer of `slot` (the empty slot is [`Self::resolved`]): a dialog with several boxes that each show the commit
+    /// they name gives each its own slot, so one lookup does not take the other's place.
+    pub fn resolved_in(&self, slot: &str) -> Option<&ResolveAnswer> {
+        if slot.is_empty() {
+            self.resolved.as_ref()
+        } else {
+            self.resolved_slots.get(slot)
+        }
     }
     /// The newest range answer.
     pub fn ranged(&self) -> Option<&RangeAnswer> {
@@ -661,6 +672,9 @@ impl Command for Located {
 #[derive(Debug, Deserialize)]
 struct ResolveParams {
     expression: String,
+    /// Which lookup this is (empty: the one every dialog with a single box shares).
+    #[serde(default)]
+    slot: String,
 }
 
 /// `revisions.resolve`: a user-typed revision expression (hash, partial hash, branch, tag, `HEAD~2`, ...) to a commit id.
@@ -678,7 +692,7 @@ impl Command for Resolve {
         let cwd = working_dir(ctx, id)?;
         ctx.spawn(JobSpec {
             pool: Pool::Io,
-            key: Some(JobKey::new(format!("revisions/resolve/{}", id.0))),
+            key: Some(JobKey::new(format!("revisions/resolve/{}/{}", id.0, p.slot))),
             name: "revisions-resolve",
             run: Box::new(move |env| {
                 let trimmed = p.expression.trim().to_owned();
@@ -740,7 +754,7 @@ impl Command for Resolve {
                 };
                 CommandRequest::new(Resolved::ID, Origin::Job)
                     .with_params(
-                        json!({ "expression": p.expression, "objectId": object_id, "summary": summary }),
+                        json!({ "expression": p.expression, "objectId": object_id, "summary": summary, "slot": p.slot }),
                     )
                     .on_repo(id)
             }),
@@ -754,6 +768,8 @@ impl Command for Resolve {
 #[serde(rename_all = "camelCase")]
 struct ResolvedParams {
     expression: String,
+    #[serde(default)]
+    slot: String,
     object_id: Option<String>,
     #[serde(default)]
     summary: Option<CommitSummary>,
@@ -772,14 +788,20 @@ impl Command for Resolved {
     fn run(ctx: &mut Ctx<'_>, p: ResolvedParams) -> Result<(), CommandError> {
         let id = session(ctx)?;
         let state = ctx.session_mut::<RevisionsState>(id)?;
-        // The next number follows the answer that is there (none yet: 1).
-        let seq = state.resolved.as_ref().map_or(0, |a| a.seq) + 1;
-        state.resolved = Some(ResolveAnswer {
+        // The next number follows the answer that is there in the same slot (none yet: 1).
+        let seq = state.resolved_in(&p.slot).map_or(0, |a| a.seq) + 1;
+        let answer = ResolveAnswer {
             expression: p.expression,
             object_id: p.object_id,
             summary: p.summary,
             seq,
-        });
+        };
+        // The slot-less answer is the one every single-box dialog reads; a named slot has its own.
+        if p.slot.is_empty() {
+            state.resolved = Some(answer);
+        } else {
+            state.resolved_slots.insert(p.slot, answer);
+        }
         ctx.emit("Revisions.Resolved", Some(id), Value::Null);
         Ok(())
     }

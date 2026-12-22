@@ -568,19 +568,24 @@ fn selected_is(app: &mut App, id: &str, what: &str) {
     .unwrap();
 }
 
-/// Right-clicks the row `subject`, opens the grid menu's Navigate submenu and picks `row` (`nav-parent`, `nav-child`, `nav-head`,
-/// `nav-commit`).
-fn navigate(app: &mut App, subject: &str, row: &str) {
+/// Right-clicks the row `subject`, opens the grid menu's submenu `opener` (`navigate`, `compare`) and picks its row `row`.
+fn submenu(app: &mut App, subject: &str, opener: &str, row: &str) {
     wait_for_row(app, subject);
     app.right_click_id_with_label("row-commit", subject).unwrap();
     app.wait_for_id("grid-menu").unwrap();
     // The submenu is closed until its row is pressed.
     assert!(absent(&app.inspect().unwrap().0, &format!("grid-menu-{row}")));
-    app.click_id("grid-menu-navigate").unwrap();
+    app.click_id(&format!("grid-menu-{opener}")).unwrap();
     app.wait_for_id(&format!("grid-menu-{row}")).unwrap();
     app.click_id(&format!("grid-menu-{row}")).unwrap();
     app.wait_for("the menu closed", |n| absent(n, "grid-menu"))
         .unwrap();
+}
+
+/// Right-clicks the row `subject`, opens the grid menu's Navigate submenu and picks `row` (`nav-parent`, `nav-child`, `nav-head`,
+/// `nav-commit`).
+fn navigate(app: &mut App, subject: &str, row: &str) {
+    submenu(app, subject, "navigate", row);
 }
 
 /// `main` has "Base", "Second" and "Third" (newest, checked out). Returns the repository and the three ids.
@@ -995,4 +1000,407 @@ fn rv_19_the_filter_reads_author_and_id_and_a_row_is_30_px_with_a_tinted_selecti
             "the selected row is {at:?}, the tint is (223, 235, 250)"
         );
     }
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------------
+// Compare (P7-03d)
+// ---------------------------------------------------------------------------------------------------------------------------------
+
+/// Right-clicks the row `subject`, opens the grid menu's Compare submenu and picks `row` (`cmp-selected`, `cmp-branch`, `cmp-current`,
+/// `cmp-worktree`).
+fn compare(app: &mut App, subject: &str, row: &str) {
+    submenu(app, subject, "compare", row);
+}
+
+/// `main` has "Base" (x.txt), "Second" (a.txt) and "Third" (b.txt, checked out); `feature` leaves "Base" with "Feature work" (f.txt), so
+/// the merge base of `main` and `feature` is "Base". Returns the repository and the ids of Base, Second, Third and Feature work.
+fn compare_repo() -> (TempRepo, String, String, String, String) {
+    let repo = TempRepo::new().unwrap();
+    let base = repo.commit_file("x.txt", "one\n", "Base").unwrap();
+    git(&repo, &["checkout", "-q", "-b", "feature"]);
+    let feature = repo.commit_file("f.txt", "f\n", "Feature work").unwrap();
+    git(&repo, &["checkout", "-q", "main"]);
+    let second = repo.commit_file("a.txt", "a\n", "Second").unwrap();
+    let third = repo.commit_file("b.txt", "b\n", "Third").unwrap();
+    (repo, base, second, third, feature)
+}
+
+/// The names the Compare dialog's list shows, sorted.
+fn compare_files(nodes: &[Node]) -> Vec<String> {
+    let mut names: Vec<String> = nodes
+        .iter()
+        .filter(|n| n.id == "compare-file-row")
+        .filter_map(|n| n.label.clone())
+        .collect();
+    names.sort();
+    names
+}
+
+/// The files git says differ between two revisions, sorted (`git diff --name-only`).
+fn git_files(repo: &TempRepo, from: &str, to: &str) -> Vec<String> {
+    let mut names: Vec<String> = git(repo, &["diff", "--name-only", from, to])
+        .lines()
+        .map(str::to_owned)
+        .collect();
+    names.sort();
+    names
+}
+
+/// Waits until the Compare dialog's list shows exactly `want`.
+fn wait_for_files(app: &mut App, what: &str, want: &[String]) {
+    let want = want.to_vec();
+    app.wait_for(what, |n| compare_files(n) == want).unwrap();
+}
+
+/// `grid-context-menu.ts` `buildCompareEntries` (`revision-grid.test.ts` "Compare ▸ (one commit) offers to compare to a branch, the current
+/// branch or the working directory" and its several-commit counterpart): one commit selected offers the three rows that compare it with
+/// something else, two commits offer "Compare selected commits" alone, and that one opens the dialog with the two commits in the order the
+/// grid lists them (the newer first, BASE) and the files git says differ between them.
+#[test]
+fn rv_20_the_compare_rows_follow_the_selection_and_compare_selected_opens_the_dialog() {
+    let (repo, _base, second, third, _feature) = compare_repo();
+    let mut app = launch("rv20", &repo);
+    wait_for_row(&mut app, "Second");
+    // 1. One commit: three rows, with the original's words; nothing of the several-commit row.
+    app.right_click_id_with_label("row-commit", "Second").unwrap();
+    app.wait_for_id("grid-menu").unwrap();
+    app.click_id("grid-menu-compare").unwrap();
+    app.wait_for_id("grid-menu-cmp-branch").unwrap();
+    let nodes = app.inspect().unwrap().0;
+    assert!(absent(&nodes, "grid-menu-cmp-selected"));
+    for (id, words) in [
+        ("grid-menu-cmp-branch", "Compare to branch…"),
+        ("grid-menu-cmp-current", "Compare with current branch"),
+        ("grid-menu-cmp-worktree", "Compare to working directory"),
+    ] {
+        assert_eq!(label_of(&mut app, id).as_deref(), Some(words), "{id}");
+    }
+    app.key("Escape", false, false, false).unwrap();
+    app.wait_for("the menu closed", |n| absent(n, "grid-menu"))
+        .unwrap();
+    // 2. Two commits (the right click above selected Second alone: a click on Third selects it instead, and Command-click adds Second):
+    //    only "Compare selected commits" remains.
+    app.click_id_with_label("row-commit", "Third").unwrap();
+    human_pause();
+    app.click_id_with_label_holding("row-commit", "Second", true, false)
+        .unwrap();
+    app.right_click_id_with_label("row-commit", "Second").unwrap();
+    app.wait_for_id("grid-menu").unwrap();
+    app.click_id("grid-menu-compare").unwrap();
+    app.wait_for_id("grid-menu-cmp-selected").unwrap();
+    let nodes = app.inspect().unwrap().0;
+    for id in [
+        "grid-menu-cmp-branch",
+        "grid-menu-cmp-current",
+        "grid-menu-cmp-worktree",
+    ] {
+        assert!(absent(&nodes, id), "{id} is for one commit only");
+    }
+    assert_eq!(
+        label_of(&mut app, "grid-menu-cmp-selected").as_deref(),
+        Some("Compare selected commits")
+    );
+    app.click_id("grid-menu-cmp-selected").unwrap();
+    app.wait_for_id("compare-dialog").unwrap();
+    // 3. The boxes hold the two commits, the newer one first; the list is what git says differs from Third to Second.
+    assert_eq!(
+        label_of(&mut app, "compare-first").as_deref(),
+        Some(third.as_str())
+    );
+    assert_eq!(
+        label_of(&mut app, "compare-second").as_deref(),
+        Some(second.as_str())
+    );
+    let want = git_files(&repo, &third, &second);
+    assert_eq!(want, ["b.txt"]);
+    wait_for_files(&mut app, "the files between Third and Second", &want);
+    // 4. The dialog's own words and parts (the title bar is painted, not a node: a real picture shows it).
+    assert_eq!(app.labels_of_all("dialog-ok").unwrap(), ["Close"]);
+    assert_eq!(
+        label_of(&mut app, "compare-merge-base").as_deref(),
+        Some("Compare to merge base")
+    );
+    assert_eq!(label_of(&mut app, "compare-side-base").as_deref(), Some("BASE"));
+    assert_eq!(
+        label_of(&mut app, "compare-side-compare").as_deref(),
+        Some("COMPARE")
+    );
+    // 5. Escape closes it; nothing of this touched the repository.
+    app.key("Escape", false, false, false).unwrap();
+    app.wait_for("the dialog closed", |n| absent(n, "compare-dialog"))
+        .unwrap();
+    assert_eq!(git(&repo, &["rev-parse", "HEAD"]), third);
+    assert_eq!(git(&repo, &["status", "--porcelain"]), "");
+}
+
+/// True when the node `id` is there with exactly `words` as its label.
+fn says(nodes: &[Node], id: &str, words: &str) -> bool {
+    nodes
+        .iter()
+        .any(|n| n.id == id && n.label.as_deref() == Some(words))
+}
+
+/// The RGBA at `(x, y)` points of a real picture of the window.
+fn pixel_at(app: &mut App, label: &str, x: f64, y: f64) -> [u8; 4] {
+    let path = temp_dir(label).unwrap().join("window.png");
+    app.screenshot(&path).unwrap();
+    let picture = image::open(&path).unwrap().to_rgba8();
+    let scale = f64::from(picture.width()) / WINDOW.0;
+    picture.get_pixel((x * scale) as u32, (y * scale) as u32).0
+}
+
+/// `revision-grid.test.ts` "Compare ▸ … `cmp-current` opens `compare-dialog`" and `revision-dialogs.test.ts` "Compare dialog": "Compare with
+/// current branch" opens the dialog with the clicked commit as BASE and `HEAD` as COMPARE; each box resolves in its own slot (both cards say
+/// their commit at once); the list holds the files git says differ and a click on one shows its diff; "Compare to working directory" opens
+/// the very same comparison; BASE and COMPARE are tinted like a removed and an added line (`mac-design.test.ts`: the two colours differ).
+#[test]
+fn rv_21_compare_with_the_current_branch_resolves_both_boxes_lists_the_files_and_shows_the_diff() {
+    let (repo, base, second, third, _feature) = compare_repo();
+    let mut app = launch("rv21", &repo);
+    compare(&mut app, "Second", "cmp-current");
+    app.wait_for_id("compare-dialog").unwrap();
+    // 1. BASE is the clicked commit's full id, COMPARE is HEAD; both cards resolve (two lookups that do not replace each other).
+    assert_eq!(
+        label_of(&mut app, "compare-first").as_deref(),
+        Some(second.as_str())
+    );
+    assert_eq!(label_of(&mut app, "compare-second").as_deref(), Some("HEAD"));
+    app.wait_for("both cards name their commit", |n| {
+        says(n, "compare-first-summary", "Second") && says(n, "compare-second-summary", "Third")
+    })
+    .unwrap();
+    // 2. The list is what git says differs from Second to HEAD.
+    let want = git_files(&repo, &second, "HEAD");
+    assert_eq!(want, ["b.txt"]);
+    wait_for_files(&mut app, "the files between Second and HEAD", &want);
+    // 3. BASE is tinted toward red, COMPARE toward green: the panel's own colour beside the box, blended with each token
+    //    (`--c-danger-tint` rgba(209, 36, 47, .10), `--c-success-tint` rgba(26, 127, 55, .12)).
+    let nodes = app.inspect().unwrap().0;
+    let rect = |id: &str| nodes.iter().find(|n| n.id == id).unwrap().rect;
+    let (base_side, compare_side) = (rect("compare-side-base"), rect("compare-side-compare"));
+    let outside = pixel_at(&mut app, "rv21-bg", base_side[0] - 5.0, base_side[1] + 8.0);
+    let on_base = pixel_at(&mut app, "rv21-base", base_side[2] - 3.0, base_side[1] + 2.0);
+    let on_compare = pixel_at(
+        &mut app,
+        "rv21-compare",
+        compare_side[2] - 3.0,
+        compare_side[1] + 2.0,
+    );
+    for (what, got, tint, alpha) in [
+        ("BASE", on_base, [209.0, 36.0, 47.0], 0.10),
+        ("COMPARE", on_compare, [26.0, 127.0, 55.0], 0.12),
+    ] {
+        for channel in 0..3 {
+            let want = f64::from(outside[channel]) * (1.0 - alpha) + tint[channel] * alpha;
+            assert!(
+                (f64::from(got[channel]) - want).abs() <= 3.0,
+                "{what} is {got:?} on a panel of {outside:?}, the tint makes channel {channel} {want:.1}"
+            );
+        }
+    }
+    assert_ne!(on_base, on_compare, "the two sides differ in colour");
+    // 4. A click on the file shows its diff: the viewer's node counts the lines git says were added and removed.
+    let numstat = git(&repo, &["diff", "--numstat", &second, "HEAD"]);
+    let mut counts = numstat.split_whitespace();
+    let (added, removed) = (counts.next().unwrap(), counts.next().unwrap());
+    app.click_id_with_label("compare-file-row", "b.txt").unwrap();
+    let words = format!("Changes of b.txt: +{added} -{removed}");
+    app.wait_for("the diff of b.txt", |n| says(n, "compare-patch", &words))
+        .unwrap();
+    // 5. Close closes it; "Compare to working directory" is the same comparison: BASE the clicked commit, COMPARE HEAD, and the files
+    //    git lists.
+    app.click_id("dialog-ok").unwrap();
+    app.wait_for("the dialog closed", |n| absent(n, "compare-dialog"))
+        .unwrap();
+    compare(&mut app, "Base", "cmp-worktree");
+    app.wait_for_id("compare-dialog").unwrap();
+    assert_eq!(
+        label_of(&mut app, "compare-first").as_deref(),
+        Some(base.as_str())
+    );
+    assert_eq!(label_of(&mut app, "compare-second").as_deref(), Some("HEAD"));
+    let want = git_files(&repo, &base, &third);
+    assert_eq!(want, ["a.txt", "b.txt"]);
+    wait_for_files(&mut app, "the files between Base and HEAD", &want);
+    // Nothing of this touched the repository.
+    assert_eq!(git(&repo, &["rev-parse", "HEAD"]), third);
+    assert_eq!(git(&repo, &["status", "--porcelain"]), "");
+}
+
+/// `revision-dialogs.test.ts` "CompareToBranchDialog" (`mac-design.test.ts`: fill `main`, OK opens `compare-dialog`) and "Compare dialog"
+/// ("⇄ swaps them; Compare to merge base changes the base"): the sheet's Compare is off while the box is blank or holds only blanks, a name
+/// picked from the list fills the box, and Compare opens the dialog with the clicked commit and that branch. Ticking "Compare to merge
+/// base" starts the diff at the two commits' merge base, which git names, so the list shrinks to what the branch added; the swap
+/// exchanges the boxes and the list follows; unticking gives the plain difference again.
+#[test]
+fn rv_22_compare_to_a_branch_then_merge_base_and_swap_change_the_list_as_git_says() {
+    let (repo, base, _second, third, feature) = compare_repo();
+    let mut app = launch("rv22", &repo);
+    compare(&mut app, "Third", "cmp-branch");
+    app.wait_for_id("compare-branch-dialog").unwrap();
+    // 1. The sheet: its words, Compare off while blank, and still off for blanks alone.
+    assert_eq!(app.labels_of_all("dialog-ok").unwrap(), ["Compare"]);
+    assert!(!enabled(&app.inspect().unwrap().0, "dialog-ok"));
+    app.type_into("branch-selector-input", "   ").unwrap();
+    app.wait_idle().unwrap();
+    assert!(
+        !enabled(&app.inspect().unwrap().0, "dialog-ok"),
+        "blanks are not a branch"
+    );
+    // 2. A few letters list the matching names; a pick fills the box and turns Compare on.
+    replace_text(&mut app, "branch-selector-input", "feat");
+    app.wait_for("the matching name", |n| {
+        says(n, "branch-selector-option", "feature")
+    })
+    .unwrap();
+    app.click_id_with_label("branch-selector-option", "feature")
+        .unwrap();
+    app.wait_for("Compare is on", |n| enabled(n, "dialog-ok"))
+        .unwrap();
+    assert_eq!(
+        label_of(&mut app, "branch-selector-input").as_deref(),
+        Some("feature")
+    );
+    app.click_id("dialog-ok").unwrap();
+    app.wait_for("the dialog replaced the sheet", |n| {
+        absent(n, "compare-branch-dialog") && !absent(n, "compare-dialog")
+    })
+    .unwrap();
+    // 3. BASE is the commit, COMPARE the branch; the cards name Third and the branch's commit; the list is git's.
+    assert_eq!(
+        label_of(&mut app, "compare-first").as_deref(),
+        Some(third.as_str())
+    );
+    assert_eq!(label_of(&mut app, "compare-second").as_deref(), Some("feature"));
+    app.wait_for("both cards", |n| {
+        says(n, "compare-first-summary", "Third") && says(n, "compare-second-summary", "Feature work")
+    })
+    .unwrap();
+    let plain = git_files(&repo, &third, "feature");
+    assert_eq!(plain, ["a.txt", "b.txt", "f.txt"]);
+    wait_for_files(&mut app, "the plain difference", &plain);
+    // 4. Compare to merge base: the base is the commit git names as the merge base, so only what `feature` added is left.
+    let merge_base = git(&repo, &["merge-base", &third, "feature"]);
+    assert_eq!(merge_base, base);
+    app.click_id("compare-merge-base").unwrap();
+    let from_merge_base = git_files(&repo, &merge_base, "feature");
+    assert_eq!(from_merge_base, ["f.txt"]);
+    wait_for_files(&mut app, "the difference from the merge base", &from_merge_base);
+    // 5. The swap exchanges the boxes; with the merge base still ticked the list is what main added since it.
+    app.click_id("compare-swap").unwrap();
+    assert_eq!(label_of(&mut app, "compare-first").as_deref(), Some("feature"));
+    assert_eq!(
+        label_of(&mut app, "compare-second").as_deref(),
+        Some(third.as_str())
+    );
+    let main_added = git_files(&repo, &merge_base, &third);
+    assert_eq!(main_added, ["a.txt", "b.txt"]);
+    wait_for_files(&mut app, "what main added since the merge base", &main_added);
+    app.wait_for("the cards swapped too", |n| {
+        says(n, "compare-first-summary", "Feature work") && says(n, "compare-second-summary", "Third")
+    })
+    .unwrap();
+    // 6. Unticked again, the plain difference between the swapped boxes (feature to Third).
+    app.click_id("compare-merge-base").unwrap();
+    let swapped = git_files(&repo, "feature", &third);
+    wait_for_files(&mut app, "the plain difference, swapped", &swapped);
+    assert_eq!(git(&repo, &["rev-parse", "HEAD"]), third);
+    assert_eq!(git(&repo, &["rev-parse", "feature"]), feature);
+    assert_eq!(git(&repo, &["status", "--porcelain"]), "");
+}
+
+/// `pickers.tsx` `CommitSummary` (`onChoose={setSecond}`) and `split-container.tsx` (`minFirst={160}`, `usePersistedState("compare.listWidth",
+/// 300)`): the card's "Choose…" under COMPARE opens the chooser over the dialog, Escape closes only the chooser, a pick fills only
+/// COMPARE's box and the list follows; the splitter moves the list's width, a drag far to the left stops at 160, and the width is
+/// what the dialog opens with the next time.
+#[test]
+fn rv_23_choose_fills_one_box_and_the_splitter_keeps_its_limits_and_its_width() {
+    let (repo, base, second, _third, _feature) = compare_repo();
+    let mut app = launch("rv23", &repo);
+    compare(&mut app, "Second", "cmp-current");
+    app.wait_for_id("compare-dialog").unwrap();
+    app.wait_for("COMPARE's card", |n| says(n, "compare-second-summary", "Third"))
+        .unwrap();
+    // 1. Choose… under COMPARE opens the chooser; Escape closes it and leaves the dialog with both boxes as they were.
+    app.click_id("compare-second-choose").unwrap();
+    app.wait_for_id("choose-commit-dialog").unwrap();
+    app.key("Escape", false, false, false).unwrap();
+    app.wait_for("the chooser closed", |n| absent(n, "choose-commit-dialog"))
+        .unwrap();
+    assert!(!absent(&app.inspect().unwrap().0, "compare-dialog"));
+    assert_eq!(label_of(&mut app, "compare-second").as_deref(), Some("HEAD"));
+    // 2. A pick fills COMPARE's box with the full id; BASE keeps its text; the list is what git says between Second and Base.
+    human_pause();
+    app.click_id("compare-second-choose").unwrap();
+    app.wait_for_id("choose-commit-dialog").unwrap();
+    human_pause();
+    click_row(&mut app, "Base");
+    app.wait_for("OK is on", |n| enabled(n, "choose-commit-ok"))
+        .unwrap();
+    app.click_id("choose-commit-ok").unwrap();
+    app.wait_for("the chooser closed", |n| absent(n, "choose-commit-dialog"))
+        .unwrap();
+    assert_eq!(
+        label_of(&mut app, "compare-second").as_deref(),
+        Some(base.as_str())
+    );
+    assert_eq!(
+        label_of(&mut app, "compare-first").as_deref(),
+        Some(second.as_str())
+    );
+    app.wait_for("the card follows", |n| says(n, "compare-second-summary", "Base"))
+        .unwrap();
+    wait_for_files(
+        &mut app,
+        "the files between Second and Base",
+        &git_files(&repo, &second, &base),
+    );
+    // 3. The list starts 300 wide; a drag of 60 to the right widens it by the original's arithmetic (the pointer sits in the middle of
+    //    the 5 px splitter: 300.5 + 60 - 2.5 = 358); a drag far to the left stops at the 160 px minimum.
+    let width = |app: &mut App| {
+        let r = app
+            .inspect()
+            .unwrap()
+            .0
+            .into_iter()
+            .find(|n| n.id == "compare-files")
+            .unwrap()
+            .rect;
+        r[2] - r[0]
+    };
+    assert!(
+        (width(&mut app) - 300.0).abs() < 0.5,
+        "the list starts at {}",
+        width(&mut app)
+    );
+    app.drag_id("compare-split", 60.0, 0.0).unwrap();
+    app.wait_idle().unwrap();
+    assert!(
+        (width(&mut app) - 358.0).abs() < 1.5,
+        "after the drag the list is {}",
+        width(&mut app)
+    );
+    app.drag_id("compare-split", -600.0, 0.0).unwrap();
+    app.wait_idle().unwrap();
+    assert!(
+        (width(&mut app) - 160.0).abs() < 0.5,
+        "the list keeps 160 px, it is {}",
+        width(&mut app)
+    );
+    // 4. Closed and opened again, the dialog starts at the width it was left at.
+    app.key("Escape", false, false, false).unwrap();
+    app.wait_for("the dialog closed", |n| absent(n, "compare-dialog"))
+        .unwrap();
+    compare(&mut app, "Second", "cmp-current");
+    app.wait_for_id("compare-dialog").unwrap();
+    app.wait_idle().unwrap();
+    assert!(
+        (width(&mut app) - 160.0).abs() < 0.5,
+        "reopened at {}",
+        width(&mut app)
+    );
+    // 5. Enter closes the dialog too (`onSubmit={props.onClose}`).
+    app.key("Enter", false, false, false).unwrap();
+    app.wait_for("Enter closed the dialog", |n| absent(n, "compare-dialog"))
+        .unwrap();
 }

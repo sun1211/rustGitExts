@@ -71,6 +71,10 @@ impl eframe::App for GitExtApp {
     fn raw_input_hook(&mut self, _ctx: &eframe::egui::Context, raw_input: &mut eframe::egui::RawInput) {
         if let Some((_, pump)) = self.control.as_mut() {
             raw_input.events.extend(pump.take_events());
+            // Keys held for a click (Command or Shift) are part of this frame's modifiers.
+            if let Some(held) = pump.take_held() {
+                raw_input.modifiers = held;
+            }
             // Why: `Response::has_focus` is false while the OS does not call the window focused, and a window started from a
             // test process often is not (then no field shows its focus ring and the pixel tests fail by chance). Keyboard focus
             // is what the tests look at, not which application is in front, so the controlled window counts as focused, unless a test

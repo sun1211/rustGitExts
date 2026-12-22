@@ -316,6 +316,24 @@ impl App {
         self.wait_settled()
     }
 
+    /// Clicks the widget `id` whose label is exactly `label` with Command (`cmd`) and/or Shift held down: a toggle or a range in a list.
+    pub fn click_id_with_label_holding(
+        &mut self,
+        id: &str,
+        label: &str,
+        cmd: bool,
+        shift: bool,
+    ) -> Result<(), String> {
+        self.wait_for(&format!("widget {id} labelled {label}"), |n| {
+            n.iter().any(|x| x.id == id && x.label.as_deref() == Some(label))
+        })?;
+        self.call(
+            "ui.clickId",
+            json!({ "id": id, "label": label, "cmd": cmd, "shift": shift }),
+        )?;
+        self.wait_settled()
+    }
+
     /// Labels of every widget with this id, in screen order (top to bottom).
     pub fn labels_of_all(&mut self, id: &str) -> Result<Vec<String>, String> {
         let mut nodes: Vec<Node> = self.inspect()?.0.into_iter().filter(|n| n.id == id).collect();

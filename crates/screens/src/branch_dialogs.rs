@@ -164,6 +164,10 @@ pub enum Request {
     CheckoutRevision { revision: String },
     /// The Go to commit sheet.
     GoToCommit,
+    /// The Compare dialog, BASE `first` against `second`.
+    Compare { first: String, second: String },
+    /// The Compare to branch sheet for `commit`; Compare opens the Compare dialog for it and the branch.
+    CompareToBranch { commit: String },
 }
 
 /// The Create branch sheet's fields and what is going on.
@@ -191,15 +195,23 @@ pub struct Lookup {
     seen: String,
     typed_at: f64,
     asked: Option<String>,
+    /// Which of core's resolve slots this box asks in (empty: the one a dialog with a single box uses).
+    slot: String,
 }
 
 impl Lookup {
     /// A lookup for a box that starts with `text`.
     pub fn new(text: &str) -> Self {
+        Self::in_slot(text, "")
+    }
+
+    /// A lookup for a box that starts with `text` and asks in its own resolve `slot`, for a dialog with several boxes.
+    pub fn in_slot(text: &str, slot: &str) -> Self {
         Self {
             seen: text.to_owned(),
             typed_at: 0.0,
             asked: None,
+            slot: slot.to_owned(),
         }
     }
 
@@ -217,7 +229,7 @@ impl Lookup {
         if now - self.typed_at >= RESOLVE_AFTER {
             out.push(Intent::Run {
                 id: "revisions.resolve".to_owned(),
-                params: serde_json::json!({ "expression": text }),
+                params: serde_json::json!({ "expression": text, "slot": self.slot }),
                 repo: Some(session.0),
             });
             self.asked = Some(text.to_owned());
@@ -228,9 +240,19 @@ impl Lookup {
 
 /// What the lookup of `text` has answered: the card, and the full id of the commit when there is one.
 pub fn lookup_answer(view: &ReadView<'_>, session: SessionId, text: &str) -> (Card, Option<String>) {
+    lookup_answer_in(view, session, "", text)
+}
+
+/// [`lookup_answer`] for a box that asks in its own resolve `slot`.
+pub fn lookup_answer_in(
+    view: &ReadView<'_>,
+    session: SessionId,
+    slot: &str,
+    text: &str,
+) -> (Card, Option<String>) {
     let answer = view
         .session::<RevisionsState>(session)
-        .and_then(RevisionsState::resolved);
+        .and_then(|s| s.resolved_in(slot));
     let card = card_for(
         text,
         answer.map(|a| (a.expression.as_str(), a.object_id.as_deref(), a.summary.as_ref())),
@@ -263,6 +285,8 @@ pub struct BranchDialogs {
     reset_changes: Option<crate::reset_changes_dialog::ResetChangesState>,
     checkout_revision: Option<crate::checkout_revision_dialog::CheckoutRevisionState>,
     go_to: Option<crate::go_to_commit_dialog::GoToState>,
+    compare: Option<crate::compare_dialog::CompareState>,
+    compare_branch: Option<crate::compare_branch_dialog::CompareBranchState>,
     /// The commit the Go to commit sheet resolved; the window hands it to the grid.
     pub go_to_target: Option<String>,
 }
@@ -299,6 +323,12 @@ impl BranchDialogs {
             }
             Request::GoToCommit => {
                 self.go_to = Some(crate::go_to_commit_dialog::GoToState::new());
+            }
+            Request::Compare { first, second } => {
+                self.compare = Some(crate::compare_dialog::CompareState::new(first, second));
+            }
+            Request::CompareToBranch { commit } => {
+                self.compare_branch = Some(crate::compare_branch_dialog::CompareBranchState::new(commit));
             }
             Request::ResetChanges { paths } => {
                 self.reset_changes = Some(crate::reset_changes_dialog::ResetChangesState::new(paths));
@@ -355,6 +385,8 @@ impl BranchDialogs {
             || self.reset_another.is_some()
             || self.reset_changes.is_some()
             || self.checkout_revision.is_some()
+            || self.compare.is_some()
+            || self.compare_branch.is_some()
     }
 }
 
@@ -378,6 +410,13 @@ pub fn show(
     if let Some(id) = crate::go_to_commit_dialog::show(ctx, view, session, &mut state.go_to, out) {
         state.go_to_target = Some(id);
     }
+    // The Compare to branch sheet hands its branch on: the sheet closes and the Compare dialog opens for the commit and that branch.
+    if let Some((commit, branch)) =
+        crate::compare_branch_dialog::show(ctx, view, session, &mut state.compare_branch)
+    {
+        state.compare = Some(crate::compare_dialog::CompareState::new(commit, branch));
+    }
+    crate::compare_dialog::show(ctx, view, session, &mut state.compare, out);
     crate::cherry_pick_dialog::show_pick(ctx, view, session, &mut state.cherry_pick, sheet, out);
     crate::cherry_pick_dialog::show_revert(ctx, view, session, &mut state.revert, sheet, out);
     crate::tag_dialog::show(ctx, view, session, &mut state.tag, sheet, out);
@@ -540,6 +579,34 @@ pub(crate) fn draw_card_choosing(
     card: &Card,
     choose: bool,
 ) -> (f32, bool) {
+    draw_card_as(ui, top_left, width, card, choose, &CardIds::DEFAULT)
+}
+
+/// The node ids of a card: a dialog with two cards (Compare) gives each its own.
+pub(crate) struct CardIds {
+    pub(crate) summary: &'static str,
+    pub(crate) meta: &'static str,
+    pub(crate) choose: &'static str,
+}
+
+impl CardIds {
+    /// The ids of the card of a dialog that has one.
+    pub(crate) const DEFAULT: CardIds = CardIds {
+        summary: "commit-summary",
+        meta: "commit-summary-meta",
+        choose: "commit-summary-choose",
+    };
+}
+
+/// [`draw_card_choosing`] with the node ids of `ids`.
+pub(crate) fn draw_card_as(
+    ui: &mut Ui,
+    top_left: Pos2,
+    width: f32,
+    card: &Card,
+    choose: bool,
+    ids: &CardIds,
+) -> (f32, bool) {
     let d = Design::of(ui.ctx().style().visuals.dark_mode);
     let (height, text_dy) = card_metrics(card, choose);
     let rect = Rect::from_min_size(top_left, Vec2::new(width, height));
@@ -557,7 +624,7 @@ pub(crate) fn draw_card_choosing(
             font_size: 13.0,
             padding_x: 11.0,
             label_dy: DIALOG_LABEL_DY,
-            test_id: Some("commit-summary-choose"),
+            test_id: Some(ids.choose),
             ..NativeButton::default()
         };
         let button_width = button_auto_width(ui, &spec);
@@ -571,8 +638,8 @@ pub(crate) fn draw_card_choosing(
         pressed = native_button_at(ui, button, &spec).clicked();
         text_width -= button_width + 8.0;
     }
-    let node = ui.interact(rect, ui.id().with("commit-summary"), Sense::hover());
-    tag(ui.ctx(), &node, Some("commit-summary"));
+    let node = ui.interact(rect, ui.id().with(ids.summary), Sense::hover());
+    tag(ui.ctx(), &node, Some(ids.summary));
     match card {
         Card::Empty(sentence) => {
             // Dashed, in the strong separator colour; the sentence in the secondary colour.
@@ -624,10 +691,10 @@ pub(crate) fn draw_card_choosing(
             let lead = reference.as_ref().map_or(String::new(), |r| format!("{r} · "));
             let meta_node = ui.interact(
                 Rect::from_min_size(Pos2::new(text_left, meta_top), Vec2::new(text_width, META_LINE)),
-                ui.id().with("commit-summary-meta"),
+                ui.id().with(ids.meta),
                 Sense::hover(),
             );
-            tag(ui.ctx(), &meta_node, Some("commit-summary-meta"));
+            tag(ui.ctx(), &meta_node, Some(ids.meta));
             name(ui.ctx(), &meta_node, &format!("{lead}{id}"));
             let centre = meta_top + META_LINE / 2.0 + TEXT_NUDGE_Y;
             // A meta line longer than the room left of the button is cut at the text's edge (the original wraps it onto a second line).

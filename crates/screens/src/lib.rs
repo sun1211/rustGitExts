@@ -20,6 +20,8 @@ pub mod commit_messages;
 pub mod commit_model;
 pub mod commit_options;
 pub mod commit_patch;
+pub mod compare_branch_dialog;
+pub mod compare_dialog;
 pub mod confirm_dialog;
 pub mod conflicts_dialog;
 pub mod credential_dialog;
