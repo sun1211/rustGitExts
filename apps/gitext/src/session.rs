@@ -13,6 +13,12 @@ use gx_screens::Intent;
 use gx_shell::viewports::MIN_WINDOW_SIZE;
 use serde_json::{Map, Value};
 
+/// The shortest wake-up the frame loop asks for while a write waits. egui takes one frame time (about 17 ms) off every delay it is asked
+/// for, and a delay used up that way becomes "repaint now": near the deadline each frame would ask for a shorter time and be answered
+/// by another frame at once, a burst of 4 or 5 frames in an app that should be idle. The write then comes at most [`MIN_WAKE`] after
+/// its 400 ms.
+pub const MIN_WAKE: Duration = Duration::from_millis(50);
+
 /// How long a window that keeps changing is left alone before its place is written (`SAVE_DEBOUNCE_MS`).
 pub const SAVE_DEBOUNCE: Duration = Duration::from_millis(400);
 
@@ -194,6 +200,11 @@ impl BoundsSaver {
         self.written = self.seen;
         self.changed_at = None;
         self.seen
+    }
+
+    /// What the frame loop asks the window system for: [`Self::wake_in`], but never less than [`MIN_WAKE`] (see there why).
+    pub fn wake_delay(&self, now: Instant) -> Option<Duration> {
+        self.wake_in(now).map(|left| left.max(MIN_WAKE))
     }
 
     /// How long until a pending write is due (so the frame loop wakes up for it); `None` when nothing waits.
@@ -423,6 +434,28 @@ mod tests {
         assert_eq!(saver.frame(at(400, t), a), Some(a), "400 ms is");
         assert_eq!(saver.frame(at(900, t), a), None, "written once");
         assert_eq!(saver.wake_in(at(900, t)), None);
+    }
+
+    /// Spec (`ARCHITECTURE`: an idle app draws no frames). egui takes one frame time (about 17 ms) off every delay it is asked for and a
+    /// delay that is used up that way is "repaint now"; the frame then asks for a still shorter delay, and the last 15 ms of the 400 ms
+    /// are drawn as 4 or 5 frames in a row (measured: the idle-frames case of the harness saw 5 to 7 extra frames in the second after
+    /// start-up). A wake-up is never asked for with less than [`MIN_WAKE`], and the write is made by the first frame after the deadline.
+    #[test]
+    fn a_wake_up_is_never_shorter_than_a_few_frames() {
+        let mut saver = BoundsSaver::new(None);
+        let t = Instant::now();
+        let a = saved(60.0, 70.0, 1010.0, 690.0);
+        assert_eq!(saver.frame(t, a), None);
+        // Far from the deadline the time left is asked for as it is.
+        assert_eq!(saver.wake_delay(t), Some(SAVE_DEBOUNCE));
+        assert_eq!(saver.wake_delay(at(300, t)), Some(Duration::from_millis(100)));
+        // Close to it (a frame or less, or just under a few): at least MIN_WAKE.
+        for ms in [350, 385, 399] {
+            assert_eq!(saver.wake_delay(at(ms, t)), Some(MIN_WAKE), "{ms} ms");
+        }
+        // The frame that comes after the deadline makes the write, and nothing waits then.
+        assert_eq!(saver.frame(at(430, t), a), Some(a));
+        assert_eq!(saver.wake_delay(at(430, t)), None);
     }
 
     #[test]

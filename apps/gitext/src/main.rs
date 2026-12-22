@@ -52,7 +52,7 @@ impl GitExtApp {
         if let Some(write) = self.bounds.frame(now, current) {
             gitext::session::write_window_state(&self.paths, &write);
         }
-        if let Some(wait) = self.bounds.wake_in(now) {
+        if let Some(wait) = self.bounds.wake_delay(now) {
             ctx.request_repaint_after(wait);
         }
     }
