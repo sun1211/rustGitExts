@@ -442,7 +442,7 @@ fn sentence_with_code(ui: &mut Ui, top_left: Pos2, before: &str, code: &str, aft
 }
 
 /// A muted `<p>` that wraps at `width` on the page's line height; returns the height it takes with its margins.
-fn wrapped_muted(ui: &mut Ui, top_left: Pos2, width: f32, text: &str) -> f32 {
+pub(crate) fn wrapped_muted(ui: &mut Ui, top_left: Pos2, width: f32, text: &str) -> f32 {
     let d = Design::of(ui.ctx().style().visuals.dark_mode);
     let mut job = LayoutJob::single_section(
         text.to_owned(),

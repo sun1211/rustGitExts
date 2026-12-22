@@ -160,6 +160,8 @@ pub enum Request {
     ResetChanges { paths: Option<Vec<String>> },
     /// The Checkout revision sheet with `revision` typed (a commit id, or a tag's name).
     CheckoutRevision { revision: String },
+    /// The Go to commit sheet.
+    GoToCommit,
 }
 
 /// The Create branch sheet's fields and what is going on.
@@ -258,6 +260,9 @@ pub struct BranchDialogs {
     reset_another: Option<crate::reset_dialogs::ResetAnotherState>,
     reset_changes: Option<crate::reset_changes_dialog::ResetChangesState>,
     checkout_revision: Option<crate::checkout_revision_dialog::CheckoutRevisionState>,
+    go_to: Option<crate::go_to_commit_dialog::GoToState>,
+    /// The commit the Go to commit sheet resolved; the window hands it to the grid.
+    pub go_to_target: Option<String>,
 }
 
 impl BranchDialogs {
@@ -289,6 +294,9 @@ impl BranchDialogs {
                 self.checkout_revision = Some(crate::checkout_revision_dialog::CheckoutRevisionState::new(
                     revision,
                 ));
+            }
+            Request::GoToCommit => {
+                self.go_to = Some(crate::go_to_commit_dialog::GoToState::new());
             }
             Request::ResetChanges { paths } => {
                 self.reset_changes = Some(crate::reset_changes_dialog::ResetChangesState::new(paths));
@@ -365,6 +373,9 @@ pub fn show(
     crate::reset_dialogs::show_another(ctx, view, session, &mut state.reset_another, out);
     crate::reset_changes_dialog::show(ctx, view, session, &mut state.reset_changes, out);
     crate::checkout_revision_dialog::show(ctx, view, session, &mut state.checkout_revision, out);
+    if let Some(id) = crate::go_to_commit_dialog::show(ctx, view, session, &mut state.go_to, out) {
+        state.go_to_target = Some(id);
+    }
     crate::cherry_pick_dialog::show_pick(ctx, view, session, &mut state.cherry_pick, sheet, out);
     crate::cherry_pick_dialog::show_revert(ctx, view, session, &mut state.revert, sheet, out);
     crate::tag_dialog::show(ctx, view, session, &mut state.tag, sheet, out);

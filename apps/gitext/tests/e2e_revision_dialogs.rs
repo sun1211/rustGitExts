@@ -1,4 +1,5 @@
-//! E2E suite `revision_dialogs` (card P7-03): the revision dialogs — here Checkout revision (P7-03a) — driven through the real window and
+//! E2E suite `revision_dialogs` (card P7-03): the revision dialogs — here Checkout revision (P7-03a), the commit chooser (P7-03b) and
+//! Navigate / Go to commit (P7-03c) — driven through the real window and
 //! proven with real git in a real repository.
 //!
 //! Ported from the original `revision-dialogs.test.ts` ("Checkout revision and checkout branch": the detached-HEAD warning, "checks a commit
@@ -15,6 +16,12 @@
 //!   one in the field", `mac-design` "shows the revision picker as a card with Choose…, which fills the field") is opened from the card's
 //!   "Choose…" button of the Create branch and Checkout revision sheets; the original reaches the Create branch sheet from the Commands menu
 //!   in the first case, here it is the grid menu's "Create new branch here…" (the second case's own entry).
+//! - Navigate / Go to commit (P7-03c): `revision-grid.test.ts` "Navigate ▸ parent, child and current revision move the selection; Go to
+//!   commit… opens its dialog" and `tools-dialogs.test.ts` "Go to commit" (OK disabled until typed; tag/branch lists jump at once; an
+//!   expression that names nothing is reported and the dialog stays). The original opens the dialog from the Commands menu (`chooseMenuId(page,
+//!   "navigate", "go-commit")`); here it is the grid menu's Navigate ▸ "Go to commit…", the original's other entry. The original reads the
+//!   selection from the DOM; here it is the hash the lower pane shows for the selected commit. The submenu opens by a click: the harness has
+//!   no pointer move, so the 120 ms hover wait is proven by the kit's unit tests only.
 #![cfg(feature = "e2e")]
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 // Why: tests assert by panicking.
@@ -517,4 +524,202 @@ fn rv_11_cherry_pick_chooser_pick_is_the_commit_that_is_applied() {
     wait_for_git(&repo, &["log", "-1", "--format=%s"], |out| out == "Only on side");
     assert_eq!(git(&repo, &["show", "HEAD:side.txt"]), "s");
     assert_eq!(git(&repo, &["branch", "--show-current"]), "main");
+}
+
+/// The hash the lower pane shows is the selected commit's: waits until it is `id`'s.
+fn selected_is(app: &mut App, id: &str, what: &str) {
+    let short = id[..10].to_owned();
+    app.wait_for(what, |n| {
+        n.iter()
+            .any(|x| x.id == "commit-info-hash" && x.label.as_deref().is_some_and(|l| l.starts_with(&short)))
+    })
+    .unwrap();
+}
+
+/// Right-clicks the row `subject`, opens the grid menu's Navigate submenu and picks `row` (`nav-parent`, `nav-child`, `nav-head`,
+/// `nav-commit`).
+fn navigate(app: &mut App, subject: &str, row: &str) {
+    wait_for_row(app, subject);
+    app.right_click_id_with_label("row-commit", subject).unwrap();
+    app.wait_for_id("grid-menu").unwrap();
+    // The submenu is closed until its row is pressed.
+    assert!(absent(&app.inspect().unwrap().0, &format!("grid-menu-{row}")));
+    app.click_id("grid-menu-navigate").unwrap();
+    app.wait_for_id(&format!("grid-menu-{row}")).unwrap();
+    app.click_id(&format!("grid-menu-{row}")).unwrap();
+    app.wait_for("the menu closed", |n| absent(n, "grid-menu"))
+        .unwrap();
+}
+
+/// `main` has "Base", "Second" and "Third" (newest, checked out). Returns the repository and the three ids.
+fn three_commits() -> (TempRepo, String, String, String) {
+    let repo = TempRepo::new().unwrap();
+    let base = repo.commit_file("x.txt", "one\n", "Base").unwrap();
+    let second = repo.commit_file("x.txt", "two\n", "Second").unwrap();
+    let third = repo.commit_file("x.txt", "three\n", "Third").unwrap();
+    (repo, base, second, third)
+}
+
+/// Opens the Go to commit sheet from the grid menu (the row `subject`'s Navigate ▸ "Go to commit…").
+fn open_go_to(app: &mut App, subject: &str) {
+    navigate(app, subject, "nav-commit");
+    app.wait_for_id("go-to-commit-dialog").unwrap();
+}
+
+/// `revision-grid.test.ts` "Navigate ▸ parent, child and current revision move the selection; Go to commit… opens its dialog": the parent
+/// of "Second" is "Base", the child of "Base" is "Second", the current revision is "Third" (HEAD), and Go to commit… opens its sheet. A
+/// commit without a parent stays where it is.
+#[test]
+fn rv_12_navigate_moves_the_selection_to_the_parent_the_child_and_the_current_revision() {
+    let (repo, base, second, third) = three_commits();
+    let mut app = launch("rv12", &repo);
+    selected_is(&mut app, &third, "HEAD is selected on open");
+    navigate(&mut app, "Second", "nav-parent");
+    selected_is(&mut app, &base, "the parent of Second is Base");
+    navigate(&mut app, "Base", "nav-child");
+    selected_is(&mut app, &second, "the child of Base is Second");
+    navigate(&mut app, "Second", "nav-head");
+    selected_is(&mut app, &third, "the current revision is Third");
+    // The root commit has no parent: the selection stays on it.
+    navigate(&mut app, "Base", "nav-parent");
+    app.wait_idle().unwrap();
+    selected_is(&mut app, &base, "Base has no parent, the selection stays");
+    // Nothing of this touched the repository.
+    assert_eq!(git(&repo, &["rev-parse", "HEAD"]), third);
+    navigate(&mut app, "Third", "nav-commit");
+    app.wait_for_id("go-to-commit-dialog").unwrap();
+}
+
+/// `tools-dialogs.test.ts` "OK (Go) is disabled until an expression is typed; a revision expression selects that commit": Go is off until
+/// something is typed; `HEAD~1` selects the commit before HEAD, and the repository is untouched.
+#[test]
+fn rv_13_go_to_commit_is_off_until_typed_then_selects_what_the_expression_names() {
+    let (repo, _base, second, third) = three_commits();
+    let mut app = launch("rv13", &repo);
+    selected_is(&mut app, &third, "HEAD is selected on open");
+    open_go_to(&mut app, "Third");
+    // The sheet's own words and parts.
+    assert_eq!(
+        label_of(&mut app, "go-to-commit-dialog").as_deref(),
+        Some("Go to commit")
+    );
+    assert_eq!(app.labels_of_all("dialog-ok").unwrap(), ["Go"]);
+    let nodes = app.inspect().unwrap().0;
+    assert!(!absent(&nodes, "go-to-expression"));
+    assert!(!absent(&nodes, "go-to-tag") && !absent(&nodes, "go-to-branch"));
+    assert!(!enabled(&nodes, "dialog-ok"), "Go is off while nothing is typed");
+    // Blanks alone do not turn it on.
+    app.type_into("go-to-expression", "   ").unwrap();
+    app.wait_idle().unwrap();
+    assert!(!enabled(&app.inspect().unwrap().0, "dialog-ok"));
+    replace_text(&mut app, "go-to-expression", "HEAD~1");
+    app.wait_for("Go is on", |n| enabled(n, "dialog-ok")).unwrap();
+    app.click_id("dialog-ok").unwrap();
+    app.wait_for("the sheet closed", |n| absent(n, "go-to-commit-dialog"))
+        .unwrap();
+    selected_is(&mut app, &second, "HEAD~1 is Second");
+    assert_eq!(git(&repo, &["rev-parse", "HEAD"]), third);
+}
+
+/// `tools-dialogs.test.ts` "picking a tag or a branch from the lists jumps straight to it": no Go is pressed; the sheet closes and the
+/// grid selects the commit of the tag, then of the branch. The lists hold the tags, and the local branches before the remote ones.
+#[test]
+fn rv_14_a_tag_or_a_branch_picked_from_the_lists_jumps_at_once() {
+    let (repo, base, second, third) = three_commits();
+    git(&repo, &["tag", "v1", &base]);
+    git(&repo, &["branch", "early", &second]);
+    let mut app = launch("rv14", &repo);
+    selected_is(&mut app, &third, "HEAD is selected on open");
+    open_go_to(&mut app, "Third");
+    app.click_id("go-to-tag").unwrap();
+    app.wait_for_id("go-to-tag-list-option").unwrap();
+    // The empty first option, then the tag.
+    assert_eq!(app.labels_of_all("go-to-tag-list-option").unwrap(), ["", "v1"]);
+    app.click_id_with_label("go-to-tag-list-option", "v1").unwrap();
+    app.wait_for("the sheet closed", |n| absent(n, "go-to-commit-dialog"))
+        .unwrap();
+    selected_is(&mut app, &base, "the tag's commit is selected");
+    navigate(&mut app, "Base", "nav-head");
+    selected_is(&mut app, &third, "back at HEAD");
+    open_go_to(&mut app, "Third");
+    app.click_id("go-to-branch").unwrap();
+    app.wait_for_id("go-to-branch-list-option").unwrap();
+    assert_eq!(
+        app.labels_of_all("go-to-branch-list-option").unwrap(),
+        ["", "early", "main"]
+    );
+    app.click_id_with_label("go-to-branch-list-option", "early")
+        .unwrap();
+    app.wait_for("the sheet closed", |n| absent(n, "go-to-commit-dialog"))
+        .unwrap();
+    selected_is(&mut app, &second, "the branch's commit is selected");
+    assert_eq!(git(&repo, &["rev-parse", "HEAD"]), third);
+}
+
+/// `tools-dialogs.test.ts` "an expression that names nothing is reported and the dialog stays": the words of the refusal are under the
+/// lists, the selection did not move, and Cancel and Escape close the sheet.
+#[test]
+fn rv_15_an_expression_that_names_nothing_is_reported_and_the_sheet_stays() {
+    let (repo, _base, _second, third) = three_commits();
+    let mut app = launch("rv15", &repo);
+    selected_is(&mut app, &third, "HEAD is selected on open");
+    open_go_to(&mut app, "Third");
+    replace_text(&mut app, "go-to-expression", "definitely-not-a-revision");
+    app.click_id("dialog-ok").unwrap();
+    app.wait_for_id("go-to-error").unwrap();
+    assert_eq!(
+        label_of(&mut app, "go-to-error").as_deref(),
+        Some("\"definitely-not-a-revision\" is not a valid revision.")
+    );
+    assert!(
+        !absent(&app.inspect().unwrap().0, "go-to-commit-dialog"),
+        "the sheet stays"
+    );
+    selected_is(&mut app, &third, "the selection did not move");
+    // A second try that works takes the words away.
+    replace_text(&mut app, "go-to-expression", "HEAD");
+    app.click_id("dialog-ok").unwrap();
+    app.wait_for("the sheet closed", |n| absent(n, "go-to-commit-dialog"))
+        .unwrap();
+    // Cancel and Escape close it.
+    open_go_to(&mut app, "Third");
+    app.click_id("dialog-cancel").unwrap();
+    app.wait_for("Cancel closed it", |n| absent(n, "go-to-commit-dialog"))
+        .unwrap();
+    open_go_to(&mut app, "Third");
+    app.key("Escape", false, false, false).unwrap();
+    app.wait_for("Escape closed it", |n| absent(n, "go-to-commit-dialog"))
+        .unwrap();
+}
+
+/// The answer to `HEAD` typed twice is the commit HEAD is at each time: after an in-app checkout of an older commit the second `HEAD` is
+/// that commit, not the one the first answer named (the sheet takes only an answer that is newer than its own request).
+#[test]
+fn rv_16_the_same_expression_typed_again_is_answered_again() {
+    let (repo, base, _second, third) = three_commits();
+    let mut app = launch("rv16", &repo);
+    selected_is(&mut app, &third, "HEAD is selected on open");
+    open_go_to(&mut app, "Third");
+    replace_text(&mut app, "go-to-expression", "HEAD");
+    app.click_id("dialog-ok").unwrap();
+    app.wait_for("the sheet closed", |n| absent(n, "go-to-commit-dialog"))
+        .unwrap();
+    // Check "Base" out in the app (detached): the grid follows it; then select another row, so the answer must move the selection.
+    open_on_row(&mut app, "Base");
+    app.click_id("dialog-ok").unwrap();
+    app.wait_for("the checkout sheet closed", |n| {
+        absent(n, "checkout-revision-dialog")
+    })
+    .unwrap();
+    wait_for_git(&repo, &["rev-parse", "HEAD"], |out| out == base);
+    selected_is(&mut app, &base, "the grid follows the checkout");
+    human_pause();
+    app.click_id_with_label("row-commit", "Third").unwrap();
+    selected_is(&mut app, &third, "Third is selected by a click");
+    open_go_to(&mut app, "Third");
+    replace_text(&mut app, "go-to-expression", "HEAD");
+    app.click_id("dialog-ok").unwrap();
+    app.wait_for("the sheet closed", |n| absent(n, "go-to-commit-dialog"))
+        .unwrap();
+    selected_is(&mut app, &base, "HEAD is Base now, not the first answer's Third");
 }

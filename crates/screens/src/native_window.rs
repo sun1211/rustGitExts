@@ -220,6 +220,10 @@ pub fn native_window(
         left.sidebar.set_hidden(remembered.hidden_categories);
     });
     native_toolbar(ui, view, session, &mut state.toolbar, out);
+    // The Go to commit sheet found its commit: the grid selects it and brings it into view.
+    if let Some(id) = state.toolbar.branch_dialogs.go_to_target.take() {
+        state.grid.go_to = Some(id);
+    }
     // 0a. The in-progress banner right under the strip; the body starts under it. Its "Resolve…" opens the conflicts resolver.
     let toolbar = &mut state.toolbar;
     let mut dialogs = crate::repo_banner::Dialogs {

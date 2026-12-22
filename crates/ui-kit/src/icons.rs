@@ -71,6 +71,11 @@ const ICONS: &[(&str, &str)] = &[
         "check-check",
         include_str!("../../../assets/icons/check-check.svg"),
     ),
+    ("locate", include_str!("../../../assets/icons/locate.svg")),
+    (
+        "locate-fixed",
+        include_str!("../../../assets/icons/locate-fixed.svg"),
+    ),
     (
         "chevron-down",
         include_str!("../../../assets/icons/chevron-down.svg"),

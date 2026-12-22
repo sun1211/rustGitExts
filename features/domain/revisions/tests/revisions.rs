@@ -639,6 +639,28 @@ fn resolve_turns_what_the_user_typed_into_a_commit() {
     }
 }
 
+/// A caller that asks again must be able to tell the new answer from the one already there (the Go to commit sheet resolves `HEAD`, and
+/// resolves it again after a new commit): every answer carries a number that grows, and the answer after a commit names the new commit.
+#[test]
+fn every_resolve_answer_is_numbered_so_a_new_one_can_be_told_from_an_old_one() {
+    let repo = repo_with(2);
+    let mut k = kernel();
+    let id = open(&mut k, &repo);
+    let mut numbers = Vec::new();
+    for _ in 0..3 {
+        on(&mut k, id, "revisions.resolve", json!({ "expression": "HEAD" })).unwrap();
+        numbers.push(state(&k, id).resolved().cloned().unwrap().seq);
+    }
+    assert!(numbers.windows(2).all(|w| w[1] > w[0]), "{numbers:?}");
+    // The same text after a new commit: a newer number, and the commit that is HEAD now.
+    let before = *numbers.last().unwrap();
+    let new_head = repo.commit_file("later.txt", "x", "Later").unwrap();
+    on(&mut k, id, "revisions.resolve", json!({ "expression": "HEAD" })).unwrap();
+    let answer = state(&k, id).resolved().cloned().unwrap();
+    assert!(answer.seq > before);
+    assert_eq!(answer.object_id, Some(new_head));
+}
+
 /// What the creating dialogs show under the box (`CommitSummary`): the commit's subject and the branches and tags that contain it.
 #[test]
 fn resolve_also_reads_the_subject_and_the_refs_that_contain_the_commit() {

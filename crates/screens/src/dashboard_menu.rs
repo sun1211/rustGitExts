@@ -21,8 +21,6 @@ pub const PROMPT_TOKEN: &str = "dashboard-category";
 pub const ARROW: &str = "▸";
 /// The words under the Prompt's box when the category already exists.
 pub const REFUSED: &str = "That category already exists.";
-/// `VIEWPORT_MARGIN`: a menu keeps this far from the window's edges.
-const MARGIN: f32 = 4.0;
 /// `min-width: 200px` of `.ui-menu-popup`.
 pub const MIN_WIDTH: f32 = 200.0;
 
@@ -167,27 +165,7 @@ pub fn category_from_answer(answer: Option<&str>) -> Option<String> {
     Some(trimmed.to_owned())
 }
 
-/// Where a menu of `size` goes when its corner is asked at `at` in a window of `window` (`clampToViewport`): too far right it slides
-/// in, or flips to end at `flip_to` (a submenu's parent) when there is one; too low it slides up; never nearer than 4 px to an edge.
-pub fn menu_origin(at: Pos2, size: Vec2, window: Vec2, flip_to: Option<f32>) -> Pos2 {
-    let max_left = window.x - size.x - MARGIN;
-    let max_top = window.y - size.y - MARGIN;
-    let mut left = at.x;
-    let mut top = at.y;
-    // 1. Too far right: a submenu ends at its parent's left edge, any other menu slides in.
-    if left > max_left {
-        left = match flip_to {
-            Some(parent_left) => parent_left - size.x,
-            None => max_left,
-        };
-    }
-    // 2. Too low: slides up, but not above the margin.
-    if top > max_top {
-        top = max_top.max(MARGIN);
-    }
-    // 3. Never nearer than the margin to the left edge.
-    Pos2::new(left.max(MARGIN), top)
-}
+pub use gx_ui_kit::widgets::popover_menu::menu_origin;
 
 /// Whether the cascade is open after the pointer moved: it opens on the "Categories" row and closes on any other row of the menu;
 /// elsewhere (in the cascade, or outside both) it stays as it was.

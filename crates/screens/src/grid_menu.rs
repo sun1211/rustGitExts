@@ -10,8 +10,11 @@
 //!
 //! The uncommitted rows have their own small menu (`buildUncommittedMenu`): "Reset changes…" (the work-tree row only) and "Commit…".
 //!
+//! "Navigate" closes the menu: a row with the submenu's mark that opens "Go to parent commit", "Go to child commit", "Go to current
+//! revision" and "Go to commit…" (P7-03c).
+//!
 //! Left out because what they open is not built yet (`parity/STATUS.md`): the bisect rows, "Copy to clipboard" (its submenu),
-//! "Archive…", "Advanced", "Compare", "Navigate", "Select in left panel" and "View".
+//! "Archive…", "Advanced", "Compare", "Select in left panel" and "View".
 
 use gx_ui_kit::widgets::popover_menu::{Entry, Lead, Row};
 
@@ -59,6 +62,14 @@ pub enum Pick {
     Revert,
     /// The Cherry pick sheet with the clicked commit typed.
     CherryPick,
+    /// Select the first selected commit's first parent (`goToParent`).
+    GoToParent,
+    /// Select the first commit listed that has the selected commit as a parent (`goToChild`).
+    GoToChild,
+    /// Select the current branch's commit (`goToCurrentRevision`).
+    GoToCurrent,
+    /// The Go to commit sheet.
+    GoToCommit,
 }
 
 /// The menu: its rows, and for each row's id what it does.
@@ -66,6 +77,8 @@ pub enum Pick {
 pub struct Menu {
     pub entries: Vec<Entry>,
     pub picks: Vec<(String, Pick)>,
+    /// The rows each row with a submenu opens, by the id of that row (their picks are in `picks`).
+    pub submenus: Vec<(String, Vec<Entry>)>,
 }
 
 /// The rows for `target`, in the original's order.
@@ -227,6 +240,27 @@ pub fn build(target: &Target) -> Menu {
             menu.entries.push(entry);
         }
     }
+    // 3. "Navigate" (no `hidden`: any selection has it) closes the menu after a rule; it has no icon and opens four rows.
+    if !menu.entries.is_empty() {
+        menu.entries.push(Entry::Rule);
+    }
+    menu.entries.push(submenu_row("navigate", "Navigate"));
+    let mut children = Vec::new();
+    for (id, label, icon, pick) in [
+        ("nav-parent", "Go to parent commit", "arrow-up", Pick::GoToParent),
+        ("nav-child", "Go to child commit", "arrow-down", Pick::GoToChild),
+        (
+            "nav-head",
+            "Go to current revision",
+            "locate-fixed",
+            Pick::GoToCurrent,
+        ),
+        ("nav-commit", "Go to commit…", "locate", Pick::GoToCommit),
+    ] {
+        children.push(row(id, label, Lead::Icon(icon)));
+        menu.picks.push((id.to_owned(), pick));
+    }
+    menu.submenus.push(("navigate".to_owned(), children));
     menu
 }
 
@@ -257,6 +291,19 @@ pub fn build_uncommitted(row_kind: Uncommitted) -> Menu {
     // `RepoStateStaged` is the design's check mark.
     add("commit", "Commit…", Lead::Icon("check"), Pick::Commit);
     menu
+}
+
+/// A row that opens a submenu: no glyph, and the submenu's mark (`▸`, `ui-menu-arrow`) where a shortcut would be.
+fn submenu_row(id: &str, label: &str) -> Entry {
+    Entry::Row(Row {
+        id: id.to_owned(),
+        test_id: format!("grid-menu-{id}"),
+        label: label.to_owned(),
+        lead: Lead::Check(false),
+        shortcut: Some("▸".to_owned()),
+        enabled: true,
+        tooltip: None,
+    })
 }
 
 fn row(id: &str, label: &str, lead: Lead) -> Entry {
@@ -323,6 +370,8 @@ mod tests {
                 "Checkout this commit…",
                 "Revert this commit…",
                 "Cherry pick this commit…",
+                "-",
+                "Navigate",
             ]
         );
     }
@@ -350,6 +399,8 @@ mod tests {
                 "Checkout this commit…",
                 "Revert this commit…",
                 "Cherry pick this commit…",
+                "-",
+                "Navigate",
             ]
         );
     }
@@ -416,6 +467,8 @@ mod tests {
                 "Delete tag v1…",
                 "-",
                 "Cherry pick this commit…",
+                "-",
+                "Navigate",
             ]
         );
     }
@@ -575,18 +628,68 @@ mod tests {
         unique.sort();
         unique.dedup();
         assert_eq!(unique.len(), ids.len(), "{ids:?}");
-        // Every row of the menu has a pick, and every pick a row.
+        // Every row that acts has a pick, and every pick a row: a row that opens a submenu acts through its children.
+        let opens: Vec<&String> = menu.submenus.iter().map(|(row, _)| row).collect();
         let rows: Vec<String> = menu
             .entries
             .iter()
+            .chain(menu.submenus.iter().flat_map(|(_, children)| children.iter()))
             .filter_map(|e| match e {
-                Entry::Row(r) => Some(r.id.clone()),
+                Entry::Row(r) if !opens.contains(&&r.id) => Some(r.id.clone()),
                 _ => None,
             })
             .collect();
         assert_eq!(rows.len(), menu.picks.len());
         for id in rows {
             assert!(pick(&id).is_some(), "{id}");
+        }
+    }
+
+    /// `grid-context-menu.ts` "navigate": a row with no icon that opens four rows, in this order and with these words; it is there for one
+    /// commit and for several (nothing hides it), and the uncommitted rows' menus do not have it.
+    #[test]
+    fn navigate_opens_parent_child_current_revision_and_go_to_commit() {
+        for single in [true, false] {
+            let menu = build(&Target { single, ..target() });
+            let Some(Entry::Row(parent)) = menu
+                .entries
+                .iter()
+                .find(|e| matches!(e, Entry::Row(r) if r.id == "navigate"))
+            else {
+                panic!("no Navigate row (single: {single})");
+            };
+            assert_eq!(parent.label, "Navigate");
+            assert_eq!(parent.shortcut.as_deref(), Some("▸"), "the submenu's mark");
+            let (_, children) = menu
+                .submenus
+                .iter()
+                .find(|(row, _)| row == "navigate")
+                .expect("its rows");
+            let rows: Vec<(String, String)> = children
+                .iter()
+                .map(|e| match e {
+                    Entry::Row(r) => (r.id.clone(), r.label.clone()),
+                    _ => ("-".to_owned(), "-".to_owned()),
+                })
+                .collect();
+            let expected: Vec<(String, String)> = [
+                ("nav-parent", "Go to parent commit"),
+                ("nav-child", "Go to child commit"),
+                ("nav-head", "Go to current revision"),
+                ("nav-commit", "Go to commit…"),
+            ]
+            .iter()
+            .map(|(a, b)| ((*a).to_owned(), (*b).to_owned()))
+            .collect();
+            assert_eq!(rows, expected);
+            let pick = |id: &str| menu.picks.iter().find(|(i, _)| i == id).map(|(_, p)| p.clone());
+            assert_eq!(pick("nav-parent"), Some(Pick::GoToParent));
+            assert_eq!(pick("nav-child"), Some(Pick::GoToChild));
+            assert_eq!(pick("nav-head"), Some(Pick::GoToCurrent));
+            assert_eq!(pick("nav-commit"), Some(Pick::GoToCommit));
+        }
+        for kind in [Uncommitted::WorkTree, Uncommitted::Index] {
+            assert!(build_uncommitted(kind).submenus.is_empty());
         }
     }
 }

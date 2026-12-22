@@ -120,6 +120,106 @@ pub struct Outcome {
     pub close: bool,
 }
 
+/// A menu keeps this far from the window's edges (`VIEWPORT_MARGIN`).
+pub const MENU_MARGIN: f32 = 4.0;
+
+/// Where a menu of `size` goes when its corner is asked at `at` in a window of `window` (`clampToViewport`): too far right it slides
+/// in, or flips to end at `flip_to` (a submenu's parent) when there is one; too low it slides up; never nearer than 4 px to an edge.
+pub fn menu_origin(at: Pos2, size: Vec2, window: Vec2, flip_to: Option<f32>) -> Pos2 {
+    let max_left = window.x - size.x - MENU_MARGIN;
+    let max_top = window.y - size.y - MENU_MARGIN;
+    let mut left = at.x;
+    let mut top = at.y;
+    // 1. Too far right: a submenu ends at its parent's left edge, any other menu slides in.
+    if left > max_left {
+        left = match flip_to {
+            Some(parent_left) => parent_left - size.x,
+            None => max_left,
+        };
+    }
+    // 2. Too low: slides up, but not above the margin.
+    if top > max_top {
+        top = max_top.max(MENU_MARGIN);
+    }
+    // 3. Never nearer than the margin to the left edge.
+    Pos2::new(left.max(MENU_MARGIN), top)
+}
+
+/// How long the pointer rests on a row before its submenu opens, or the open one closes (`SUBMENU_OPEN_DELAY_MS` of `menu.tsx`).
+pub const SUBMENU_DELAY: f64 = 0.120;
+
+/// The rows a popover's row opens (`MenuItemSpec.children`): one level, as every menu of the app has. `row` is the id of the parent
+/// row, which is drawn with the submenu's mark (`▸`) by the caller.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Submenu {
+    pub row: String,
+    /// The width of the submenu's box.
+    pub width: f32,
+    pub entries: Vec<Entry>,
+}
+
+/// What the pointer is on, for the cascade's rules.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Over<'a> {
+    /// Neither a row of the menu nor the open submenu.
+    Nothing,
+    /// A row of the menu; `submenu` tells whether it has an enabled submenu.
+    Row { id: &'a str, submenu: bool },
+    /// The open submenu's box (it belongs to its parent row: the original draws it inside that row).
+    Submenu,
+}
+
+/// Which submenu is open, and the open or close the pointer asked for that still waits out its delay (`MenuPopup`'s `openSubmenuId`
+/// and `submenuTimer`).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Cascade {
+    open: Option<String>,
+    /// What `open` becomes when the delay is over, and when the pointer came to rest.
+    pending: Option<(Option<String>, f64)>,
+}
+
+impl Cascade {
+    /// The row whose submenu is open.
+    pub fn open(&self) -> Option<&str> {
+        self.open.as_deref()
+    }
+
+    /// A press on a row that has a submenu opens it at once (`activateEntry`).
+    pub fn press(&mut self, row: &str) {
+        self.open = Some(row.to_owned());
+        self.pending = None;
+    }
+
+    /// One frame at time `now`. Returns the seconds until a waiting open or close is due, so the caller keeps frames coming.
+    pub fn step(&mut self, over: Over<'_>, now: f64) -> Option<f64> {
+        match over {
+            // 1. The pointer in the open submenu changes nothing and cancels what was waiting.
+            Over::Submenu => self.pending = None,
+            // 2. On a row: its submenu is wanted open, any other row wants the open one closed, after the delay. A row that already
+            //    has what it wants cancels the wait; a row that wants something new starts a wait of its own.
+            Over::Row { id, submenu } => {
+                let wanted = if submenu { Some(id.to_owned()) } else { None };
+                if self.open == wanted {
+                    self.pending = None;
+                } else if self.pending.as_ref().map(|(target, _)| target) != Some(&wanted) {
+                    self.pending = Some((wanted, now));
+                }
+            }
+            // 3. Off the menu: a wait that was scheduled keeps running, the open submenu stays.
+            Over::Nothing => {}
+        }
+        // 4. A wait that is due takes effect.
+        let (target, since) = self.pending.clone()?;
+        let remaining = SUBMENU_DELAY - (now - since);
+        if remaining <= 0.0 {
+            self.open = target;
+            self.pending = None;
+            return None;
+        }
+        Some(remaining)
+    }
+}
+
 /// The size of the row labels (`.popover-menu-item` 12.5 px) and of a shortcut (`.popover-menu-kbd` 11 px).
 const LABEL_SIZE: f32 = 12.5;
 const KBD_SIZE: f32 = 11.0;
@@ -246,6 +346,25 @@ pub fn show_placed(
     opening: bool,
     order: egui::Order,
 ) -> Outcome {
+    show_placed_active(
+        ctx, id, origin, anchor, width, entries, searches, opening, order, None,
+    )
+}
+
+/// [`show_placed`] with one row drawn as the active one (the row whose submenu is open).
+#[allow(clippy::too_many_arguments)]
+fn show_placed_active(
+    ctx: &egui::Context,
+    id: &str,
+    origin: Pos2,
+    anchor: Rect,
+    width: f32,
+    entries: &[Entry],
+    searches: &mut [SearchSlot<'_>],
+    opening: bool,
+    order: egui::Order,
+    active: Option<&str>,
+) -> Outcome {
     let d = Design::of(ctx.style().visuals.dark_mode);
     let mut outcome = Outcome::default();
     // 1. Escape closes it (consumed, so a dialog below it does not also close).
@@ -265,7 +384,14 @@ pub fn show_placed(
             let rects = entry_rects(box_rect.min, width, entries);
             for (entry, rect) in entries.iter().zip(rects) {
                 match entry {
-                    Entry::Row(row) => paint_row(ui, &d, &rect, row, &mut outcome),
+                    Entry::Row(row) => paint_row(
+                        ui,
+                        &d,
+                        &rect,
+                        row,
+                        active.is_some_and(|a| a == row.id),
+                        &mut outcome,
+                    ),
                     Entry::Rule => paint_rule(ui, &d, rect),
                     Entry::Search(slot) => paint_search(
                         ui,
@@ -284,6 +410,113 @@ pub fn show_placed(
             }
         }
     }
+    outcome
+}
+
+/// [`show_ordered`] for a menu whose rows may open submenus (`MenuPopup`): hovering such a row opens its submenu after
+/// [`SUBMENU_DELAY`], a press opens it at once, the submenu's box starts at the row's right edge and top (it flips to the parent's left
+/// when it would not fit), and Escape or a press outside both boxes closes everything. A press on a row with a submenu is not a choice:
+/// only a row of a submenu, or a row without one, is reported in [`Outcome::chosen`].
+#[allow(clippy::too_many_arguments)]
+pub fn show_cascade(
+    ctx: &egui::Context,
+    id: &str,
+    anchor: Rect,
+    width: f32,
+    entries: &[Entry],
+    submenus: &[Submenu],
+    cascade: &mut Cascade,
+    order: egui::Order,
+) -> Outcome {
+    let window = ctx.screen_rect().size();
+    // 1. The main box where a popover goes under its anchor, and each row's rectangle.
+    let size = popover_size(width, entries);
+    let origin = popover_origin(anchor, size, window);
+    let main_box = Rect::from_min_size(origin, size);
+    let rects = entry_rects(origin, width, entries);
+    let row_rects: Vec<(&Row, Rect)> = entries
+        .iter()
+        .zip(&rects)
+        .filter_map(|(entry, rect)| match entry {
+            Entry::Row(row) => Some((row, *rect)),
+            _ => None,
+        })
+        .collect();
+    let has_submenu = |row: &Row| row.enabled && submenus.iter().any(|s| s.row == row.id);
+    // 2. The open submenu's box: at its row's right edge and top, flipped to the parent's left edge when it would not fit. An open
+    //    row that is gone (or lost its submenu) leaves nothing open.
+    let child = cascade
+        .open()
+        .and_then(|open| submenus.iter().find(|s| s.row == open))
+        .and_then(|s| {
+            let (_, row) = row_rects.iter().find(|(r, _)| r.id == s.row)?;
+            let child_size = popover_size(s.width, &s.entries);
+            let at = menu_origin(row.right_top(), child_size, window, Some(origin.x));
+            Some((s, *row, at, Rect::from_min_size(at, child_size)))
+        });
+    if child.is_none() && cascade.open().is_some() {
+        *cascade = Cascade::default();
+    }
+    // 3. What the pointer is on decides whether a submenu opens or closes.
+    let pointer = ctx.input(|i| i.pointer.hover_pos());
+    let over = match pointer {
+        Some(p) if child.as_ref().is_some_and(|(_, _, _, b)| b.contains(p)) => Over::Submenu,
+        Some(p) => row_rects
+            .iter()
+            .find(|(_, r)| r.contains(p))
+            .map_or(Over::Nothing, |(row, _)| Over::Row {
+                id: row.id.as_str(),
+                submenu: has_submenu(row),
+            }),
+        None => Over::Nothing,
+    };
+    if let Some(wait) = cascade.step(over, ctx.input(|i| i.time)) {
+        ctx.request_repaint_after(std::time::Duration::from_secs_f64(wait));
+    }
+    // 4. Draw the main box, then the submenu above it (the row that opened it counts as inside the main box).
+    let open_row = child.as_ref().map(|(s, _, _, _)| s.row.as_str());
+    let main = show_placed_active(
+        ctx,
+        id,
+        origin,
+        Rect::from_min_size(anchor.min, Vec2::ZERO),
+        width,
+        entries,
+        &mut [],
+        false,
+        order,
+        open_row,
+    );
+    let mut sub = Outcome::default();
+    if let Some((s, row, at, _)) = &child {
+        sub = show_placed(
+            ctx,
+            &format!("{id}-sub-{}", s.row),
+            *at,
+            *row,
+            s.width,
+            &s.entries,
+            &mut [],
+            false,
+            order,
+        );
+    }
+    // 5. A press on a row with a submenu opens it and chooses nothing.
+    let mut outcome = Outcome {
+        chosen: sub.chosen.or(main.chosen),
+        close: false,
+    };
+    if let Some(chosen) = outcome.chosen.clone() {
+        if row_rects.iter().any(|(r, _)| r.id == chosen && has_submenu(r)) {
+            cascade.press(&chosen);
+            outcome.chosen = None;
+        }
+    }
+    // 6. Escape closes it all; so does a press outside both boxes (a press in either one is not a press outside the other).
+    let pressed = ctx.input(|i| i.pointer.any_pressed());
+    let inside = pointer
+        .is_some_and(|p| main_box.contains(p) || child.as_ref().is_some_and(|(_, _, _, b)| b.contains(p)));
+    outcome.close = (main.close || sub.close) && !(pressed && inside);
     outcome
 }
 
@@ -370,7 +603,7 @@ fn paint_shortcut(ui: &Ui, x: f32, cy: f32, shortcut: &str, ink: Color32) {
 }
 
 /// One row: leading slot, label (cut with an ellipsis), shortcut; hover is the selection fill with white ink.
-fn paint_row(ui: &mut Ui, d: &Design, rect: &Rect, row: &Row, outcome: &mut Outcome) {
+fn paint_row(ui: &mut Ui, d: &Design, rect: &Rect, row: &Row, active: bool, outcome: &mut Outcome) {
     // 0. A disabled row only looks at the pointer: no sense of a press, no hover fill (`disabled` menu entry).
     let sense = if row.enabled {
         Sense::click()
@@ -378,7 +611,8 @@ fn paint_row(ui: &mut Ui, d: &Design, rect: &Rect, row: &Row, outcome: &mut Outc
         Sense::hover()
     };
     let response = ui.interact(*rect, ui.id().with(("popover-row", &row.id)), sense);
-    let hovered = response.hovered() && row.enabled;
+    // The row whose submenu is open keeps the look of a hovered row while the pointer is in the submenu (`ui-menu-row-active`).
+    let hovered = (response.hovered() || active) && row.enabled;
     if hovered {
         ui.painter().rect_filled(*rect, ROW_RADIUS, d.selection);
     }
@@ -467,6 +701,108 @@ fn paint_search(ui: &mut Ui, block: Rect, slot: Option<&mut SearchSlot<'_>>, tak
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A moment just after the delay is over (float sums such as `10.0 + 0.12 - 10.0` fall a hair short of 0.12).
+    const DUE: f64 = SUBMENU_DELAY + 0.001;
+
+    fn on_row(id: &str, submenu: bool) -> Over<'_> {
+        Over::Row { id, submenu }
+    }
+
+    /// Spec `menu.tsx` `scheduleSubmenu`: the pointer must rest on a row with a submenu for 120 ms before it opens; not before.
+    #[test]
+    fn a_submenu_opens_after_the_pointer_rested_on_its_row() {
+        let mut c = Cascade::default();
+        assert!(c.step(on_row("navigate", true), 10.0).is_some());
+        assert_eq!(c.open(), None);
+        let early = c.step(on_row("navigate", true), 10.0 + SUBMENU_DELAY - 0.01);
+        assert!(early.is_some_and(|w| w > 0.0));
+        assert_eq!(c.open(), None, "not yet");
+        assert_eq!(c.step(on_row("navigate", true), 10.0 + DUE), None);
+        assert_eq!(c.open(), Some("navigate"));
+    }
+
+    /// Spec `activateEntry`: a press on a row with a submenu opens it at once.
+    #[test]
+    fn a_press_opens_the_submenu_at_once() {
+        let mut c = Cascade::default();
+        c.press("compare");
+        assert_eq!(c.open(), Some("compare"));
+    }
+
+    /// Spec `scheduleSubmenu`: resting on a row with no submenu closes the open one, after the same delay.
+    #[test]
+    fn a_row_without_a_submenu_closes_the_open_one_after_the_delay() {
+        let mut c = Cascade::default();
+        c.press("navigate");
+        assert!(c.step(on_row("checkout-commit", false), 5.0).is_some());
+        assert_eq!(c.open(), Some("navigate"));
+        assert_eq!(c.step(on_row("checkout-commit", false), 5.0 + DUE), None);
+        assert_eq!(c.open(), None);
+    }
+
+    /// The pointer that moved on into the open submenu keeps it: a close that was waiting is cancelled.
+    #[test]
+    fn the_pointer_in_the_submenu_cancels_a_waiting_close() {
+        let mut c = Cascade::default();
+        c.press("navigate");
+        c.step(on_row("revert", false), 1.0);
+        assert_eq!(c.step(Over::Submenu, 1.05), None);
+        assert_eq!(c.step(Over::Submenu, 2.0), None);
+        assert_eq!(c.open(), Some("navigate"));
+    }
+
+    /// Resting again on the row that is open changes nothing and drops a wait for something else.
+    #[test]
+    fn the_open_row_wants_nothing_to_change() {
+        let mut c = Cascade::default();
+        c.press("navigate");
+        c.step(on_row("revert", false), 1.0);
+        assert_eq!(c.step(on_row("navigate", true), 1.05), None);
+        assert_eq!(c.step(Over::Nothing, 5.0), None);
+        assert_eq!(c.open(), Some("navigate"));
+    }
+
+    /// Moving from one row with a submenu to another starts the second one's own wait; the first is not opened meanwhile.
+    #[test]
+    fn moving_to_another_submenu_row_restarts_the_wait() {
+        let mut c = Cascade::default();
+        c.step(on_row("navigate", true), 1.0);
+        c.step(on_row("compare", true), 1.1);
+        assert_eq!(c.open(), None);
+        assert!(c
+            .step(on_row("compare", true), 1.1 + SUBMENU_DELAY - 0.02)
+            .is_some());
+        assert_eq!(c.open(), None);
+        assert_eq!(c.step(on_row("compare", true), 1.1 + DUE), None);
+        assert_eq!(c.open(), Some("compare"));
+    }
+
+    /// Leaving the menu altogether keeps the open submenu (only a press outside closes it) and lets a scheduled wait finish.
+    #[test]
+    fn leaving_the_menu_keeps_what_is_open_and_lets_a_scheduled_open_finish() {
+        let mut c = Cascade::default();
+        c.step(on_row("navigate", true), 1.0);
+        assert_eq!(c.step(Over::Nothing, 1.0 + DUE), None);
+        assert_eq!(c.open(), Some("navigate"));
+        assert_eq!(c.step(Over::Nothing, 9.0), None);
+        assert_eq!(c.open(), Some("navigate"));
+    }
+
+    /// Spec `clampToViewport`: a submenu too far right ends at its parent's left edge.
+    #[test]
+    fn a_submenu_that_does_not_fit_flips_to_its_parents_left() {
+        let window = Vec2::new(1000.0, 700.0);
+        let size = Vec2::new(200.0, 100.0);
+        assert_eq!(
+            menu_origin(Pos2::new(300.0, 50.0), size, window, Some(120.0)),
+            Pos2::new(300.0, 50.0)
+        );
+        assert_eq!(
+            menu_origin(Pos2::new(900.0, 50.0), size, window, Some(700.0)),
+            Pos2::new(500.0, 50.0)
+        );
+    }
 
     /// A submenu's mark (`▸` of `.ui-menu-arrow`) is the chevron icon in the shortcut's slot, not a font glyph Inter lacks.
     #[test]

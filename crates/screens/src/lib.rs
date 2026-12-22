@@ -34,6 +34,7 @@ pub mod file_grouping;
 pub mod file_tree_model;
 pub mod file_tree_tab;
 pub mod focus_check;
+pub mod go_to_commit_dialog;
 pub mod graph_paint;
 pub mod grid_menu;
 pub mod grid_model;

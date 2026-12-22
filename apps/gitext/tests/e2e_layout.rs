@@ -8098,6 +8098,8 @@ fn p5_05_01_the_grid_menu_offers_what_git_has_on_the_clicked_commit() {
             "Checkout this commit…",
             "Revert this commit…",
             "Cherry pick this commit…",
+            "-",
+            "Navigate",
         ]
     );
     // 2. Escape closes it; a press elsewhere closes it too.
@@ -8127,6 +8129,8 @@ fn p5_05_01_the_grid_menu_offers_what_git_has_on_the_clicked_commit() {
             "Checkout this commit…",
             "Revert this commit…",
             "Cherry pick this commit…",
+            "-",
+            "Navigate",
         ]
     );
     app.key("Escape", false, false, false).unwrap();
@@ -8147,6 +8151,8 @@ fn p5_05_01_the_grid_menu_offers_what_git_has_on_the_clicked_commit() {
             "Checkout this commit…",
             "Revert this commit…",
             "Cherry pick this commit…",
+            "-",
+            "Navigate",
         ]
     );
     // 5. "Create new branch here…" opens the Create branch sheet starting at that commit's full id.

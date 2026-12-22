@@ -336,6 +336,12 @@ pub struct GridState {
     follow: std::collections::BTreeMap<u64, crate::head_jump::HeadFollow>,
     /// The open right-click menu: where it opened (the pointer).
     menu: Option<Rect>,
+    /// Which submenu of that menu is open.
+    cascade: gx_ui_kit::widgets::popover_menu::Cascade,
+    /// A commit the grid was asked to go to (`goToRevision`): it is selected and brought into view once its row is listed.
+    pub go_to: Option<String>,
+    /// The row to scroll into view on the next frame.
+    reveal: Option<usize>,
     /// What a row of the menu asked of the window (a dialog, Push); the window takes them.
     pub asks: Vec<crate::left_panel::LeftAsk>,
 }
@@ -570,6 +576,47 @@ fn apply_head_jump(state: &mut GridState, data: &GridData<'_>) {
     }
 }
 
+/// `goToRevision`: selects the commit the grid was asked to go to and remembers its row to scroll into view. A commit that is not on
+/// the loaded page is dropped (the original widens the page first; that is not built here).
+fn apply_go_to(state: &mut GridState, data: &GridData<'_>) {
+    let Some(id) = state.go_to.take() else {
+        return;
+    };
+    let Some(index) = data.slots.iter().position(|slot| match slot {
+        RowSlot::Commit(i) => data.page.revisions[*i].object_id.as_str() == id,
+        _ => false,
+    }) else {
+        return;
+    };
+    state.selected = BTreeSet::from([id]);
+    state.anchor = Some(index);
+    state.reveal = Some(index);
+}
+
+/// Where the Navigate rows lead from the commit `from` (`goToParent`, `goToChild`): its first parent, or the topmost listed commit that
+/// has it as a parent; `None` when there is none on the page.
+fn navigate_target(
+    revisions: &[GitRevision],
+    head: Option<&str>,
+    pick: &crate::grid_menu::Pick,
+    from: &str,
+) -> Option<String> {
+    use crate::grid_menu::Pick;
+    match pick {
+        Pick::GoToParent => revisions
+            .iter()
+            .find(|r| r.object_id.as_str() == from)
+            .and_then(|r| r.first_parent_id())
+            .map(|p| p.as_str().to_owned()),
+        // `children_of` lists the children newest first and stops at the commit itself: the first is the topmost one.
+        Pick::GoToChild => crate::lower_model::children_of(revisions, from)
+            .into_iter()
+            .next(),
+        Pick::GoToCurrent => head.map(str::to_owned),
+        _ => None,
+    }
+}
+
 /// Once the checked-out branch or commit changes (a checkout, a commit, a reset, a fetch that moved the branch, in the app or in a
 /// terminal), the new HEAD's row is selected a single time, unless the person picked another row after the change (`HeadJumpGuard`).
 fn follow_head(state: &mut GridState, session: SessionId, data: &GridData<'_>) {
@@ -626,6 +673,8 @@ pub fn native_grid(
         return;
     };
     refresh_decorations(state, &data);
+    // 2a0. A "go to" the person asked for selects that commit like a click does (so no automatic jump takes it back).
+    apply_go_to(state, &data);
     // 2a. A selection other than the one the last frame left is the person's pick.
     state
         .follow
@@ -694,6 +743,8 @@ fn draw_header(ui: &Ui, d: &Design, grid: Rect, columns: &ColumnRects) {
 
 /// The header, then the rows that are in view.
 fn draw_rows(ui: &mut Ui, d: &Design, dark: bool, grid: Rect, data: &GridData<'_>, state: &mut GridState) {
+    // 0. A row the grid was sent to is scrolled to once, this frame.
+    let reveal = state.reveal.take();
     // 1. The graph column's width follows the lanes in use (and the artificial rows' lane).
     let row_graphs = row_graphs(data, state);
     let head = head_line(&row_graphs);
@@ -720,6 +771,16 @@ fn draw_rows(ui: &mut Ui, d: &Design, dark: bool, grid: Rect, data: &GridData<'_
         .show_viewport(&mut body_ui, |ui, viewport| {
             ui.set_min_height(total);
             let origin = ui.min_rect().min;
+            // A row the grid was sent to is brought to the middle of the view, whether or not it is drawn yet.
+            if let Some(index) = reveal {
+                ui.scroll_to_rect(
+                    Rect::from_min_size(
+                        Pos2::new(grid.min.x, origin.y + index as f32 * ROW_HEIGHT),
+                        Vec2::new(grid.width(), ROW_HEIGHT),
+                    ),
+                    Some(egui::Align::Center),
+                );
+            }
             let first = (viewport.min.y / ROW_HEIGHT).floor().max(0.0) as usize;
             let last = ((viewport.max.y / ROW_HEIGHT).ceil() as usize + 1).min(data.slots.len());
             for index in first..last {
@@ -756,6 +817,7 @@ fn draw_rows(ui: &mut Ui, d: &Design, dark: bool, grid: Rect, data: &GridData<'_
         // The menu opens under the pointer (whatever menu was open).
         if let Some(at) = menu_at {
             state.menu = Some(Rect::from_min_size(at, Vec2::ZERO));
+            state.cascade = gx_ui_kit::widgets::popover_menu::Cascade::default();
         }
     }
     apply_keys(ui, state, data, body.height());
@@ -836,14 +898,24 @@ fn show_menu(
         return;
     }
     let width = crate::commit_dialog::menu_width(ctx, &menu.entries);
-    let outcome = gx_ui_kit::widgets::popover_menu::show_ordered(
+    // The rows that open submenus, each box as wide as its own rows need.
+    let submenus: Vec<gx_ui_kit::widgets::popover_menu::Submenu> = menu
+        .submenus
+        .iter()
+        .map(|(row, entries)| gx_ui_kit::widgets::popover_menu::Submenu {
+            row: row.clone(),
+            width: crate::commit_dialog::menu_width(ctx, entries),
+            entries: entries.clone(),
+        })
+        .collect();
+    let outcome = gx_ui_kit::widgets::popover_menu::show_cascade(
         ctx,
         "grid-menu",
         anchor,
         width,
         &menu.entries,
-        &mut [],
-        false,
+        &submenus,
+        &mut state.cascade,
         egui::Order::Foreground,
     );
     if let Some(row) = outcome.chosen {
@@ -897,6 +969,12 @@ fn show_menu(
             Pick::CherryPick => state
                 .asks
                 .push(LeftAsk::Dialog(Request::CherryPick { revision: commit })),
+            // Navigate: the parent, the child and the current revision are selected in the grid; Go to commit asks for a sheet.
+            Pick::GoToParent | Pick::GoToChild | Pick::GoToCurrent => {
+                state.go_to =
+                    navigate_target(&data.page.revisions, data.page.head_id.as_deref(), &pick, &commit);
+            }
+            Pick::GoToCommit => state.asks.push(LeftAsk::Dialog(Request::GoToCommit)),
         }
     } else if outcome.close {
         state.menu = None;
@@ -1432,6 +1510,59 @@ fn apply_keys(ui: &Ui, state: &mut GridState, data: &GridData<'_>, body_height: 
 
 #[cfg(test)]
 mod tests {
+    use serde_json::json;
+
+    fn full(c: char) -> String {
+        c.to_string().repeat(40)
+    }
+
+    fn commit(id: char, parents: &[char]) -> GitRevision {
+        serde_json::from_value(json!({
+            "objectId": full(id), "refs": [],
+            "parentIds": parents.iter().map(|p| full(*p)).collect::<Vec<_>>(),
+            "treeId": null, "author": "A", "authorEmail": "a@example.com", "authorUnixTime": 0,
+            "committer": "A", "committerEmail": "a@example.com", "commitUnixTime": 0,
+            "subject": "s", "body": null, "hasMultiLineMessage": false, "notes": null,
+            "isAutostash": false, "reflogSelector": null
+        }))
+        .unwrap()
+    }
+
+    /// Spec `goToParent` / `goToChild` / `goToCurrentRevision` (`browse/commands.tsx`): the parent is the commit's FIRST parent; the child
+    /// is the first listed commit (newest) whose parents include it; the current revision is HEAD's commit; none of them when there is none.
+    #[test]
+    fn navigate_goes_to_the_first_parent_the_topmost_child_and_head() {
+        use crate::grid_menu::Pick;
+        // A merge `m` of `b` (first parent) and `c`; `b` and `c` both come from `a`; `x` is a second child of `b`, older than `m`.
+        let rows = vec![
+            commit('m', &['b', 'c']),
+            commit('x', &['b']),
+            commit('b', &['a']),
+            commit('c', &['a']),
+            commit('a', &[]),
+        ];
+        let go = |pick: Pick, from: char| navigate_target(&rows, Some(&full('x')), &pick, &full(from));
+        assert_eq!(
+            go(Pick::GoToParent, 'm'),
+            Some(full('b')),
+            "the first parent, not the second"
+        );
+        assert_eq!(go(Pick::GoToParent, 'a'), None, "a root has none");
+        assert_eq!(go(Pick::GoToChild, 'b'), Some(full('m')), "the topmost child");
+        assert_eq!(
+            go(Pick::GoToChild, 'c'),
+            Some(full('m')),
+            "a second parent counts too"
+        );
+        assert_eq!(go(Pick::GoToChild, 'm'), None, "the newest has no child");
+        assert_eq!(go(Pick::GoToCurrent, 'a'), Some(full('x')));
+        assert_eq!(
+            navigate_target(&rows, None, &Pick::GoToCurrent, &full('a')),
+            None,
+            "an unborn branch has no current revision"
+        );
+    }
+
     /// Spec `revision-grid.tsx` `handleContextMenu`: "Right-clicking outside the selection selects that row first (standard list
     /// behaviour)"; inside the selection the whole selection stays.
     #[test]

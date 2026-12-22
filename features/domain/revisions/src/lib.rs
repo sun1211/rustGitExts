@@ -163,6 +163,9 @@ pub struct ResolveAnswer {
     pub object_id: Option<String>,
     /// Its subject and the refs that contain it; `None` when there is no commit or git could not read it.
     pub summary: Option<CommitSummary>,
+    /// The number of this answer (1 for the session's first, then growing): a caller that asked again tells a new answer from the
+    /// one that was already there, even when the text is the same.
+    pub seq: u64,
 }
 
 /// One commit a rebase would re-apply.
@@ -768,10 +771,14 @@ impl Command for Resolved {
     }
     fn run(ctx: &mut Ctx<'_>, p: ResolvedParams) -> Result<(), CommandError> {
         let id = session(ctx)?;
-        ctx.session_mut::<RevisionsState>(id)?.resolved = Some(ResolveAnswer {
+        let state = ctx.session_mut::<RevisionsState>(id)?;
+        // The next number follows the answer that is there (none yet: 1).
+        let seq = state.resolved.as_ref().map_or(0, |a| a.seq) + 1;
+        state.resolved = Some(ResolveAnswer {
             expression: p.expression,
             object_id: p.object_id,
             summary: p.summary,
+            seq,
         });
         ctx.emit("Revisions.Resolved", Some(id), Value::Null);
         Ok(())
