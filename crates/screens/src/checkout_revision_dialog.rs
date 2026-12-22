@@ -16,7 +16,8 @@ use gx_ui_kit::widgets::form::{choice_enabled, text_box_hinted, CHOICE_SIZE, FIE
 use gx_ui_kit::widgets::sheet::{show_sheet, FooterButton, SheetSpec, Tint};
 use serde_json::{json, Value};
 
-use crate::branch_dialogs::{draw_card, lookup_answer, Card, Lookup};
+use crate::branch_dialogs::{draw_card_choosing, lookup_answer, Card, Lookup};
+use crate::choose_commit_dialog::{self, Chooser};
 use crate::operation_dialog::{
     caption, error_box, warning_banner, warning_banner_height, Ended, Run, BODY_GAP, CAPTION_GAP,
     CAPTION_LINE, CHOICE_ROW,
@@ -61,6 +62,8 @@ pub struct CheckoutRevisionState {
     /// The first frames: the box asks for the keyboard until it has it.
     opening: bool,
     lookup: Lookup,
+    /// The "Choose…" panel, while it is open.
+    chooser: Option<Chooser>,
 }
 
 impl CheckoutRevisionState {
@@ -73,6 +76,7 @@ impl CheckoutRevisionState {
             run: Run::default(),
             error: None,
             opening: true,
+            chooser: None,
         }
     }
 }
@@ -94,7 +98,11 @@ pub fn show(
         Some(Ended::Failed(words)) => st.error = Some(words),
         None => {}
     }
-    // 2. The card of the typed text, and the local branches the warning compares it with.
+    // 2. The commit chooser, when it is open, is drawn first so that it takes Escape and Enter before the sheet does; a pick fills the box.
+    if let Some(id) = choose_commit_dialog::show(ctx, view, session, &mut st.chooser, out) {
+        st.revision = id;
+    }
+    //    The card of the typed text, and the local branches the warning compares it with.
     st.lookup.step(ctx, session, &st.revision, out);
     let (card, commit) = lookup_answer(view, session, &st.revision);
     let local: Vec<String> = view
@@ -132,6 +140,7 @@ pub fn show(
         above_dialogs: false,
     };
     let outcome = show_sheet(ctx, &spec, |ui| draw(ui, &mut st, &card, warn));
+    // The sheet's own keys and buttons wait while the chooser lies over it.
     // 3. Cancel, Escape and the close control close it; Checkout and Enter send it.
     let pressed = outcome.pressed.as_deref();
     if pressed == Some("dialog-cancel") || outcome.escape || outcome.close {
@@ -189,7 +198,11 @@ fn draw(ui: &mut Ui, st: &mut CheckoutRevisionState, card: &Card, warn: bool) {
     }
     // 2. The card of the commit the text names.
     let card_top = box_y + FIELD_HEIGHT + BODY_GAP;
-    let mut y = card_top + draw_card(ui, at(card_top), BODY_WIDTH, card);
+    let (card_height, choose) = draw_card_choosing(ui, at(card_top), BODY_WIDTH, card, true);
+    if choose {
+        st.chooser = Some(Chooser::new());
+    }
+    let mut y = card_top + card_height;
     // 3. The warning that the checkout leaves HEAD detached.
     if warn {
         y += BODY_GAP;

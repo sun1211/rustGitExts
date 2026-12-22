@@ -973,3 +973,115 @@ fn the_whole_history_loads_when_no_page_size_is_given() {
     load(&mut k, id, json!({}));
     assert_eq!(subjects(&k, id).len(), 12);
 }
+
+// ---------------------------------------------------------------------------------------------------------------
+// recent (the commit chooser's list)
+// ---------------------------------------------------------------------------------------------------------------
+
+/// Runs `git fast-import` in `repo` on `script` (commits with times of the test's choosing: the order of two commits made in the same second is
+/// not defined, so a test of "newest first" must not rely on `commit_file`'s clock).
+fn import(repo: &TempRepo, script: &str) {
+    let mut child = std::process::Command::new("git")
+        .args(["fast-import", "--quiet", "--force"])
+        .current_dir(repo.path())
+        .stdin(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    std::io::Write::write_all(child.stdin.as_mut().unwrap(), script.as_bytes()).unwrap();
+    assert!(child.wait().unwrap().success());
+}
+
+/// One commit of an import script at `time` with a one-line message and an author.
+fn import_commit(branch: &str, from: Option<&str>, time: u64, subject: &str) -> String {
+    let from = from.map_or(String::new(), |f| format!("from {f}\n"));
+    format!(
+        "commit refs/heads/{branch}\nauthor Ann Author <ann@example.com> {time} +0000\ncommitter T <t@example.com> {time} +0000\ndata {}\n{subject}\n{from}\n",
+        subject.len()
+    )
+}
+
+/// Spec (`ChooseCommitDialog`: `getRevisions({ allBranches: true, maxCount: 1000 })`): the commits of every branch, newest first, each with
+/// its id, subject and author, so the chooser can offer a commit that only another branch has. The page of the history grid is not touched.
+#[test]
+fn recent_lists_the_commits_of_every_branch_newest_first_with_their_author() {
+    let repo = TempRepo::new().unwrap();
+    // 1. main has two commits, side has one more that is the newest of all; HEAD stays on main.
+    let script = [
+        import_commit("main", None, 1_700_000_100, "commit 1"),
+        import_commit("main", None, 1_700_000_200, "commit 2"),
+        import_commit("side", Some("refs/heads/main"), 1_700_000_300, "only on side"),
+    ]
+    .concat();
+    import(&repo, &script);
+    let side = repo.git(&["rev-parse", "side"]).unwrap().trim().to_owned();
+    let mut k = kernel();
+    let id = open(&mut k, &repo);
+    on(&mut k, id, "revisions.load", json!({})).unwrap();
+    let page_before = state(&k, id).page().map(|p| p.seq);
+    on(&mut k, id, "revisions.recent", json!({})).unwrap();
+    let answer = state(&k, id).recent().cloned().expect("an answer");
+    assert_eq!(answer.error, None);
+    // 2. The side branch's commit is listed (HEAD is on main) and, being the newest, comes first.
+    assert_eq!(answer.entries[0].object_id, side);
+    let subjects: Vec<&str> = answer.entries.iter().map(|e| e.subject.as_str()).collect();
+    assert_eq!(subjects, ["only on side", "commit 2", "commit 1"]);
+    assert!(
+        answer.entries.iter().all(|e| e.author == "Ann Author"),
+        "every row names its author (the filter matches it)"
+    );
+    assert_eq!(
+        state(&k, id).page().map(|p| p.seq),
+        page_before,
+        "the grid's page is left alone"
+    );
+}
+
+/// Spec (`maxCount: 1000`): a longer history is cut at a thousand commits, the newest ones.
+#[test]
+fn recent_stops_at_a_thousand_commits() {
+    let repo = TempRepo::new().unwrap();
+    // 1. 1,010 commits in one go.
+    let script: String = (1..=1010u64)
+        .map(|i| import_commit("main", None, 1_700_000_000 + i, &format!("c{i}")))
+        .collect();
+    import(&repo, &script);
+    let mut k = kernel();
+    let id = open(&mut k, &repo);
+    on(&mut k, id, "revisions.recent", json!({})).unwrap();
+    let answer = state(&k, id).recent().cloned().unwrap();
+    assert_eq!(answer.entries.len(), 1000);
+    // 2. The newest is first: the one imported last; the oldest ten are cut.
+    let head = repo.git(&["rev-parse", "main"]).unwrap().trim().to_owned();
+    assert_eq!(answer.entries[0].object_id, head);
+    assert_eq!(answer.entries[999].subject, "c11");
+}
+
+/// A new request takes the old answer away at once (a chooser that opens again must never show the previous list as if it were new).
+#[test]
+fn a_new_recent_request_removes_the_old_answer_until_its_own_arrives() {
+    let repo = repo_with(2);
+    let mut k = kernel();
+    let id = open(&mut k, &repo);
+    on(&mut k, id, "revisions.recent", json!({})).unwrap();
+    assert_eq!(state(&k, id).recent().map(|a| a.entries.len()), Some(2));
+    k.kernel
+        .dispatch(CommandRequest::new("revisions.recent", Origin::Ui).on_repo(id))
+        .unwrap();
+    assert!(
+        state(&k, id).recent().is_none(),
+        "the earlier answer is still there"
+    );
+    k.settle();
+    assert_eq!(state(&k, id).recent().map(|a| a.entries.len()), Some(2));
+}
+
+/// A repository with no commit yet has nothing to choose: an empty list, no error.
+#[test]
+fn recent_of_an_empty_repository_is_an_empty_list() {
+    let repo = TempRepo::new().unwrap();
+    let mut k = kernel();
+    let id = open(&mut k, &repo);
+    on(&mut k, id, "revisions.recent", json!({})).unwrap();
+    let answer = state(&k, id).recent().cloned().expect("an answer");
+    assert_eq!((answer.entries.len(), answer.error), (0, None));
+}

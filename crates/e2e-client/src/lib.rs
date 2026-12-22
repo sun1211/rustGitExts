@@ -330,6 +330,15 @@ impl App {
         self.wait_settled()
     }
 
+    /// Double-clicks the widget `id` whose label is exactly `label` (a list of rows that repeat one id).
+    pub fn dbl_click_id_with_label(&mut self, id: &str, label: &str) -> Result<(), String> {
+        self.wait_for(&format!("widget {id} labelled {label}"), |n| {
+            n.iter().any(|x| x.id == id && x.label.as_deref() == Some(label))
+        })?;
+        self.call("ui.dblClickId", json!({ "id": id, "label": label }))?;
+        self.wait_settled()
+    }
+
     /// Right-clicks a widget.
     pub fn right_click_id(&mut self, id: &str) -> Result<(), String> {
         self.wait_for_id(id)?;

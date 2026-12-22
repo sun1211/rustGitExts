@@ -20,7 +20,9 @@ use gx_ui_kit::fonts::weight_family;
 use gx_ui_kit::theme::design::Design;
 use gx_ui_kit::widgets::a11y::{name, tag};
 use gx_ui_kit::widgets::form::{choice, text_box_hinted, FIELD_HEIGHT};
-use gx_ui_kit::widgets::native::TEXT_NUDGE_Y;
+use gx_ui_kit::widgets::native::{
+    button_auto_width, native_button_at, NativeButton, Tone, DIALOG_LABEL_DY, TEXT_NUDGE_Y,
+};
 use gx_ui_kit::widgets::sheet::{show_sheet, FooterButton, SheetSpec, Tint};
 
 use crate::operation_dialog::{caption, error_box, Ended, Run, BODY_GAP, CAPTION_GAP, CAPTION_LINE};
@@ -34,6 +36,8 @@ const BODY_WIDTH: f32 = WIDTH - 42.0;
 /// 12.5 px and the meta line 11 px, both on the page's 1.35 line height.
 const CARD_PAD: Vec2 = Vec2::new(10.0, 8.0);
 const CARD_RADIUS: u8 = 10;
+/// `.ui-button-sm`: 26 px high.
+const CHOOSE_HEIGHT: f32 = 26.0;
 const SUBJECT_FONT: f32 = 12.5;
 const SUBJECT_LINE: f32 = 16.875;
 const META_FONT: f32 = 11.0;
@@ -171,6 +175,8 @@ struct CreateState {
     /// The first frames: the name box asks for the keyboard until it has it (`autoFocus`).
     opening: bool,
     lookup: Lookup,
+    /// The "Choose…" panel, while it is open.
+    chooser: Option<crate::choose_commit_dialog::Chooser>,
 }
 
 /// The lookup behind the card under a "Create from" box: the summary is asked 150 ms after the last keystroke and again whenever the
@@ -315,6 +321,7 @@ impl BranchDialogs {
                     error: None,
                     opening: true,
                     lookup: Lookup::new(&start_text),
+                    chooser: None,
                 });
             }
         }
@@ -375,7 +382,11 @@ pub fn show(
         Some(Ended::Failed(words)) => create.error = Some(words),
         None => {}
     }
-    // 2. The summary of what "Create from" holds is asked 150 ms after the last keystroke, and again when it changes.
+    // 2. The commit chooser, when it is open, is drawn first so that it takes Escape and Enter before the sheet does; a pick fills the box.
+    if let Some(id) = crate::choose_commit_dialog::show(ctx, view, session, &mut create.chooser, out) {
+        create.start = id;
+    }
+    //    The summary of what "Create from" holds is asked 150 ms after the last keystroke, and again when it changes.
     create.lookup.step(ctx, session, &create.start, out);
     let (card, _) = lookup_answer(view, session, &create.start);
     // 3. The sheet.
@@ -471,7 +482,10 @@ fn draw_create(ui: &mut Ui, create: &mut CreateState, card: &Card) {
     );
     // 3. The card for that revision.
     let card_top = start_y + FIELD_HEIGHT + BODY_GAP;
-    let card_height = draw_card(ui, at(card_top), BODY_WIDTH, card);
+    let (card_height, choose) = draw_card_choosing(ui, at(card_top), BODY_WIDTH, card, true);
+    if choose {
+        create.chooser = Some(crate::choose_commit_dialog::Chooser::new());
+    }
     // 4. "Checkout after create".
     let check_top = card_top + card_height + BODY_GAP;
     if choice(
@@ -501,13 +515,49 @@ fn draw_create(ui: &mut Ui, create: &mut CreateState, card: &Card) {
 
 /// The summary card (`.commit-summary-card`), as wide as its sheet's body; returns its height.
 pub(crate) fn draw_card(ui: &mut Ui, top_left: Pos2, width: f32, card: &Card) -> f32 {
+    draw_card_choosing(ui, top_left, width, card, false).0
+}
+
+/// The card with the mac skin's "Choose…" button at its right (`onChoose` given): returns the card's height and whether the button was
+/// pressed. The button is a small one (26 px, 13 px text, 11 px at the sides), centred on the card, 8 px from the text.
+pub(crate) fn draw_card_choosing(
+    ui: &mut Ui,
+    top_left: Pos2,
+    width: f32,
+    card: &Card,
+    choose: bool,
+) -> (f32, bool) {
     let d = Design::of(ui.ctx().style().visuals.dark_mode);
     let height = card_height(card);
     let rect = Rect::from_min_size(top_left, Vec2::new(width, height));
     ui.painter()
         .rect_filled(rect, CornerRadius::same(CARD_RADIUS), d.content);
     let text_left = rect.min.x + 1.0 + CARD_PAD.x;
-    let text_width = width - 2.0 - 2.0 * CARD_PAD.x;
+    let mut text_width = width - 2.0 - 2.0 * CARD_PAD.x;
+    // The button first: it takes its width off the text's.
+    let mut pressed = false;
+    if choose {
+        let spec = NativeButton {
+            label: Some("Choose\u{2026}"),
+            tone: Tone::Default,
+            height: CHOOSE_HEIGHT,
+            font_size: 13.0,
+            padding_x: 11.0,
+            label_dy: DIALOG_LABEL_DY,
+            test_id: Some("commit-summary-choose"),
+            ..NativeButton::default()
+        };
+        let button_width = button_auto_width(ui, &spec);
+        let button = Rect::from_min_size(
+            Pos2::new(
+                rect.max.x - 1.0 - CARD_PAD.x - button_width,
+                rect.center().y - CHOOSE_HEIGHT / 2.0,
+            ),
+            Vec2::new(button_width, CHOOSE_HEIGHT),
+        );
+        pressed = native_button_at(ui, button, &spec).clicked();
+        text_width -= button_width + 8.0;
+    }
     let node = ui.interact(rect, ui.id().with("commit-summary"), Sense::hover());
     tag(ui.ctx(), &node, Some("commit-summary"));
     match card {
@@ -589,7 +639,7 @@ pub(crate) fn draw_card(ui: &mut Ui, top_left: Pos2, width: f32, card: &Card) ->
             );
         }
     }
-    height
+    (height, pressed)
 }
 
 /// The card's height: its padding and border around the subject, and the meta line when there is a commit.

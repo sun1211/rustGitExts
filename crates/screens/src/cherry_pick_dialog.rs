@@ -22,7 +22,8 @@ use gx_ui_kit::widgets::native::TEXT_NUDGE_Y;
 use gx_ui_kit::widgets::sheet::{show_sheet, FooterButton, SheetSpec, Tint};
 use serde_json::{json, Value};
 
-use crate::branch_dialogs::{draw_card, lookup_answer, Card, Lookup};
+use crate::branch_dialogs::{draw_card, draw_card_choosing, lookup_answer, Card, Lookup};
+use crate::choose_commit_dialog::{self, Chooser};
 use crate::lower_model::{format_full_date, local_offset_seconds};
 use crate::operation_dialog::{BODY_GAP, CHOICE_ROW};
 use crate::process_sheet::{self, SheetState};
@@ -115,6 +116,8 @@ pub struct PickState {
     lookup: Lookup,
     /// The revision box asks for the keyboard until it has it.
     opening: bool,
+    /// The "Choose…" panel, while it is open.
+    chooser: Option<Chooser>,
 }
 
 impl PickState {
@@ -127,6 +130,7 @@ impl PickState {
             add_reference: false,
             parent: 1,
             opening: true,
+            chooser: None,
         }
     }
 }
@@ -164,7 +168,13 @@ pub fn show_pick(
     let Some(mut st) = slot.take() else {
         return;
     };
-    // 1. The card of the revision is asked 150 ms after the last keystroke; a merge brings its parents with it.
+    // 1. The commit chooser, when it is open, is drawn first so that it takes Escape and Enter before the sheet does; a pick fills the box
+    //    and starts over with the first parent.
+    if let Some(id) = choose_commit_dialog::show(ctx, view, session, &mut st.chooser, out) {
+        st.revision = id;
+        st.parent = 1;
+    }
+    //    The card of the revision is asked 150 ms after the last keystroke; a merge brings its parents with it.
     st.lookup.step(ctx, session, &st.revision, out);
     let (card, _) = lookup_answer(view, session, &st.revision);
     let parents = parents_of(view, session, &st.revision);
@@ -410,7 +420,11 @@ fn draw_pick(ui: &mut Ui, st: &mut PickState, card: &Card, parents: &[ParentSumm
         }
     }
     y += FIELD_HEIGHT + BODY_GAP;
-    y += draw_card(ui, at(y), BODY_WIDTH, card) + BODY_GAP;
+    let (card_height, choose) = draw_card_choosing(ui, at(y), BODY_WIDTH, card, true);
+    if choose {
+        st.chooser = Some(Chooser::new());
+    }
+    y += card_height + BODY_GAP;
     // 2. A merge lists its parents.
     if parents.len() > 1 {
         y += draw_parents(ui, at(y), parents, &mut st.parent) + BODY_GAP;

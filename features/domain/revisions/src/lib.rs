@@ -71,6 +71,8 @@ impl Feature for RevisionsFeature {
         installer.command::<Resolved>()?;
         installer.command::<Range>()?;
         installer.command::<Ranged>()?;
+        installer.command::<Recent>()?;
+        installer.command::<Recented>()?;
         installer.command::<MergeBase>()?;
         installer.command::<MergeBaseDone>()?;
         // A history change (a commit, checkout or fetch) invalidates what was read; a working-tree save or a config
@@ -184,6 +186,25 @@ pub struct RangeAnswer {
     pub error: Option<String>,
 }
 
+/// One commit of the chooser's list.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RecentEntry {
+    pub object_id: String,
+    pub subject: String,
+    /// Its author's name (the chooser's filter matches it); empty when git printed none.
+    pub author: String,
+}
+
+/// The answer of the last `revisions.recent`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RecentAnswer {
+    /// The newest commits of every branch, newest first.
+    pub entries: Vec<RecentEntry>,
+    /// Why git could not list them.
+    pub error: Option<String>,
+}
+
 /// The answer of the last `revisions.mergeBase`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MergeBaseAnswer {
@@ -211,6 +232,7 @@ pub struct RevisionsState {
     located: Option<LocateAnswer>,
     resolved: Option<ResolveAnswer>,
     ranged: Option<RangeAnswer>,
+    recent: Option<RecentAnswer>,
     merge_base: Option<MergeBaseAnswer>,
 }
 
@@ -240,6 +262,10 @@ impl RevisionsState {
     /// The newest range answer.
     pub fn ranged(&self) -> Option<&RangeAnswer> {
         self.ranged.as_ref()
+    }
+    /// The newest answer of the commit chooser's list.
+    pub fn recent(&self) -> Option<&RecentAnswer> {
+        self.recent.as_ref()
     }
     /// The newest merge-base answer.
     pub fn merge_base(&self) -> Option<&MergeBaseAnswer> {
@@ -846,6 +872,89 @@ impl Command for Ranged {
             error: p.error,
         });
         ctx.emit("Revisions.Ranged", Some(id), Value::Null);
+        Ok(())
+    }
+}
+
+/// How many commits the commit chooser lists at most (`maxCount: 1000` of the original's `ChooseCommitDialog`).
+const RECENT_LIMIT: u64 = 1000;
+
+/// `revisions.recent`: the newest commits of every branch, newest first, for the commit chooser. A read of its own: the page the history
+/// grid shows is not touched (the original's `getRevisions` has no state).
+struct Recent;
+
+impl Command for Recent {
+    const ID: &'static str = "revisions.recent";
+    type Params = Value;
+    type Output = ();
+    fn metadata() -> CommandMeta {
+        scoped("revisions.recent")
+    }
+    fn run(ctx: &mut Ctx<'_>, _p: Value) -> Result<(), CommandError> {
+        let id = session(ctx)?;
+        let cwd = working_dir(ctx, id)?;
+        // 1. The answer of an earlier request goes away now, so a chooser that opens again never shows the old list as the new one.
+        ctx.session_mut::<RevisionsState>(id)?.recent = None;
+        ctx.spawn(JobSpec {
+            pool: Pool::Io,
+            key: Some(JobKey::new(format!("revisions/recent/{}", id.0))),
+            name: "revisions-recent",
+            run: Box::new(move |env| {
+                let module = GitModule::new(Arc::clone(env.git), cwd);
+                // 2. Every ref (`--all`), the newest first (git's own order), at most RECENT_LIMIT of them.
+                let options = LogOptions {
+                    extra_args: vec!["--all".to_owned()],
+                    max_count: Some(RECENT_LIMIT),
+                    ..LogOptions::default()
+                };
+                let result = module.get_revisions(&options).map(|revisions| {
+                    revisions
+                        .into_iter()
+                        .map(|r| RecentEntry {
+                            object_id: r.object_id.as_str().to_owned(),
+                            subject: r.subject,
+                            author: r.author.unwrap_or_default(),
+                        })
+                        .collect::<Vec<_>>()
+                });
+                let (entries, error) = match result {
+                    Ok(entries) => (entries, None),
+                    Err(e) => (Vec::new(), Some(e.to_string())),
+                };
+                CommandRequest::new(Recented::ID, Origin::Job)
+                    .with_params(json!({ "entries": entries, "error": error }))
+                    .on_repo(id)
+            }),
+        });
+        Ok(())
+    }
+}
+
+/// What the recent job reports.
+#[derive(Debug, Deserialize)]
+struct RecentedParams {
+    entries: Vec<RecentEntry>,
+    #[serde(default)]
+    error: Option<String>,
+}
+
+/// `revisions.recented`: the recent job's answer.
+struct Recented;
+
+impl Command for Recented {
+    const ID: &'static str = "revisions.recented";
+    type Params = RecentedParams;
+    type Output = ();
+    fn metadata() -> CommandMeta {
+        job_only("revisions.recented")
+    }
+    fn run(ctx: &mut Ctx<'_>, p: RecentedParams) -> Result<(), CommandError> {
+        let id = session(ctx)?;
+        ctx.session_mut::<RevisionsState>(id)?.recent = Some(RecentAnswer {
+            entries: p.entries,
+            error: p.error,
+        });
+        ctx.emit("Revisions.Recented", Some(id), Value::Null);
         Ok(())
     }
 }

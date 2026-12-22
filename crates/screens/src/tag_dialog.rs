@@ -18,7 +18,8 @@ use gx_ui_kit::widgets::popover_menu::{self, Entry, Lead, Row};
 use gx_ui_kit::widgets::sheet::{show_sheet, FooterButton, SheetSpec, Tint};
 use serde_json::{json, Value};
 
-use crate::branch_dialogs::{draw_card, lookup_answer, Card, Lookup};
+use crate::branch_dialogs::{draw_card_choosing, lookup_answer, Card, Lookup};
+use crate::choose_commit_dialog::{self, Chooser};
 use crate::operation_dialog::{
     caption, error_box, Ended, Run, BODY_GAP, CAPTION_GAP, CAPTION_LINE, CHOICE_ROW,
 };
@@ -164,6 +165,8 @@ pub struct TagState {
     /// The name box asks for the keyboard until it has it.
     opening: bool,
     lookup: Lookup,
+    /// The "Choose…" panel, while it is open.
+    chooser: Option<Chooser>,
     /// The kind select's list is showing, and where the select was drawn last frame.
     list_open: bool,
     select_anchor: Option<Rect>,
@@ -185,6 +188,7 @@ impl TagState {
             error: None,
             pushing: None,
             opening: true,
+            chooser: None,
             list_open: false,
             select_anchor: None,
         }
@@ -232,7 +236,11 @@ pub fn show(
         }
         None => {}
     }
-    // 2. The card of "Create from".
+    // 2. The commit chooser, when it is open, is drawn first so that it takes Escape and Enter before the sheet does; a pick fills the box.
+    if let Some(id) = choose_commit_dialog::show(ctx, view, session, &mut st.chooser, out) {
+        st.revision = id;
+    }
+    //    The card of "Create from".
     st.lookup.step(ctx, session, &st.revision, out);
     let (card, commit) = lookup_answer(view, session, &st.revision);
     let resolving = matches!(card, Card::Empty("Resolving…"));
@@ -376,7 +384,10 @@ fn draw(ui: &mut Ui, st: &mut TagState, card: &Card, remote: &str, has_remotes: 
         "Commit hash, branch or tag",
     );
     let card_top = start_y + FIELD_HEIGHT + BODY_GAP;
-    let card_height = draw_card(ui, at(card_top), BODY_WIDTH, card);
+    let (card_height, choose) = draw_card_choosing(ui, at(card_top), BODY_WIDTH, card, true);
+    if choose {
+        st.chooser = Some(Chooser::new());
+    }
     // 3. The kind select and "Force" on one line: the select takes what the box leaves.
     let row_top = card_top + card_height + BODY_GAP;
     let force_width = choice_width(ui, "Force");

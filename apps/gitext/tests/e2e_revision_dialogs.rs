@@ -10,7 +10,11 @@
 //!   and from a hotkey; neither has a host here (the native macOS menu is the owner's decision), so the dialog is opened from the grid menu's
 //!   "Checkout this commit…" and from the tag menu's "Checkout (detached HEAD)…", which the original has too, and the text is replaced by the
 //!   test (select all, then type) where the original's `fill` replaces it;
-//! - what the browser tests read from the DOM is read from the named nodes here; the state of the Force box is proven by what git did.
+//! - what the browser tests read from the DOM is read from the named nodes here; the state of the Force box is proven by what git did;
+//! - the commit chooser (P7-03b: `misc-components` "the commit picker's … button lists the commits, filters them by text and puts the chosen
+//!   one in the field", `mac-design` "shows the revision picker as a card with Choose…, which fills the field") is opened from the card's
+//!   "Choose…" button of the Create branch and Checkout revision sheets; the original reaches the Create branch sheet from the Commands menu
+//!   in the first case, here it is the grid menu's "Create new branch here…" (the second case's own entry).
 #![cfg(feature = "e2e")]
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 // Why: tests assert by panicking.
@@ -328,4 +332,189 @@ fn rv_07_cancel_and_escape_change_nothing() {
         .unwrap();
     assert_eq!(git(&repo, &["branch", "--show-current"]), "main");
     assert_eq!(git(&repo, &["rev-parse", "HEAD"]), head);
+}
+
+/// What a person takes between two clicks. egui counts two clicks within 0.3 s of each other as a double click (and three within 0.6 s as a
+/// triple), wherever on the window they land; the harness clicks in a few milliseconds, so a click that must stay a single one (or a pair
+/// that must stay a double) waits this long after the click before it.
+fn human_pause() {
+    std::thread::sleep(std::time::Duration::from_millis(700));
+}
+
+/// The ids of the rows the chooser lists, by subject.
+fn chooser_rows(app: &mut App) -> Vec<String> {
+    let (nodes, _, _) = app.inspect().unwrap();
+    nodes
+        .iter()
+        .filter(|n| n.id == "choose-commit-row")
+        .filter_map(|n| n.label.clone())
+        .collect()
+}
+
+/// `misc-components.test.ts` "the commit picker's … button lists the commits, filters them by text and puts the chosen one in the field" and
+/// `mac-design.test.ts` "shows the revision picker as a card with Choose…, which fills the field": on the Create branch sheet the card's "Choose…"
+/// opens the chooser, which lists the commits of every branch (also one that only another branch has), the filter narrows them by
+/// text, a picked row fills the box with the commit's full id and the card follows; the chooser closes and the sheet stays.
+#[test]
+fn rv_08_choose_lists_every_branch_filters_and_puts_the_pick_in_the_box() {
+    let (repo, base) = two_commits();
+    git(&repo, &["checkout", "-q", "-b", "side"]);
+    repo.commit_file("side.txt", "s", "Only on side").unwrap();
+    git(&repo, &["checkout", "-q", "main"]);
+    let mut app = launch("rv08", &repo);
+    grid_menu(&mut app, "Second", "create-branch");
+    app.wait_for_id("create-branch-dialog").unwrap();
+    app.wait_for("the card of the commit", |n| !absent(n, "commit-summary-meta"))
+        .unwrap();
+    app.click_id("commit-summary-choose").unwrap();
+    app.wait_for_id("choose-commit-dialog").unwrap();
+    // 1. Every branch's commits are listed, the one only `side` has among them.
+    app.wait_for("the rows", |n| {
+        n.iter().filter(|x| x.id == "choose-commit-row").count() == 3
+    })
+    .unwrap();
+    let mut all = chooser_rows(&mut app);
+    all.sort();
+    assert_eq!(all, ["Base", "Only on side", "Second"]);
+    // 2. The filter narrows by text (the author is matched too); OK waits for a row.
+    assert!(!enabled(&app.inspect().unwrap().0, "choose-commit-ok"));
+    app.type_into("choose-commit-filter", "Base").unwrap();
+    app.wait_for("only Base", |n| {
+        n.iter().filter(|x| x.id == "choose-commit-row").count() == 1
+    })
+    .unwrap();
+    // 3. A click selects the row and OK picks it: the box holds Base's full id and the card follows.
+    human_pause();
+    app.click_id_with_label("choose-commit-row", "Base").unwrap();
+    app.wait_for("OK is on", |n| enabled(n, "choose-commit-ok"))
+        .unwrap();
+    app.click_id("choose-commit-ok").unwrap();
+    app.wait_for("the chooser closed", |n| absent(n, "choose-commit-dialog"))
+        .unwrap();
+    assert_eq!(
+        label_of(&mut app, "branch-start-point").as_deref(),
+        Some(base.as_str())
+    );
+    app.wait_for("the card follows the pick", |n| {
+        n.iter()
+            .any(|x| x.id == "commit-summary" && x.label.as_deref() == Some("Base"))
+    })
+    .unwrap();
+    // 4. The sheet is still there; Escape closes it (and only it: the chooser is gone).
+    assert!(!absent(&app.inspect().unwrap().0, "create-branch-dialog"));
+    app.key("Escape", false, false, false).unwrap();
+    app.wait_for("the sheet closed", |n| absent(n, "create-branch-dialog"))
+        .unwrap();
+}
+
+/// A double click picks a row at once, Escape closes only the chooser (the sheet under it stays and keeps its box), and the pick of the
+/// chooser of the Checkout revision sheet is what Checkout then checks out.
+#[test]
+fn rv_09_a_double_click_picks_and_escape_closes_only_the_chooser() {
+    let (repo, base) = two_commits();
+    let mut app = launch("rv09", &repo);
+    open_on_row(&mut app, "Second");
+    // 1. Escape closes the chooser alone.
+    app.click_id("commit-summary-choose").unwrap();
+    app.wait_for_id("choose-commit-dialog").unwrap();
+    app.key("Escape", false, false, false).unwrap();
+    app.wait_for("the chooser closed", |n| absent(n, "choose-commit-dialog"))
+        .unwrap();
+    assert!(!absent(&app.inspect().unwrap().0, "checkout-revision-dialog"));
+    // 2. A double click on "Base" picks it; the sheet's Checkout then detaches HEAD there.
+    app.click_id("commit-summary-choose").unwrap();
+    app.wait_for("the rows", |n| {
+        n.iter().filter(|x| x.id == "choose-commit-row").count() == 2
+    })
+    .unwrap();
+    human_pause();
+    app.dbl_click_id_with_label("choose-commit-row", "Base").unwrap();
+    app.wait_for("the chooser closed", |n| absent(n, "choose-commit-dialog"))
+        .unwrap();
+    assert_eq!(
+        label_of(&mut app, "checkout-revision").as_deref(),
+        Some(base.as_str())
+    );
+    app.wait_for("the card of Base", |n| {
+        n.iter()
+            .any(|x| x.id == "commit-summary" && x.label.as_deref() == Some("Base"))
+    })
+    .unwrap();
+    app.click_id("dialog-ok").unwrap();
+    app.wait_for("the sheet closed", |n| absent(n, "checkout-revision-dialog"))
+        .unwrap();
+    wait_for_git(&repo, &["branch", "--show-current"], str::is_empty);
+    assert_eq!(git(&repo, &["rev-parse", "HEAD"]), base);
+}
+
+/// Opens the chooser from the card's "Choose…", picks the row `subject` (a click, then OK) and waits until the chooser is gone.
+fn choose_row(app: &mut App, subject: &str) {
+    app.click_id("commit-summary-choose").unwrap();
+    app.wait_for("the chooser lists commits", |n| {
+        n.iter()
+            .any(|x| x.id == "choose-commit-row" && x.label.as_deref() == Some(subject))
+    })
+    .unwrap();
+    human_pause();
+    app.click_id_with_label("choose-commit-row", subject).unwrap();
+    app.wait_for("OK is on", |n| enabled(n, "choose-commit-ok"))
+        .unwrap();
+    app.click_id("choose-commit-ok").unwrap();
+    app.wait_for("the chooser closed", |n| absent(n, "choose-commit-dialog"))
+        .unwrap();
+}
+
+/// `tag-dialogs.tsx` hands `onChoose={setRevision}` to its card as well: on the Create tag sheet the chooser's pick fills "Create from", and the
+/// tag git then holds points at the picked commit, not at the row the sheet was opened on.
+#[test]
+fn rv_10_create_tag_chooser_pick_is_where_the_tag_points() {
+    let (repo, base) = two_commits();
+    let mut app = launch("rv10", &repo);
+    grid_menu(&mut app, "Second", "create-tag");
+    app.wait_for_id("create-tag-dialog").unwrap();
+    app.wait_for("the card of the commit", |n| !absent(n, "commit-summary-meta"))
+        .unwrap();
+    choose_row(&mut app, "Base");
+    assert_eq!(label_of(&mut app, "tag-revision").as_deref(), Some(base.as_str()));
+    app.type_into("tag-name", "picked").unwrap();
+    app.type_into("tag-message", "Picked in the chooser").unwrap();
+    app.wait_for("Create Tag is on", |n| enabled(n, "dialog-ok"))
+        .unwrap();
+    app.click_id("dialog-ok").unwrap();
+    app.wait_for("the sheet closed", |n| absent(n, "create-tag-dialog"))
+        .unwrap();
+    wait_for_git(&repo, &["rev-parse", "picked^{commit}"], |out| out == base);
+}
+
+/// `rebase-dialogs.tsx` `CherryPickDialog` gives its card `onChoose={setRevision}`: a commit only another branch has is picked in the chooser
+/// (it lists every branch), and Cherry pick then applies that commit on the current branch.
+#[test]
+fn rv_11_cherry_pick_chooser_pick_is_the_commit_that_is_applied() {
+    let (repo, _) = two_commits();
+    git(&repo, &["checkout", "-q", "-b", "side"]);
+    let side = repo.commit_file("side.txt", "s\n", "Only on side").unwrap();
+    git(&repo, &["checkout", "-q", "main"]);
+    let mut app = launch("rv11", &repo);
+    grid_menu(&mut app, "Second", "cherry-pick");
+    app.wait_for_id("cherry-pick-dialog").unwrap();
+    app.wait_for("the card of the commit", |n| !absent(n, "commit-summary-meta"))
+        .unwrap();
+    choose_row(&mut app, "Only on side");
+    assert_eq!(
+        label_of(&mut app, "cherry-pick-revision").as_deref(),
+        Some(side.as_str())
+    );
+    app.wait_for("the card follows the pick", |n| {
+        n.iter()
+            .any(|x| x.id == "commit-summary" && x.label.as_deref() == Some("Only on side"))
+    })
+    .unwrap();
+    app.wait_for("Cherry pick is on", |n| enabled(n, "dialog-ok"))
+        .unwrap();
+    app.click_id("dialog-ok").unwrap();
+    app.wait_for("the sheet closed", |n| absent(n, "cherry-pick-dialog"))
+        .unwrap();
+    wait_for_git(&repo, &["log", "-1", "--format=%s"], |out| out == "Only on side");
+    assert_eq!(git(&repo, &["show", "HEAD:side.txt"]), "s");
+    assert_eq!(git(&repo, &["branch", "--show-current"]), "main");
 }
