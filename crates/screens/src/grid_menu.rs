@@ -11,7 +11,7 @@
 //! The uncommitted rows have their own small menu (`buildUncommittedMenu`): "Reset changes…" (the work-tree row only) and "Commit…".
 //!
 //! Left out because what they open is not built yet (`parity/STATUS.md`): the bisect rows, "Copy to clipboard" (its submenu),
-//! "Checkout this commit…", "Archive…", "Advanced", "Compare", "Navigate", "Select in left panel" and "View".
+//! "Archive…", "Advanced", "Compare", "Navigate", "Select in left panel" and "View".
 
 use gx_ui_kit::widgets::popover_menu::{Entry, Lead, Row};
 
@@ -53,6 +53,8 @@ pub enum Pick {
     ResetChanges,
     /// The Commit dialog (the uncommitted rows' menu).
     Commit,
+    /// The Checkout revision sheet on the clicked commit ("Checkout this commit…").
+    CheckoutRevision,
     /// The Revert commit sheet for the clicked commit.
     Revert,
     /// The Cherry pick sheet with the clicked commit typed.
@@ -180,8 +182,16 @@ pub fn build(target: &Target) -> Menu {
             Pick::DeleteTag(tag.clone()),
         ));
     }
-    // The revision group (`s-revision`): Revert is for one commit, Cherry pick for any selection.
+    // The revision group (`s-revision`): Checkout and Revert are for one commit, Cherry pick for any selection.
     if target.single {
+        groups[3].push((
+            row(
+                "checkout-commit",
+                "Checkout this commit…",
+                Lead::Icon("branch-checkout"),
+            ),
+            Pick::CheckoutRevision,
+        ));
         groups[3].push((
             row("revert", "Revert this commit…", Lead::Icon("revert-commit")),
             Pick::Revert,
@@ -310,6 +320,7 @@ mod tests {
                 "Create new tag here…",
                 "Delete tag v1…",
                 "-",
+                "Checkout this commit…",
                 "Revert this commit…",
                 "Cherry pick this commit…",
             ]
@@ -336,6 +347,7 @@ mod tests {
                 "-",
                 "Create new tag here…",
                 "-",
+                "Checkout this commit…",
                 "Revert this commit…",
                 "Cherry pick this commit…",
             ]
@@ -461,6 +473,33 @@ mod tests {
         let index = build_uncommitted(Uncommitted::Index);
         assert_eq!(labels(&index), ["Commit…"]);
         assert_eq!(index.picks, [("commit".to_owned(), Pick::Commit)]);
+    }
+
+    /// Spec (`buildRevisionContextMenu`): "Checkout this commit…" opens the revision sheet; it is `hidden: !isSingle`, first in the
+    /// revision group (before Revert), and is there on a detached HEAD too (a commit can always be checked out).
+    #[test]
+    fn checkout_this_commit_is_for_one_commit_and_opens_the_revision_sheet() {
+        let pick_of = |target: &Target| {
+            build(target)
+                .picks
+                .into_iter()
+                .find(|(row, _)| row == "checkout-commit")
+                .map(|(_, pick)| pick)
+        };
+        assert_eq!(pick_of(&target()), Some(Pick::CheckoutRevision));
+        let several = Target {
+            single: false,
+            ..target()
+        };
+        assert_eq!(pick_of(&several), None);
+        let detached = Target {
+            current: None,
+            ..target()
+        };
+        assert_eq!(pick_of(&detached), Some(Pick::CheckoutRevision));
+        let all = labels(&build(&target()));
+        let at = |label: &str| all.iter().position(|l| l == label).unwrap();
+        assert_eq!(at("Checkout this commit…") + 1, at("Revert this commit…"));
     }
 
     #[test]

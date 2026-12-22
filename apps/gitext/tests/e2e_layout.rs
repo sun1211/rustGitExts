@@ -8095,6 +8095,7 @@ fn p5_05_01_the_grid_menu_offers_what_git_has_on_the_clicked_commit() {
             "-",
             "Create new tag here…",
             "-",
+            "Checkout this commit…",
             "Revert this commit…",
             "Cherry pick this commit…",
         ]
@@ -8123,6 +8124,7 @@ fn p5_05_01_the_grid_menu_offers_what_git_has_on_the_clicked_commit() {
             "Create new tag here…",
             "Delete tag v1.1…",
             "-",
+            "Checkout this commit…",
             "Revert this commit…",
             "Cherry pick this commit…",
         ]
@@ -8142,6 +8144,7 @@ fn p5_05_01_the_grid_menu_offers_what_git_has_on_the_clicked_commit() {
             "Create new tag here…",
             "Delete tag v1.0…",
             "-",
+            "Checkout this commit…",
             "Revert this commit…",
             "Cherry pick this commit…",
         ]
@@ -8521,17 +8524,18 @@ fn p6_04_06_delete_tag_dialog() {
     let mut app = launch(&data);
     open_demo_with_refs(&mut app, &repo);
     app.wait_for_id("row-worktree").unwrap();
-    // 2. The tag's menu in the left panel: Create branch… and Delete tag… (Checkout (detached HEAD)… waits for P7-03); Copy is not pressed
-    //    (it would replace the clipboard of the person running the test).
+    // 2. The tag's menu in the left panel: Checkout (detached HEAD)…, Create branch… and Delete tag… (P7-03a built the first); Copy is not
+    //    pressed (it would replace the clipboard of the person running the test).
     open_left_menu(&mut app, "tag:v1.0");
     let (nodes, _, _) = app.inspect().unwrap();
-    for id in ["left-menu-create", "left-menu-delete", "left-menu-copy"] {
+    for id in [
+        "left-menu-checkout",
+        "left-menu-create",
+        "left-menu-delete",
+        "left-menu-copy",
+    ] {
         assert!(!absent(&nodes, id), "{id}");
     }
-    assert!(
-        absent(&nodes, "left-menu-checkout"),
-        "that row opens a sheet that does not exist yet"
-    );
     pick_left_menu(&mut app, "delete");
     app.wait_for_id("delete-tag-dialog").unwrap();
     app.wait_for("the sheet's fields drew", |n| {

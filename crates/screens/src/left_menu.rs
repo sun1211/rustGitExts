@@ -7,8 +7,7 @@
 //! header Stash changes, Stash staged changes and Manage stashes… (the Stash dialog); a tag Create branch…, Delete tag… and Copy to
 //! clipboard.
 //!
-//! Left out because what they open is not built yet (they are listed in `parity/STATUS.md`): the tag menu's Checkout (detached HEAD)… (P7-03), and the menus of remotes,
-//! worktrees and submodules.
+//! Left out because what they open is not built yet (they are listed in `parity/STATUS.md`): the menus of remotes, worktrees and submodules.
 
 use gx_ui_kit::widgets::popover_menu::{Entry, Lead, Row};
 
@@ -47,6 +46,8 @@ pub enum Pick {
     StashManage,
     /// The Delete tag sheet with this tag typed.
     DeleteTag(String),
+    /// The Checkout revision sheet with this tag typed ("Checkout (detached HEAD)…").
+    CheckoutRevision(String),
 }
 
 /// The rows of the menu of node `id` (`branch:main`, `remote-branch:origin/main`, `stash:stash@{0}`, `root:branches`), in the original's order;
@@ -111,7 +112,11 @@ pub fn entries(id: &str, current: Option<&str>) -> Vec<Entry> {
         rows.push(row("create", "Create branch…", Lead::Icon("branch-create")));
         rows.push(row("delete", "Delete branches…", Lead::Check(false)));
     } else if id.starts_with("tag:") {
-        // The original's first row, "Checkout (detached HEAD)…", opens a sheet that does not exist yet (P7-03).
+        rows.push(row(
+            "checkout",
+            "Checkout (detached HEAD)…",
+            Lead::Icon("branch-checkout"),
+        ));
         rows.push(row("create", "Create branch…", Lead::Icon("branch-create")));
         // The original's "TagDelete" glyph is not in the icon set: the slot stays empty.
         rows.push(row("delete", "Delete tag…", Lead::Check(false)));
@@ -145,6 +150,7 @@ pub fn pick(node: &str, row: &str) -> Option<Pick> {
     };
     match row {
         "checkout" if on_branch => Some(Pick::Checkout(name)),
+        "checkout" if on_tag => Some(Pick::CheckoutRevision(name)),
         "merge" if on_branch || node.starts_with("remote-branch:") => Some(Pick::Merge(name)),
         "rebase" if on_branch => Some(Pick::Rebase(name)),
         "reset" if on_branch => Some(Pick::Reset(name)),
@@ -300,13 +306,23 @@ mod tests {
         );
     }
 
-    /// `buildNodeMenu` for a tag: Create branch… (starting at the tag), Delete tag…, a rule, Copy to clipboard. The original's first row,
-    /// "Checkout (detached HEAD)…", opens a sheet that does not exist yet (P7-03).
+    /// `buildNodeMenu` for a tag: Checkout (detached HEAD)… (the revision sheet with the tag typed), Create branch… (starting at the tag),
+    /// Delete tag…, a rule, Copy to clipboard.
     #[test]
-    fn a_tag_menu_creates_a_branch_deletes_the_tag_and_copies() {
+    fn a_tag_menu_checks_out_creates_a_branch_deletes_the_tag_and_copies() {
         assert_eq!(
             labels(&entries("tag:v1.0", Some("main"))),
-            ["Create branch…", "Delete tag…", "-", "Copy to clipboard"]
+            [
+                "Checkout (detached HEAD)…",
+                "Create branch…",
+                "Delete tag…",
+                "-",
+                "Copy to clipboard"
+            ]
+        );
+        assert_eq!(
+            pick("tag:v1.0", "checkout"),
+            Some(Pick::CheckoutRevision("v1.0".into()))
         );
         assert_eq!(
             pick("tag:v1.0", "create"),

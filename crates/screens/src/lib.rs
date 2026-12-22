@@ -9,6 +9,7 @@ pub mod browse;
 pub mod browse_filter;
 pub mod browse_layout;
 pub mod checkout_dialog;
+pub mod checkout_revision_dialog;
 pub mod cherry_pick_dialog;
 pub mod clone_dialog;
 pub mod commit_context;

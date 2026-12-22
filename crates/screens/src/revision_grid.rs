@@ -888,6 +888,9 @@ fn show_menu(
             Pick::ResetAnother => state
                 .asks
                 .push(LeftAsk::Dialog(Request::ResetAnother { revision: commit })),
+            Pick::CheckoutRevision => state
+                .asks
+                .push(LeftAsk::Dialog(Request::CheckoutRevision { revision: commit })),
             Pick::Revert => state
                 .asks
                 .push(LeftAsk::Dialog(Request::Revert { revision: commit })),

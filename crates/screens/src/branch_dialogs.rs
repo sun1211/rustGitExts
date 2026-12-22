@@ -154,6 +154,8 @@ pub enum Request {
     ResetAnother { revision: String },
     /// The Reset changes sheet for these files (`None`: every change in the working tree).
     ResetChanges { paths: Option<Vec<String>> },
+    /// The Checkout revision sheet with `revision` typed (a commit id, or a tag's name).
+    CheckoutRevision { revision: String },
 }
 
 /// The Create branch sheet's fields and what is going on.
@@ -249,6 +251,7 @@ pub struct BranchDialogs {
     reset_current: Option<crate::reset_dialogs::ResetBranchState>,
     reset_another: Option<crate::reset_dialogs::ResetAnotherState>,
     reset_changes: Option<crate::reset_changes_dialog::ResetChangesState>,
+    checkout_revision: Option<crate::checkout_revision_dialog::CheckoutRevisionState>,
 }
 
 impl BranchDialogs {
@@ -275,6 +278,11 @@ impl BranchDialogs {
             }
             Request::ResetAnother { revision } => {
                 self.reset_another = Some(crate::reset_dialogs::ResetAnotherState::new(revision));
+            }
+            Request::CheckoutRevision { revision } => {
+                self.checkout_revision = Some(crate::checkout_revision_dialog::CheckoutRevisionState::new(
+                    revision,
+                ));
             }
             Request::ResetChanges { paths } => {
                 self.reset_changes = Some(crate::reset_changes_dialog::ResetChangesState::new(paths));
@@ -329,6 +337,7 @@ impl BranchDialogs {
             || self.reset_current.is_some()
             || self.reset_another.is_some()
             || self.reset_changes.is_some()
+            || self.checkout_revision.is_some()
     }
 }
 
@@ -348,6 +357,7 @@ pub fn show(
     crate::reset_dialogs::show_current(ctx, view, session, &mut state.reset_current, out);
     crate::reset_dialogs::show_another(ctx, view, session, &mut state.reset_another, out);
     crate::reset_changes_dialog::show(ctx, view, session, &mut state.reset_changes, out);
+    crate::checkout_revision_dialog::show(ctx, view, session, &mut state.checkout_revision, out);
     crate::cherry_pick_dialog::show_pick(ctx, view, session, &mut state.cherry_pick, sheet, out);
     crate::cherry_pick_dialog::show_revert(ctx, view, session, &mut state.revert, sheet, out);
     crate::tag_dialog::show(ctx, view, session, &mut state.tag, sheet, out);

@@ -304,6 +304,57 @@ pub fn error_box(ui: &mut Ui, top_left: Pos2, width: f32, message: Option<&str>)
     ERROR_MARGIN + height
 }
 
+/// `.ui-banner`: 12.5 px text, 10 px above and below, 12 px at the sides, a 1 px border, radius 8.
+const BANNER_FONT: f32 = 12.5;
+const BANNER_LINE: f32 = 16.875;
+const BANNER_PAD: Vec2 = Vec2::new(12.0, 10.0);
+const BANNER_RADIUS: u8 = 8;
+
+/// The words of a banner laid out in a box `width` wide.
+fn banner_galley(ui: &Ui, width: f32, message: &str) -> std::sync::Arc<egui::Galley> {
+    let d = Design::of(ui.ctx().style().visuals.dark_mode);
+    lay_out(
+        ui,
+        message,
+        FontId::new(BANNER_FONT, weight_family(400)),
+        d.warning,
+        0.0,
+        BANNER_LINE,
+        width - 2.0 - 2.0 * BANNER_PAD.x,
+    )
+}
+
+/// How high a warning banner of `width` is for `message`.
+pub fn warning_banner_height(ui: &Ui, width: f32, message: &str) -> f32 {
+    banner_galley(ui, width, message).size().y + 2.0 * BANNER_PAD.y + 2.0
+}
+
+/// `<Banner tone="warning">` (no icon): the warning ink on its tint and border, radius 8, at `top_left`, `width` wide. It is a node
+/// named `test_id` so a test and a screen reader can read the message. Returns its height (no margin).
+pub fn warning_banner(ui: &mut Ui, top_left: Pos2, width: f32, message: &str, test_id: &str) -> f32 {
+    let d = Design::of(ui.ctx().style().visuals.dark_mode);
+    let galley = banner_galley(ui, width, message);
+    let height = galley.size().y + 2.0 * BANNER_PAD.y + 2.0;
+    let rect = Rect::from_min_size(top_left, Vec2::new(width, height));
+    let radius = CornerRadius::same(BANNER_RADIUS);
+    ui.painter().rect_filled(rect, radius, tint_of(d.warning, 0.14));
+    ui.painter().rect_stroke(
+        rect,
+        radius,
+        Stroke::new(1.0_f32, tint_of(d.warning, 0.30)),
+        StrokeKind::Inside,
+    );
+    ui.painter().galley(
+        Pos2::new(rect.min.x + 1.0 + BANNER_PAD.x, rect.min.y + 1.0 + BANNER_PAD.y),
+        galley,
+        d.warning,
+    );
+    let node = ui.interact(rect, ui.id().with(test_id), egui::Sense::hover());
+    tag(ui.ctx(), &node, Some(test_id));
+    name(ui.ctx(), &node, message);
+    height
+}
+
 /// How the words lay out in the box and how high the box is (its margin not counted).
 fn error_layout(ui: &Ui, width: f32, message: &str) -> (std::sync::Arc<egui::Galley>, f32) {
     let d = Design::of(ui.ctx().style().visuals.dark_mode);

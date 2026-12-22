@@ -343,6 +343,9 @@ fn apply_pick(
             selected: vec![branch],
         })),
         Pick::DeleteTag(tag) => state.asks.push(LeftAsk::Dialog(Request::DeleteTag { tag })),
+        Pick::CheckoutRevision(revision) => state
+            .asks
+            .push(LeftAsk::Dialog(Request::CheckoutRevision { revision })),
         Pick::Push => state.asks.push(LeftAsk::Push),
         Pick::Filter(name) => state.asks.push(LeftAsk::Filter(name)),
         Pick::Copy(text) => ctx.copy_text(text),

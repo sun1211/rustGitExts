@@ -11,9 +11,7 @@
 
 use std::collections::{BTreeSet, VecDeque};
 
-use egui::{
-    Align, Align2, Color32, Context, FontId, Layout, Pos2, Sense, Stroke, StrokeKind, Ui, UiBuilder, Vec2,
-};
+use egui::{Align, Align2, Color32, Context, FontId, Layout, Pos2, Sense, Stroke, Ui, UiBuilder, Vec2};
 use gx_feature_workspace::{find_session, FoundRepo, WorkspaceState};
 use gx_kernel::ReadView;
 use gx_ui_kit::fonts::weight_family;
@@ -44,11 +42,6 @@ const P_MARGIN: f32 = 4.0;
 const GAP: f32 = 12.0;
 /// `.pick-repositories-tools` and `.pick-repositories-list` start 8 px lower than the gap puts them.
 const TOP_MARGIN: f32 = 8.0;
-/// `.ui-banner`: 12.5 px text, 10 px above and below, 12 px at the sides, a 1 px border, radius 8.
-const BANNER_FONT: f32 = 12.5;
-const BANNER_LINE: f32 = 16.875;
-const BANNER_PAD: Vec2 = Vec2::new(12.0, 10.0);
-const BANNER_RADIUS: u8 = 8;
 /// `.pick-repositories-tools { gap: 10px }`; the field is 24 px high in a sheet (`.ui-dialog-sheet .ui-search`).
 const TOOLS_GAP: f32 = 10.0;
 const FIELD_HEIGHT: f32 = 24.0;
@@ -309,7 +302,7 @@ fn draw_body(ui: &mut Ui, dialog: &mut PickDialog) {
     // 2. The warning that the list may be incomplete.
     if let Some(message) = truncation_message(dialog.truncated_by.as_deref()) {
         ui.add_space(GAP);
-        draw_banner(ui, &d, message);
+        draw_banner(ui, message);
     }
     // 3. The filter row, once the list is long enough to need it.
     let total = dialog.repositories.len();
@@ -344,40 +337,11 @@ fn draw_paragraph(ui: &mut Ui, d: &Design, text: &str, test_id: &str) {
     name(ui.ctx(), &node, text);
 }
 
-/// `<Banner tone="warning">`: the warning ink on its tint and border, radius 8, no icon.
-fn draw_banner(ui: &mut Ui, d: &Design, message: &str) {
-    let galley = lay_out(
-        ui,
-        message,
-        FontId::new(BANNER_FONT, weight_family(400)),
-        d.warning,
-        0.0,
-        BANNER_LINE,
-        BODY_WIDTH - 2.0 - 2.0 * BANNER_PAD.x,
-    );
-    let height = galley.size().y + 2.0 * BANNER_PAD.y + 2.0;
+/// `<Banner tone="warning">`: the shared banner, in the flow of the body.
+fn draw_banner(ui: &mut Ui, message: &str) {
+    let height = crate::operation_dialog::warning_banner_height(ui, BODY_WIDTH, message);
     let (rect, _) = ui.allocate_exact_size(Vec2::new(BODY_WIDTH, height), Sense::hover());
-    let radius = egui::CornerRadius::same(BANNER_RADIUS);
-    ui.painter().rect_filled(rect, radius, tint_of(d.warning, 0.14));
-    ui.painter().rect_stroke(
-        rect,
-        radius,
-        Stroke::new(1.0_f32, tint_of(d.warning, 0.30)),
-        StrokeKind::Inside,
-    );
-    ui.painter().galley(
-        Pos2::new(rect.min.x + 1.0 + BANNER_PAD.x, rect.min.y + 1.0 + BANNER_PAD.y),
-        galley,
-        d.warning,
-    );
-    let node = ui.interact(rect, ui.id().with("pick-repositories-truncated"), Sense::hover());
-    tag(ui.ctx(), &node, Some("pick-repositories-truncated"));
-    name(ui.ctx(), &node, message);
-}
-
-/// The colour at an opacity (`rgba(…, a)` of the skin's tint and border tokens).
-fn tint_of(colour: Color32, alpha: f32) -> Color32 {
-    Color32::from_rgba_unmultiplied(colour.r(), colour.g(), colour.b(), (alpha * 255.0) as u8)
+    crate::operation_dialog::warning_banner(ui, rect.min, BODY_WIDTH, message, "pick-repositories-truncated");
 }
 
 /// The filter field, "n of m" and the two links, on one row 10 px apart; the field takes what the others leave.
