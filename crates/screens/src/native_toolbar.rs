@@ -193,6 +193,8 @@ pub struct ToolbarState {
     pub templates: crate::templates_dialog::TemplatesState,
     /// The Resolve merge conflicts dialog, over the Commit dialog (its "Solve merge conflicts" button) or the window (the banner).
     pub resolver: crate::conflicts_dialog::ConflictsState,
+    /// The in-progress banner under the strip (merge, rebase, cherry-pick, revert, am).
+    pub banner: crate::repo_banner::BannerState,
     /// The branch dialogs (Create branch, from the branch popover).
     pub branch_dialogs: crate::branch_dialogs::BranchDialogs,
     /// Set when Refresh was pressed; the window takes it and tells the grid to jump back to HEAD once the reload arrives.

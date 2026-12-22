@@ -58,6 +58,7 @@ pub mod push_dialog;
 pub mod refresh;
 pub mod remotes_dialog;
 pub mod rename_dialog;
+pub mod repo_banner;
 pub mod revision_grid;
 pub mod settings_dialog;
 pub mod sidebar_model;

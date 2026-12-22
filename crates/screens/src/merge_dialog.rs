@@ -6,7 +6,7 @@
 //!
 //! Not built: the title icon is the pull menu's merge glyph (the original's `Merge` glyph is not in the icon set); the number box of
 //! "Add log messages" is a text box that keeps digits only (no spinner arrows); while the operation runs the button is disabled instead of
-//! showing a spinner; a merge that stops on conflicts leaves git's words in the red box (the banner hand-over is P7-01).
+//! showing a spinner; the toast "Stopped with conflicts…" that goes with the hand-over to the banner (there are no toasts yet).
 
 use egui::{Context, FontId, Pos2, Rect, Ui, Vec2};
 use gx_feature_refs::{Overview, RefsState};
@@ -24,8 +24,8 @@ use serde_json::{json, Map, Value};
 
 use crate::checkout_dialog::{Selector, Source};
 use crate::operation_dialog::{
-    caption, error_box, group_head, radio, Ended, Run, BODY_GAP, CAPTION_GAP, CAPTION_LINE, CHOICE_ROW,
-    GROUP_HEAD, GROUP_MARGIN_BOTTOM, RADIO_GAP_Y,
+    caption, error_box, group_head, radio, Ended, Handing, Handover, Run, BODY_GAP, CAPTION_GAP,
+    CAPTION_LINE, CHOICE_ROW, GROUP_HEAD, GROUP_MARGIN_BOTTOM, RADIO_GAP_Y,
 };
 use crate::Intent;
 
@@ -247,6 +247,8 @@ pub struct MergeState {
     form: Form,
     run: Run,
     error: Option<String>,
+    /// The operation failed and the sheet waits to learn whether git stopped on conflicts (then the banner takes over).
+    handing: Option<Handing>,
     /// The strategy select's list is showing.
     listing: bool,
     /// Where the select was drawn last frame (its list opens under it).
@@ -261,6 +263,7 @@ impl MergeState {
             form: Form::default(),
             run: Run::default(),
             error: None,
+            handing: None,
             listing: false,
             select_anchor: None,
         }
@@ -309,18 +312,31 @@ pub fn show(
     let Some(mut st) = slot.take() else {
         return;
     };
-    // 1. The operation it sent ended: success closes the sheet, git's refusal stays in the red box with the fields kept.
+    let now = ctx.input(|i| i.time);
+    // 1. The operation it sent ended: success closes the sheet; a failure waits for the repository to be read again.
     match st.run.settle(view, session) {
         Some(Ended::Succeeded) => return,
-        Some(Ended::Failed(words)) => st.error = Some(words),
+        Some(Ended::Failed(words)) => st.handing = Some(Handing::begin(view, session, words, now, out)),
         None => {}
+    }
+    // 1b. A merge that stopped on conflicts is not a failed dialog: the repository is in the middle of the merge, so the sheet closes and
+    //     the banner takes over; any other refusal stays in the red box with the fields kept (`useDialogOperation`).
+    if let Some(handing) = &st.handing {
+        match handing.step(view, session, now) {
+            Handover::HandOver => return,
+            Handover::ShowError => {
+                st.error = Some(handing.words.clone());
+                st.handing = None;
+            }
+            Handover::Wait => ctx.request_repaint_after(std::time::Duration::from_millis(100)),
+        }
     }
     let facts = facts(view, session);
     // 2. The lists under the name box and the select, drawn first so that they take Escape before the sheet does.
     st.selector.show_suggestions(ctx, &facts.local, &facts.remote);
     show_strategy_list(ctx, &mut st);
     // 3. The sheet.
-    let can = can_merge(&st.selector.branch) && !st.run.is_busy();
+    let can = can_merge(&st.selector.branch) && !st.run.is_busy() && st.handing.is_none();
     let buttons = [
         FooterButton {
             label: "Cancel",

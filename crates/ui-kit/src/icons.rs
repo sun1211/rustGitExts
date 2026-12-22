@@ -17,6 +17,11 @@ const ICONS: &[(&str, &str)] = &[
         "revert-commit",
         include_str!("../../../assets/icons/revert-commit.svg"),
     ),
+    // `icons-mac/StatusBadgeError.svg`: the banner's icon while a merge has conflicts (its black stroke made `currentColor`).
+    (
+        "status-badge-error",
+        include_str!("../../../assets/icons/status-badge-error.svg"),
+    ),
     // `icons-mac/SolveMerge.svg` (lucide git-merge): the Resolve merge conflicts dialog's icon.
     (
         "solve-merge",
@@ -355,6 +360,7 @@ mod tests {
             "cherry-pick",
             "revert-commit",
             "solve-merge",
+            "status-badge-error",
             "copy",
             "table-2",
             "star",

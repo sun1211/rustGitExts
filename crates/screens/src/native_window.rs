@@ -49,7 +49,15 @@ pub fn body_split(body: Rect, left_hidden: bool, left_width: f32) -> BodySplit {
 /// Everything under the toolbar strip of `window`: the strip is `BAR_HEIGHT` high and the body follows directly, with none of the
 /// layout's item spacing in between (the reference's `browse-split-left` starts at y=52).
 pub fn body_rect(window: Rect) -> Rect {
-    Rect::from_min_max(egui::pos2(window.min.x, window.min.y + BAR_HEIGHT), window.max)
+    body_rect_below(window, 0.0)
+}
+
+/// [`body_rect`] when a banner of `banner` points high sits between the strip and the body (`<Banners />` before `.browse-main`).
+pub fn body_rect_below(window: Rect, banner: f32) -> Rect {
+    Rect::from_min_max(
+        egui::pos2(window.min.x, window.min.y + BAR_HEIGHT + banner),
+        window.max,
+    )
 }
 
 /// What the left panel's and the grid's menus asked of the window: dialogs open in the toolbar's host, the filter is the toolbar's.
@@ -206,6 +214,24 @@ pub fn native_window(
         left.sidebar.set_hidden(remembered.hidden_categories);
     });
     native_toolbar(ui, view, session, &mut state.toolbar, out);
+    // 0a. The in-progress banner right under the strip; the body starts under it. Its "Resolve…" opens the conflicts resolver.
+    let toolbar = &mut state.toolbar;
+    let mut dialogs = crate::repo_banner::Dialogs {
+        confirm: &mut toolbar.confirm,
+        sheet: &mut toolbar.sheet,
+    };
+    let banner = crate::repo_banner::show(
+        ui,
+        view,
+        session,
+        &mut toolbar.banner,
+        &mut dialogs,
+        egui::pos2(window.min.x, window.min.y + BAR_HEIGHT),
+        out,
+    );
+    if std::mem::take(&mut toolbar.banner.resolve_asked) {
+        crate::conflicts_dialog::open(&mut toolbar.resolver, view, session, out);
+    }
     // 0. Refresh: fetch every remote, wait for it, reload, and go back to HEAD; focus: look once at what the watcher may have missed.
     let (now, focused) = ui.ctx().input(|i| (i.time, i.focused));
     if std::mem::take(&mut state.toolbar.refresh_pressed) {
@@ -220,7 +246,7 @@ pub fn native_window(
         });
     }
     // 1. Everything under the toolbar, split into panel | divider | content.
-    let body = body_rect(window);
+    let body = body_rect_below(window, banner);
     let left_width = state.layout.size(Split::BrowseLeft, body.width());
     let split = body_split(body, state.toolbar.left_hidden, left_width);
     // 2. The panel and its divider; the split container is a node of its own, as in the reference.
@@ -299,6 +325,16 @@ mod tests {
     fn the_body_starts_at_the_bottom_of_the_strip() {
         let window = Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1280.0, 773.0));
         assert_eq!(body_rect(window), body());
+    }
+
+    /// Spec (`.browse-window` is a column: toolbars, `<Banners />`, `.browse-main`): a banner pushes the body down by its own height,
+    /// and no banner leaves the body where the reference has it.
+    #[test]
+    fn a_banner_pushes_the_body_down_by_its_height() {
+        let window = Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1280.0, 773.0));
+        assert_eq!(body_rect_below(window, 0.0), body());
+        let below = body_rect_below(window, 48.0);
+        assert_eq!([below.min.y, below.height()], [100.0, 673.0]);
     }
 
     /// Spec (dump): with the panel shown the content is `browse-split-bottom` at 261,52 1019x721, the panel 260 wide and the

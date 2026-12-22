@@ -8,6 +8,8 @@
 
 use egui::{Align2, Color32, CornerRadius, FontId, Pos2, Rect, Stroke, StrokeKind, Ui, Vec2};
 use gx_feature_operations::{Finished, OperationsState, Outcome};
+use gx_feature_status::StatusState;
+use gx_git_model::models::repo_state::has_unresolved_conflicts;
 use gx_kernel::{ReadView, SessionId};
 use gx_ui_kit::fonts::weight_family;
 use gx_ui_kit::theme::design::Design;
@@ -110,6 +112,86 @@ impl Run {
                 &format!("git exited with code {}", ended.exit_code),
             ))
         })
+    }
+}
+
+/// What an operation dialog does with an operation that did not succeed (`useDialogOperation.run`). A merge, rebase or cherry pick that
+/// stops on conflicts exits non-zero but is not a failed dialog: the repository is now in the middle of the operation, so the dialog
+/// closes and the banner takes over. Any other refusal stays in the dialog's red box.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Handover {
+    /// The repository has not been read since the failure.
+    Wait,
+    /// Unresolved conflicts: close the dialog.
+    HandOver,
+    /// Git refused for another reason: show its words.
+    ShowError,
+}
+
+/// How long a dialog waits for the repository to be read again before it shows git's words (the state is then unknown).
+pub const HANDOVER_WAIT: f64 = 3.0;
+
+/// The decision, from what the read taken after the failure found (`Some(true)`: unresolved conflicts, `Some(false)`: none, `None`: no such
+/// read has arrived) and how long the dialog has waited.
+pub fn handover_step(conflicts_after: Option<bool>, waited: f64) -> Handover {
+    match conflicts_after {
+        // 1. A read after the failure: conflicts hand over, anything else shows git's words.
+        Some(true) => Handover::HandOver,
+        Some(false) => Handover::ShowError,
+        // 2. No such read yet: wait for it, but not for ever.
+        None if waited >= HANDOVER_WAIT => Handover::ShowError,
+        None => Handover::Wait,
+    }
+}
+
+/// A dialog whose operation failed and that waits to learn whether git stopped on conflicts (`isOperationInProgress`): the repository's
+/// state is read again (the original asks git at that moment), and only a read taken after the failure counts.
+#[derive(Clone, Debug)]
+pub struct Handing {
+    /// Git's words, shown when the dialog stays.
+    pub words: String,
+    /// When the newest read before the failure started: a read stamped later is a new one.
+    baseline: Option<i64>,
+    /// The window clock when the failure was seen.
+    since: f64,
+}
+
+impl Handing {
+    /// The operation failed with `words`: asks for a fresh read of the repository (forced: the minimum interval between reads must not
+    /// answer with the snapshot from before the failure).
+    pub fn begin(
+        view: &ReadView<'_>,
+        session: SessionId,
+        words: String,
+        now: f64,
+        out: &mut Vec<crate::Intent>,
+    ) -> Self {
+        let baseline = view
+            .session::<StatusState>(session)
+            .and_then(|s| s.snapshot())
+            .map(|s| s.refreshed_at);
+        out.push(crate::Intent::Run {
+            id: "status.refresh".to_owned(),
+            params: serde_json::json!({ "force": true }),
+            repo: Some(session.0),
+        });
+        Self {
+            words,
+            baseline,
+            since: now,
+        }
+    }
+
+    /// What to do now.
+    pub fn step(&self, view: &ReadView<'_>, session: SessionId, now: f64) -> Handover {
+        let status = view.session::<StatusState>(session);
+        // A read counts when it started after the one the failure found (every read is stamped with the time it was asked for).
+        let fresh = status.filter(|s| {
+            s.snapshot()
+                .is_some_and(|snap| self.baseline.is_none_or(|b| snap.refreshed_at > b))
+        });
+        let conflicts = fresh.map(|s| s.repo_state().is_some_and(has_unresolved_conflicts));
+        handover_step(conflicts, now - self.since)
     }
 }
 
@@ -314,5 +396,26 @@ mod tests {
         assert!(!run.is_busy());
         run.after = Some(3);
         assert!(run.is_busy());
+    }
+
+    /// Spec (`useDialogOperation`: `if (await isOperationInProgress()) { notify; close() }` else `setError(getFailureText(result))`): a read
+    /// taken after the failure decides; conflicts hand over, anything else shows git's words.
+    #[test]
+    fn unresolved_conflicts_hand_over_and_any_other_refusal_stays_in_the_box() {
+        assert_eq!(handover_step(Some(true), 0.0), Handover::HandOver);
+        assert_eq!(handover_step(Some(false), 0.0), Handover::ShowError);
+    }
+
+    /// Until the repository was read again the dialog waits: the state before the failure says nothing about it.
+    #[test]
+    fn the_dialog_waits_for_a_read_taken_after_the_failure() {
+        assert_eq!(handover_step(None, 0.0), Handover::Wait);
+        assert_eq!(handover_step(None, HANDOVER_WAIT - 0.1), Handover::Wait);
+    }
+
+    /// When no read comes (the repository could not be read), git's words are shown rather than a dialog that waits for ever.
+    #[test]
+    fn a_read_that_never_comes_ends_in_git_words() {
+        assert_eq!(handover_step(None, HANDOVER_WAIT), Handover::ShowError);
     }
 }
