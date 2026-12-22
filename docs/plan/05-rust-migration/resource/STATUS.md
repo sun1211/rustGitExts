@@ -3,7 +3,7 @@
 One row per card of `PLAN.md`. States: `NOT STARTED` · `IN PROGRESS` · `DONE` · `PARTIAL <missing>` · `BLOCKED: <reason>` ·
 `awaiting-verdict` (numbers written, the owner decides) · `NOT VERIFIED (owner)`. A card is `DONE` only with: tests written first
 (red kept), implementation, its real-run proof of `PLAN.md` §10 shown with verbatim output, the EC11 sweep, a break-it run restored
-with `diff -q`, and one commit with `Refs: RES-<id>`. Last update: 2026-12-22 (STOP-0 checked again at the end of cards P7-01a and P7-01b: **still blocked, no card started**; see "STOP-0 re-checks" below).
+with `diff -q`, and one commit with `Refs: RES-<id>`. Last update: 2026-12-22 (STOP-0 checked again at the end of cards P7-01a, P7-01b and P7-01c: **still blocked, no card started**; see "STOP-0 re-checks" below).
 
 ## Board
 
@@ -64,6 +64,7 @@ implement". What that changes and what it does not:
 |---|---|---|---|---|
 | 2026-12-22 03:34 | `/dev/disk4s5 367Gi 296Gi 44Gi 87%` green | `load averages: 17.28 19.93 14.24` red (partly my own e2e runs) | `xtask-P705 resource --scenario peak-real --runs 3 …` and `P7-05-run-script.sh` of the ShareX project red | blocked |
 | 2026-12-22 06:05 | `/dev/disk4s5 367Gi 302Gi 39Gi 89% 3.4M 408M 1% /System/Volumes/Data` green | `load averages: 4.82 5.45 6.13` red | `cargo test --profile e2e -p sharex-desktop --features e2e --test history_window -- --test-threads=1` red | blocked |
+| 2026-12-22 08:27 | `/dev/disk4s5 367Gi 303Gi 36Gi 90% 3.4M 378M 1% /System/Volumes/Data` green | `load averages: 3.65 4.38 4.81` red | `cargo test --profile e2e -p sharex-desktop --features e2e --test recording_bar -- --test-threads=1` and `target/debug/xtask e2e` whose working directory is `/Users/tam/data/ai/shareX_Rust` (checked with `lsof -d cwd`: not this repository's) red | blocked |
 
 - **What this means for the board:** RES-M0 stays `BLOCKED: STOP-0` (the disk trigger of 2026-12-19 is gone, the other two hold). No
   cards were started: every card from RES-M1 on needs a release build and a real measurement, and RES-M0's pre-flight (PF-1…PF-12)
