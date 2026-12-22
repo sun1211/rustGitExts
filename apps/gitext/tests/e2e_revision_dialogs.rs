@@ -1847,3 +1847,70 @@ fn rv_29_the_dialog_lays_out_nine_boxes_and_four_check_boxes_as_the_css_does() {
         "the sheet {sheet:?} is inside the window"
     );
 }
+
+/// What the open Copy to clipboard submenu lists: the id and the label of each row, top to bottom.
+fn copy_rows(nodes: &[Node]) -> Vec<(String, String)> {
+    let mut rows: Vec<&Node> = nodes
+        .iter()
+        .filter(|n| n.id.starts_with("grid-menu-copy-"))
+        .collect();
+    rows.sort_by(|a, b| a.rect[1].total_cmp(&b.rect[1]));
+    rows.iter()
+        .map(|n| (n.id.clone(), n.label.clone().unwrap_or_default()))
+        .collect()
+}
+
+/// `revision-grid.test.ts` has no case for it, the spec is `grid-context-menu.ts` `copy`: the grid menu opens with "Copy to clipboard ▸",
+/// whose rows are the six texts of the commit and, after a rule, one row per ref on it (the branch and the tag here, not the stash); it is
+/// there for several selected commits too. No row is pressed: it would replace the clipboard of the person running the test (what a row
+/// copies is proven by unit tests, the press itself is NOT VERIFIED in the window).
+#[test]
+fn rv_30_copy_to_clipboard_lists_the_six_texts_and_the_refs_of_the_commit() {
+    let (repo, _base, second, _third) = three_commits();
+    git(&repo, &["tag", "v1", &second]);
+    git(&repo, &["branch", "side", &second]);
+    let mut app = launch("rv30", &repo);
+    wait_for_row(&mut app, "Second");
+    // The refs arrive a moment after the rows: open the submenu until the ref rows are in it.
+    let mut rows = Vec::new();
+    for _ in 0..20 {
+        app.right_click_id_with_label("row-commit", "Second").unwrap();
+        app.wait_for_id("grid-menu").unwrap();
+        // The first row of the menu is the Copy row, and its rows are not listed until it is pressed.
+        let (nodes, _, _) = app.inspect().unwrap();
+        assert!(absent(&nodes, "grid-menu-copy-hash"), "the submenu starts closed");
+        app.click_id("grid-menu-copy").unwrap();
+        app.wait_for_id("grid-menu-copy-hash").unwrap();
+        rows = copy_rows(&app.inspect().unwrap().0);
+        app.key("Escape", false, false, false).unwrap();
+        app.wait_for("the menu closed", |n| absent(n, "grid-menu"))
+            .unwrap();
+        if rows.len() == 8 {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(300));
+    }
+    let want: Vec<(&str, &str)> = vec![
+        ("grid-menu-copy-hash", "Commit hash"),
+        ("grid-menu-copy-short", "Short commit hash"),
+        ("grid-menu-copy-subject", "Message (first line)"),
+        ("grid-menu-copy-message", "Message (full)"),
+        ("grid-menu-copy-author", "Author"),
+        ("grid-menu-copy-date", "Date"),
+        ("grid-menu-copy-ref-refs/heads/side", "side"),
+        ("grid-menu-copy-ref-refs/tags/v1", "v1"),
+    ];
+    let got: Vec<(&str, &str)> = rows.iter().map(|(i, l)| (i.as_str(), l.as_str())).collect();
+    assert_eq!(got, want);
+    // Several selected commits: the row is there too.
+    app.click_id_with_label("row-commit", "Third").unwrap();
+    human_pause();
+    app.click_id_with_label_holding("row-commit", "Second", true, false)
+        .unwrap();
+    app.right_click_id_with_label("row-commit", "Second").unwrap();
+    app.wait_for_id("grid-menu").unwrap();
+    assert!(
+        enabled(&app.inspect().unwrap().0, "grid-menu-copy"),
+        "Copy to clipboard is offered for two commits"
+    );
+}

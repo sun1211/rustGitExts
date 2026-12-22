@@ -8083,6 +8083,8 @@ fn p5_05_01_the_grid_menu_offers_what_git_has_on_the_clicked_commit() {
     assert_eq!(
         rows(&mut app, "Fix login redirect"),
         [
+            "Copy to clipboard",
+            "-",
             "Checkout branch feature/login",
             "Push branch…",
             "Merge into current branch…",
@@ -8117,6 +8119,8 @@ fn p5_05_01_the_grid_menu_offers_what_git_has_on_the_clicked_commit() {
     assert_eq!(
         rows(&mut app, "Merge branch 'feature/login'"),
         [
+            "Copy to clipboard",
+            "-",
             "Checkout branch origin/main…",
             "Push branch…",
             "Merge into current branch…",
@@ -8145,6 +8149,8 @@ fn p5_05_01_the_grid_menu_offers_what_git_has_on_the_clicked_commit() {
     assert_eq!(
         rows(&mut app, "Add app module"),
         [
+            "Copy to clipboard",
+            "-",
             "Merge into current branch…",
             "Reset current branch to here…",
             "-",

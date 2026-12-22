@@ -344,6 +344,8 @@ pub struct GridState {
     reveal: Option<usize>,
     /// What a row of the menu asked of the window (a dialog, Push); the window takes them.
     pub asks: Vec<crate::left_panel::LeftAsk>,
+    /// "Message (full)" was pressed for this commit while only a preview of its message was known: it is copied once it has been read.
+    copy_pending: Option<String>,
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -443,6 +445,8 @@ struct GridData<'a> {
     tracking: &'a [BranchTracking],
     /// The configured `user.email` ("Highlight authored revisions"), when there is one.
     user_email: Option<&'a str>,
+    /// The details the lower pane (or "Message (full)") asked for: the last commit whose details were read.
+    details: Option<&'a gx_feature_refs::CommitDetails>,
     slots: Vec<RowSlot>,
     head_index: Option<usize>,
     now: i64,
@@ -482,6 +486,7 @@ fn read_data<'a>(view: &ReadView<'a>, session: SessionId) -> Option<GridData<'a>
             .and_then(|o| o.user_email.as_deref())
             .map(str::trim)
             .filter(|email| !email.is_empty()),
+        details: refs_state.and_then(|s| s.details()),
         slots: plan_rows(page.revisions.len(), head_index, unstaged, staged),
         head_index,
         now: now_seconds(),
@@ -694,6 +699,7 @@ pub fn native_grid(
     // 3. The rows with their graphs, and the column widths they need.
     draw_rows(ui, &d, dark, grid, &data, state);
     show_menu(ui.ctx(), session, &data, state, out);
+    finish_pending_copy(ui.ctx(), &data, state);
     // 4. The relative dates change once a minute.
     ui.ctx().request_repaint_after(std::time::Duration::from_secs(60));
 }
@@ -852,9 +858,57 @@ fn menu_target(data: &GridData<'_>, state: &GridState) -> Option<(crate::grid_me
             remote: names(RefKind::Remote),
             tags: names(RefKind::Tag),
             current: data.current_branch.map(str::to_owned),
+            copy: copy_texts(first, refs),
         },
         first.object_id.as_str().to_owned(),
     ))
+}
+
+/// What "Copy to clipboard" offers for `revision` with these refs (`buildRevisionContextMenu`: `shortId`, `Name <email>`,
+/// `formatFullDate`, and a row for each ref but the stash and the peeled tags).
+fn copy_texts(revision: &GitRevision, refs: &[&GitRef]) -> crate::grid_menu::CopyTexts {
+    let id = revision.object_id.as_str();
+    crate::grid_menu::CopyTexts {
+        hash: id.to_owned(),
+        short: id.chars().take(8).collect(),
+        subject: revision.subject.clone(),
+        author: format!(
+            "{} <{}>",
+            revision.author.as_deref().unwrap_or_default(),
+            revision.author_email.as_deref().unwrap_or_default()
+        ),
+        date: crate::lower_model::format_full_date(
+            revision.author_unix_time,
+            crate::lower_model::local_offset_seconds(revision.author_unix_time),
+        ),
+        refs: refs
+            .iter()
+            .filter(|r| r.kind != RefKind::Stash && !r.is_dereference)
+            .map(|r| (r.complete_name.clone(), r.name.clone()))
+            .collect(),
+    }
+}
+
+/// The revision of the loaded page with this id.
+fn revision_of<'a>(data: &GridData<'a>, id: &str) -> Option<&'a GitRevision> {
+    data.page.revisions.iter().find(|r| r.object_id.as_str() == id)
+}
+
+/// Copies the message that "Message (full)" waited for once it has been read; forgets it when its commit is no longer selected.
+fn finish_pending_copy(ctx: &egui::Context, data: &GridData<'_>, state: &mut GridState) {
+    let Some(id) = state.copy_pending.clone() else {
+        return;
+    };
+    if !state.selected.contains(&id) {
+        state.copy_pending = None;
+        return;
+    }
+    let text = revision_of(data, &id)
+        .and_then(|revision| crate::lower_model::known_full_message(revision, data.details));
+    if let Some(text) = text {
+        ctx.copy_text(text);
+        state.copy_pending = None;
+    }
 }
 
 /// The ids of the selected commits, in the order the grid lists them.
@@ -1013,6 +1067,22 @@ fn show_menu(
                     navigate_target(&data.page.revisions, data.page.head_id.as_deref(), &pick, &commit);
             }
             Pick::GoToCommit => state.asks.push(LeftAsk::Dialog(Request::GoToCommit)),
+            Pick::Copy(text) => ctx.copy_text(text),
+            Pick::CopyFullMessage => {
+                // The whole message is copied now when it is known; else it is read first and copied when it has arrived.
+                let known = revision_of(data, &commit)
+                    .and_then(|r| crate::lower_model::known_full_message(r, data.details));
+                if let Some(text) = known {
+                    ctx.copy_text(text);
+                } else {
+                    state.copy_pending = Some(commit.clone());
+                    out.push(Intent::Run {
+                        id: "refs.commitDetails".to_owned(),
+                        params: serde_json::json!({ "objectId": commit }),
+                        repo: Some(session.0),
+                    });
+                }
+            }
         }
     } else if outcome.close {
         state.menu = None;
@@ -1618,6 +1688,49 @@ mod tests {
 
     fn picked(ids: &[&str]) -> BTreeSet<String> {
         ids.iter().map(|id| (*id).to_owned()).collect()
+    }
+
+    /// Spec `buildRevisionContextMenu` "Copy to clipboard": the short hash is eight characters, the author `Name <email>` (an unknown email
+    /// blank), the date `formatFullDate`, and the ref rows skip the stash.
+    #[test]
+    fn the_copy_texts_follow_the_originals_formats() {
+        let id = "0123456789abcdef0123456789abcdef01234567";
+        let revision: GitRevision = serde_json::from_value(serde_json::json!({
+            "objectId": id, "refs": [], "parentIds": [], "treeId": null,
+            "author": "Ann Lee", "authorEmail": null, "authorUnixTime": 1_740_798_000,
+            "committer": "Ann Lee", "committerEmail": null, "commitUnixTime": 1_740_798_000,
+            "subject": "Fix the thing", "body": null, "hasMultiLineMessage": false,
+            "notes": null, "isAutostash": false, "reflogSelector": null
+        }))
+        .unwrap();
+        let make = |complete: &str, name: &str, kind: &str| -> GitRef {
+            serde_json::from_value(serde_json::json!({
+                "objectId": id, "completeName": complete, "name": name, "kind": kind,
+                "remote": "", "isDereference": false
+            }))
+            .unwrap()
+        };
+        let main = make("refs/heads/main", "main", "head");
+        let stash = make("refs/stash", "stash", "stash");
+        let tag = make("refs/tags/v1", "v1", "tag");
+        let texts = copy_texts(&revision, &[&main, &stash, &tag]);
+        assert_eq!(texts.hash, id);
+        assert_eq!(texts.short, "01234567");
+        assert_eq!(texts.subject, "Fix the thing");
+        assert_eq!(texts.author, "Ann Lee <>");
+        // The zone is this machine's, so only the shape is fixed: month/day/year, then a twelve-hour clock.
+        assert!(
+            texts.date.contains("/2025, ") && (texts.date.ends_with(" AM") || texts.date.ends_with(" PM")),
+            "{}",
+            texts.date
+        );
+        assert_eq!(
+            texts.refs,
+            [
+                ("refs/heads/main".to_owned(), "main".to_owned()),
+                ("refs/tags/v1".to_owned(), "v1".to_owned())
+            ]
+        );
     }
 
     /// Spec `browse-window.tsx` `refreshAndFocusHead`: Refresh jumps back to HEAD only when the selection is where it was when

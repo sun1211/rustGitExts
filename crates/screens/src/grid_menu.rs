@@ -19,8 +19,11 @@
 //! "Compare" (P7-03d) opens "Compare selected commits" for two or more selected commits, and for one commit "Compare to branch…",
 //! "Compare with current branch" and "Compare to working directory".
 //!
-//! Left out because what they open is not built yet (`parity/STATUS.md`): the bisect rows, "Copy to clipboard" (its submenu),
-//! "Archive…", "Select in left panel" and "View".
+//! "Copy to clipboard" (P7-03g) opens first, ahead of the checkout rows and a rule: "Commit hash", "Short commit hash", "Message (first
+//! line)", "Message (full)", "Author", "Date", and, when the commit has refs, a rule and one row per ref name. It is offered for any
+//! selection and copies from the first selected commit.
+//!
+//! Left out because what they open is not built yet (`parity/STATUS.md`): the bisect rows, "Archive…", "Select in left panel" and "View".
 
 use gx_ui_kit::widgets::popover_menu::{Entry, Lead, Row};
 
@@ -35,6 +38,24 @@ pub struct Target {
     pub tags: Vec<String>,
     /// The checked-out branch.
     pub current: Option<String>,
+    /// What "Copy to clipboard" offers for the first selected commit.
+    pub copy: CopyTexts,
+}
+
+/// The texts of "Copy to clipboard" for one commit (`revision` of `buildRevisionContextMenu`), but the full message: it may still have to
+/// be read, so its row is asked for at the time it is pressed.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct CopyTexts {
+    pub hash: String,
+    /// The first eight characters of the hash (`shortId`).
+    pub short: String,
+    pub subject: String,
+    /// `Name <email>`, an unknown part blank.
+    pub author: String,
+    /// The author date as the original's `formatFullDate`.
+    pub date: String,
+    /// The refs on the commit except the stash and the peeled tags: the complete name (the row's id) and the name (the row's label).
+    pub refs: Vec<(String, String)>,
 }
 
 /// What a row does.
@@ -86,6 +107,10 @@ pub enum Pick {
     GoToCurrent,
     /// The Go to commit sheet.
     GoToCommit,
+    /// Puts this text on the clipboard ("Copy to clipboard" ▸ every row but the full message).
+    Copy(String),
+    /// Puts the first selected commit's whole message on the clipboard (it is read first when only a preview of it is known).
+    CopyFullMessage,
 }
 
 /// The menu: its rows, and for each row's id what it does.
@@ -234,8 +259,9 @@ pub fn build(target: &Target) -> Menu {
         ),
         Pick::CherryPick,
     ));
-    // 2. The groups, a rule between two that have rows.
+    // 2. "Copy to clipboard" first (no `hidden`: any selection has it), then the groups, a rule between two that have rows.
     let mut menu = Menu::default();
+    copy_rows(&mut menu, &target.copy);
     for group in groups.into_iter().filter(|g| !g.is_empty()) {
         if !menu.entries.is_empty() {
             menu.entries.push(Entry::Rule);
@@ -332,6 +358,47 @@ pub fn build(target: &Target) -> Menu {
     menu
 }
 
+/// The "Copy to clipboard" row and the rows it opens: six texts of the commit, then a rule and one row per ref.
+fn copy_rows(menu: &mut Menu, copy: &CopyTexts) {
+    menu.entries
+        .push(icon_submenu_row("copy", "Copy to clipboard", "copy"));
+    // 1. The six texts, in the original's order.
+    let mut rows: Vec<(String, String, Pick)> = [
+        ("copy-hash", "Commit hash", Pick::Copy(copy.hash.clone())),
+        ("copy-short", "Short commit hash", Pick::Copy(copy.short.clone())),
+        (
+            "copy-subject",
+            "Message (first line)",
+            Pick::Copy(copy.subject.clone()),
+        ),
+        ("copy-message", "Message (full)", Pick::CopyFullMessage),
+        ("copy-author", "Author", Pick::Copy(copy.author.clone())),
+        ("copy-date", "Date", Pick::Copy(copy.date.clone())),
+    ]
+    .into_iter()
+    .map(|(id, label, pick)| (id.to_owned(), label.to_owned(), pick))
+    .collect();
+    let plain = rows.len();
+    // 2. One row per ref, named by it.
+    for (complete, name) in &copy.refs {
+        rows.push((
+            format!("copy-ref-{complete}"),
+            name.clone(),
+            Pick::Copy(name.clone()),
+        ));
+    }
+    // 3. The refs follow after a rule (`separator("s-copy-refs")`).
+    let mut children = Vec::new();
+    for (index, (id, label, pick)) in rows.into_iter().enumerate() {
+        if index == plain {
+            children.push(Entry::Rule);
+        }
+        children.push(row(&id, &label, Lead::Check(false)));
+        menu.picks.push((id, pick));
+    }
+    menu.submenus.push(("copy".to_owned(), children));
+}
+
 /// Which of the two uncommitted rows was clicked.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Uncommitted {
@@ -424,7 +491,78 @@ mod tests {
             remote: names(&["origin/main"]),
             tags: names(&["v1"]),
             current: Some("main".to_owned()),
+            copy: CopyTexts {
+                hash: "0123456789abcdef0123456789abcdef01234567".to_owned(),
+                short: "01234567".to_owned(),
+                subject: "Fix the thing".to_owned(),
+                author: "Ann Lee <ann@example.com>".to_owned(),
+                date: "3/1/2025, 10:00:00 AM".to_owned(),
+                refs: vec![
+                    ("refs/heads/main".to_owned(), "main".to_owned()),
+                    ("refs/tags/v1".to_owned(), "v1".to_owned()),
+                ],
+            },
         }
+    }
+
+    /// `buildRevisionContextMenu` "Copy to clipboard": six texts of the commit, then a rule and one row per ref, each copying its own text.
+    #[test]
+    fn copy_to_clipboard_opens_six_texts_then_the_refs_after_a_rule() {
+        let menu = build(&target());
+        let children = &menu.submenus.iter().find(|(id, _)| id == "copy").unwrap().1;
+        let words: Vec<String> = children
+            .iter()
+            .map(|e| match e {
+                Entry::Row(r) => r.label.clone(),
+                _ => "-".to_owned(),
+            })
+            .collect();
+        assert_eq!(
+            words,
+            [
+                "Commit hash",
+                "Short commit hash",
+                "Message (first line)",
+                "Message (full)",
+                "Author",
+                "Date",
+                "-",
+                "main",
+                "v1"
+            ]
+        );
+        let pick = |id: &str| {
+            menu.picks
+                .iter()
+                .find(|(p, _)| p == id)
+                .map(|(_, pick)| pick.clone())
+        };
+        let copy = target().copy;
+        assert_eq!(pick("copy-hash"), Some(Pick::Copy(copy.hash)));
+        assert_eq!(pick("copy-short"), Some(Pick::Copy(copy.short)));
+        assert_eq!(pick("copy-subject"), Some(Pick::Copy(copy.subject)));
+        assert_eq!(pick("copy-message"), Some(Pick::CopyFullMessage));
+        assert_eq!(pick("copy-author"), Some(Pick::Copy(copy.author)));
+        assert_eq!(pick("copy-date"), Some(Pick::Copy(copy.date)));
+        assert_eq!(pick("copy-ref-refs/heads/main"), Some(Pick::Copy("main".into())));
+        assert_eq!(pick("copy-ref-refs/tags/v1"), Some(Pick::Copy("v1".into())));
+    }
+
+    /// The Copy row is for every selection (no `hidden`), and a commit with no refs has no rule and no ref rows.
+    #[test]
+    fn copy_to_clipboard_is_offered_for_several_commits_and_a_bare_commit_has_no_ref_rows() {
+        let several = Target {
+            single: false,
+            copy: CopyTexts {
+                refs: Vec::new(),
+                ..target().copy
+            },
+            ..target()
+        };
+        let menu = build(&several);
+        assert_eq!(labels(&menu)[0], "Copy to clipboard");
+        let children = &menu.submenus.iter().find(|(id, _)| id == "copy").unwrap().1;
+        assert_eq!(children.len(), 6, "six texts, no rule, no refs");
     }
 
     /// `buildRevisionContextMenu` for one commit with a current branch, another branch, a remote branch and a tag.
@@ -433,6 +571,8 @@ mod tests {
         assert_eq!(
             labels(&build(&target())),
             [
+                "Copy to clipboard",
+                "-",
                 "Checkout branch side",
                 "Checkout branch origin/main…",
                 "Push branch…",
@@ -472,6 +612,8 @@ mod tests {
         assert_eq!(
             labels(&build(&bare)),
             [
+                "Copy to clipboard",
+                "-",
                 "Merge into current branch…",
                 "Reset current branch to here…",
                 "-",
@@ -544,6 +686,8 @@ mod tests {
         assert_eq!(
             labels(&build(&many)),
             [
+                "Copy to clipboard",
+                "-",
                 "Checkout branch side",
                 "Checkout branch origin/main…",
                 "-",

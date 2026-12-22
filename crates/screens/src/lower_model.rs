@@ -148,6 +148,23 @@ pub fn full_message(revision: &GitRevision, loaded: Option<&GitRevision>) -> Str
     revision.body.clone().unwrap_or_else(|| revision.subject.clone())
 }
 
+/// The whole message of `revision` when it is known: the row's own body unless the list only carried a preview of it; then the body of
+/// `details` when they are this commit's. `None` while only the preview is known (the original reads it on demand, `loadFullMessage`).
+pub fn known_full_message(
+    revision: &GitRevision,
+    details: Option<&gx_feature_refs::CommitDetails>,
+) -> Option<String> {
+    // 1. A message that was not cut is complete.
+    if !revision.is_body_truncated {
+        return Some(revision.body.clone().unwrap_or_else(|| revision.subject.clone()));
+    }
+    // 2. A cut one needs the loaded details of this very commit.
+    details
+        .filter(|d| d.object_id == revision.object_id.as_str())
+        .and_then(|d| d.revision.as_ref())
+        .and_then(|loaded| loaded.body.clone())
+}
+
 /// The subject (first line) and the body (the rest, leading blank lines dropped) of a message.
 pub fn message_parts(message: &str) -> (String, String) {
     match message.split_once('\n') {
@@ -297,6 +314,52 @@ mod tests {
         assert_eq!(full_message(&preview, None), "first lines");
         preview.is_body_truncated = false;
         assert_eq!(full_message(&preview, Some(&loaded)), "first lines");
+    }
+
+    // Spec `loadFullMessage` (grid menu "Message (full)"): a complete message is known at once, a cut one only once the details of this very
+    // commit have been read, and the details of another commit do not count.
+    #[test]
+    fn the_whole_message_is_known_when_complete_or_once_its_details_arrived() {
+        let mut row = revision('a', &[], "A", "A", 1, 1);
+        row.body = Some("first lines".into());
+        // 1. Not cut: the row's own body, or the subject when it has none.
+        assert_eq!(known_full_message(&row, None).as_deref(), Some("first lines"));
+        row.body = None;
+        assert_eq!(
+            known_full_message(&row, None).as_deref(),
+            Some("Fix login redirect")
+        );
+        // 2. Cut: unknown until the details of this commit are there.
+        row.body = Some("first lines".into());
+        row.is_body_truncated = true;
+        assert_eq!(known_full_message(&row, None), None);
+        let mut loaded = row.clone();
+        loaded.body = Some("the whole message".into());
+        let details = |id: &str, revision: Option<GitRevision>| gx_feature_refs::CommitDetails {
+            object_id: id.to_owned(),
+            revision,
+            describe: None,
+            local_branches: Vec::new(),
+            remote_branches: Vec::new(),
+            tags: Vec::new(),
+        };
+        let mine = details(row.object_id.as_str(), Some(loaded.clone()));
+        assert_eq!(
+            known_full_message(&row, Some(&mine)).as_deref(),
+            Some("the whole message")
+        );
+        let other = details(&"b".repeat(40), Some(loaded));
+        assert_eq!(
+            known_full_message(&row, Some(&other)),
+            None,
+            "another commit's details"
+        );
+        let empty = details(row.object_id.as_str(), None);
+        assert_eq!(
+            known_full_message(&row, Some(&empty)),
+            None,
+            "details with no revision"
+        );
     }
 
     // Spec `UncommittedInfo`.
