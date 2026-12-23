@@ -4,6 +4,9 @@
 //! so and offers Resolve…, Continue, Skip (rebase and mailbox only) and Abort. It reads the repository's state, so it shows the moment
 //! git leaves the repository in the middle of an operation, whoever started it.
 //!
+//! A bisect has its own banner (P7-05; `bisect-banner`): the good, current and bad dots, "Bisect in progress — mark the checked-out
+//! revision, or pick one in the list." and the buttons Good, Bad, Skip and Stop bisect, which mark the checked-out revision.
+//!
 //! The rules here are pure and tested from the spec; the drawing comes after them.
 
 use egui::{Color32, CornerRadius, FontId, Pos2, Rect, Sense, Stroke, StrokeKind, Ui, Vec2};
@@ -39,6 +42,16 @@ const RADIUS: u8 = 8;
 /// Names the abort question so the banner can take its answer.
 const TOKEN: &str = "repo-banner-abort";
 
+/// The bisect's dot strip (`.bisect-progress`, `.bisect-dot`, `.bisect-progress-line` of the mac skin): three 9 px dots (good, current with
+/// a 3 px halo, bad) joined by two 20 x 2 lines, 4 px between the parts, and 10 px between the strip and the message.
+const DOT: f32 = 9.0;
+const LINE_WIDTH: f32 = 20.0;
+const LINE_HEIGHT: f32 = 2.0;
+const STRIP_GAP: f32 = 4.0;
+const HALO: f32 = 3.0;
+const PROGRESS_WIDTH: f32 = 3.0 * DOT + 2.0 * LINE_WIDTH + 4.0 * STRIP_GAP;
+const PROGRESS_GAP: f32 = 10.0;
+
 /// The operation the banner is about (`Operation` in `commands.tsx`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Operation {
@@ -48,6 +61,8 @@ pub enum Operation {
     Revert,
     /// A mailbox apply (`git am`).
     Am,
+    /// A bisect (its banner has no Resolve, Continue or Abort).
+    Bisect,
 }
 
 impl Operation {
@@ -59,6 +74,7 @@ impl Operation {
             Self::CherryPick => "cherry-pick",
             Self::Revert => "revert",
             Self::Am => "am",
+            Self::Bisect => "bisect",
         }
     }
 }
@@ -77,6 +93,11 @@ pub enum Kind {
     Continue,
     Skip,
     Abort,
+    /// The bisect banner's buttons (`bisect-good`, `bisect-bad`, `bisect-skip`, `bisect-stop`).
+    BisectGood,
+    BisectBad,
+    BisectSkip,
+    BisectStop,
 }
 
 impl Kind {
@@ -87,6 +108,10 @@ impl Kind {
             Self::Continue => "continue",
             Self::Skip => "skip",
             Self::Abort => "abort",
+            Self::BisectGood => "bisect-good",
+            Self::BisectBad => "bisect-bad",
+            Self::BisectSkip => "bisect-skip",
+            Self::BisectStop => "bisect-stop",
         }
     }
     pub fn label(self) -> &'static str {
@@ -95,6 +120,10 @@ impl Kind {
             Self::Continue => "Continue",
             Self::Skip => "Skip",
             Self::Abort => "Abort",
+            Self::BisectGood => "Good",
+            Self::BisectBad => "Bad",
+            Self::BisectSkip => "Skip",
+            Self::BisectStop => "Stop bisect",
         }
     }
 }
@@ -116,14 +145,44 @@ pub struct Spec {
     pub lead: String,
     pub detail: &'static str,
     pub actions: Vec<Action>,
+    /// The node's test id (`repo-state-banner`, or `bisect-banner`).
+    pub test_id: &'static str,
+    /// The good, current and bad dots before the text (the bisect banner).
+    pub progress: bool,
 }
 
-/// The banner of `state`, or none: a clean repository shows nothing, and a bisect has its own banner (a later card).
+/// The bisect's banner (`kind === "bisecting"` of `RepoStateBannerView`).
+fn bisect_spec() -> Spec {
+    Spec {
+        operation: Operation::Bisect,
+        tone: Tone::Info,
+        icon: "information",
+        lead: "Bisect in progress".to_owned(),
+        detail: "mark the checked-out revision, or pick one in the list.",
+        actions: [
+            Kind::BisectGood,
+            Kind::BisectBad,
+            Kind::BisectSkip,
+            Kind::BisectStop,
+        ]
+        .into_iter()
+        .map(|kind| Action {
+            kind,
+            disabled: false,
+        })
+        .collect(),
+        test_id: "bisect-banner",
+        progress: true,
+    }
+}
+
+/// The banner of `state`, or none: a clean repository shows nothing, and a bisect has its own.
 pub fn spec_of(state: Option<RepoState>) -> Option<Spec> {
-    // 1. Nothing read yet, a clean repository and a bisect (its own banner, P7-05) show no banner here.
+    // 1. Nothing read yet and a clean repository show no banner; a bisect shows its own.
     let state = state?;
     let operation = match state {
-        RepoState::Clean | RepoState::Bisecting => return None,
+        RepoState::Clean => return None,
+        RepoState::Bisecting => return Some(bisect_spec()),
         RepoState::Merging { .. } => Operation::Merge,
         RepoState::Rebasing { .. } | RepoState::RebasingInteractive { .. } => Operation::Rebase,
         RepoState::CherryPicking { .. } => Operation::CherryPick,
@@ -179,6 +238,8 @@ pub fn spec_of(state: Option<RepoState>) -> Option<Spec> {
         lead,
         detail,
         actions,
+        test_id: "repo-state-banner",
+        progress: false,
     })
 }
 
@@ -190,14 +251,18 @@ fn lead_of(operation: Operation) -> &'static str {
         Operation::CherryPick => "Cherry-pick in progress",
         Operation::Revert => "Revert in progress",
         Operation::Am => "Applying patches (git am)",
+        Operation::Bisect => "Bisect in progress",
     }
 }
 
 /// The command id a press sends, per operation (`continueFor`, `abortFor`, `skip`).
 pub fn command_of(operation: Operation, kind: Kind) -> Option<&'static str> {
-    use Kind::{Abort, Continue, Resolve, Skip};
-    use Operation::{Am, CherryPick, Merge, Rebase, Revert};
+    use Kind::{Abort, BisectBad, BisectGood, BisectSkip, BisectStop, Continue, Resolve, Skip};
+    use Operation::{Am, Bisect, CherryPick, Merge, Rebase, Revert};
     Some(match (operation, kind) {
+        // The bisect's buttons are one command with an action (`params_of`); the other buttons are not the bisect's.
+        (Bisect, BisectGood | BisectBad | BisectSkip | BisectStop) => "history.bisect",
+        (Bisect, _) | (_, BisectGood | BisectBad | BisectSkip | BisectStop) => return None,
         // Resolve… opens the resolver: no command. Only a rebase and a mailbox apply have a skip (`skipOperation`).
         (_, Resolve) | (Merge | CherryPick | Revert, Skip) => return None,
         (Merge, Continue) => "history.mergeContinue",
@@ -230,10 +295,44 @@ pub fn abort_question(operation: Operation) -> (String, String, String, String) 
 pub fn run_label(operation: Operation, kind: Kind) -> String {
     let word = operation.word();
     match kind {
+        // `commands.bisectGood()` and the others title their operations themselves.
+        Kind::BisectGood => "Mark good".to_owned(),
+        Kind::BisectBad => "Mark bad".to_owned(),
+        Kind::BisectSkip => "Skip revision".to_owned(),
+        Kind::BisectStop => "Stop bisect".to_owned(),
         // `Skip (${operation})`: the parenthesis is the original's.
         Kind::Skip => format!("Skip ({word})"),
         other => format!("{} {word}", other.label().trim_end_matches('…')),
     }
+}
+
+/// What a button sends with its command: nothing for the merge, rebase and the like; the action for the bisect's buttons (`history.bisect`
+/// marks the checked-out revision when it is given no commit).
+pub fn params_of(kind: Kind) -> serde_json::Value {
+    match kind {
+        Kind::BisectGood => serde_json::json!({ "action": "good" }),
+        Kind::BisectBad => serde_json::json!({ "action": "bad" }),
+        Kind::BisectSkip => serde_json::json!({ "action": "skip" }),
+        Kind::BisectStop => serde_json::json!({ "action": "stop" }),
+        Kind::Resolve | Kind::Continue | Kind::Skip | Kind::Abort => serde_json::json!({}),
+    }
+}
+
+/// The parameters and the title of a bisect mark from the grid's menu (`commands.bisectGood(id)`, `bisectBad(id)`, `bisectSkip()`,
+/// `bisectStop()`): good and bad name the clicked commit, skip and stop name none.
+pub fn bisect_call(action: &str, revision: Option<&str>) -> (serde_json::Value, &'static str) {
+    let label = match action {
+        "good" => "Mark good",
+        "bad" => "Mark bad",
+        "skip" => "Skip revision",
+        _ => "Stop bisect",
+    };
+    // 1. Only a mark of a commit carries it; without one git marks the checked-out revision.
+    let params = match (action, revision) {
+        ("good" | "bad", Some(revision)) => serde_json::json!({ "action": action, "revision": revision }),
+        _ => serde_json::json!({ "action": action }),
+    };
+    (params, label)
 }
 
 /// The label of a button while its operation runs: "Continue…" on the one that was pressed (`getRunningLabel`).
@@ -250,8 +349,12 @@ pub fn running_label(kind: Kind, running: Option<Kind>) -> String {
 pub enum Press {
     /// "Resolve…": the resolver opens.
     Resolve,
-    /// Continue and Skip: the command runs at once, its process window quiet unless it fails.
-    Send { command: &'static str, label: String },
+    /// Continue and Skip (and the bisect's buttons): the command runs at once, its process window quiet unless it fails.
+    Send {
+        command: &'static str,
+        label: String,
+        params: serde_json::Value,
+    },
     /// Abort: the question comes first.
     Ask(Operation),
 }
@@ -268,9 +371,15 @@ pub fn press_of(spec: &Spec, running: Option<Kind>, kind: Kind) -> Option<Press>
     match kind {
         Kind::Resolve => Some(Press::Resolve),
         Kind::Abort => Some(Press::Ask(spec.operation)),
-        Kind::Continue | Kind::Skip => Some(Press::Send {
+        Kind::Continue
+        | Kind::Skip
+        | Kind::BisectGood
+        | Kind::BisectBad
+        | Kind::BisectSkip
+        | Kind::BisectStop => Some(Press::Send {
             command: command_of(spec.operation, kind)?,
             label: run_label(spec.operation, kind),
+            params: params_of(kind),
         }),
     }
 }
@@ -359,17 +468,17 @@ fn send(
     view: &ReadView<'_>,
     session: SessionId,
     (sheet, now): (&mut SheetState, f64),
-    what: (&str, &str),
+    what: (&str, &str, serde_json::Value),
     out: &mut Vec<Intent>,
 ) {
-    let (command, label) = what;
+    let (command, label, params) = what;
     process_sheet::begin_quiet(sheet, view, session, label);
     state.run.start(view, session);
     state.after = newest_operation(view, session);
     state.sent_at = now;
     out.push(Intent::Run {
         id: command.to_owned(),
-        params: serde_json::json!({}),
+        params,
         repo: Some(session.0),
     });
 }
@@ -396,7 +505,7 @@ fn follow(
                         view,
                         session,
                         (&mut *dialogs.sheet, now),
-                        (command, &label),
+                        (command, &label, params_of(Kind::Abort)),
                         out,
                     );
                 }
@@ -447,6 +556,41 @@ fn lay_out_message(ui: &Ui, spec: &Spec, colour: Color32, width: f32) -> std::sy
         );
     }
     ui.painter().layout_job(job)
+}
+
+/// Draws the bisect's strip with its left edge at `origin.x` and its middle at `origin.y`: good (green), current (accent, in its halo), bad
+/// (red), the lines between them in the strong separator colour. The strip and each dot are nodes, so their places can be read.
+fn paint_progress(ui: &Ui, d: &Design, origin: Pos2) {
+    let painter = ui.painter();
+    let mut x = origin.x;
+    let dots = [d.success, d.accent, d.danger];
+    for (index, colour) in dots.into_iter().enumerate() {
+        let dot = Rect::from_min_size(Pos2::new(x, origin.y - DOT / 2.0), Vec2::splat(DOT));
+        // The current dot's `box-shadow: 0 0 0 3px` is a ring of the tint round it, painted under the dot.
+        if index == 1 {
+            painter.circle_filled(dot.center(), DOT / 2.0 + HALO, d.accent_tint);
+        }
+        painter.circle_filled(dot.center(), DOT / 2.0, colour);
+        let response = ui.interact(dot, ui.id().with(("bisect-dot", index)), Sense::hover());
+        tag(ui.ctx(), &response, Some("bisect-dot"));
+        x += DOT;
+        // A line and its gaps follow the first two dots.
+        if index < 2 {
+            x += STRIP_GAP;
+            let line = Rect::from_min_size(
+                Pos2::new(x, origin.y - LINE_HEIGHT / 2.0),
+                Vec2::new(LINE_WIDTH, LINE_HEIGHT),
+            );
+            painter.rect_filled(line, 0.0, d.separator_strong);
+            x += LINE_WIDTH + STRIP_GAP;
+        }
+    }
+    let strip = Rect::from_min_size(
+        Pos2::new(origin.x, origin.y - DOT / 2.0),
+        Vec2::new(PROGRESS_WIDTH, DOT),
+    );
+    let response = ui.interact(strip, ui.id().with("bisect-progress"), Sense::hover());
+    tag(ui.ctx(), &response, Some("bisect-progress"));
 }
 
 /// Draws the banner under the toolbar when an operation is in progress, takes what it was asked, and returns the height it took (0 when
@@ -502,8 +646,14 @@ pub fn show(
     let widths: Vec<f32> = specs.iter().map(|s| button_auto_width(ui, s)).collect();
     let actions_width = widths.iter().sum::<f32>() + BUTTON_GAP * widths.len().saturating_sub(1) as f32;
     let cols = columns(width, actions_width);
-    // 3. The text, wrapped in its column; the row is as high as the taller of the text and the buttons.
-    let galley = lay_out_message(ui, &spec, text_colour, cols.text_width);
+    // 3. The text, wrapped in its column (less the dot strip and its margin when there is one); the row is as high as the taller of the
+    //    text and the buttons.
+    let strip = if spec.progress {
+        PROGRESS_WIDTH + PROGRESS_GAP
+    } else {
+        0.0
+    };
+    let galley = lay_out_message(ui, &spec, text_colour, cols.text_width - strip);
     let height = banner_height(galley.size().y);
     let rect = Rect::from_min_size(top_left, Vec2::new(width, height));
     // 4. The box: the tint over the window, the border, the 8 px corners.
@@ -522,15 +672,18 @@ pub fn show(
     );
     ui.painter().galley(
         Pos2::new(
-            rect.min.x + cols.text_x,
+            rect.min.x + cols.text_x + strip,
             middle - galley.size().y / 2.0 + TEXT_NUDGE_Y,
         ),
         galley,
         text_colour,
     );
+    if spec.progress {
+        paint_progress(ui, &d, Pos2::new(rect.min.x + cols.text_x, middle));
+    }
     // 5. The node a test and a screen reader read, then the buttons, left to right.
-    let node = ui.interact(rect, ui.id().with("repo-state-banner"), Sense::hover());
-    tag(ui.ctx(), &node, Some("repo-state-banner"));
+    let node = ui.interact(rect, ui.id().with(spec.test_id), Sense::hover());
+    tag(ui.ctx(), &node, Some(spec.test_id));
     name(ui.ctx(), &node, &format!("{} — {}", spec.lead, spec.detail));
     let mut x = rect.min.x + cols.actions_x;
     let mut pressed = None;
@@ -564,14 +717,18 @@ fn apply(
     match press {
         // Resolve… is no operation: the window opens the resolver, and no button waits.
         Press::Resolve => state.resolve_asked = true,
-        Press::Send { command, label } => {
+        Press::Send {
+            command,
+            label,
+            params,
+        } => {
             state.running = Some(kind);
             send(
                 state,
                 view,
                 session,
                 (&mut *dialogs.sheet, now),
-                (command, &label),
+                (command, &label, params),
                 out,
             );
         }
@@ -611,7 +768,105 @@ mod tests {
     fn a_clean_repository_and_an_unread_state_show_no_banner() {
         assert_eq!(spec_of(None), None);
         assert_eq!(spec_of(Some(RepoState::Clean)), None);
-        assert_eq!(spec_of(Some(RepoState::Bisecting)), None);
+    }
+
+    /// Spec (`RepoStateBannerView`, `kind === "bisecting"`): an info banner `bisect-banner` with the information icon, the dot strip
+    /// (`renderBisectMessage`), "**Bisect in progress** — mark the checked-out revision, or pick one in the list." and the actions Good, Bad,
+    /// Skip and Stop bisect (ids `bisect-good`, `bisect-bad`, `bisect-skip`, `bisect-stop`), all on.
+    #[test]
+    fn a_bisect_has_its_own_banner() {
+        let bisect = spec_of(Some(RepoState::Bisecting)).expect("a bisect shows a banner");
+        assert_eq!(bisect.test_id, "bisect-banner");
+        assert_eq!(bisect.tone, Tone::Info);
+        assert_eq!(bisect.icon, "information");
+        assert!(bisect.progress, "the good, current and bad dots");
+        assert_eq!(bisect.lead, "Bisect in progress");
+        assert_eq!(
+            bisect.detail,
+            "mark the checked-out revision, or pick one in the list."
+        );
+        assert_eq!(
+            kinds(&bisect),
+            [
+                Kind::BisectGood,
+                Kind::BisectBad,
+                Kind::BisectSkip,
+                Kind::BisectStop
+            ]
+        );
+        assert!(bisect.actions.iter().all(|a| !a.disabled));
+        let shown_labels: Vec<String> = shown(&bisect, None).into_iter().map(|b| b.label).collect();
+        assert_eq!(shown_labels, ["Good", "Bad", "Skip", "Stop bisect"]);
+        let ids: Vec<&str> = bisect.actions.iter().map(|a| a.kind.id()).collect();
+        assert_eq!(ids, ["bisect-good", "bisect-bad", "bisect-skip", "bisect-stop"]);
+        // The other banners have neither the strip nor the bisect's id.
+        let merge = spec(RepoState::Merging { has_conflicts: false });
+        assert_eq!(merge.test_id, "repo-state-banner");
+        assert!(!merge.progress);
+    }
+
+    /// Spec (`commands.bisectGood()` etc.): a press sends `history.bisect` with its action and the operation's own title
+    /// (`run("Mark good", …)`, `run("Mark bad", …)`, `run("Skip revision", …)`, `run("Stop bisect", …)`); the banner marks the checked-out
+    /// revision, so it names no commit.
+    #[test]
+    fn the_bisect_buttons_send_their_action() {
+        let bisect = spec(RepoState::Bisecting);
+        for (kind, action, label) in [
+            (Kind::BisectGood, "good", "Mark good"),
+            (Kind::BisectBad, "bad", "Mark bad"),
+            (Kind::BisectSkip, "skip", "Skip revision"),
+            (Kind::BisectStop, "stop", "Stop bisect"),
+        ] {
+            assert_eq!(
+                press_of(&bisect, None, kind),
+                Some(Press::Send {
+                    command: "history.bisect",
+                    label: label.to_owned(),
+                    params: serde_json::json!({ "action": action }),
+                }),
+                "{kind:?}"
+            );
+        }
+        // While one runs, none can be pressed (`withRunner`), and the running one says so.
+        assert_eq!(press_of(&bisect, Some(Kind::BisectGood), Kind::BisectBad), None);
+        assert_eq!(running_label(Kind::BisectGood, Some(Kind::BisectGood)), "Good…");
+    }
+
+    /// Spec (`commands.bisectGood(id)`, `bisectSkip()`): the grid menu's marks name the clicked commit, skip and stop name none; the run
+    /// carries the same titles as the banner's.
+    #[test]
+    fn a_menu_mark_names_its_commit_for_good_and_bad_only() {
+        assert_eq!(
+            bisect_call("good", Some("abc")),
+            (
+                serde_json::json!({ "action": "good", "revision": "abc" }),
+                "Mark good"
+            )
+        );
+        assert_eq!(
+            bisect_call("bad", Some("abc")),
+            (
+                serde_json::json!({ "action": "bad", "revision": "abc" }),
+                "Mark bad"
+            )
+        );
+        assert_eq!(
+            bisect_call("skip", Some("abc")),
+            (serde_json::json!({ "action": "skip" }), "Skip revision")
+        );
+        assert_eq!(
+            bisect_call("stop", None),
+            (serde_json::json!({ "action": "stop" }), "Stop bisect")
+        );
+    }
+
+    /// Spec (`.bisect-progress`, `.bisect-dot` 9 px, `.bisect-progress-line` 20 x 2, `gap: 4px`, `margin-right: 10px`): three dots and two
+    /// lines in a row of 83 points, 10 points before the text; the message column loses that much.
+    #[test]
+    fn the_dot_strip_is_eighty_three_points_with_ten_before_the_text() {
+        assert_eq!(PROGRESS_WIDTH, 3.0 * 9.0 + 2.0 * 20.0 + 4.0 * 4.0);
+        assert_eq!(PROGRESS_WIDTH, 83.0);
+        assert_eq!(PROGRESS_WIDTH + PROGRESS_GAP, 93.0);
     }
 
     /// Spec (`getMessage`, `getDetail`, `getStepText`): the bold lead per operation, the step of a rebase, the detail by conflicts.
@@ -827,14 +1082,16 @@ mod tests {
             press_of(&spec, None, Kind::Continue),
             Some(Press::Send {
                 command: "history.rebaseContinue",
-                label: "Continue rebase".to_owned()
+                label: "Continue rebase".to_owned(),
+                params: serde_json::json!({})
             })
         );
         assert_eq!(
             press_of(&spec, None, Kind::Skip),
             Some(Press::Send {
                 command: "history.rebaseSkip",
-                label: "Skip (rebase)".to_owned()
+                label: "Skip (rebase)".to_owned(),
+                params: serde_json::json!({})
             })
         );
         assert_eq!(

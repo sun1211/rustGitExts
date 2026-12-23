@@ -24,7 +24,10 @@
 //! line)", "Message (full)", "Author", "Date", and, when the commit has refs, a rule and one row per ref name. It is offered for any
 //! selection and copies from the first selected commit.
 //!
-//! Left out because what they open is not built yet (`parity/STATUS.md`): the bisect rows, "Archive…", "Select in left panel" and "View".
+//! During a bisect (P7-05) four rows lead the menu, ahead of "Copy to clipboard" and a rule: "Mark revision as bad" and "Mark revision as
+//! good" (one commit), "Skip revision" and "Stop bisect".
+//!
+//! Left out because what they open is not built yet (`parity/STATUS.md`): "Archive…" and "Select in left panel".
 
 use gx_ui_kit::widgets::popover_menu::{Entry, Lead, Row};
 
@@ -41,6 +44,8 @@ pub struct Target {
     pub current: Option<String>,
     /// What "Copy to clipboard" offers for the first selected commit.
     pub copy: CopyTexts,
+    /// The repository is in the middle of a bisect (`browse.repoState?.kind === "bisecting"`): the four bisect rows are offered.
+    pub bisecting: bool,
 }
 
 /// The texts of "Copy to clipboard" for one commit (`revision` of `buildRevisionContextMenu`), but the full message: it may still have to
@@ -96,6 +101,8 @@ pub enum Pick {
     RebaseOnto,
     /// The Grep dialog over the clicked commit's files ("Find in this commit's files…").
     Grep,
+    /// A bisect mark: `good` and `bad` of the clicked commit, `skip` and `stop` of the bisect (`history.bisect` with this action).
+    Bisect(&'static str),
     /// The Compare sheet for the two selected commits (`cmp-selected`).
     CompareSelected,
     /// The Compare to branch sheet (`cmp-branch`).
@@ -262,8 +269,11 @@ pub fn build(target: &Target) -> Menu {
         ),
         Pick::CherryPick,
     ));
-    // 2. "Copy to clipboard" first (no `hidden`: any selection has it), then the groups, a rule between two that have rows.
+    // 2. During a bisect its rows come first (`hidden: !isBisecting`, and `!isSingle` for the two marks of one commit) and a rule
+    //    (`s-bisect`) after them; then "Copy to clipboard" (no `hidden`: any selection has it) and the groups, a rule between two that
+    //    have rows.
     let mut menu = Menu::default();
+    bisect_rows(&mut menu, target);
     copy_rows(&mut menu, &target.copy);
     for group in groups.into_iter().filter(|g| !g.is_empty()) {
         if !menu.entries.is_empty() {
@@ -379,6 +389,28 @@ pub fn build(target: &Target) -> Menu {
     menu.picks.push(("view-grep".to_owned(), Pick::Grep));
     menu.submenus.push(("view".to_owned(), view));
     menu
+}
+
+/// The bisect rows and the rule after them, when the repository is being bisected.
+fn bisect_rows(menu: &mut Menu, target: &Target) {
+    if !target.bisecting {
+        return;
+    }
+    // `bisect-bad` and `bisect-good` mark the clicked commit, so they need exactly one; `bisect-skip` and `bisect-stop` act on the bisect.
+    let rows: [(&str, &str, &str, &'static str, bool); 4] = [
+        ("bisect-bad", "Mark revision as bad", "x", "bad", true),
+        ("bisect-good", "Mark revision as good", "check", "good", true),
+        ("bisect-skip", "Skip revision", "skip-forward", "skip", false),
+        ("bisect-stop", "Stop bisect", "square", "stop", false),
+    ];
+    for (id, label, icon, action, needs_one) in rows {
+        if needs_one && !target.single {
+            continue;
+        }
+        menu.entries.push(row(id, label, Lead::Icon(icon)));
+        menu.picks.push((id.to_owned(), Pick::Bisect(action)));
+    }
+    menu.entries.push(Entry::Rule);
 }
 
 /// The "Copy to clipboard" row and the rows it opens: six texts of the commit, then a rule and one row per ref.
@@ -525,6 +557,7 @@ mod tests {
                     ("refs/tags/v1".to_owned(), "v1".to_owned()),
                 ],
             },
+            bisecting: false,
         }
     }
 
@@ -586,6 +619,68 @@ mod tests {
         assert_eq!(labels(&menu)[0], "Copy to clipboard");
         let children = &menu.submenus.iter().find(|(id, _)| id == "copy").unwrap().1;
         assert_eq!(children.len(), 6, "six texts, no rule, no refs");
+    }
+
+    /// `buildRevisionContextMenu`: the four bisect rows are `hidden: !isBisecting`, so outside a bisect none of them is there (the original's
+    /// e2e "bisect entries do not appear outside a bisect").
+    #[test]
+    fn no_bisect_row_is_offered_outside_a_bisect() {
+        let menu = build(&target());
+        assert!(
+            menu.picks.iter().all(|(id, _)| !id.starts_with("bisect-")),
+            "{:?}",
+            menu.picks
+        );
+        assert_eq!(labels(&menu)[0], "Copy to clipboard");
+    }
+
+    /// During a bisect and for one commit the menu starts with "Mark revision as bad", "Mark revision as good", "Skip revision" and "Stop
+    /// bisect", a rule (`s-bisect`), and then the rows it always has; each row does its own mark.
+    #[test]
+    fn during_a_bisect_the_four_rows_come_first_then_a_rule() {
+        let menu = build(&Target {
+            bisecting: true,
+            ..target()
+        });
+        assert_eq!(
+            labels(&menu)[..6],
+            [
+                "Mark revision as bad",
+                "Mark revision as good",
+                "Skip revision",
+                "Stop bisect",
+                "-",
+                "Copy to clipboard"
+            ]
+        );
+        let pick = |id: &str| {
+            menu.picks
+                .iter()
+                .find(|(p, _)| p == id)
+                .map(|(_, pick)| pick.clone())
+        };
+        assert_eq!(pick("bisect-bad"), Some(Pick::Bisect("bad")));
+        assert_eq!(pick("bisect-good"), Some(Pick::Bisect("good")));
+        assert_eq!(pick("bisect-skip"), Some(Pick::Bisect("skip")));
+        assert_eq!(pick("bisect-stop"), Some(Pick::Bisect("stop")));
+    }
+
+    /// Marking needs one commit (`hidden: !isBisecting || !isSingle`); skipping and stopping do not.
+    #[test]
+    fn with_several_commits_a_bisect_offers_only_skip_and_stop() {
+        let menu = build(&Target {
+            single: false,
+            bisecting: true,
+            ..target()
+        });
+        assert_eq!(
+            labels(&menu)[..4],
+            ["Skip revision", "Stop bisect", "-", "Copy to clipboard"]
+        );
+        assert!(menu
+            .picks
+            .iter()
+            .all(|(id, _)| id != "bisect-bad" && id != "bisect-good"));
     }
 
     /// `buildRevisionContextMenu` for one commit with a current branch, another branch, a remote branch and a tag.

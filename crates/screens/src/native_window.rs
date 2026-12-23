@@ -111,6 +111,16 @@ fn take_left_asks(state: &mut BrowseState, view: &ReadView<'_>, session: Session
                     .confirm
                     .ask(crate::confirm_dialog::close_repository_question(&name, close));
             }
+            // `commands.bisectGood(id)` and the others run as operations that show nothing unless they fail (`run(title, operation)`).
+            crate::left_panel::LeftAsk::Bisect { action, revision } => {
+                let (params, label) = crate::repo_banner::bisect_call(action, revision.as_deref());
+                crate::process_sheet::begin_quiet(&mut state.toolbar.sheet, view, session, label);
+                out.push(Intent::Run {
+                    id: "history.bisect".to_owned(),
+                    params,
+                    repo: Some(session.0),
+                });
+            }
             crate::left_panel::LeftAsk::Filter(name) => {
                 // "Filter for selected": the grid shows the history of that ref only.
                 state.toolbar.filter.branches = crate::browse_filter::Branches::Filtered;

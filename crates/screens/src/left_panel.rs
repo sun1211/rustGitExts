@@ -195,6 +195,11 @@ pub enum LeftAsk {
     CloseRepository(String),
     /// Open the Commit dialog (the uncommitted rows' menu).
     Commit,
+    /// A bisect mark from the grid's menu: the window runs `history.bisect` with this action (and the commit, for good and bad) quietly.
+    Bisect {
+        action: &'static str,
+        revision: Option<String>,
+    },
 }
 
 /// Roots and folders open and close; they are not selected (`selectable: false` in the original). Empty-section rows are not

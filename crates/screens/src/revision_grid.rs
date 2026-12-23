@@ -14,6 +14,7 @@ use gx_feature_revisions::{Page, RevisionsState};
 use gx_feature_status::StatusState;
 use gx_git_model::models::misc::BranchTracking;
 use gx_git_model::models::refs::{GitRef, RefKind};
+use gx_git_model::models::repo_state::RepoState;
 use gx_git_model::models::revision::GitRevision;
 use gx_git_model::models::status::StagedStatus;
 use gx_graph::{
@@ -450,6 +451,8 @@ struct GridData<'a> {
     slots: Vec<RowSlot>,
     head_index: Option<usize>,
     now: i64,
+    /// The repository is in the middle of a bisect (the menu then offers the bisect rows).
+    bisecting: bool,
 }
 
 /// The loaded page and everything around it, or `None` before the first page arrives.
@@ -490,6 +493,11 @@ fn read_data<'a>(view: &ReadView<'a>, session: SessionId) -> Option<GridData<'a>
         slots: plan_rows(page.revisions.len(), head_index, unstaged, staged),
         head_index,
         now: now_seconds(),
+        // 4. The repository's state decides whether the menu has its bisect rows (`repoState?.kind === "bisecting"`).
+        bisecting: view
+            .session::<StatusState>(session)
+            .and_then(StatusState::repo_state)
+            == Some(RepoState::Bisecting),
     })
 }
 
@@ -859,6 +867,7 @@ fn menu_target(data: &GridData<'_>, state: &GridState) -> Option<(crate::grid_me
             tags: names(RefKind::Tag),
             current: data.current_branch.map(str::to_owned),
             copy: copy_texts(first, refs),
+            bisecting: data.bisecting,
         },
         first.object_id.as_str().to_owned(),
     ))
@@ -1070,6 +1079,11 @@ fn show_menu(
             Pick::Grep => state
                 .asks
                 .push(LeftAsk::Dialog(Request::Grep { revision: commit })),
+            // Marking good or bad is of the clicked commit; skip and stop are of the bisect (`commands.bisectGood(id)`, `bisectSkip()`).
+            Pick::Bisect(action) => state.asks.push(LeftAsk::Bisect {
+                action,
+                revision: matches!(action, "good" | "bad").then_some(commit),
+            }),
             Pick::Copy(text) => ctx.copy_text(text),
             Pick::CopyFullMessage => {
                 // The whole message is copied now when it is known; else it is read first and copied when it has arrived.

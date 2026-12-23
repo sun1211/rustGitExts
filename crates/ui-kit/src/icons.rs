@@ -77,6 +77,12 @@ const ICONS: &[(&str, &str)] = &[
         include_str!("../../../assets/icons/sliders-horizontal.svg"),
     ),
     ("eye", include_str!("../../../assets/icons/eye.svg")),
+    ("x", include_str!("../../../assets/icons/x.svg")),
+    (
+        "skip-forward",
+        include_str!("../../../assets/icons/skip-forward.svg"),
+    ),
+    ("square", include_str!("../../../assets/icons/square.svg")),
     (
         "file-history",
         include_str!("../../../assets/icons/file-history.svg"),
