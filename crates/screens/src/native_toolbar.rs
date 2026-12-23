@@ -201,6 +201,8 @@ pub struct ToolbarState {
     pub refresh_pressed: bool,
     /// The search field has the focus, or one of the toggles inside it has (`:focus-within`): its border and ring show.
     pub search_focused: bool,
+    /// Set by the Filter commits key (`focusFilterField`): the field takes the keyboard with its text selected, once.
+    pub focus_filter: bool,
     /// The branch part of the grid's filter (the branch popover edits it).
     pub filter: BrowseFilter,
     /// The open popover and its search text.
@@ -218,6 +220,23 @@ impl ToolbarState {
         self.regex = false;
         self.smart = false;
     }
+}
+
+/// The Fetch button's press, and the Fetch key's: the process sheet opens first (it shows what git does), then the command starts.
+pub fn start_fetch(state: &mut ToolbarState, view: &ReadView<'_>, session: SessionId, out: &mut Vec<Intent>) {
+    crate::process_sheet::begin(&mut state.sheet, view, session, "Fetch");
+    // The drop-down closes when the button next to its arrow is pressed (a press outside the menu).
+    state.popover.close();
+    out.extend(native_intents("toolbar-pull", session, None));
+}
+
+/// The sidebar toggle's press, and the key's: the left panel hides or shows, and the window remembers it (`layout.showLeftPanel`).
+pub fn toggle_left_panel(state: &mut ToolbarState, out: &mut Vec<Intent>) {
+    state.left_hidden = !state.left_hidden;
+    out.push(crate::browse_layout::remember(
+        crate::browse_layout::SHOW_LEFT_KEY,
+        serde_json::json!(!state.left_hidden),
+    ));
 }
 
 /// Draws the toolbar of `session` at the top of `ui`, which must start at the window's top left; also registers the
@@ -366,18 +385,12 @@ pub fn native_toolbar(
     // 5. Each click becomes the intents of its button; the sidebar toggle is UI state, not a command.
     for id in clicked {
         if id == "toolbar-toggle-left" {
-            state.left_hidden = !state.left_hidden;
-            // The panel's visibility is remembered (`layout.showLeftPanel`).
-            out.push(crate::browse_layout::remember(
-                crate::browse_layout::SHOW_LEFT_KEY,
-                serde_json::json!(!state.left_hidden),
-            ));
+            toggle_left_panel(state, out);
         }
         // Fetch shows what git does in a sheet; it must be opened before the command starts, so the operation is its own.
         if id == "toolbar-pull" {
-            crate::process_sheet::begin(&mut state.sheet, view, session, "Fetch");
-            // The drop-down closes when the button next to its arrow is pressed (a press outside the menu).
-            state.popover.close();
+            start_fetch(state, view, session, out);
+            continue;
         }
         // Push asks where to push first: it opens the dialog and runs nothing.
         if id == "toolbar-push" {
@@ -671,6 +684,19 @@ fn draw_search(ui: &mut Ui, d: &Design, at: &Slots, state: &mut ToolbarState) {
     let mut child = ui.new_child(egui::UiBuilder::new().max_rect(at.search));
     let response = child.add_sized(at.search.size(), edit);
     tag(ui.ctx(), &response, Some("toolbar-search"));
+    // The Filter commits key: the field takes the keyboard and selects what it holds, so typing replaces it (`input.focus(); input.select()`).
+    if std::mem::take(&mut state.focus_filter) {
+        response.request_focus();
+        let mut edit_state = egui::TextEdit::load_state(ui.ctx(), response.id).unwrap_or_default();
+        let end = egui::text::CCursor::new(state.query.chars().count());
+        edit_state
+            .cursor
+            .set_char_range(Some(egui::text::CCursorRange::two(
+                egui::text::CCursor::new(0),
+                end,
+            )));
+        edit_state.store(ui.ctx(), response.id);
+    }
     // The field is named by what it holds, as every text box is (so a test, and a screen reader, can read it).
     gx_ui_kit::widgets::a11y::name(ui.ctx(), &response, &state.query);
     // The ring and the accent border while the focus is inside the field; the press positions decide when it leaves.

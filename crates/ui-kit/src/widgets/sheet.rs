@@ -356,9 +356,26 @@ pub fn show_sheet(ctx: &Context, spec: &SheetSpec<'_>, body: impl FnOnce(&mut Ui
     outcome
 }
 
+/// The id under which the last pass that drew a dialog's scrim is remembered.
+fn dialog_pass_id() -> Id {
+    Id::new("dialog-last-pass")
+}
+
+/// Whether a dialog was on screen in the pass before this one (or is in this one): every dialog, sheet or panel, lies on a scrim, and the
+/// scrim notes the pass it was drawn in. The window's key dispatcher reads it first thing in a pass, before the dialogs are drawn, so it
+/// sees the pass before; a dialog that was closed in that pass is already gone.
+pub fn dialog_is_open(ctx: &Context) -> bool {
+    let now = ctx.cumulative_pass_nr();
+    ctx.data(|data| data.get_temp::<u64>(dialog_pass_id()))
+        .is_some_and(|last| last.saturating_add(1) >= now)
+}
+
 /// The dimmed layer over the whole window. Its layer is the top one under the pointer, so presses stop there and nothing below
 /// reacts (checked: without this area a press on the toolbar reaches it; `interactable(false)` does not change that).
 pub(crate) fn show_scrim(ctx: &Context, id: Id, window: Rect, overlay: Color32, order: Order) {
+    // The scrim is the one thing every dialog draws, so it is where "a dialog is open" is noted (see `dialog_is_open`).
+    let pass = ctx.cumulative_pass_nr();
+    ctx.data_mut(|data| data.insert_temp(dialog_pass_id(), pass));
     egui::Area::new(id)
         .order(order)
         .fixed_pos(window.min)
@@ -740,6 +757,31 @@ mod tests {
         assert!(has_close_control(&[close]));
         assert!(!has_close_control(&[cancel, close]));
         assert!(has_close_control(&[]));
+    }
+
+    /// Spec (the window's shortcuts wait behind a dialog): a dialog is open in the pass after one that drew a scrim, in no pass before it
+    /// and no more after a pass that drew none.
+    #[test]
+    fn a_dialog_is_open_in_the_pass_after_its_scrim_was_drawn() {
+        let ctx = egui::Context::default();
+        let mut seen = Vec::new();
+        for draws_scrim in [false, true, true, false, false] {
+            let _ = ctx.run(egui::RawInput::default(), |ctx| {
+                // The dispatcher reads first thing in a pass, before the dialogs of that pass are drawn.
+                seen.push(dialog_is_open(ctx));
+                if draws_scrim {
+                    show_scrim(
+                        ctx,
+                        Id::new("scrim"),
+                        window(),
+                        egui::Color32::BLACK,
+                        Order::Foreground,
+                    );
+                }
+            });
+        }
+        // Passes: none, draws, draws, none, none: what each pass saw of the one before it.
+        assert_eq!(seen, [false, false, true, true, false]);
     }
 
     /// `--c-overlay` over the picture's pixels: white content reads (183,184,185), the window colour (the toolbar strip) reads

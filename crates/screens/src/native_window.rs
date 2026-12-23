@@ -247,6 +247,13 @@ pub fn native_window(
         lower.tab = remembered.tab;
         left.sidebar.set_hidden(remembered.hidden_categories);
     });
+    // 0b. A shortcut of the window runs before anything is drawn, so what it opens is drawn in this frame; its key is taken out of the
+    //     input, so no widget reads it as well.
+    if let Some(command) = crate::hotkey_dispatch::take_command(ui.ctx(), view) {
+        if crate::hotkey_dispatch::run(command, state, view, session, out) {
+            ui.ctx().request_repaint();
+        }
+    }
     native_toolbar(ui, view, session, &mut state.toolbar, out);
     // The Go to commit sheet found its commit: the grid selects it and brings it into view.
     if let Some(id) = state.toolbar.branch_dialogs.go_to_target.take() {
@@ -292,7 +299,6 @@ pub fn native_window(
     tag(ui.ctx(), &container, Some("browse-split-left"));
     if let (Some(left), Some(divider)) = (split.left, split.divider) {
         left_panel(ui, view, session, left, &mut state.left, out);
-        take_left_asks(state, view, session, out);
         let d = Design::of(ui.visuals().dark_mode);
         ui.painter().vline(
             divider.center().x,
@@ -300,6 +306,9 @@ pub fn native_window(
             Stroke::new(1.0_f32, d.separator),
         );
     }
+    // What the panel's and the grid's menus (and the keys) asked is taken whether or not the panel is shown: the grid's context menu and
+    // the grid's keys open their dialogs through it, and they work with the panel hidden.
+    take_left_asks(state, view, session, out);
     // 3. The content: a node of its own, and the session's first visit asks for the data.
     let content = ui.interact(split.content, ui.id().with("browse-split-bottom"), Sense::hover());
     tag(ui.ctx(), &content, Some("browse-split-bottom"));

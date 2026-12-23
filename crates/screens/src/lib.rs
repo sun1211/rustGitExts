@@ -46,6 +46,7 @@ pub mod grep_dialog;
 pub mod grid_menu;
 pub mod grid_model;
 pub mod head_jump;
+pub mod hotkey_dispatch;
 pub mod init_dialog;
 pub mod left_menu;
 pub mod left_panel;

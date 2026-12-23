@@ -373,11 +373,7 @@ fn apply_pick(
         )),
         Pick::StashDrop(name) => state.asks.push(LeftAsk::DropStash(name)),
         // `stashSave({ untracked: true })` and `stashSave({ stagedOnly: true })`.
-        Pick::StashChanges => out.push(stash_intent(
-            session,
-            "stash.save",
-            serde_json::json!({ "untracked": true }),
-        )),
+        Pick::StashChanges => out.push(stash_changes_intent(session)),
         Pick::StashStaged => out.push(stash_intent(
             session,
             "stash.save",
@@ -428,6 +424,18 @@ fn apply_pick(
 }
 
 /// A stash command on the open repository.
+/// "Stash changes" (`stashSave({ untracked: true })`): the left panel's row and the Stash key run this one command.
+pub fn stash_changes_intent(session: SessionId) -> Intent {
+    stash_intent(session, "stash.save", serde_json::json!({ "untracked": true }))
+}
+
+/// The name of the repository of `session` (its folder's last name), empty before the session is known.
+pub fn repo_name_of(view: &ReadView<'_>, session: SessionId) -> String {
+    view.session::<RepoSessionInfo>(session)
+        .map(|info| repo_name(&info.working_dir))
+        .unwrap_or_default()
+}
+
 fn stash_intent(session: SessionId, id: &str, params: serde_json::Value) -> Intent {
     Intent::Run {
         id: id.to_owned(),

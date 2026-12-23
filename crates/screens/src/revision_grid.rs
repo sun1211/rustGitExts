@@ -630,6 +630,60 @@ fn navigate_target(
     }
 }
 
+/// A command of the grid that a key runs on the first selected commit (the RevisionGrid scope, and the Go to keys of the Browse scope).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum KeyCommand {
+    GoToParent,
+    GoToChild,
+    GoToCurrent,
+    CherryPick,
+    Revert,
+    CheckoutRevision,
+}
+
+/// The id of the first selected commit, or `None` when the selection holds none (the uncommitted rows are no commit).
+pub fn primary_commit(state: &GridState) -> Option<String> {
+    match &state.primary {
+        Some(Primary::Commit { revision, .. }) => Some(revision.object_id.as_str().to_owned()),
+        _ => None,
+    }
+}
+
+/// Runs a key's command: the same dialogs and moves as the grid's context menu rows (`browse-command-handlers.ts`: `primary()?.objectId`).
+/// Cherry pick and Checkout revision open with nothing typed when no commit is selected; Revert needs a commit; the Go to moves find
+/// their target on the loaded page and do nothing when it is not there.
+pub fn run_key(state: &mut GridState, view: &ReadView<'_>, session: SessionId, key: KeyCommand) {
+    use crate::branch_dialogs::Request;
+    use crate::grid_menu::Pick;
+    use crate::left_panel::LeftAsk;
+    let commit = primary_commit(state);
+    let typed = commit.clone().unwrap_or_default();
+    match key {
+        KeyCommand::CherryPick => state
+            .asks
+            .push(LeftAsk::Dialog(Request::CherryPick { revision: typed })),
+        KeyCommand::CheckoutRevision => state
+            .asks
+            .push(LeftAsk::Dialog(Request::CheckoutRevision { revision: typed })),
+        KeyCommand::Revert => {
+            if let Some(revision) = commit {
+                state.asks.push(LeftAsk::Dialog(Request::Revert { revision }));
+            }
+        }
+        KeyCommand::GoToParent | KeyCommand::GoToChild | KeyCommand::GoToCurrent => {
+            let Some(data) = read_data(view, session) else {
+                return;
+            };
+            let pick = match key {
+                KeyCommand::GoToParent => Pick::GoToParent,
+                KeyCommand::GoToChild => Pick::GoToChild,
+                _ => Pick::GoToCurrent,
+            };
+            state.go_to = navigate_target(&data.page.revisions, data.page.head_id.as_deref(), &pick, &typed);
+        }
+    }
+}
+
 /// Once the checked-out branch or commit changes (a checkout, a commit, a reset, a fetch that moved the branch, in the app or in a
 /// terminal), the new HEAD's row is selected a single time, unless the person picked another row after the change (`HeadJumpGuard`).
 fn follow_head(state: &mut GridState, session: SessionId, data: &GridData<'_>) {

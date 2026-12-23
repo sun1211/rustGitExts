@@ -1,7 +1,7 @@
 //! Form controls of the native skin (`mac.css`): the 24 px text box and select, radio, checkbox and the underline tabs. Numbers come
 //! from the Electron reference (dump and picture `019`).
 
-use egui::{Color32, CornerRadius, FontId, Pos2, Rect, Response, Sense, Stroke, Ui, Vec2};
+use egui::{Color32, CornerRadius, FontId, Id, Pos2, Rect, Response, Sense, Stroke, Ui, Vec2};
 
 use super::a11y::{name, tag, tag_with};
 use super::native::{over, paint_icon_at, search_edge_colors, FOCUS_RING_WIDTH, TEXT_NUDGE_Y};
@@ -156,6 +156,19 @@ pub fn text_box_readonly(ui: &mut Ui, rect: Rect, text: &str, test_id: Option<&s
     edit_box_in(ui, rect, &mut shown, EditMode::ReadOnly, test_id, "", None, false)
 }
 
+/// The id under which the last pass in which a key box had the keyboard is remembered.
+fn key_box_pass_id() -> Id {
+    Id::new("key-box-last-pass")
+}
+
+/// Whether a key box had the keyboard in the pass before this one (or has it in this one): while it records, a press is a chord for it and
+/// nothing else, so the window's shortcuts leave the keys alone.
+pub fn key_box_has_keyboard(ctx: &egui::Context) -> bool {
+    let now = ctx.cumulative_pass_nr();
+    ctx.data(|data| data.get_temp::<u64>(key_box_pass_id()))
+        .is_some_and(|last| last.saturating_add(1) >= now)
+}
+
 /// The box that records a key chord (`.hotkey-recorder`): a field that shows `text` centred and takes the keyboard when pressed, with every key
 /// left in this frame's input for the caller to read; the arrows, Tab and Escape stay with it instead of moving the focus. `flagged` is
 /// `.hotkey-conflict` (the danger text on the danger tint); `enabled` false is the field switched off.
@@ -182,8 +195,12 @@ pub fn key_box(
     if enabled && response.clicked() {
         ui.memory_mut(|memory| memory.request_focus(response.id));
     }
-    // 3. While it has the keyboard, the keys that would move the focus or close the dialog are its own.
+    // 3. While it has the keyboard, the keys that would move the focus or close the dialog are its own, and so is every shortcut of the
+    //    window (the pass is noted for [`key_box_has_keyboard`]).
     if response.has_focus() {
+        let pass = ui.ctx().cumulative_pass_nr();
+        ui.ctx()
+            .data_mut(|data| data.insert_temp(key_box_pass_id(), pass));
         ui.memory_mut(|memory| {
             memory.set_focus_lock_filter(
                 response.id,
@@ -807,6 +824,40 @@ mod tests {
             });
         });
         id
+    }
+
+    /// Spec (the Hotkeys page's recorder takes every key): a key box has the keyboard in the pass after one in which it was focused, and
+    /// not before it was pressed nor once the focus has gone.
+    #[test]
+    fn a_key_box_says_while_it_has_the_keyboard() {
+        let ctx = egui::Context::default();
+        let rect = Rect::from_min_size(Pos2::new(10.0, 10.0), Vec2::new(160.0, 24.0));
+        let mut seen = Vec::new();
+        // Passes: the box is drawn without the keyboard, it asks for it (egui hands it over in the next pass), it keeps it, another widget
+        // asks for it (handed over in the next pass again), and a pass of nothing.
+        for (focus, other) in [
+            (false, false),
+            (true, false),
+            (false, false),
+            (false, true),
+            (false, false),
+            (false, false),
+        ] {
+            let _ = ctx.run(egui::RawInput::default(), |ctx| {
+                seen.push(key_box_has_keyboard(ctx));
+                egui::CentralPanel::default().show(ctx, |ui| {
+                    let response = key_box(ui, rect, "⌘J", true, false, Some("box"));
+                    if focus {
+                        response.request_focus();
+                    }
+                    if other {
+                        ui.memory_mut(|m| m.request_focus(egui::Id::new("another")));
+                    }
+                });
+            });
+        }
+        // What each pass saw of the pass before it: the box had the keyboard in the third and fourth pass, so the fourth and fifth see it.
+        assert_eq!(seen, [false, false, false, true, true, false]);
     }
 
     /// Where the caret is in the box `id` (a character index), once frames have run.
