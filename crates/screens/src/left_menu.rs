@@ -7,11 +7,11 @@
 //! header Stash changes, Stash staged changes and Manage stashes… (the Stash dialog); a tag Create branch…, Delete tag… and Copy to
 //! clipboard.
 //!
-//! The "Submodules" header offers Update all and Synchronize all; a submodule Open this repository, Update and Synchronize; a worktree
-//! Open this worktree, Show in folder and Copy path.
+//! The "Submodules" header offers Manage submodules…, Update all and Synchronize all; a submodule Open this repository, Update,
+//! Synchronize and Manage submodules…; a worktree Open this worktree, Show in folder and Copy path.
 //!
 //! Left out because what they open is not built yet (they are listed in `parity/STATUS.md`): the menus of remotes and the
-//! "Manage submodules…" / "Manage worktrees…" rows (their dialogs are the next cards).
+//! "Manage worktrees…" rows (their dialog is the next card).
 
 use gx_ui_kit::widgets::popover_menu::{Entry, Lead, Row};
 
@@ -52,6 +52,8 @@ pub enum Pick {
     DeleteTag(String),
     /// The Checkout revision sheet with this tag typed ("Checkout (detached HEAD)…").
     CheckoutRevision(String),
+    /// The Submodules dialog ("Manage submodules…").
+    SubmodulesManage,
     /// Open the submodule at this path (relative to the repository) as a repository.
     SubmoduleOpen(String),
     /// `updateSubmodules(paths)`; no paths updates every submodule.
@@ -62,16 +64,6 @@ pub enum Pick {
     WorktreeOpen(String),
     /// Reveal the worktree's folder in the system's file manager.
     WorktreeShow(String),
-}
-
-/// The command `updateSubmodules(paths)` runs: `git submodule update --init` on those paths, or on all of them.
-pub fn update_params(paths: &[String]) -> serde_json::Value {
-    serde_json::json!({ "action": "updateSubmodules", "paths": paths })
-}
-
-/// The command `syncSubmodules()` runs: `git submodule sync` for every submodule.
-pub fn sync_params() -> serde_json::Value {
-    serde_json::json!({ "action": "syncSubmodules" })
 }
 
 /// Where the submodule `path` is on disk (`joinPath(repoPath, path)`).
@@ -161,6 +153,7 @@ pub fn entries(id: &str, current: Option<&str>) -> Vec<Entry> {
         rows.push(row("stash-staged", "Stash staged changes", Lead::Check(false)));
         rows.push(row("manage", "Manage stashes…", Lead::Check(false)));
     } else if id == "root:submodules" {
+        rows.push(row("manage", "Manage submodules…", Lead::Icon("folder-git-2")));
         rows.push(row("update-all", "Update all submodules", Lead::Icon("download")));
         rows.push(row(
             "sync-all",
@@ -171,6 +164,7 @@ pub fn entries(id: &str, current: Option<&str>) -> Vec<Entry> {
         rows.push(row("open", "Open this repository", Lead::Check(false)));
         rows.push(row("update", "Update", Lead::Icon("download")));
         rows.push(row("sync", "Synchronize", Lead::Icon("refresh-cw")));
+        rows.push(row("manage", "Manage submodules…", Lead::Icon("folder-git-2")));
     } else if id.starts_with("worktree:") {
         rows.push(row("open", "Open this worktree", Lead::Check(false)));
         rows.push(row("folder", "Show in folder", Lead::Check(false)));
@@ -219,6 +213,7 @@ pub fn pick(node: &str, row: &str) -> Option<Pick> {
         "stash" if on_stashes => Some(Pick::StashChanges),
         "stash-staged" if on_stashes => Some(Pick::StashStaged),
         "manage" if on_stashes => Some(Pick::StashManage),
+        "manage" if on_submodules || on_submodule => Some(Pick::SubmodulesManage),
         "update-all" if on_submodules => Some(Pick::SubmoduleUpdate(Vec::new())),
         "sync-all" if on_submodules => Some(Pick::SubmoduleSync),
         "open" if on_submodule => Some(Pick::SubmoduleOpen(name)),
@@ -474,14 +469,18 @@ mod tests {
         assert_eq!(pick("branch:x", "nonsense"), None);
     }
 
-    /// `buildRootMenu` "root:submodules": Update all and Synchronize all (the first row, "Manage submodules…", is not built yet: its
-    /// dialog is the next card).
+    /// `buildRootMenu` "root:submodules": Manage submodules…, Update all and Synchronize all.
     #[test]
-    fn the_submodules_header_updates_and_synchronizes_them_all() {
+    fn the_submodules_header_manages_updates_and_synchronizes_them_all() {
         assert_eq!(
             labels(&entries("root:submodules", None)),
-            ["Update all submodules", "Synchronize all submodules"]
+            [
+                "Manage submodules…",
+                "Update all submodules",
+                "Synchronize all submodules"
+            ]
         );
+        assert_eq!(pick("root:submodules", "manage"), Some(Pick::SubmodulesManage));
         assert_eq!(
             pick("root:submodules", "update-all"),
             Some(Pick::SubmoduleUpdate(Vec::new()))
@@ -489,12 +488,21 @@ mod tests {
         assert_eq!(pick("root:submodules", "sync-all"), Some(Pick::SubmoduleSync));
     }
 
-    /// `buildNodeMenu` "submodule:": Open this repository, Update and Synchronize, in that order.
+    /// `buildNodeMenu` "submodule:": Open this repository, Update, Synchronize and Manage submodules…, in that order.
     #[test]
-    fn a_submodule_menu_opens_updates_and_synchronizes() {
+    fn a_submodule_menu_opens_updates_synchronizes_and_manages() {
         assert_eq!(
             labels(&entries("submodule:libs/core", None)),
-            ["Open this repository", "Update", "Synchronize"]
+            [
+                "Open this repository",
+                "Update",
+                "Synchronize",
+                "Manage submodules…"
+            ]
+        );
+        assert_eq!(
+            pick("submodule:libs/core", "manage"),
+            Some(Pick::SubmodulesManage)
         );
         assert_eq!(
             pick("submodule:libs/core", "open"),
@@ -530,20 +538,6 @@ mod tests {
         );
         // The header has only "Manage worktrees…": no menu until that dialog exists.
         assert!(entries("root:worktrees", None).is_empty());
-    }
-
-    /// `updateSubmodules(paths)` and `syncSubmodules()`: the commands core runs; an empty list updates every submodule.
-    #[test]
-    fn the_commands_name_the_paths_or_none() {
-        assert_eq!(
-            update_params(&["a".to_owned(), "b/c".to_owned()]),
-            serde_json::json!({ "action": "updateSubmodules", "paths": ["a", "b/c"] })
-        );
-        assert_eq!(
-            update_params(&[]),
-            serde_json::json!({ "action": "updateSubmodules", "paths": [] })
-        );
-        assert_eq!(sync_params(), serde_json::json!({ "action": "syncSubmodules" }));
     }
 
     /// `openSubmodule`: `joinPath(repoPath, path)`.

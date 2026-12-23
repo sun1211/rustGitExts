@@ -79,6 +79,7 @@ pub mod settings_dialog;
 pub mod sidebar_model;
 pub mod splits;
 pub mod stash_dialog;
+pub mod submodules_dialog;
 pub mod tag_dialog;
 pub mod templates_dialog;
 pub mod toolbar;

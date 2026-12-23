@@ -172,6 +172,10 @@ pub enum Request {
     Grep { revision: String },
     /// The Archive revision dialog with `revision` typed (empty: `HEAD`).
     Archive { revision: String },
+    /// The Submodules dialog ("Manage submodules…").
+    Submodules,
+    /// The Add submodule sheet ("Add Submodule…").
+    AddSubmodule,
 }
 
 /// The Create branch sheet's fields and what is going on.
@@ -293,6 +297,8 @@ pub struct BranchDialogs {
     compare_branch: Option<crate::compare_branch_dialog::CompareBranchState>,
     grep: Option<crate::grep_dialog::GrepState>,
     archive: Option<crate::archive_dialog::ArchiveState>,
+    submodules: Option<crate::submodules_dialog::SubmodulesState>,
+    add_submodule: Option<crate::submodules_dialog::AddState>,
     /// The commit the Go to commit sheet resolved; the window hands it to the grid.
     pub go_to_target: Option<String>,
 }
@@ -341,6 +347,12 @@ impl BranchDialogs {
             }
             Request::Archive { revision } => {
                 self.archive = Some(crate::archive_dialog::ArchiveState::new(revision, None));
+            }
+            Request::Submodules => {
+                self.submodules = Some(crate::submodules_dialog::SubmodulesState::new());
+            }
+            Request::AddSubmodule => {
+                self.add_submodule = Some(crate::submodules_dialog::AddState::new());
             }
             Request::ResetChanges { paths } => {
                 self.reset_changes = Some(crate::reset_changes_dialog::ResetChangesState::new(paths));
@@ -401,6 +413,8 @@ impl BranchDialogs {
             || self.compare_branch.is_some()
             || self.grep.is_some()
             || self.archive.is_some()
+            || self.submodules.is_some()
+            || self.add_submodule.is_some()
     }
 
     /// The folder of the repository the dialogs act on, which the Archive dialog names its file after.
@@ -455,6 +469,21 @@ pub fn show(
     crate::delete_branch_dialog::show(ctx, view, session, &mut state.delete, confirm, out);
     crate::delete_remote_dialog::show(ctx, view, session, &mut state.delete_remote, out);
     crate::stash_dialog::show(ctx, view, session, &mut state.stash, confirm, out);
+    // The Submodules dialog; its "Add submodule" opens the sheet over it.
+    let add_open = state.add_submodule.is_some();
+    if crate::submodules_dialog::show(
+        ctx,
+        view,
+        session,
+        &mut state.submodules,
+        sheet,
+        confirm,
+        add_open,
+        out,
+    ) {
+        state.add_submodule = Some(crate::submodules_dialog::AddState::new());
+    }
+    crate::submodules_dialog::show_add(ctx, view, session, &mut state.add_submodule, out);
     let Some(mut create) = state.create.take() else {
         return;
     };

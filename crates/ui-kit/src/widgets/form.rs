@@ -138,7 +138,19 @@ pub fn text_box_hinted(
     test_id: Option<&str>,
     hint: &str,
 ) -> Response {
-    edit_box(ui, rect, text, enabled, test_id, hint, None, false)
+    let mode = if enabled {
+        EditMode::Editable
+    } else {
+        EditMode::Disabled
+    };
+    edit_box_in(ui, rect, text, mode, test_id, hint, None, false)
+}
+
+/// A text box that shows `text` and cannot be edited (`<TextBox readOnly>`): drawn as an enabled field, and the text can be selected
+/// and copied, but a key changes nothing.
+pub fn text_box_readonly(ui: &mut Ui, rect: Rect, text: &str, test_id: Option<&str>) -> Response {
+    let mut shown = text.to_owned();
+    edit_box_in(ui, rect, &mut shown, EditMode::ReadOnly, test_id, "", None, false)
 }
 
 /// [`text_box_hinted`] that is drawn as a field whose text is refused when `invalid` (`.ui-textbox-invalid`: the danger border and a 3 px
@@ -151,7 +163,7 @@ pub fn text_box_invalid(
     hint: &str,
     invalid: bool,
 ) -> Response {
-    edit_box(ui, rect, text, true, test_id, hint, None, invalid)
+    edit_box_in(ui, rect, text, EditMode::Editable, test_id, hint, None, invalid)
 }
 
 /// A text box for a secret (a password, a passphrase): the same field, but its node is named `label` and never holds the text, so
@@ -165,11 +177,11 @@ pub fn secret_box(
     label: &str,
     masked: bool,
 ) -> Response {
-    edit_box(
+    edit_box_in(
         ui,
         rect,
         text,
-        true,
+        EditMode::Editable,
         Some(test_id),
         "",
         Some((label, masked)),
@@ -177,23 +189,46 @@ pub fn secret_box(
     )
 }
 
+/// How a text box takes input.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum EditMode {
+    /// The keyboard edits it.
+    Editable,
+    /// `disabled`: faded, no keyboard, no selection.
+    Disabled,
+    /// `readOnly`: looks like an editable field, the text can be selected, nothing changes it.
+    ReadOnly,
+}
+
 /// The field behind [`text_box_hinted`] and [`secret_box`]; `secret` is the node's name and whether to mask.
 #[allow(clippy::too_many_arguments)]
-fn edit_box(
+fn edit_box_in(
     ui: &mut Ui,
     rect: Rect,
     text: &mut String,
-    enabled: bool,
+    mode: EditMode,
     test_id: Option<&str>,
     hint: &str,
     secret: Option<(&str, bool)>,
     invalid: bool,
 ) -> Response {
+    let enabled = mode != EditMode::Disabled;
+    let read_only = mode == EditMode::ReadOnly;
     let d = Design::of(ui.visuals().dark_mode);
     paint_field(ui, rect, &d, enabled);
     // 1. The borderless edit covers the whole box, so a press anywhere in it focuses it and the test id's rectangle is the field's;
     //    its margin (the border plus the padding) keeps the text inside the padding box.
-    let edit = egui::TextEdit::singleline(text)
+    // A read-only field edits a copy held as an immutable `&str`, which egui's edit never changes but still lets the user select from.
+    let copy;
+    let mut frozen: &str;
+    let buffer: &mut dyn egui::TextBuffer = if read_only {
+        copy = text.clone();
+        frozen = copy.as_str();
+        &mut frozen
+    } else {
+        text
+    };
+    let edit = egui::TextEdit::singleline(buffer)
         .frame(false)
         .interactive(enabled)
         .font(FontId::new(FIELD_FONT, weight_family(400)))
@@ -642,6 +677,68 @@ mod tests {
             });
         });
         out.unwrap()
+    }
+
+    /// One frame of `draw` over a 200 x 24 rectangle in `ctx` with `events` typed, the box asking for the keyboard; returns the box's id.
+    fn typed_frame(
+        ctx: &egui::Context,
+        events: Vec<egui::Event>,
+        draw: impl Fn(&mut egui::Ui, Rect) -> Response,
+    ) -> egui::Id {
+        let rect = Rect::from_min_size(Pos2::new(10.0, 10.0), Vec2::new(200.0, FIELD_HEIGHT));
+        let mut id = egui::Id::NULL;
+        let input = egui::RawInput {
+            events,
+            ..egui::RawInput::default()
+        };
+        let _ = ctx.run(input, |ctx| {
+            egui::CentralPanel::default().show(ctx, |ui| {
+                let response = draw(ui, rect);
+                response.request_focus();
+                id = response.id;
+            });
+        });
+        id
+    }
+
+    /// Where the caret is in the box `id` (a character index), once frames have run.
+    fn caret(ctx: &egui::Context, id: egui::Id) -> Option<usize> {
+        egui::TextEdit::load_state(ctx, id)
+            .and_then(|state| state.cursor.char_range())
+            .map(|range| range.primary.index)
+    }
+
+    /// `<TextBox readOnly>`: the keyboard can be in it, but typing changes nothing: the caret stays where it was. In an editable box the
+    /// same typing moves the caret one character on, so the frames do deliver the text.
+    #[test]
+    fn a_read_only_box_takes_no_typing_where_an_editable_one_does() {
+        let typed = || vec![egui::Event::Text("z".to_owned())];
+        // 1. Read-only: a frame to take the keyboard, one to settle, then one with a key typed.
+        let ctx = egui::Context::default();
+        let read_only = |ui: &mut egui::Ui, rect: Rect| text_box_readonly(ui, rect, "abc", None);
+        typed_frame(&ctx, Vec::new(), read_only);
+        let id = typed_frame(&ctx, Vec::new(), read_only);
+        let before = caret(&ctx, id);
+        typed_frame(&ctx, typed(), read_only);
+        assert_eq!(
+            caret(&ctx, id),
+            before,
+            "typing moved the caret of a read-only box"
+        );
+        // 2. Editable, the control: the same frames move the caret.
+        let ctx = egui::Context::default();
+        let cell = std::cell::RefCell::new(String::from("abc"));
+        let editable = |ui: &mut egui::Ui, rect: Rect| text_box(ui, rect, &mut cell.borrow_mut(), true, None);
+        typed_frame(&ctx, Vec::new(), editable);
+        let id = typed_frame(&ctx, Vec::new(), editable);
+        let before = caret(&ctx, id);
+        typed_frame(&ctx, typed(), editable);
+        assert_ne!(
+            caret(&ctx, id),
+            before,
+            "typing did not move the caret of an editable box: the frames do not deliver text"
+        );
+        assert_eq!(cell.borrow().as_str(), "abcz");
     }
 
     /// A label that fits is one line (the box is lower than a line, so the row is the line); a long one wraps at the width given and the

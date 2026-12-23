@@ -395,14 +395,15 @@ fn apply_pick(
                 source: crate::checkout_dialog::Source::Remote,
             },
         ))),
+        Pick::SubmodulesManage => state.asks.push(LeftAsk::Dialog(Request::Submodules)),
         // `updateSubmodules(paths)` and `syncSubmodules()` show their output in the process window.
         Pick::SubmoduleUpdate(paths) => state.asks.push(LeftAsk::Tool {
             title: "Update submodules",
-            params: crate::left_menu::update_params(&paths),
+            params: crate::submodules_dialog::update_params(&paths, false),
         }),
         Pick::SubmoduleSync => state.asks.push(LeftAsk::Tool {
             title: "Synchronize submodules",
-            params: crate::left_menu::sync_params(),
+            params: crate::submodules_dialog::sync_params(None),
         }),
         // `openSubmodule(path)`: the folder under the repository's own; `openWorktree(path)`: the worktree's folder.
         Pick::SubmoduleOpen(path) => {
@@ -497,6 +498,7 @@ fn draw_tree(
     let mut selected: Option<String> = None;
     let mut activated: Vec<String> = Vec::new();
     let mut menu: Option<(String, Rect)> = None;
+    let mut empty_action: Option<Root> = None;
     let mut scope = ui.new_child(
         egui::UiBuilder::new()
             .id_salt("left-panel-tree")
@@ -524,6 +526,7 @@ fn draw_tree(
                         selected: &mut selected,
                         activated: &mut activated,
                         menu: &mut menu,
+                        empty_action: &mut empty_action,
                     },
                 );
             }
@@ -542,6 +545,13 @@ fn draw_tree(
     for id in activated {
         out.extend(activation_intents(&id, session));
     }
+    // The button of an empty section (`buildEmptySectionNode`'s `onAction`): "Add Submodule…" opens the sheet. "Add Worktree…" has no
+    // dialog yet.
+    if empty_action == Some(Root::Submodules) {
+        state
+            .asks
+            .push(LeftAsk::Dialog(crate::branch_dialogs::Request::AddSubmodule));
+    }
 }
 
 /// What the rows of one frame report back.
@@ -550,6 +560,8 @@ struct RowReport<'a> {
     selected: &'a mut Option<String>,
     activated: &'a mut Vec<String>,
     menu: &'a mut Option<(String, Rect)>,
+    /// The empty section whose button was pressed.
+    empty_action: &'a mut Option<Root>,
 }
 
 /// One row: a tree row, or the message and button of an empty section.
@@ -559,9 +571,12 @@ fn draw_row(ui: &mut Ui, row: &Row, band: Rect, state: &LeftPanelState, report: 
         selected,
         activated,
         menu,
+        empty_action,
     } = report;
     if let RowKind::Empty(root) = row.kind {
-        draw_empty_row(ui, row, root, band);
+        if draw_empty_row(ui, row, root, band) {
+            **empty_action = Some(root);
+        }
         return;
     }
     let header = matches!(row.kind, RowKind::Root(_));
@@ -607,7 +622,7 @@ fn draw_row(ui: &mut Ui, row: &Row, band: Rect, state: &LeftPanelState, report: 
 }
 
 /// An empty section: its icon, the message (cut when long) and, for worktrees and submodules, the add button.
-fn draw_empty_row(ui: &mut Ui, row: &Row, root: Root, band: Rect) {
+fn draw_empty_row(ui: &mut Ui, row: &Row, root: Root, band: Rect) -> bool {
     let d = Design::of(ui.visuals().dark_mode);
     let geo = gx_ui_kit::widgets::sidebar::row_geometry(band, 1, false);
     // 1. The icon, in the row's icon slot.
@@ -642,6 +657,7 @@ fn draw_empty_row(ui: &mut Ui, row: &Row, root: Root, band: Rect) {
         band.center().y - galley.size().y / 2.0 + gx_ui_kit::widgets::native::TEXT_NUDGE_Y,
     );
     ui.painter().galley(pos, galley, d.label_2);
+    let mut pressed = false;
     if has_button {
         let id = format!("left-panel-empty-{}-action", root.slug());
         let region_id = format!("left-panel-empty-{}", root.slug());
@@ -650,7 +666,7 @@ fn draw_empty_row(ui: &mut Ui, row: &Row, root: Root, band: Rect) {
             egui::pos2(band.max.x - 6.0 - ROW_PAD_RIGHT, parts.button.max.y),
         );
         region(ui, section, &region_id, &region_id);
-        native_button_at(
+        pressed = native_button_at(
             ui,
             parts.button,
             &NativeButton {
@@ -662,8 +678,10 @@ fn draw_empty_row(ui: &mut Ui, row: &Row, root: Root, band: Rect) {
                 test_id: Some(&id),
                 ..Default::default()
             },
-        );
+        )
+        .clicked();
     }
+    pressed
 }
 
 /// The six category toggles.
