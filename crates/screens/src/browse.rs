@@ -39,6 +39,11 @@ impl BrowseState {
         self.toolbar.branch_dialogs.deliver_save_file(path);
     }
 
+    /// The answer to a Browse of the Create worktree sheet (`None`: the pick was cancelled).
+    pub fn deliver_folder(&mut self, path: Option<String>) {
+        self.toolbar.branch_dialogs.deliver_folder(path);
+    }
+
     fn columns(&mut self) -> &[GridColumn] {
         if self.columns.is_empty() {
             self.columns = vec![

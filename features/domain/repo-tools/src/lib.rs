@@ -304,9 +304,12 @@ fn steps_of(action: GitAction) -> Result<(&'static str, Vec<Step>), CommandError
             new_branch,
         } => {
             check_name(&path)?;
-            check_name(&branch)?;
+            // 1. With a new branch git gets only that name (`worktree add -b <new> <path>`): the existing-branch box is not used, and the
+            //    dialog sends it as typed, empty included. Without one, the branch is what is checked out and must be a name.
             if let Some(new_branch) = &new_branch {
                 check_name(new_branch)?;
+            } else {
+                check_name(&branch)?;
             }
             (
                 "Add worktree",

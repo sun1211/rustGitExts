@@ -396,6 +396,7 @@ fn apply_pick(
             },
         ))),
         Pick::SubmodulesManage => state.asks.push(LeftAsk::Dialog(Request::Submodules)),
+        Pick::WorktreesManage => state.asks.push(LeftAsk::Dialog(Request::Worktrees)),
         // `updateSubmodules(paths)` and `syncSubmodules()` show their output in the process window.
         Pick::SubmoduleUpdate(paths) => state.asks.push(LeftAsk::Tool {
             title: "Update submodules",
@@ -545,12 +546,16 @@ fn draw_tree(
     for id in activated {
         out.extend(activation_intents(&id, session));
     }
-    // The button of an empty section (`buildEmptySectionNode`'s `onAction`): "Add Submodule…" opens the sheet. "Add Worktree…" has no
-    // dialog yet.
+    // The button of an empty section (`buildEmptySectionNode`'s `onAction`): "Add Submodule…" and "Add Worktree…" open their sheets.
     if empty_action == Some(Root::Submodules) {
         state
             .asks
             .push(LeftAsk::Dialog(crate::branch_dialogs::Request::AddSubmodule));
+    }
+    if empty_action == Some(Root::Worktrees) {
+        state
+            .asks
+            .push(LeftAsk::Dialog(crate::branch_dialogs::Request::AddWorktree));
     }
 }
 

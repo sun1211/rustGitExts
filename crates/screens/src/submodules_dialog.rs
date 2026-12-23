@@ -248,7 +248,7 @@ enum Action {
 }
 
 /// Whether a git operation of the session is going (`useOperationsBusy().busy`): the buttons wait for it.
-fn operations_busy(view: &ReadView<'_>, session: SessionId) -> bool {
+pub(crate) fn operations_busy(view: &ReadView<'_>, session: SessionId) -> bool {
     view.session::<OperationsState>(session)
         .is_some_and(|ops| !ops.running().is_empty())
 }
@@ -390,7 +390,7 @@ pub fn show(
 }
 
 /// Text with its left edge and vertical middle at `at`.
-fn text_left(ui: &Ui, at: Pos2, text: &str, size: f32, weight: u16, color: egui::Color32) {
+pub(crate) fn text_left(ui: &Ui, at: Pos2, text: &str, size: f32, weight: u16, color: egui::Color32) {
     ui.painter().text(
         Pos2::new(at.x, at.y + TEXT_NUDGE_Y),
         Align2::LEFT_CENTER,
@@ -659,7 +659,7 @@ fn draw_right(
 }
 
 /// A 14 px / weight 500 dialog button that sizes to its content (`padding: 0 14px`, 6 px between the icon and the label).
-fn action_spec<'a>(
+pub(crate) fn action_spec<'a>(
     label: &'a str,
     icon: Option<&'a str>,
     tone: Tone,
@@ -683,7 +683,7 @@ fn action_spec<'a>(
 }
 
 /// A button of a given rectangle; true when pressed.
-fn dialog_button(
+pub(crate) fn dialog_button(
     ui: &mut Ui,
     rect: Rect,
     label: &str,

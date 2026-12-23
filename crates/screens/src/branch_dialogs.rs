@@ -176,6 +176,10 @@ pub enum Request {
     Submodules,
     /// The Add submodule sheet ("Add Submodule…").
     AddSubmodule,
+    /// The Worktrees dialog ("Manage worktrees…").
+    Worktrees,
+    /// The Create worktree sheet ("Add Worktree…").
+    AddWorktree,
 }
 
 /// The Create branch sheet's fields and what is going on.
@@ -299,6 +303,8 @@ pub struct BranchDialogs {
     archive: Option<crate::archive_dialog::ArchiveState>,
     submodules: Option<crate::submodules_dialog::SubmodulesState>,
     add_submodule: Option<crate::submodules_dialog::AddState>,
+    worktrees: Option<crate::worktrees_dialog::WorktreesState>,
+    create_worktree: Option<crate::worktrees_dialog::CreateState>,
     /// The commit the Go to commit sheet resolved; the window hands it to the grid.
     pub go_to_target: Option<String>,
 }
@@ -353,6 +359,12 @@ impl BranchDialogs {
             }
             Request::AddSubmodule => {
                 self.add_submodule = Some(crate::submodules_dialog::AddState::new());
+            }
+            Request::Worktrees => {
+                self.worktrees = Some(crate::worktrees_dialog::WorktreesState::new());
+            }
+            Request::AddWorktree => {
+                self.create_worktree = Some(crate::worktrees_dialog::CreateState::new());
             }
             Request::ResetChanges { paths } => {
                 self.reset_changes = Some(crate::reset_changes_dialog::ResetChangesState::new(paths));
@@ -415,6 +427,8 @@ impl BranchDialogs {
             || self.archive.is_some()
             || self.submodules.is_some()
             || self.add_submodule.is_some()
+            || self.worktrees.is_some()
+            || self.create_worktree.is_some()
     }
 
     /// The folder of the repository the dialogs act on, which the Archive dialog names its file after.
@@ -428,6 +442,13 @@ impl BranchDialogs {
     pub fn deliver_save_file(&mut self, path: Option<String>) {
         if let Some(archive) = self.archive.as_mut() {
             archive.deliver(path);
+        }
+    }
+
+    /// The app's answer to a "Browse" of the Create worktree sheet (`None`: cancelled).
+    pub fn deliver_folder(&mut self, path: Option<String>) {
+        if let Some(create) = self.create_worktree.as_mut() {
+            create.deliver_folder(path);
         }
     }
 }
@@ -484,6 +505,20 @@ pub fn show(
         state.add_submodule = Some(crate::submodules_dialog::AddState::new());
     }
     crate::submodules_dialog::show_add(ctx, view, session, &mut state.add_submodule, out);
+    // The Worktrees dialog; its "Create…" opens the sheet over it.
+    let create_open = state.create_worktree.is_some();
+    if crate::worktrees_dialog::show(
+        ctx,
+        view,
+        session,
+        &mut state.worktrees,
+        confirm,
+        create_open,
+        out,
+    ) {
+        state.create_worktree = Some(crate::worktrees_dialog::CreateState::new());
+    }
+    crate::worktrees_dialog::show_create(ctx, view, session, &mut state.create_worktree, out);
     let Some(mut create) = state.create.take() else {
         return;
     };

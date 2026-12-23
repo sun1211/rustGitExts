@@ -18,3 +18,4 @@
 
 The design tokens in `crates/ui-kit/src/theme/design_data.rs` are generated from `docs/design/design-system-artifact-snapshot.html`
 (`node tools/gen-design-tokens.mjs`).
+| The Worktrees dialog's "Delete selected" icon (`DeleteFile`), copied from `apps/desktop/src/renderer/assets/icons-mac/DeleteFile.svg` with its `stroke="black"` changed to `currentColor` and drawn with the kit's stroke width 1.7; the dialog's other icons are existing files (`worktree.svg` is `WorkTree`, `folder-search.svg` is `BrowseFileExplorer`, `file-status-added.svg` is `FileStatusAdded`, `plus.svg` is `AddWorktree`) | `assets/icons/delete-file.svg` | same licence as this repository (the path data is this repository's own file) | this repository |

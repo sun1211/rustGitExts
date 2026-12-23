@@ -239,6 +239,39 @@ fn adds_removes_and_prunes_worktrees_and_a_forced_removal_asks_first() {
     assert!(!repo.git(&["worktree", "list"]).unwrap().contains("wt2"));
 }
 
+/// The Create worktree dialog sends the "Branch" box as typed with every request (`addWorktree(dir, branch, newBranch)`); when a new
+/// branch is asked for, git is not given that box at all, so an empty one must not make the request invalid. Without a new branch the
+/// branch is what is checked out, and an empty one is still refused.
+#[test]
+fn a_new_branch_needs_no_name_for_the_branch_box_but_a_checkout_does() {
+    let repo = repo();
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("fresh").to_string_lossy().into_owned();
+    let mut k = kernel();
+    let id = open(&mut k, &repo);
+    // 1. A new branch from the current commit, the existing-branch box empty.
+    git_op(
+        &mut k,
+        id,
+        json!({ "action": "addWorktree", "path": path, "branch": "", "newBranch": "fresh-branch" }),
+    )
+    .unwrap();
+    assert_eq!(last(&k, id).outcome, Outcome::Succeeded);
+    assert!(repo.git(&["worktree", "list"]).unwrap().contains("fresh-branch"));
+    // 2. An existing branch asked for by an empty name is invalid.
+    let other = dir.path().join("other").to_string_lossy().into_owned();
+    let err = git_op(
+        &mut k,
+        id,
+        json!({ "action": "addWorktree", "path": other, "branch": "" }),
+    )
+    .unwrap_err();
+    assert!(
+        matches!(err, CommandError::Failed { ref key, .. } if key == "repoTools.invalid"),
+        "{err:?}"
+    );
+}
+
 // -- sparse checkout -------------------------------------------------------------------------------------------
 
 #[test]

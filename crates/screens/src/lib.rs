@@ -83,6 +83,7 @@ pub mod submodules_dialog;
 pub mod tag_dialog;
 pub mod templates_dialog;
 pub mod toolbar;
+pub mod worktrees_dialog;
 
 /// The boxes a dialog fills from a folder picker.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -93,6 +94,8 @@ pub enum BrowseField {
     CloneTo,
     /// The Dashboard's "Locate…": where a repository whose folder moved lives now.
     Locate,
+    /// The Create worktree sheet's "New worktree directory".
+    WorktreeDirectory,
 }
 
 /// What a screen asks the app to do.

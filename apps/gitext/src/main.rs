@@ -212,6 +212,12 @@ impl eframe::App for GitExtApp {
                 ctx.request_repaint();
                 continue;
             }
+            // The Create worktree sheet's "Browse": the folder goes into its box (a cancelled picker changes nothing).
+            if *field == gx_screens::BrowseField::WorktreeDirectory {
+                self.browse.deliver_folder(path.clone());
+                ctx.request_repaint();
+                continue;
+            }
             if let Some(path) = path {
                 gx_screens::clone_dialog::set_browsed(&mut self.dashboard.clone, *field, path);
                 ctx.request_repaint();

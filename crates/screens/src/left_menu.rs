@@ -8,10 +8,10 @@
 //! clipboard.
 //!
 //! The "Submodules" header offers Manage submodules…, Update all and Synchronize all; a submodule Open this repository, Update,
-//! Synchronize and Manage submodules…; a worktree Open this worktree, Show in folder and Copy path.
+//! Synchronize and Manage submodules…; the "Worktrees" header Manage worktrees…; a worktree Open this worktree, Show in folder, Copy path
+//! and Manage worktrees….
 //!
-//! Left out because what they open is not built yet (they are listed in `parity/STATUS.md`): the menus of remotes and the
-//! "Manage worktrees…" rows (their dialog is the next card).
+//! Left out because what they open is not built yet (they are listed in `parity/STATUS.md`): the menus of remotes.
 
 use gx_ui_kit::widgets::popover_menu::{Entry, Lead, Row};
 
@@ -60,6 +60,8 @@ pub enum Pick {
     SubmoduleUpdate(Vec<String>),
     /// `syncSubmodules()`: every submodule, whichever row asked.
     SubmoduleSync,
+    /// The Worktrees dialog.
+    WorktreesManage,
     /// Open the worktree at this path as a repository.
     WorktreeOpen(String),
     /// Reveal the worktree's folder in the system's file manager.
@@ -165,10 +167,13 @@ pub fn entries(id: &str, current: Option<&str>) -> Vec<Entry> {
         rows.push(row("update", "Update", Lead::Icon("download")));
         rows.push(row("sync", "Synchronize", Lead::Icon("refresh-cw")));
         rows.push(row("manage", "Manage submodules…", Lead::Icon("folder-git-2")));
+    } else if id == "root:worktrees" {
+        rows.push(row("manage", "Manage worktrees…", Lead::Check(false)));
     } else if id.starts_with("worktree:") {
         rows.push(row("open", "Open this worktree", Lead::Check(false)));
         rows.push(row("folder", "Show in folder", Lead::Check(false)));
         rows.push(row("copy", "Copy path", Lead::Check(false)));
+        rows.push(row("manage", "Manage worktrees…", Lead::Check(false)));
     }
     rows
 }
@@ -183,6 +188,7 @@ pub fn pick(node: &str, row: &str) -> Option<Pick> {
     let on_submodules = node == "root:submodules";
     let on_submodule = node.starts_with("submodule:");
     let on_worktree = node.starts_with("worktree:");
+    let on_worktrees = node == "root:worktrees";
     // A header names no ref ("branches" is its title, not a branch).
     let name = if on_header {
         String::new()
@@ -219,6 +225,7 @@ pub fn pick(node: &str, row: &str) -> Option<Pick> {
         "open" if on_submodule => Some(Pick::SubmoduleOpen(name)),
         "update" if on_submodule => Some(Pick::SubmoduleUpdate(vec![name])),
         "sync" if on_submodule => Some(Pick::SubmoduleSync),
+        "manage" if on_worktrees || on_worktree => Some(Pick::WorktreesManage),
         "open" if on_worktree => Some(Pick::WorktreeOpen(name)),
         "folder" if on_worktree => Some(Pick::WorktreeShow(name)),
         _ => None,
@@ -516,13 +523,18 @@ mod tests {
         assert_eq!(pick("submodule:libs/core", "sync"), Some(Pick::SubmoduleSync));
     }
 
-    /// `buildNodeMenu` "worktree:": Open this worktree, Show in folder and Copy path ("Manage worktrees…" is not built yet). A path may
-    /// hold a colon: only the first one splits the id.
+    /// `buildNodeMenu` "worktree:": Open this worktree, Show in folder, Copy path and Manage worktrees…. A path may hold a colon: only the
+    /// first one splits the id.
     #[test]
     fn a_worktree_menu_opens_shows_and_copies_its_path() {
         assert_eq!(
             labels(&entries("worktree:/work/wt", None)),
-            ["Open this worktree", "Show in folder", "Copy path"]
+            [
+                "Open this worktree",
+                "Show in folder",
+                "Copy path",
+                "Manage worktrees…"
+            ]
         );
         assert_eq!(
             pick("worktree:/work/wt:2", "open"),
@@ -536,8 +548,10 @@ mod tests {
             pick("worktree:/work/wt", "copy"),
             Some(Pick::Copy("/work/wt".to_owned()))
         );
-        // The header has only "Manage worktrees…": no menu until that dialog exists.
-        assert!(entries("root:worktrees", None).is_empty());
+        // Both "Manage worktrees…" rows open the dialog; the header has no other row (`buildRootMenu`).
+        assert_eq!(pick("worktree:/work/wt", "manage"), Some(Pick::WorktreesManage));
+        assert_eq!(labels(&entries("root:worktrees", None)), ["Manage worktrees…"]);
+        assert_eq!(pick("root:worktrees", "manage"), Some(Pick::WorktreesManage));
     }
 
     /// `openSubmodule`: `joinPath(repoPath, path)`.

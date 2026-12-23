@@ -637,7 +637,7 @@ fn show_action_list(ctx: &Context, st: &mut RebaseState) {
 // ---------------------------------------------------------------------------------------------------------------
 
 /// The width of `text` in the font given, on one line.
-fn width_of(ui: &Ui, text: &str, font: FontId, extra_spacing: f32) -> f32 {
+pub(crate) fn width_of(ui: &Ui, text: &str, font: FontId, extra_spacing: f32) -> f32 {
     let mut job = egui::text::LayoutJob::single_section(
         text.to_owned(),
         egui::TextFormat {

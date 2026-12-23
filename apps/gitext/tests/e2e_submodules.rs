@@ -3,10 +3,10 @@
 //!
 //! Ported from `repo-objects-tree.tsx` (`buildNodeMenu` for `submodule:` and `worktree:`, `buildRootMenu` for `root:submodules`) and
 //! `browse/commands.tsx` (`updateSubmodules`, `syncSubmodules`, `openSubmodule`, `openWorktree`, `openInFileExplorer`), and from the four
-//! cases of `submodules.test.ts` for the Submodules dialog (`sm_07`…`sm_10`); the Worktrees dialogs come in the next slice. Adaptations,
+//! cases of `submodules.test.ts` for the Submodules dialog (`sm_07`…`sm_10`); the Worktrees dialogs are in the `worktrees` suite. Adaptations,
 //! each because of how the Rust window differs from the browser one:
 //! - the Submodules dialog opens from the left panel's "Manage submodules…" row (the Commands menu has no host);
-//! - "Manage worktrees…" is not drawn yet (its dialog is the next slice);
+//! - the worktree menu's "Manage worktrees…" row opens the Worktrees dialog, which the `worktrees` suite covers;
 //! - a submodule is cloned from a local folder, which git refuses by default (`protocol.file.allow`); the app and the test's own git
 //!   calls get `GIT_CONFIG_COUNT` variables that allow it, which does not touch any file;
 //! - "Show in folder" is proven by what the app's OS service is asked to reveal (`GITEXT_E2E_REVEAL_LOG`), as on the Dashboard;
@@ -355,7 +355,12 @@ fn sm_06_a_worktree_opens_and_is_revealed() {
     open_menu(&mut app, &id);
     assert_eq!(
         menu_labels(&mut app),
-        ["Open this worktree", "Show in folder", "Copy path"]
+        [
+            "Open this worktree",
+            "Show in folder",
+            "Copy path",
+            "Manage worktrees…"
+        ]
     );
     // 1. Show in folder: the OS is asked for exactly the worktree's folder.
     assert!(!reveal_log.exists(), "nothing was revealed yet");

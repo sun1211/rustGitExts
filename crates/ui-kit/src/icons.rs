@@ -89,6 +89,10 @@ const ICONS: &[(&str, &str)] = &[
         include_str!("../../../assets/icons/folder-git-2.svg"),
     ),
     (
+        "delete-file",
+        include_str!("../../../assets/icons/delete-file.svg"),
+    ),
+    (
         "file-history",
         include_str!("../../../assets/icons/file-history.svg"),
     ),
@@ -383,6 +387,7 @@ mod tests {
             "refresh-cw",
             "download",
             "folder-git-2",
+            "delete-file",
             "rotate-cw",
             "sparkle-solid",
             "folder-search",
