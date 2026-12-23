@@ -672,7 +672,7 @@ Spec: `dialogs/history-dialogs.tsx` (`GrepDialog`: `search()`, `MAX_RENDERED_LIN
 - **Deviations:** the panel is modal and fixed in size (the original's window is non-modal and resizable); the same pattern and case searched twice is sent once (the original sends it again); the dialog uses the first selected commit when several are selected; the pre-existing unit test `each_row_picks_its_own_action` now skips disabled rows (the disabled History row has no pick, by design).
 - **NOT VERIFIED:** pixels against a picture (none exists); the History row's dialog (built in P7-04c; the row stays disabled, as in the original, because it needs a selected path from the Diff tab's file list).
 - **Not built, still (P7-04):** Reflog (BLOCKED-NO-ENTRY: the original opens it from the Commands and History menus only).
-- **Checks (2026-12-23):** fmt, clippy `--workspace --all-targets -D warnings` with and without `--features gitext/e2e` clean, `cargo xtask layers` 54 crates 0 violations; unit tests screens 587; e2e `grep` 10/10 (27.18 s, load 5-6) and layout `p5_05_01` 1/1 (its three grid-menu lists now end with "View"); 9 break-its red and restored (listed in the E2E report). The batch regression sweep is still to run (marker `sweep15`).
+- **Checks (2026-12-23):** fmt, clippy `--workspace --all-targets -D warnings` with and without `--features gitext/e2e` clean, `cargo xtask layers` 54 crates 0 violations; unit tests screens 587; e2e `grep` 10/10 (27.18 s, load 5-6) and layout `p5_05_01` 1/1 (its three grid-menu lists now end with "View"); 9 break-its red and restored (listed in the E2E report). The batch regression sweep ran afterwards and is green (see "Batch sweep 15").
 
 ## P7-04c detail: the File history dialog and the File tree header's History button
 
@@ -687,7 +687,17 @@ Spec: `dialogs/history-dialogs.tsx` (`FileHistoryDialog`: `getRevisions({ paths:
 - **Deviations:** the panel is modal and fixed in size (the original's window is resizable and non-modal); the loading state is grey bars, not the original's skeleton component; the diff viewer is the Diff tab's, whose whitespace and wrap buttons are inert, and the options are not persisted (`diff.options`); Commit tab pixels are measured against the CSS only (no reference picture); the grid's `COMMIT ID` title is cut to `COMMI…`, as the 60-point box of the original cuts it.
 - **NOT VERIFIED:** pixels against a picture (none exists); that Copy commit hash reaches the OS clipboard (the rule: never pressed); the failed-read state with its Retry button (a unit test proves `shown()`; git cannot be made to refuse a path here).
 - **Not built, still (P7-04):** the original's other entry, the Diff tab's file menu `history` row (the Rust lower pane has no file menu yet), and Reflog (BLOCKED-NO-ENTRY).
-- **Checks (2026-12-23):** fmt, clippy `--workspace --all-targets -D warnings` with and without `--features gitext/e2e` clean, `cargo xtask layers` 54 crates 0 violations; unit tests screens 598, files domain 25, kit 92; e2e `file_history_blame` 28/28 three times in a row (104.51 s, 88.14 s, 84.05 s, load 9.5 at the start); 28 break-its red and restored (listed in the E2E report). The batch regression sweep is still to run (marker `sweep15`).
+- **Checks (2026-12-23):** fmt, clippy `--workspace --all-targets -D warnings` with and without `--features gitext/e2e` clean, `cargo xtask layers` 54 crates 0 violations; unit tests screens 598, files domain 25, kit 92; e2e `file_history_blame` 28/28 three times in a row (104.51 s, 88.14 s, 84.05 s, load 9.5 at the start); 28 break-its red and restored (listed in the E2E report). The batch regression sweep ran afterwards and is green (see "Batch sweep 15").
+
+## Batch sweep 15 (2026-12-23): P7-03b … P7-04c
+
+One regression sweep for the batch of cards P7-03b … P7-03g and P7-04a … P7-04c (commits `25a5ee4` … `871ca6d`), run once at the end as agreed (batch method). The riskiest touches were the kit panel's wheel fix (every panel), the funnel menu, the toolbar search field's label, the kit's `underline_tabs` (Stash, Conflicts, Remotes and Push dialogs use it) and the new `row_splitter`.
+
+- **Static:** `cargo fmt --all -- --check` OK; clippy `-D warnings` on the 16 packages of the sweep script with `--features gitext/e2e` and on `gitext` without it: no warning; `cargo xtask layers`: 54 crates checked, 0 violations.
+- **Unit tests:** every package of the sweep passes (screens 598, kit 92 and files domain 25 among them) except the two known baseline failures of `gx-feature-revisions`, `a_graph_just_under_a_day_old_is_still_fresh` and `at_open_a_day_old_graph_gets_a_split_write_never_a_full_rewrite` (`tests/commit_graph.rs`, panicking at lines 181 and 152; they failed the same way before this batch and are not touched by it).
+- **E2E, one window at a time:** harness 3/3, rebase 3/3, reset_clean 3/3, revision_dialogs 3/3, file_history_blame 3/3, grep 3/3, repo_banner 3/3, conflicts 3/3, history_operations 3/3, browse_layout 3/3, session_restore 3/3, dashboard 3/3, user_flows 3/3, walking_skeleton 1/1, menu_toolbar 1/1, parity 1/1, refresh 1/1, open_parent_folder 1/1, layout 1/1 (116 of 116, 562.71 s). Machine load 8-11 during the sweep.
+- **Parity:** `cargo xtask parity`: "5 of 31 captured states are `size ok, layout ok` (42 states in the list)", as required.
+- **Result:** no regression, so nothing had to be bisected across the batch's commits. **Not covered by the sweep:** the 17 baseline-failing mac tests recorded earlier and the Windows / Linux builds (on hold).
 
 ## P7-03g detail: Copy to clipboard
 
@@ -698,7 +708,7 @@ Spec: `browse/revision-grid/grid-context-menu.ts:46-60` and `:155-164` (the rows
 - **NOT VERIFIED:** that a press puts the text on the OS clipboard (the same position as the left panel's Copy: pressing it in a test would replace the clipboard of the person running it); the delayed copy of "Message (full)".
 - **Deviations:** the date uses this machine's zone, as `toLocaleString()` does; a commit with no author email copies `Name <>` as the original's template does.
 - **Not built, still:** the bisect rows (P7-05), "Archive this commit…" (P7-05), "Select in left panel" (the left panel selects one row and has no reveal yet; the original selects several and opens their section and folders), ("View ▸" is built now, P7-04b).
-- **Checks (2026-12-23):** fmt; unit tests screens 567; e2e `rv_30` 1/1; 6 break-its red and restored. clippy and the sweep run once for the batch (marker `sweep15`).
+- **Checks (2026-12-23):** fmt; unit tests screens 567; e2e `rv_30` 1/1; 6 break-its red and restored. clippy and the sweep ran once for the batch and are green (see "Batch sweep 15").
 
 ## P7-03f detail: the funnel's menu and the Advanced filter dialog
 
