@@ -24,6 +24,7 @@ use serde_json::json;
 
 use crate::settings_draft::Draft;
 use crate::settings_git::{GitBatch, GitDraft, GitScope, GitValues};
+use crate::settings_hotkeys::{self, HotkeysUi};
 use crate::settings_links::{self, LinksUi};
 use crate::settings_pages::{self, PagesUi};
 use crate::{BrowseField, Intent};
@@ -37,6 +38,8 @@ const FIRST_PAGE: &str = "gitext";
 
 /// The id of the Revision links page.
 const LINKS_PAGE: &str = "links";
+/// The id of the Hotkeys page.
+const HOTKEYS_PAGE: &str = "hotkeys";
 
 /// The body: 998 x 603 inside the panel's border and rules. The left pane is 200 px wide with its 1 px right border; the right pane has
 /// `padding: 22px 28px 16px`.
@@ -372,6 +375,9 @@ pub struct SettingsDialogState {
     pub pages: PagesUi,
     /// What the Revision links page keeps between frames (the rule being edited); it starts afresh whenever the page is entered.
     pub links: LinksUi,
+    /// What the Hotkeys page keeps between frames (the scope, the command and the chord being recorded); it starts afresh whenever the
+    /// page is entered.
+    pub hotkeys: HotkeysUi,
     /// A write that was sent and has not been seen in the core yet (`savingBy`): which button started it.
     pub saving: Option<Saving>,
     /// Why the last save failed (`error`), shown in a red banner above the page.
@@ -409,6 +415,7 @@ impl Default for SettingsDialogState {
             draft: None,
             pages: PagesUi::default(),
             links: LinksUi::default(),
+            hotkeys: HotkeysUi::default(),
             saving: None,
             error: None,
             scope: GitScope::Effective,
@@ -752,11 +759,21 @@ pub fn show(ctx: &Context, view: &ReadView<'_>, state: &mut SettingsDialogState,
     // 2. An open select list takes Escape and Enter for itself: the dialog behind it stays.
     let list_was_open = state.pages.open_select.is_some();
     let page_before = state.page.clone();
+    // The Hotkeys page shows the keymap the core holds now.
+    state.hotkeys.keymap = view
+        .slice::<gx_feature_hotkeys::HotkeyState>()
+        .map(gx_feature_hotkeys::HotkeyState::keymap)
+        .unwrap_or_default();
     let outcome = show_panel(ctx, &spec, |ui| draw_body(ui, state, &config));
+    // The chords the page's buttons asked to store go to the core; while its recording box has the keyboard Escape and Enter are chords,
+    // so the dialog leaves them alone from the next frame on.
+    out.append(&mut state.hotkeys.asks);
+    gx_ui_kit::widgets::sheet::hold_keys(ctx, DIALOG_ID, state.hotkeys.recording);
     // 3. A list left open on another page is dropped; the open one is drawn above the dialog.
     if state.page != page_before {
         state.pages.open_select = None;
         state.links = LinksUi::default();
+        state.hotkeys = HotkeysUi::default();
     }
     match settings_pages().iter().find(|p| p.id == state.page) {
         Some(page) if page.kind == SettingsPageKind::App || page.id == settings_pages::COLORS_PAGE => {
@@ -1111,6 +1128,9 @@ fn draw_page(
         if let Some(draft) = state.draft.as_mut() {
             settings_links::draw(ui, page_rect.min, page_rect.height(), draft, &mut state.links, d);
         }
+    } else if page.id == HOTKEYS_PAGE {
+        // Hotkeys: the keymap the core holds; a change goes to the core at once, not through the draft.
+        settings_hotkeys::draw(ui, page_rect, &mut state.hotkeys, d);
     } else if page.kind == SettingsPageKind::Git {
         draw_git_page(ui, state, page, config, page_rect, d);
     } else if page.kind == SettingsPageKind::Intro {

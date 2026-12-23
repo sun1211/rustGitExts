@@ -101,7 +101,10 @@ pub struct Shortcuts {
 
 /// The shortcut of a command in the mac glyph style (this popover only exists in the mac skin), or `None` when unbound.
 fn shortcut_text(keymap: &[gx_hotkeys_model::HotkeyDefinition], command: HotkeyCommand) -> Option<String> {
-    find_binding(keymap, HotkeyScope::Browse, command).map(|b| format_binding(b, HotkeyPlatform::Mac))
+    // A command the Hotkeys page cleared keeps its entry with no key: that is unbound, not an empty shortcut.
+    find_binding(keymap, HotkeyScope::Browse, command)
+        .filter(|b| !b.key.is_empty())
+        .map(|b| format_binding(b, HotkeyPlatform::Mac))
 }
 
 /// What a row does.
@@ -613,6 +616,23 @@ mod tests {
             new_branch: Some("⇧⌘B".to_owned()),
             checkout: Some("⌥⌘B".to_owned()),
         }
+    }
+
+    /// The Hotkeys page's Clear stores a binding without a key: the row then shows no shortcut at all.
+    #[test]
+    fn a_cleared_command_shows_no_shortcut_and_a_bound_one_does() {
+        let mut keymap = gx_hotkeys_model::default_hotkeys_mac().to_vec();
+        assert_eq!(
+            shortcut_text(&keymap, HotkeyCommand::NewBranch).as_deref(),
+            Some("⇧⌘B")
+        );
+        keymap = gx_hotkeys_model::set_hotkey_binding(
+            &keymap,
+            HotkeyScope::Browse,
+            HotkeyCommand::NewBranch,
+            gx_hotkeys_model::HotkeyBinding::new(""),
+        );
+        assert_eq!(shortcut_text(&keymap, HotkeyCommand::NewBranch), None);
     }
 
     /// Dump `010`: the open repository (checked) then a rule then "Open Dashboard…" with its shortcut.

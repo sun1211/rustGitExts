@@ -78,6 +78,7 @@ pub mod revision_grid;
 pub mod settings_dialog;
 pub mod settings_draft;
 pub mod settings_git;
+pub mod settings_hotkeys;
 pub mod settings_links;
 pub mod settings_pages;
 pub mod sidebar_model;

@@ -1858,3 +1858,434 @@ fn st_37_the_revision_links_page_sits_where_chromium_puts_it() {
     assert_rect("item", item, [237.0, 123.16, 218.0, 30.0], 0.8);
     assert!(app.quit().unwrap());
 }
+
+// ---- The Hotkeys page (card P7-09, slice a) ------------------------------------------------------------------------------------------
+//
+// Ported from `settings-pages.test.ts` "Hotkeys page" (the two cases that run in the native layout; the third one, "a rebound key shows in
+// the menu strip", is classic-only there). The keymap is the macOS one, as the original runs these cases on a Mac: Refresh has two keys
+// (⌘R and F5), Pull is ⌥⌘↓. A chord is pressed with the real key events of the window; what is stored is read from `hotkeys.json`.
+
+/// The overrides the app has stored in `hotkeys.json`: the array inside `gitext.hotkeys`, or none before the first write.
+fn stored_hotkeys(data: &Path) -> Vec<Value> {
+    let Ok(text) = std::fs::read_to_string(data.join("config").join("GitExt").join("hotkeys.json")) else {
+        return vec![];
+    };
+    let outer: Value = serde_json::from_str(&text).unwrap();
+    match outer.get("gitext.hotkeys").and_then(Value::as_str) {
+        Some(inner) => serde_json::from_str(inner).unwrap(),
+        None => vec![],
+    }
+}
+
+/// Waits until what is stored satisfies `predicate` and returns it.
+fn wait_hotkeys(data: &Path, what: &str, predicate: impl Fn(&[Value]) -> bool) -> Vec<Value> {
+    let deadline = Instant::now() + Duration::from_secs(15);
+    loop {
+        let now = stored_hotkeys(data);
+        if predicate(&now) {
+            return now;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "timed out waiting for {what}; stored: {now:?}"
+        );
+        std::thread::sleep(Duration::from_millis(100));
+    }
+}
+
+/// The rows of the grid: each row's node id and what it says ("Refresh F5"), in the order they are drawn.
+fn hotkey_rows(nodes: &[Node]) -> Vec<(String, String)> {
+    let mut rows: Vec<(usize, String, String)> = nodes
+        .iter()
+        .filter_map(|n| {
+            let index: usize = n.id.strip_prefix("hotkey-row-")?.parse().ok()?;
+            Some((index, n.id.clone(), n.label.clone().unwrap_or_default()))
+        })
+        .collect();
+    rows.sort();
+    rows.into_iter().map(|(_, id, label)| (id, label)).collect()
+}
+
+/// The labels of the grid's rows.
+fn hotkey_labels(nodes: &[Node]) -> Vec<String> {
+    hotkey_rows(nodes).into_iter().map(|(_, label)| label).collect()
+}
+
+/// Whether the grid has a row that says exactly `label`.
+fn has_row(nodes: &[Node], label: &str) -> bool {
+    hotkey_labels(nodes).iter().any(|l| l == label)
+}
+
+/// Scrolls the control `id` into view (the 27 rows of Browse make the page scroll) and presses it.
+fn press_revealed(app: &mut App, id: &str) {
+    reveal(app, id);
+    app.click_id(id).unwrap();
+}
+
+/// Presses the row that says `label` and waits until the box under the grid is on (a command is chosen).
+fn pick_row(app: &mut App, label: &str) {
+    let (nodes, _, _) = app.inspect().unwrap();
+    let id = hotkey_rows(&nodes)
+        .into_iter()
+        .find(|(_, l)| l == label)
+        .unwrap_or_else(|| panic!("no row {label}: {:?}", hotkey_labels(&nodes)))
+        .0;
+    press_revealed(app, &id);
+    app.wait_for("the box is on", |n| enabled(n, "hotkey-recorder"))
+        .unwrap();
+}
+
+/// Presses a key with ⌘ held (and Shift and Alt when asked) while the recording box has the keyboard.
+fn press_chord(app: &mut App, key: &str, shift: bool, alt: bool) {
+    app.call(
+        "ui.key",
+        json!({ "key": key, "cmd": true, "shift": shift, "alt": alt }),
+    )
+    .unwrap();
+    app.wait_idle().unwrap();
+}
+
+/// Presses a key with no modifier.
+fn press_plain(app: &mut App, key: &str) {
+    app.key(key, false, false, false).unwrap();
+}
+
+/// Presses the box and waits until it has the keyboard.
+fn focus_recorder(app: &mut App) {
+    press_revealed(app, "hotkey-recorder");
+    app.wait_for("the box has the keyboard", |n| {
+        n.iter().any(|x| x.id == "hotkey-recorder" && x.focused)
+    })
+    .unwrap();
+}
+
+/// What the message under the box says ("" when it says nothing).
+fn hotkey_message(nodes: &[Node]) -> String {
+    nodes
+        .iter()
+        .find(|n| n.id == "hotkey-error")
+        .and_then(|n| n.label.clone())
+        .unwrap_or_default()
+}
+
+/// "lists the scopes, shows each command's key, records a new key, applies it and resets all to defaults": the scopes and commands are
+/// listed with their keys, the box is off until a command is chosen, a recorded chord is applied to the chosen command (the file is the
+/// witness), Reset brings the defaults back, and Clear leaves the command without a key.
+#[test]
+fn st_38_a_chord_is_recorded_applied_cleared_and_reset() {
+    let (repo, data) = fixture("settings-hotkeys");
+    let mut app = launch(&repo, &data);
+    open_settings(&mut app);
+    go_to(&mut app, "hotkeys");
+    // 1. The four scopes, and the commands of the first with their keys; nothing is chosen, so the box is off.
+    let (nodes, _, _) = app.inspect().unwrap();
+    assert!(!absent(&nodes, "hotkeys-page"));
+    for scope in ["Browse", "RevisionGrid", "Commit", "FileViewer"] {
+        assert!(
+            says(&nodes, &format!("hotkey-scope-{scope}"), scope),
+            "no scope {scope}"
+        );
+    }
+    assert!(has_row(&nodes, "Pull ⌥⌘↓"), "{:?}", hotkey_labels(&nodes));
+    assert!(!enabled(&nodes, "hotkey-recorder"));
+    assert!(!enabled(&nodes, "hotkey-clear"));
+    assert!(!enabled(&nodes, "hotkey-apply"));
+    assert!(says(&nodes, "hotkey-recorder", "None"));
+    // 2. Refresh has two keys on a Mac, each in a row of its own.
+    assert!(has_row(&nodes, "Refresh ⌘R") && has_row(&nodes, "Refresh F5"));
+    // 3. Choose Refresh, record ⌥⇧⌘J: the box shows it and Apply is on; nothing is stored yet.
+    pick_row(&mut app, "Refresh F5");
+    focus_recorder(&mut app);
+    press_chord(&mut app, "J", true, true);
+    app.wait_for("the box shows the chord", |n| says(n, "hotkey-recorder", "⌥⇧⌘J"))
+        .unwrap();
+    let (nodes, _, _) = app.inspect().unwrap();
+    assert!(enabled(&nodes, "hotkey-apply"));
+    assert_eq!(hotkey_message(&nodes), "");
+    assert!(stored_hotkeys(&data).is_empty(), "nothing before Apply");
+    // 4. Apply stores it for Refresh (the new binding replaces both of its default keys) and empties the box.
+    press_revealed(&mut app, "hotkey-apply");
+    app.wait_for("the grid shows the new key", |n| has_row(n, "Refresh ⌥⇧⌘J"))
+        .unwrap();
+    let (nodes, _, _) = app.inspect().unwrap();
+    assert!(!has_row(&nodes, "Refresh F5") && !has_row(&nodes, "Refresh ⌘R"));
+    assert!(says(&nodes, "hotkey-recorder", "None"), "the box is emptied");
+    let overrides = wait_hotkeys(&data, "the override", |o| o.len() == 1);
+    assert_eq!(
+        overrides[0],
+        json!({"scope":"Browse","command":"refresh","binding":{"key":"J","mod":true,"shift":true,"alt":true}})
+    );
+    // 5. Reset all brings the defaults back and the file holds no override.
+    press_revealed(&mut app, "hotkeys-reset");
+    app.wait_for("the defaults are back", |n| {
+        has_row(n, "Refresh F5") && has_row(n, "Refresh ⌘R")
+    })
+    .unwrap();
+    wait_hotkeys(&data, "no override", |o| o.is_empty());
+    // 6. Clear leaves Refresh without a key (one row that says None) and stores a binding without a key; Reset brings it back.
+    pick_row(&mut app, "Refresh F5");
+    press_revealed(&mut app, "hotkey-clear");
+    app.wait_for("Refresh has no key", |n| has_row(n, "Refresh None"))
+        .unwrap();
+    let (nodes, _, _) = app.inspect().unwrap();
+    assert!(!has_row(&nodes, "Refresh F5") && !has_row(&nodes, "Refresh ⌘R"));
+    let overrides = wait_hotkeys(&data, "the cleared binding", |o| o.len() == 1);
+    assert_eq!(
+        overrides[0],
+        json!({"scope":"Browse","command":"refresh","binding":{"key":""}})
+    );
+    press_revealed(&mut app, "hotkeys-reset");
+    app.wait_for("the defaults are back", |n| has_row(n, "Refresh F5"))
+        .unwrap();
+    wait_hotkeys(&data, "no override", |o| o.is_empty());
+    assert!(app.quit().unwrap());
+}
+
+/// "a key already used in the scope is flagged as a conflict and cannot be applied": Pull's key on Refresh names Pull and leaves Apply off
+/// (nothing is stored); a key macOS keeps for itself says so; a free key clears the message and turns Apply on.
+#[test]
+fn st_39_a_chord_another_command_uses_or_macos_keeps_cannot_be_applied() {
+    let (repo, data) = fixture("settings-hotkeys-conflict");
+    let mut app = launch(&repo, &data);
+    open_settings(&mut app);
+    go_to(&mut app, "hotkeys");
+    pick_row(&mut app, "Refresh F5");
+    focus_recorder(&mut app);
+    // 1. ⌥⌘↓ is Pull's.
+    app.call("ui.key", json!({ "key": "ArrowDown", "cmd": true, "alt": true }))
+        .unwrap();
+    app.wait_idle().unwrap();
+    app.wait_for("the conflict is named", |n| {
+        hotkey_message(n) == "Already used by Pull."
+    })
+    .unwrap();
+    let (nodes, _, _) = app.inspect().unwrap();
+    assert!(says(&nodes, "hotkey-recorder", "⌥⌘↓"));
+    assert!(!enabled(&nodes, "hotkey-apply"), "a conflict cannot be applied");
+    // 2. ⌘C is text editing on a Mac: not a conflict, but kept by macOS.
+    press_chord(&mut app, "C", false, false);
+    app.wait_for("macOS keeps it", |n| {
+        hotkey_message(n) == "macOS uses this shortcut for text editing or the system; pick another one."
+    })
+    .unwrap();
+    let (nodes, _, _) = app.inspect().unwrap();
+    assert!(!enabled(&nodes, "hotkey-apply"));
+    // 3. A free chord clears the message and turns Apply on.
+    press_chord(&mut app, "J", true, true);
+    app.wait_for("the message is gone", |n| {
+        hotkey_message(n).is_empty() && enabled(n, "hotkey-apply")
+    })
+    .unwrap();
+    // 4. Nothing was stored along the way.
+    assert!(stored_hotkeys(&data).is_empty());
+    assert!(app.quit().unwrap());
+}
+
+/// "findConflict": a chord clashes inside its scope, and across Browse and RevisionGrid (the grid lies over the browse window); the other
+/// scopes are their own. Choosing another scope clears the chosen command, and choosing a command empties the box.
+#[test]
+fn st_40_scopes_clash_across_browse_and_the_grid_only_and_choosing_resets_the_box() {
+    let (repo, data) = fixture("settings-hotkeys-scopes");
+    let mut app = launch(&repo, &data);
+    open_settings(&mut app);
+    go_to(&mut app, "hotkeys");
+    // 1. The grid scope lists its three commands.
+    press_revealed(&mut app, "hotkey-scope-RevisionGrid");
+    app.wait_for("the grid scope is shown", |n| has_row(n, "Cherry Pick ⇧⌘C"))
+        .unwrap();
+    let (nodes, _, _) = app.inspect().unwrap();
+    assert_eq!(
+        hotkey_labels(&nodes),
+        vec!["Cherry Pick ⇧⌘C", "Revert Commit ⇧⌘R", "Checkout Revision ⇧⌘K"]
+    );
+    assert!(!enabled(&nodes, "hotkey-recorder"), "the choice was cleared");
+    // 2. Fetch's key (a Browse key) on a grid command clashes.
+    pick_row(&mut app, "Cherry Pick ⇧⌘C");
+    focus_recorder(&mut app);
+    press_chord(&mut app, "F", true, false);
+    app.wait_for("Fetch is named", |n| {
+        hotkey_message(n) == "Already used by Fetch."
+    })
+    .unwrap();
+    // 3. Choosing another command empties the box and the message.
+    pick_row(&mut app, "Revert Commit ⇧⌘R");
+    let (nodes, _, _) = app.inspect().unwrap();
+    assert!(says(&nodes, "hotkey-recorder", "None"));
+    assert_eq!(hotkey_message(&nodes), "");
+    // 4. A grid key on a Browse command clashes the other way round.
+    press_revealed(&mut app, "hotkey-scope-Browse");
+    app.wait_for("Browse is shown", |n| has_row(n, "Fetch ⇧⌘F"))
+        .unwrap();
+    pick_row(&mut app, "Fetch ⇧⌘F");
+    focus_recorder(&mut app);
+    press_chord(&mut app, "C", true, false);
+    app.wait_for("Cherry Pick is named", |n| {
+        hotkey_message(n) == "Already used by Cherry Pick."
+    })
+    .unwrap();
+    // 5. The Commit scope is its own: Fetch's key is free there.
+    press_revealed(&mut app, "hotkey-scope-Commit");
+    app.wait_for("Commit is shown", |n| has_row(n, "Commit Current ⌘⏎"))
+        .unwrap();
+    pick_row(&mut app, "Commit Current ⌘⏎");
+    focus_recorder(&mut app);
+    press_chord(&mut app, "F", true, false);
+    app.wait_for("the chord is shown", |n| says(n, "hotkey-recorder", "⇧⌘F"))
+        .unwrap();
+    let (nodes, _, _) = app.inspect().unwrap();
+    assert_eq!(hotkey_message(&nodes), "", "no clash in another scope");
+    assert!(enabled(&nodes, "hotkey-apply"));
+    // 6. Leaving the page and coming back starts it afresh: the Browse scope, nothing chosen, an empty box.
+    go_to(&mut app, "general");
+    go_to(&mut app, "hotkeys");
+    let (nodes, _, _) = app.inspect().unwrap();
+    assert!(has_row(&nodes, "Fetch ⇧⌘F"), "Browse is shown again");
+    assert!(!enabled(&nodes, "hotkey-recorder"), "nothing is chosen");
+    assert!(says(&nodes, "hotkey-recorder", "None"));
+    assert!(app.quit().unwrap());
+}
+
+/// "Apply ... persists": a stored override is listed after the dialog is closed and opened again, and after the app is started again on the
+/// same folder.
+#[test]
+fn st_41_an_applied_key_stays_after_reopening_and_after_a_restart() {
+    let (repo, data) = fixture("settings-hotkeys-persist");
+    let mut app = launch(&repo, &data);
+    open_settings(&mut app);
+    go_to(&mut app, "hotkeys");
+    pick_row(&mut app, "Pull ⌥⌘↓");
+    focus_recorder(&mut app);
+    press_chord(&mut app, "J", true, true);
+    app.wait_for("the chord is shown", |n| says(n, "hotkey-recorder", "⌥⇧⌘J"))
+        .unwrap();
+    press_revealed(&mut app, "hotkey-apply");
+    app.wait_for("Pull has the new key", |n| has_row(n, "Pull ⌥⇧⌘J"))
+        .unwrap();
+    wait_hotkeys(&data, "the override", |o| o.len() == 1);
+    // 1. Close the dialog and open it again: the page starts on Browse and lists the new key.
+    app.click_id("settings-cancel").unwrap();
+    app.wait_for("closed", |n| absent(n, "settings-dialog")).unwrap();
+    open_settings(&mut app);
+    go_to(&mut app, "hotkeys");
+    let (nodes, _, _) = app.inspect().unwrap();
+    assert!(has_row(&nodes, "Pull ⌥⇧⌘J"), "{:?}", hotkey_labels(&nodes));
+    assert!(says(&nodes, "hotkey-recorder", "None"), "the page starts afresh");
+    assert!(!enabled(&nodes, "hotkey-recorder"), "no command is chosen");
+    assert!(app.quit().unwrap());
+    // 2. A new run of the app reads it from the file.
+    let mut again = launch(&repo, &data);
+    open_settings(&mut again);
+    go_to(&mut again, "hotkeys");
+    let (nodes, _, _) = again.inspect().unwrap();
+    assert!(has_row(&nodes, "Pull ⌥⇧⌘J"), "{:?}", hotkey_labels(&nodes));
+    assert!(!has_row(&nodes, "Pull ⌥⌘↓"));
+    assert!(again.quit().unwrap());
+}
+
+/// The recording box takes every key, as the original's keydown handler does (`event.preventDefault()`, which the dialog's Escape handler
+/// respects): Escape and Enter are chords to record, they neither close the dialog nor save it.
+#[test]
+fn st_42_escape_and_enter_are_recorded_in_the_box_and_do_not_close_or_save_the_dialog() {
+    let (repo, data) = fixture("settings-hotkeys-keys");
+    let mut app = launch(&repo, &data);
+    open_settings(&mut app);
+    go_to(&mut app, "hotkeys");
+    pick_row(&mut app, "Refresh F5");
+    focus_recorder(&mut app);
+    press_plain(&mut app, "Escape");
+    app.wait_for("Escape is recorded", |n| says(n, "hotkey-recorder", "⎋"))
+        .unwrap();
+    let (nodes, _, _) = app.inspect().unwrap();
+    assert!(
+        !absent(&nodes, "settings-dialog"),
+        "Escape did not close the dialog"
+    );
+    press_plain(&mut app, "Enter");
+    app.wait_for("Enter is recorded", |n| says(n, "hotkey-recorder", "⏎"))
+        .unwrap();
+    let (nodes, _, _) = app.inspect().unwrap();
+    assert!(!absent(&nodes, "settings-dialog"), "Enter did not save and close");
+    // Outside the box the keys are the dialog's again: Escape closes it.
+    press_revealed(&mut app, "hotkeys-reset");
+    app.wait_idle().unwrap();
+    press_plain(&mut app, "Escape");
+    app.wait_for("the dialog closed", |n| absent(n, "settings-dialog"))
+        .unwrap();
+    assert!(app.quit().unwrap());
+}
+
+/// Where the original's markup puts the page, measured in headless Chromium under the mac skin (`.hotkeys-page`, `.two-pane`, `.push-grid`,
+/// `.kbd`, `.inline-row`, `.field-error`): the three-row grid scope that does not scroll, and the 27-row Browse scope that does. Widths
+/// that depend on the font (the key column, the buttons) are compared through what must hold between them.
+#[test]
+fn st_43_the_hotkeys_page_sits_where_chromium_puts_it() {
+    let (repo, data) = fixture("settings-hotkeys-layout");
+    let mut app = launch(&repo, &data);
+    open_settings(&mut app);
+    let search = node(&mut app, "settings-search");
+    let corner = (search.rect[0] as f32 - 8.0, search.rect[1] as f32 - 10.0);
+    go_to(&mut app, "hotkeys");
+    // 1. The grid scope: no scroll bar, so the page is 736 wide and the grid 410.
+    press_revealed(&mut app, "hotkey-scope-RevisionGrid");
+    app.wait_for("the grid scope", |n| has_row(n, "Cherry Pick ⇧⌘C"))
+        .unwrap();
+    app.wait_idle().unwrap();
+    assert_rect(
+        "scopes",
+        body_rect(&mut app, "hotkey-scopes", corner),
+        [236.0, 59.59, 300.0, 483.41],
+        1.0,
+    );
+    assert_rect(
+        "reset",
+        body_rect(&mut app, "hotkeys-reset", corner),
+        [236.0, 547.0, 300.0, 32.0],
+        0.8,
+    );
+    assert_rect(
+        "grid",
+        body_rect(&mut app, "hotkey-commands", corner),
+        [546.0, 59.59, 410.0, 102.47],
+        1.0,
+    );
+    for (index, y) in [83.94_f32, 109.81, 135.69].into_iter().enumerate() {
+        let row = body_rect(&mut app, &format!("hotkey-row-{index}"), corner);
+        assert_rect(&format!("row {index}"), row, [546.5, y, 409.0, 25.88], 0.8);
+    }
+    pick_row(&mut app, "Cherry Pick ⇧⌘C");
+    let recorder = body_rect(&mut app, "hotkey-recorder", corner);
+    assert_rect("recorder", recorder, [recorder[0], 189.06, 160.0, 24.0], 0.8);
+    let apply = body_rect(&mut app, "hotkey-apply", corner);
+    let clear = body_rect(&mut app, "hotkey-clear", corner);
+    assert_rect("apply", apply, [apply[0], 185.06, 0.0, 32.0], 0.8);
+    assert_rect("clear", clear, [clear[0], 185.06, 0.0, 32.0], 0.8);
+    assert!(
+        near(apply[0], recorder[0] + recorder[2] + 8.0, 0.8)
+            && near(clear[0], apply[0] + apply[2] + 8.0, 0.8),
+        "8 px between the box and the buttons: {recorder:?} {apply:?} {clear:?}"
+    );
+    assert!(
+        near(recorder[0], 546.0 + 42.7 + 8.0, 6.0),
+        "the box follows the word 'Hotkey' 8 px later: {recorder:?}"
+    );
+    let error = body_rect(&mut app, "hotkey-error", corner);
+    assert_rect("message", error, [546.0, 234.06, 410.0, 0.0], 0.8);
+    // 2. The Browse scope: 27 rows, so the page scrolls and gives 12 px of its width to the bar; the grid is 398 wide and 723.47 high.
+    press_revealed(&mut app, "hotkey-scope-Browse");
+    app.wait_for("Browse is shown", |n| has_row(n, "Fetch ⇧⌘F"))
+        .unwrap();
+    app.wait_idle().unwrap();
+    assert_rect(
+        "grid",
+        body_rect(&mut app, "hotkey-commands", corner),
+        [546.0, 59.59, 398.0, 723.47],
+        1.0,
+    );
+    let first = body_rect(&mut app, "hotkey-row-0", corner);
+    assert_rect("first row", first, [546.5, 83.94, 397.0, 25.88], 0.8);
+    let last = body_rect(&mut app, "hotkey-row-26", corner);
+    assert_rect("last row", last, [546.5, 756.69, 397.0, 25.88], 0.8);
+    let recorder = body_rect(&mut app, "hotkey-recorder", corner);
+    assert_rect("recorder", recorder, [recorder[0], 810.06, 160.0, 24.0], 0.8);
+    assert!(app.quit().unwrap());
+}

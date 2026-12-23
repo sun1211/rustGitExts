@@ -577,29 +577,59 @@ fn width_of(ui: &Ui, text: &str, size: f32) -> f32 {
 
 /// The width of a shortcut: 11 px per modifier key, the text's own width after them.
 fn shortcut_width(ui: &Ui, shortcut: &str) -> f32 {
-    shortcut_parts(shortcut)
-        .iter()
-        .map(|part| match part {
-            Part::Key(_) => KEY_ADVANCE,
-            Part::Text(text) => width_of(ui, text, KBD_SIZE),
-        })
-        .sum()
+    chord_width(ui, shortcut, KBD_SIZE)
 }
 
 /// Draws a shortcut from `x`: key icons and text, left to right.
 fn paint_shortcut(ui: &Ui, x: f32, cy: f32, shortcut: &str, ink: Color32) {
+    paint_chord(ui, x, cy, shortcut, KBD_SIZE, ink, TEXT_NUDGE_Y);
+}
+
+/// The width of a chord written in the mac glyph style ("⌥⇧⌘J") when its text is `size` high: a modifier key is an icon that takes
+/// 11 px at the popover's 11 px text (more or less in step with `size`), the rest is text.
+pub fn chord_width(ui: &Ui, chord: &str, size: f32) -> f32 {
+    let scale = size / KBD_SIZE;
+    shortcut_parts(chord)
+        .iter()
+        .map(|part| match part {
+            Part::Key(_) => KEY_ADVANCE * scale,
+            Part::Text(text) => width_of(ui, text, size),
+        })
+        .sum()
+}
+
+/// Draws a chord from `x`, centred on `cy`, with its modifier keys as icons (Inter has no glyph for ⌥) and the text `nudge_y` above
+/// the centre as the caller's text sits; returns its width ([`chord_width`]).
+pub fn paint_chord(ui: &Ui, x: f32, cy: f32, chord: &str, size: f32, ink: Color32, nudge_y: f32) -> f32 {
+    let scale = size / KBD_SIZE;
+    let start = x;
     let mut x = x;
-    for part in shortcut_parts(shortcut) {
+    for part in shortcut_parts(chord) {
         match part {
             Part::Key(icon) => {
-                // The box is 12 px, the advance 11: the icon's 1.5 px margin overlaps the gap.
-                let left = x - (KEY_BOX - KEY_ADVANCE) / 2.0;
-                paint_icon_at(ui, icon, Pos2::new(left, cy - key_lift(icon)), KEY_BOX, ink);
-                x += KEY_ADVANCE;
+                // The box is 12 px, the advance 11 (at 11 px text): the icon's margin overlaps the gap.
+                let (key_box, advance) = (KEY_BOX * scale, KEY_ADVANCE * scale);
+                let left = x - (key_box - advance) / 2.0;
+                paint_icon_at(
+                    ui,
+                    icon,
+                    Pos2::new(left, cy - key_lift(icon) * scale),
+                    key_box,
+                    ink,
+                );
+                x += advance;
             }
-            Part::Text(text) => x += put(ui, x, cy, &text, KBD_SIZE, ink),
+            Part::Text(text) => {
+                let font = FontId::new(size, weight_family(400));
+                let galley = ui.painter().layout_no_wrap(text.clone(), font, ink);
+                let width = designed_width(galley.size().x, size, ui.ctx().pixels_per_point());
+                ui.painter()
+                    .galley(Pos2::new(x, cy - galley.size().y / 2.0 + nudge_y), galley, ink);
+                x += width;
+            }
         }
     }
+    x - start
 }
 
 /// One row: leading slot, label (cut with an ellipsis), shortcut; hover is the selection fill with white ink.
@@ -862,6 +892,31 @@ mod tests {
     }
 
     /// Dump `010`: `⇧` ink spans x 329..337, `⌘` 340..348 and `D` starts at 351: each key advances 11 px (9 px of ink, 2 px gap).
+    /// Spec: Inter has no ⌥, so a chord's modifier keys are icons that take 11 px at the popover's 11 px text and grow with the text
+    /// (the Hotkeys page writes the same chords at 13 px); text after them is only text.
+    #[test]
+    fn a_chords_modifier_keys_are_icons_that_grow_with_the_text() {
+        let ctx = egui::Context::default();
+        crate::fonts::install(&ctx);
+        let mut widths = None;
+        let _ = ctx.run(Default::default(), |ctx| {
+            egui::CentralPanel::default().show(ctx, |ui| {
+                widths = Some((
+                    chord_width(ui, "⌥⇧⌘", 11.0),
+                    chord_width(ui, "⌥⇧⌘", 13.0),
+                    chord_width(ui, "", 13.0),
+                    chord_width(ui, "⌥⌘J", 11.0) - chord_width(ui, "⌥⌘", 11.0),
+                    width_of(ui, "J", 11.0),
+                ));
+            });
+        });
+        let (small, large, empty, letter_after, letter) = widths.unwrap();
+        assert!((small - 3.0 * KEY_ADVANCE).abs() < 0.001, "{small}");
+        assert!((large - 3.0 * KEY_ADVANCE * 13.0 / 11.0).abs() < 0.001, "{large}");
+        assert_eq!(empty, 0.0);
+        assert!((letter_after - letter).abs() < 0.001, "{letter_after} {letter}");
+    }
+
     #[test]
     fn each_modifier_key_advances_eleven_px() {
         assert_eq!(KEY_ADVANCE, 11.0);

@@ -3,8 +3,9 @@
 //! `resolve` becomes the selector [`HotkeyState::resolve`]). Only the user's overrides are stored (`hotkeys.json`, key
 //! `gitext.hotkeys`): defaults differ per platform and evolve, so they are never persisted.
 //!
-//! Decisions (recorded for review): a binding with an empty key is refused; entries of the stored array this version
-//! does not understand are kept when the file is rewritten (the model's `StoredHotkeys.unknown`).
+//! Decisions (recorded for review): a binding with an empty key is stored (it is how the page clears a command, as in
+//! `$SRC`); entries of the stored array this version does not understand are kept when the file is rewritten (the
+//! model's `StoredHotkeys.unknown`).
 
 use std::sync::Arc;
 
@@ -94,7 +95,6 @@ impl Feature for HotkeysFeature {
         installer.command::<SetBinding>()?;
         installer.command::<Reset>()?;
         installer.command::<SaveFailed>()?;
-        installer.strings(&[("hotkeys.emptyKey", "A key is needed for the shortcut")]);
         Ok(())
     }
 }
@@ -154,13 +154,8 @@ impl Command for SetBinding {
             .ok_or_else(|| CommandError::InvalidParams(format!("unknown scope: {}", p.scope)))?;
         let command = HotkeyCommand::parse(&p.command)
             .ok_or_else(|| CommandError::InvalidParams(format!("unknown command: {}", p.command)))?;
-        // 2. A chord needs a key.
-        if p.binding.key.is_empty() {
-            return Err(CommandError::Failed {
-                key: "hotkeys.emptyKey".into(),
-                detail: String::new(),
-            });
-        }
+        // 2. An empty key is how the Hotkeys page clears a command (`custom-pages.tsx` `apply({ key: "" })`): it is stored like any
+        //    other binding, and no key press ever resolves to it.
         let binding = HotkeyBinding {
             key: p.binding.key,
             mod_key: p.binding.mod_key,

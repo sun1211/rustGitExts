@@ -5,6 +5,7 @@ use egui::{Color32, CornerRadius, FontId, Pos2, Rect, Response, Sense, Stroke, U
 
 use super::a11y::{name, tag, tag_with};
 use super::native::{over, paint_icon_at, search_edge_colors, FOCUS_RING_WIDTH, TEXT_NUDGE_Y};
+use super::popover_menu::{chord_width, paint_chord};
 use crate::fonts::{designed_width, weight_family};
 use crate::theme::design::{Design, RADIUS_CONTROL};
 use crate::theme::Rgba;
@@ -153,6 +154,73 @@ pub fn text_box_hinted(
 pub fn text_box_readonly(ui: &mut Ui, rect: Rect, text: &str, test_id: Option<&str>) -> Response {
     let mut shown = text.to_owned();
     edit_box_in(ui, rect, &mut shown, EditMode::ReadOnly, test_id, "", None, false)
+}
+
+/// The box that records a key chord (`.hotkey-recorder`): a field that shows `text` centred and takes the keyboard when pressed, with every key
+/// left in this frame's input for the caller to read; the arrows, Tab and Escape stay with it instead of moving the focus. `flagged` is
+/// `.hotkey-conflict` (the danger text on the danger tint); `enabled` false is the field switched off.
+pub fn key_box(
+    ui: &mut Ui,
+    rect: Rect,
+    text: &str,
+    enabled: bool,
+    flagged: bool,
+    test_id: Option<&str>,
+) -> Response {
+    let d = Design::of(ui.visuals().dark_mode);
+    paint_field(ui, rect, &d, enabled);
+    // 1. A flagged box lies on the danger tint: the tint replaces the field's fill, inside the 1 px border.
+    if flagged {
+        let inner = rect.shrink(1.0);
+        let radius = CornerRadius::same(RADIUS_CONTROL.saturating_sub(1));
+        ui.painter().rect_filled(inner, radius, d.window);
+        ui.painter().rect_filled(inner, radius, d.danger_tint);
+    }
+    // 2. Only an enabled box takes a press and the keyboard.
+    let sense = if enabled { Sense::click() } else { Sense::hover() };
+    let response = ui.interact(rect, ui.id().with(("key-box", test_id)), sense);
+    if enabled && response.clicked() {
+        ui.memory_mut(|memory| memory.request_focus(response.id));
+    }
+    // 3. While it has the keyboard, the keys that would move the focus or close the dialog are its own.
+    if response.has_focus() {
+        ui.memory_mut(|memory| {
+            memory.set_focus_lock_filter(
+                response.id,
+                egui::EventFilter {
+                    tab: true,
+                    horizontal_arrows: true,
+                    vertical_arrows: true,
+                    escape: true,
+                },
+            );
+        });
+    }
+    // 4. The chord, centred (its modifier keys are icons: Inter has no ⌥); the danger colour when flagged, faded when the box is off.
+    let colour = if flagged {
+        d.danger
+    } else {
+        ink(&d, d.label, enabled)
+    };
+    let width = chord_width(ui, text, FIELD_FONT);
+    paint_chord(
+        ui,
+        rect.center().x - width / 2.0,
+        rect.center().y,
+        text,
+        FIELD_FONT,
+        colour,
+        TEXT_NUDGE_Y,
+    );
+    // 5. The keyboard's look: the accent border and ring (a flagged box keeps its own colour but still shows the ring).
+    if response.has_focus() {
+        paint_focus(ui, rect, &d);
+    }
+    tag_with(ui.ctx(), &response, rect, test_id, enabled);
+    if test_id.is_some() {
+        name(ui.ctx(), &response, text);
+    }
+    response
 }
 
 /// [`text_box_hinted`] that is drawn as a field whose text is refused when `invalid` (`.ui-textbox-invalid`: the danger border and a 3 px

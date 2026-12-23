@@ -236,7 +236,7 @@ fn entries_of_a_newer_version_survive_a_rewrite_but_never_resolve() {
 }
 
 #[test]
-fn a_request_with_an_unknown_scope_command_or_an_empty_key_is_refused_and_changes_nothing() {
+fn a_request_with_an_unknown_scope_or_command_or_without_a_binding_is_refused_and_changes_nothing() {
     let dir = tempfile::tempdir().unwrap();
     let store = file(&dir);
     let mut k = kernel(store.clone(), HotkeyPlatform::Other);
@@ -252,19 +252,44 @@ fn a_request_with_an_unknown_scope_command_or_an_empty_key_is_refused_and_change
     assert!(matches!(r, Err(CommandError::InvalidParams(_))), "{r:?}");
     let r = k.run(
         "hotkeys.setBinding",
-        json!({ "scope": "Browse", "command": "refresh", "binding": { "key": "" } }),
-    );
-    assert!(
-        matches!(r, Err(CommandError::Failed { ref key, .. }) if key == "hotkeys.emptyKey"),
-        "{r:?}"
-    );
-    let r = k.run(
-        "hotkeys.setBinding",
         json!({ "scope": "Browse", "command": "refresh" }),
     );
     assert!(matches!(r, Err(CommandError::InvalidParams(_))), "{r:?}");
     assert!(state(&k).overrides().is_empty());
     assert_eq!(store.get(STORAGE_KEY), None);
+}
+
+// Spec: settings-pages.test.ts "Clear removes the key; Reset brings it back" — the page's Clear sends a binding whose key is empty
+// (`custom-pages.tsx` `apply({ key: "" })`) and `HotkeyService.setBinding` stores it as it is.
+#[test]
+fn clearing_a_binding_stores_an_empty_key_and_reset_brings_the_default_back() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = file(&dir);
+    let mut k = kernel(store.clone(), HotkeyPlatform::Other);
+    k.run(
+        "hotkeys.setBinding",
+        json!({ "scope": "Browse", "command": "refresh", "binding": { "key": "" } }),
+    )
+    .unwrap();
+    // 1. The command is still in its scope's list, with no key on it.
+    let cleared: Vec<_> = state(&k)
+        .keymap()
+        .into_iter()
+        .filter(|d| d.scope == HotkeyScope::Browse && d.command == HotkeyCommand::Refresh)
+        .collect();
+    assert_eq!(cleared.len(), 1, "{cleared:?}");
+    assert_eq!(cleared[0].binding.key, "");
+    // 2. The old key no longer runs it.
+    assert_eq!(state(&k).resolve(&key("F5"), HotkeyScope::Browse), None);
+    // 3. It is kept in the file, so it is still cleared after a restart.
+    let again = kernel(store.clone(), HotkeyPlatform::Other);
+    assert_eq!(state(&again).resolve(&key("F5"), HotkeyScope::Browse), None);
+    // 4. Reset brings the default key back.
+    k.run("hotkeys.reset", Value::Null).unwrap();
+    assert_eq!(
+        state(&k).resolve(&key("F5"), HotkeyScope::Browse),
+        Some(HotkeyCommand::Refresh)
+    );
 }
 
 #[test]

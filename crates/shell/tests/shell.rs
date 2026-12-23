@@ -102,6 +102,43 @@ fn key_input_maps_command_to_ctrl_on_other_and_meta_on_mac() {
     assert_eq!(gx_shell::hotkeys::dom_key_name(egui::Key::F5), "F5");
 }
 
+// Spec: the keymap writes its punctuation keys as the characters (`,` `.` `[` `]` `-` `/` ...), as `KeyboardEvent.key` does; the macOS
+// defaults ⌘, (Settings), ⌘. (Checkout branch), ⌘[ and ⌘] (parent, child) must therefore resolve from the key press.
+#[test]
+fn punctuation_keys_have_the_name_the_keymap_writes_them_with() {
+    use gx_hotkeys_model::{default_hotkeys_mac, resolve_hotkey, HotkeyCommand, HotkeyScope};
+    for (key, name) in [
+        (egui::Key::Comma, ","),
+        (egui::Key::Period, "."),
+        (egui::Key::OpenBracket, "["),
+        (egui::Key::CloseBracket, "]"),
+        (egui::Key::Minus, "-"),
+        (egui::Key::Slash, "/"),
+        (egui::Key::Backtick, "`"),
+        (egui::Key::Space, " "),
+        (egui::Key::A, "A"),
+        (egui::Key::Num5, "5"),
+    ] {
+        assert_eq!(gx_shell::hotkeys::dom_key_name(key), name, "{key:?}");
+    }
+    // The press itself: ⌘, opens the settings in the macOS keymap.
+    let mac_cmd = egui::Modifiers {
+        command: true,
+        mac_cmd: true,
+        ..Default::default()
+    };
+    let input = gx_shell::hotkeys::key_input(egui::Key::Comma, mac_cmd, HotkeyPlatform::Mac);
+    assert_eq!(
+        resolve_hotkey(
+            &input,
+            HotkeyScope::Browse,
+            HotkeyPlatform::Mac,
+            default_hotkeys_mac()
+        ),
+        Some(HotkeyCommand::OpenSettings)
+    );
+}
+
 #[test]
 fn menu_item_is_disabled_with_the_reason_from_enabled() {
     use gx_contracts::AppCommand;

@@ -80,7 +80,10 @@ pub fn dom_key_name(key: egui::Key) -> String {
         End => "End".into(),
         PageUp => "PageUp".into(),
         PageDown => "PageDown".into(),
-        // Letters, digits and F-keys: egui's name is already the DOM name in the same case.
-        other => other.name().to_owned(),
+        // The minus key: egui's symbol is the typographic minus (U+2212), the DOM key and the keymap write the hyphen.
+        Minus => "-".into(),
+        // Punctuation: the character itself (`,` `.` `[` ...), where `name()` would say "Comma", "Period", "OpenBracket".
+        // Letters, digits and F-keys have no symbol, so this is their name, which is already the DOM name in the same case.
+        other => other.symbol_or_name().to_owned(),
     }
 }
