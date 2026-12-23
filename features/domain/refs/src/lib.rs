@@ -88,6 +88,8 @@ pub struct RefsState {
     error: Option<String>,
     details_seq: u64,
     details: Option<CommitDetails>,
+    /// How many details answers were taken in (a failed read and an answer to a superseded request are not counted).
+    details_answers: u64,
     merge_seq: u64,
     merge_check: Option<MergeCheck>,
 }
@@ -125,6 +127,11 @@ impl RefsState {
     /// The details of the last requested commit.
     pub fn details(&self) -> Option<&CommitDetails> {
         self.details.as_ref()
+    }
+    /// How many details answers were taken in. A reader that wants a read made after some moment notes this number then and waits until
+    /// it is higher (the answer itself carries none, and the same commit asked twice answers with equal content).
+    pub fn details_answers(&self) -> u64 {
+        self.details_answers
     }
     /// The answer of the last merged check.
     pub fn merge_check(&self) -> Option<&MergeCheck> {
@@ -397,6 +404,7 @@ impl Command for DetailsLoaded {
             return Ok(());
         }
         state.details = p.details;
+        state.details_answers += 1;
         Ok(())
     }
 }

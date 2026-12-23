@@ -237,6 +237,25 @@ fn commit_details_report_describe_branches_and_tags() {
     assert!(details.remote_branches.is_empty());
 }
 
+// A dialog that wants the commit's note as it is NOW (the Edit notes dialog reads it afresh on every open) cannot tell a fresh answer
+// from the one that was already there: the answer carries no number. The state counts the answers it has taken in.
+#[test]
+fn every_details_answer_taken_in_is_counted_so_a_fresh_read_can_be_told_from_an_old_one() {
+    let repo = repo_with_refs();
+    let head = repo.git(&["rev-parse", "HEAD"]).unwrap();
+    let mut k = kernel();
+    let id = open(&mut k, &repo);
+    assert_eq!(state(&k, id).details_answers(), 0, "nothing read yet");
+    on(&mut k, id, "refs.commitDetails", json!({ "objectId": head })).unwrap();
+    assert_eq!(state(&k, id).details_answers(), 1);
+    // The same commit asked again is a new answer, even when its content is the same.
+    on(&mut k, id, "refs.commitDetails", json!({ "objectId": head })).unwrap();
+    assert_eq!(state(&k, id).details_answers(), 2);
+    // A request that never reaches git (not an object id) is no answer.
+    let _ = on(&mut k, id, "refs.commitDetails", json!({ "objectId": "--all" }));
+    assert_eq!(state(&k, id).details_answers(), 2);
+}
+
 #[test]
 fn commit_details_of_an_unknown_commit_are_empty_and_a_non_id_never_reaches_git() {
     let repo = repo_with_refs();

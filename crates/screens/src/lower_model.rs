@@ -187,6 +187,60 @@ pub fn uncommitted_text(staged: bool, count: usize) -> (String, String) {
     )
 }
 
+/// How many names a "Contained in", "Remotes" or "Tags" row lists before "[Show all]" (`MAX_LISTED`).
+pub const MAX_LISTED: usize = 10;
+
+/// How many of `total` names the row lists: all of them once "show all" is on, else at most [`MAX_LISTED`] (`renderMacPillRow`).
+pub fn listed(total: usize, show_all: bool) -> usize {
+    if show_all {
+        total
+    } else {
+        total.min(MAX_LISTED)
+    }
+}
+
+/// Whether the row has the "[Show all]" link: something was cut and "show all" is not on yet (`renderShowAll`).
+pub fn show_all_link(total: usize, show_all: bool) -> bool {
+    !show_all && total > MAX_LISTED
+}
+
+/// The commit's `git notes` text, when it has some (`renderNotes`): nothing before the details loaded, nothing for an empty note.
+pub fn notes_of(loaded: Option<&GitRevision>) -> Option<&str> {
+    loaded
+        .and_then(|revision| revision.notes.as_deref())
+        .filter(|notes| !notes.is_empty())
+}
+
+/// Where a wrapping row puts its items.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Flow {
+    /// Per item: the line (0 first) and the x from the row's left edge.
+    pub items: Vec<(usize, f32)>,
+    /// How many lines the row has.
+    pub lines: usize,
+}
+
+/// A flex row with `flex-wrap: wrap` and `gap`: the items of `widths` go left to right; one that would pass `room` starts the next
+/// line at the left edge (unless it is first on its line: then it stays, however wide it is).
+pub fn flow(widths: &[f32], room: f32, gap: f32) -> Flow {
+    let mut items = Vec::with_capacity(widths.len());
+    let mut line = 0;
+    let mut x = 0.0_f32;
+    for width in widths {
+        // 1. Not the first item of its line and it would pass the right edge: wrap.
+        if x > 0.0 && x + width > room {
+            line += 1;
+            x = 0.0;
+        }
+        items.push((line, x));
+        x += width + gap;
+    }
+    Flow {
+        items,
+        lines: if widths.is_empty() { 0 } else { line + 1 },
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -384,5 +438,52 @@ mod tests {
         assert_eq!(ids, ["tab-commit", "tab-diff", "tab-tree"]);
         let titles: Vec<&str> = LowerTab::ALL.iter().map(|t| t.title()).collect();
         assert_eq!(titles, ["Commit", "Diff", "File tree"]);
+    }
+
+    /// Spec (`MAX_LISTED = 10`, `renderMacPillRow`, `renderShowAll`): a row lists at most ten names until "show all" is on, and the
+    /// "[Show all]" link is there only when something was cut.
+    #[test]
+    fn a_pill_row_lists_ten_names_and_offers_the_rest() {
+        assert_eq!(listed(0, false), 0);
+        assert_eq!(listed(9, false), 9);
+        assert_eq!(listed(10, false), 10);
+        assert_eq!(listed(11, false), 10);
+        assert_eq!(listed(11, true), 11);
+        assert!(!show_all_link(10, false));
+        assert!(show_all_link(11, false));
+        assert!(!show_all_link(11, true));
+    }
+
+    /// Spec (`renderNotes`): nothing for a commit with no note, or before the details loaded.
+    #[test]
+    fn the_notes_block_shows_only_a_note_that_has_text() {
+        let mut revision = revision('a', &[], "Ann", "Ann", 0, 0);
+        assert_eq!(notes_of(None), None);
+        assert_eq!(notes_of(Some(&revision)), None);
+        revision.notes = Some(String::new());
+        assert_eq!(notes_of(Some(&revision)), None);
+        revision.notes = Some("Reviewed".to_owned());
+        assert_eq!(notes_of(Some(&revision)), Some("Reviewed"));
+    }
+
+    /// Spec (`.cim-pill-row { display: flex; flex-wrap: wrap; gap: 6px }`): items go left to right with the gap between; the one that
+    /// does not fit starts the next line at the left edge, and the caption stays on the first line.
+    #[test]
+    fn pills_flow_left_to_right_and_wrap_at_the_right_edge() {
+        // A caption 80 wide and three pills of 50 in 200 px: the second pill ends at 192 and fits, the third would end at 248 and wraps.
+        let placed = flow(&[80.0, 50.0, 50.0, 50.0], 200.0, 6.0);
+        assert_eq!(placed.items, [(0, 0.0), (0, 86.0), (0, 142.0), (1, 0.0)]);
+        assert_eq!(placed.lines, 2);
+        // Everything fits in one line.
+        let one = flow(&[40.0, 30.0, 30.0], 300.0, 6.0);
+        assert_eq!(one.items, [(0, 0.0), (0, 46.0), (0, 82.0)]);
+        assert_eq!(one.lines, 1);
+        // An item wider than the room stands alone on its line (it is never dropped), and the next one wraps after it.
+        let wide = flow(&[40.0, 500.0, 30.0], 300.0, 6.0);
+        assert_eq!(wide.items, [(0, 0.0), (1, 0.0), (2, 0.0)]);
+        assert_eq!(wide.lines, 3);
+        // A row with only its caption.
+        assert_eq!(flow(&[40.0], 300.0, 6.0).lines, 1);
+        assert_eq!(flow(&[], 300.0, 6.0).lines, 0);
     }
 }

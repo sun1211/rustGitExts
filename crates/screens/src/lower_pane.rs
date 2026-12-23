@@ -1,7 +1,7 @@
 //! The lower pane under the revision grid: the tab strip and the selected tab's content (spec: `browse-window.tsx` bottom
 //! split and `TabControl`, `commit-info.tsx`; numbers from `004-lower-tab-commit.layout.json` and `mac.css`).
 
-use egui::{Color32, FontId, Pos2, Rect, Sense, Stroke, StrokeKind, Ui, Vec2};
+use egui::{Color32, FontId, Pos2, Rect, ScrollArea, Sense, Stroke, StrokeKind, Ui, UiBuilder, Vec2};
 use gx_feature_refs::{CommitDetails, RefsState};
 use gx_kernel::{ReadView, SessionId};
 use gx_ui_kit::fonts::{designed_width, weight_family};
@@ -12,7 +12,8 @@ use gx_ui_kit::widgets::segmented_tabs::{segmented_tabs, SegTab};
 
 use crate::grid_model::{Pill, PillKind};
 use crate::lower_model::{
-    full_message, header, local_offset_seconds, message_parts, uncommitted_text, Header, LowerTab,
+    flow, format_full_date, full_message, header, listed, local_offset_seconds, message_parts, notes_of,
+    show_all_link, uncommitted_text, Header, LowerTab,
 };
 use crate::revision_grid::{pill_colors, Primary};
 use crate::Intent;
@@ -49,6 +50,14 @@ pub struct LowerState {
     pub tree: crate::file_tree_tab::TreeState,
     /// The commit whose details (describe and containing refs) were last requested.
     details_for: Option<String>,
+    /// Where the Commit tab's context menu is open (its corner), if it is.
+    menu: Option<Pos2>,
+    /// The menu's two switches (`showAllBranches`, `showAllTags`): the "Contained in" rows list every name, not the first ten. They
+    /// belong to the selected commit (`RevisionInfo` remounts per commit), so choosing another commit resets them.
+    show_all_branches: bool,
+    show_all_tags: bool,
+    /// The Edit notes dialog, while it is open.
+    pub notes: Option<crate::notes_dialog::NotesState>,
 }
 
 /// The tab content's rectangle under the pane's top edge.
@@ -86,6 +95,8 @@ pub fn lower_pane(
     let (clicked, _) = segmented_tabs(ui, Pos2::new(pane.min.x, pane.min.y + 1.0), &tabs, selected);
     if let Some(index) = clicked {
         state.tab = LowerTab::ALL[index];
+        // The Commit tab's menu belongs to the Commit tab.
+        state.menu = None;
         // The selected tab is remembered (`layout.selectedTab`).
         out.push(crate::browse_layout::remember(
             crate::browse_layout::TAB_KEY,
@@ -94,6 +105,9 @@ pub fn lower_pane(
     }
     // 3. The tab's content.
     let body = body_rect(pane);
+    if state.tab != LowerTab::Commit {
+        state.menu = None;
+    }
     match state.tab {
         LowerTab::Commit => commit_info(ui, view, session, body, primary, state, out),
         LowerTab::Diff => crate::diff_tab::diff_tab(ui, view, session, body, primary, &mut state.diff, out),
@@ -103,6 +117,13 @@ pub fn lower_pane(
     }
     // 4. The Blame dialog opened from the File tree's header lies over the window, whatever the pane shows now.
     crate::blame_dialog::show(ui.ctx(), view, session, &mut state.tree.blame, out);
+    // 5. The Edit notes dialog opened from the Commit tab's menu: once the note is saved the tab reads the details again, so the note
+    //    shows under the message.
+    if crate::notes_dialog::show(ui.ctx(), view, session, &mut state.notes, out)
+        == crate::notes_dialog::After::Saved
+    {
+        state.details_for = None;
+    }
 }
 
 /// Draws `text` with its left edge at `x`, centred on `cy`; returns the width the design gives it.
@@ -135,7 +156,10 @@ fn node(ui: &Ui, rect: Rect, id: &'static str, label: &str) {
     name(ui.ctx(), &response, label);
 }
 
-/// The Commit tab (`CommitInfo`): empty hint, the uncommitted rows' text, or a commit's header, message and refs.
+/// The Commit tab (`CommitInfo`): empty hint, the uncommitted rows' text, or a commit's header, message and refs, in a vertical scroll
+/// (`.commit-info { overflow: auto }`): a note and the "Show all" rows make it longer than the pane. Another commit starts at the top
+/// without being told to: its message, note and refs come with its details, so the content is short until they arrive and the area
+/// takes its offset back to 0 (`nt_13` watches this; an explicit reset could not be told from it in any run).
 fn commit_info(
     ui: &mut Ui,
     view: &ReadView<'_>,
@@ -145,10 +169,55 @@ fn commit_info(
     state: &mut LowerState,
     out: &mut Vec<Intent>,
 ) {
+    let mut inner = ui.new_child(UiBuilder::new().id_salt("commit-info-inner").max_rect(body));
+    ScrollArea::vertical()
+        .id_salt("commit-info-scroll")
+        .auto_shrink([false, false])
+        .show(&mut inner, |ui| {
+            // What scrolls out of the pane must not show: the area lets its content bleed 3 px past its edge (`clip_rect_margin`).
+            ui.set_clip_rect(ui.clip_rect().intersect(body));
+            // The content is drawn as if the tab began where the scrolled content does.
+            let top = ui.cursor().min.y;
+            let content = Rect::from_min_size(Pos2::new(body.min.x, top), body.size());
+            let bottom = commit_info_content(ui, view, session, content, body, primary, state, out);
+            // The CSS padding under the last block belongs to the scrolled height.
+            ui.allocate_space(Vec2::new(body.width(), (bottom + INFO_PAD_Y - top).max(0.0)));
+        });
+}
+
+/// The tab's blocks with the content's top-left corner at `body.min` (which scrolls); `visible` is the part of the pane showing it.
+/// Returns where the last block ends.
+#[allow(clippy::too_many_arguments)]
+fn commit_info_content(
+    ui: &mut Ui,
+    view: &ReadView<'_>,
+    session: SessionId,
+    body: Rect,
+    visible: Rect,
+    primary: Option<&Primary>,
+    state: &mut LowerState,
+    out: &mut Vec<Intent>,
+) -> f32 {
     let d = Design::of(ui.visuals().dark_mode);
     let x = body.min.x + INFO_PAD_X;
+    // 1. The tab's own node comes first so that what is drawn over it (links) takes the presses; a right click on it opens the menu
+    //    (`onContextMenu` of `RevisionInfo`; the uncommitted rows have none).
+    let surface = ui.interact(visible, ui.id().with("commit-info"), Sense::click());
+    tag(ui.ctx(), &surface, Some("commit-info"));
+    name(ui.ctx(), &surface, "");
+    let is_commit = matches!(primary, Some(Primary::Commit { .. }));
+    if !is_commit {
+        state.menu = None;
+    }
+    if let (true, true, Some(at)) = (
+        is_commit,
+        surface.secondary_clicked(),
+        surface.interact_pointer_pos(),
+    ) {
+        state.menu = Some(at);
+    }
     match primary {
-        // 1. Nothing selected.
+        // 2. Nothing selected.
         None => {
             put_text(
                 ui,
@@ -158,15 +227,26 @@ fn commit_info(
                 FontId::new(13.0, weight_family(400)),
                 d.label_2,
             );
+            body.min.y + INFO_PAD_Y + 20.0
         }
-        // 2. The artificial rows.
-        Some(Primary::Worktree(count)) => uncommitted(ui, &d, body, uncommitted_text(false, *count)),
-        Some(Primary::Index(count)) => uncommitted(ui, &d, body, uncommitted_text(true, *count)),
-        // 3. A commit: ask for its details once, then draw what is known.
+        // 3. The artificial rows.
+        Some(Primary::Worktree(count)) => {
+            uncommitted(ui, &d, body, uncommitted_text(false, *count));
+            body.min.y + INFO_PAD_Y + 48.0
+        }
+        Some(Primary::Index(count)) => {
+            uncommitted(ui, &d, body, uncommitted_text(true, *count));
+            body.min.y + INFO_PAD_Y + 48.0
+        }
+        // 4. A commit: ask for its details once, then draw what is known.
         Some(Primary::Commit { revision, children }) => {
             let id = revision.object_id.as_str();
             if state.details_for.as_deref() != Some(id) {
                 state.details_for = Some(id.to_owned());
+                // Another commit: its own menu state, none of the last one's.
+                state.menu = None;
+                state.show_all_branches = false;
+                state.show_all_tags = false;
                 out.push(Intent::Run {
                     id: "refs.commitDetails".into(),
                     params: serde_json::json!({ "objectId": id }),
@@ -190,10 +270,81 @@ fn commit_info(
                 details,
                 revision.author.clone().unwrap_or_default(),
             );
-            commit_refs(ui, &d, body, bottom + INFO_GAP, details);
+            // The note sits under the message card (nothing for a commit without one), then the refs.
+            let mut next = bottom + INFO_GAP;
+            if let Some(notes) = notes_of(loaded) {
+                next = notes_block(ui, &d, body, next, notes) + INFO_GAP;
+            }
+            let refs = commit_refs(
+                ui,
+                &d,
+                body,
+                next,
+                details,
+                (state.show_all_branches, state.show_all_tags),
+            );
+            state.show_all_branches |= refs.more_branches;
+            state.show_all_tags |= refs.more_tags;
+            // 5. The menu, over everything.
+            if let Some(at) = state.menu {
+                match crate::commit_info_menu::show(
+                    ui.ctx(),
+                    at,
+                    state.show_all_branches,
+                    state.show_all_tags,
+                ) {
+                    crate::commit_info_menu::Outcome::Open => {}
+                    crate::commit_info_menu::Outcome::Closed => state.menu = None,
+                    crate::commit_info_menu::Outcome::Picked(pick) => {
+                        state.menu = None;
+                        let date = format_full_date(revision.author_unix_time, offset);
+                        let copied = crate::commit_info_menu::copy_info_text(
+                            revision.author.as_deref(),
+                            revision.author_email.as_deref(),
+                            &date,
+                            id,
+                            &message,
+                        );
+                        picked(ui.ctx(), view, session, state, pick, id, copied, out);
+                    }
+                }
+            }
+            refs.bottom
         }
     }
-    node(ui, body, "commit-info", "");
+}
+
+/// What a row of the menu does for the commit `id`.
+#[allow(clippy::too_many_arguments)]
+fn picked(
+    ctx: &egui::Context,
+    view: &ReadView<'_>,
+    session: SessionId,
+    state: &mut LowerState,
+    pick: crate::commit_info_menu::Pick,
+    id: &str,
+    info: String,
+    out: &mut Vec<Intent>,
+) {
+    use crate::commit_info_menu::Pick;
+    match pick {
+        Pick::CopyInfo => ctx.copy_text(info),
+        Pick::CopyLink => ctx.copy_text(id.to_owned()),
+        Pick::ToggleBranches => state.show_all_branches = !state.show_all_branches,
+        Pick::ToggleTags => state.show_all_tags = !state.show_all_tags,
+        // The dialog reads the note afresh: it waits for the first details answer after it opened.
+        Pick::AddNotes => {
+            let answers = view
+                .session::<RefsState>(session)
+                .map_or(0, |refs| refs.details_answers());
+            state.notes = Some(crate::notes_dialog::NotesState::new(id.to_owned(), answers));
+            out.push(Intent::Run {
+                id: "refs.commitDetails".into(),
+                params: serde_json::json!({ "objectId": id }),
+                repo: Some(session.0),
+            });
+        }
+    }
 }
 
 /// The working-tree and index rows' text.
@@ -382,56 +533,205 @@ fn header_branches(ui: &Ui, d: &Design, body: Rect, top: f32, details: Option<&C
     }
 }
 
-/// "Contained in" / "Remotes" / "Tags" pill rows, then "Derives from" with the describe chip (`renderMacContained`).
-fn commit_refs(ui: &Ui, d: &Design, body: Rect, top: f32, details: Option<&CommitDetails>) {
+/// One line of the notes block: 13 px text on the page's 1.35 line height.
+const NOTES_LINE: f32 = 13.0 * 1.35;
+
+/// The commit's note (`renderNotes`): "Notes:" in bold, then the text as it is in a monospace block, one line per line of the note.
+/// `top` is where the block starts; returns where it ends.
+fn notes_block(ui: &Ui, d: &Design, body: Rect, top: f32, notes: &str) -> f32 {
+    let left = body.min.x + INFO_PAD_X;
+    put_text(
+        ui,
+        left,
+        top + NOTES_LINE / 2.0,
+        "Notes:",
+        FontId::new(13.0, weight_family(700)),
+        d.label,
+    );
+    let mut y = top + NOTES_LINE;
+    for line in notes.lines() {
+        put_text(
+            ui,
+            left,
+            y + NOTES_LINE / 2.0,
+            line,
+            FontId::monospace(13.0),
+            d.label,
+        );
+        y += NOTES_LINE;
+    }
+    node(
+        ui,
+        Rect::from_min_max(Pos2::new(left, top), Pos2::new(body.max.x - INFO_PAD_X, y)),
+        "commit-info-notes",
+        notes,
+    );
+    y
+}
+
+/// The width `text` takes in `font`.
+fn text_width(ui: &Ui, text: &str, font: &FontId) -> f32 {
+    let galley = ui
+        .painter()
+        .layout_no_wrap(text.to_owned(), font.clone(), Color32::PLACEHOLDER);
+    designed_width(galley.size().x, font.size, ui.ctx().pixels_per_point())
+}
+
+/// What the refs rows ended with.
+struct Refs {
+    /// "[Show all]" of the branch rows (local or remote) was pressed.
+    more_branches: bool,
+    /// "[Show all]" of the tags row was pressed.
+    more_tags: bool,
+    /// Where the last row ends (the `top` it was given when it drew nothing).
+    bottom: f32,
+}
+
+/// The height of a pill row's line, and the gap between the items of a row and between its lines (`.cim-pill-row { gap: 6px }`).
+const PILL_LINE: f32 = 20.0;
+const PILL_GAP: f32 = 6.0;
+
+/// "Contained in" / "Remotes" / "Tags" pill rows, then "Derives from" with the describe chip (`renderMacContained`). A row lists ten
+/// names unless its switch is on (`show_all`: branches, tags), with "[Show all]" after them when more were cut, and wraps to the next
+/// line when the names pass the right edge.
+fn commit_refs(
+    ui: &Ui,
+    d: &Design,
+    body: Rect,
+    top: f32,
+    details: Option<&CommitDetails>,
+    show_all: (bool, bool),
+) -> Refs {
+    let mut refs = Refs {
+        more_branches: false,
+        more_tags: false,
+        bottom: top,
+    };
     let Some(details) = details else {
-        return;
+        return refs;
     };
     let dark = ui.visuals().dark_mode;
     let left = body.min.x + INFO_PAD_X;
+    let room = body.width() - 2.0 * INFO_PAD_X;
     let caption = FontId::new(13.0, weight_family(400));
     let mut y = top;
-    let rows: [(&str, &[String], PillKind); 3] = [
-        ("Contained in", &details.local_branches, PillKind::Branch),
-        ("Remotes", &details.remote_branches, PillKind::Remote),
-        ("Tags", &details.tags, PillKind::Tag),
+    // Per row: caption, names, the kind of pill, the row's test id and whether its switch is on. The remote branches go with the
+    // branches' switch (`expandBranches` for both).
+    let rows: [(&str, &[String], PillKind, &str, bool); 3] = [
+        (
+            "Contained in",
+            &details.local_branches,
+            PillKind::Branch,
+            "commit-info-branches",
+            show_all.0,
+        ),
+        (
+            "Remotes",
+            &details.remote_branches,
+            PillKind::Remote,
+            "commit-info-remote-branches",
+            show_all.0,
+        ),
+        (
+            "Tags",
+            &details.tags,
+            PillKind::Tag,
+            "commit-info-tags",
+            show_all.1,
+        ),
     ];
-    // 1. One row of pills per kind that has any (the first three of each).
-    for (label, names, kind) in rows {
+    // 1. One row of pills per kind that has any.
+    for (label, names, kind, test_id, all) in rows {
         if names.is_empty() {
             continue;
         }
-        let mut x = left + put_text(ui, left, y + 10.0, label, caption.clone(), d.label_2) + 6.0;
-        for text in names.iter().take(3) {
-            let icon = if kind == PillKind::Tag {
-                PillIcon::Tag
-            } else {
-                PillIcon::None
-            };
+        let shown = &names[..listed(names.len(), all)];
+        let link = show_all_link(names.len(), all);
+        let icon = if kind == PillKind::Tag {
+            PillIcon::Tag
+        } else {
+            PillIcon::None
+        };
+        // 2. The items in order: the caption, the pills, the link; where each goes follows from their widths.
+        let link_text = "[Show all]";
+        let mut widths = vec![text_width(ui, label, &caption)];
+        widths.extend(
+            shown
+                .iter()
+                .map(|text| gx_ui_kit::widgets::grid_cells::pill_extent(ui, text, icon)),
+        );
+        if link {
+            widths.push(text_width(ui, link_text, &caption));
+        }
+        let placed = flow(&widths, room, PILL_GAP);
+        let at = |i: usize| {
+            let (line, x) = placed.items[i];
+            (left + x, y + line as f32 * (PILL_LINE + PILL_GAP))
+        };
+        let (cx, cy) = at(0);
+        put_text(ui, cx, cy + 10.0, label, caption.clone(), d.label_2);
+        for (i, text) in shown.iter().enumerate() {
+            let (px, py) = at(i + 1);
             let pill = Pill {
                 kind,
                 text: text.clone(),
                 current: false,
                 family: None,
             };
-            x += paint_pill(ui, Pos2::new(x, y + 1.0), text, icon, pill_colors(d, dark, &pill)) + 6.0;
+            paint_pill(
+                ui,
+                Pos2::new(px, py + 1.0),
+                text,
+                icon,
+                pill_colors(d, dark, &pill),
+            );
         }
-        y += 20.0 + 6.0;
+        if link {
+            let (lx, ly) = at(widths.len() - 1);
+            let width = *widths.last().unwrap_or(&0.0);
+            put_text(ui, lx, ly + 10.0, link_text, caption.clone(), d.accent);
+            let rect = Rect::from_min_size(Pos2::new(lx, ly), Vec2::new(width, PILL_LINE));
+            // Each row's link is its own node; the remote row's has the local row's effect (both are the branches' switch).
+            let id = match kind {
+                PillKind::Tag => "commit-info-tags-show-all",
+                PillKind::Remote => "commit-info-remote-branches-show-all",
+                _ => "commit-info-branches-show-all",
+            };
+            let response = ui.interact(rect, ui.id().with(id), Sense::click());
+            tag(ui.ctx(), &response, Some(id));
+            name(ui.ctx(), &response, link_text);
+            if response.clicked() {
+                if kind == PillKind::Tag {
+                    refs.more_tags = true;
+                } else {
+                    refs.more_branches = true;
+                }
+            }
+        }
+        // 3. A node for the whole row, named by the names it lists.
+        let height = placed.lines as f32 * PILL_LINE + (placed.lines as f32 - 1.0) * PILL_GAP;
+        node(
+            ui,
+            Rect::from_min_size(Pos2::new(left, y), Vec2::new(room, height)),
+            test_id,
+            &shown.join(", "),
+        );
+        y += height + PILL_GAP;
+        refs.bottom = y - PILL_GAP;
     }
-    // 2. "Derives from" and the describe chip.
+    // 4. "Derives from" and the describe chip.
     if let Some(describe) = &details.describe {
         let x = left + put_text(ui, left, y + 10.0, "Derives from", caption, d.label_2) + 6.0;
         chip(ui, d, Pos2::new(x, y + 1.5), describe);
         node(
             ui,
-            Rect::from_min_size(
-                Pos2::new(left, y),
-                Vec2::new(body.width() - 2.0 * INFO_PAD_X, 20.0),
-            ),
+            Rect::from_min_size(Pos2::new(left, y), Vec2::new(room, PILL_LINE)),
             "commit-info-refs",
             describe,
         );
+        refs.bottom = y + PILL_LINE;
     }
+    refs
 }
 
 #[cfg(test)]
