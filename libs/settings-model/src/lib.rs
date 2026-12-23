@@ -11,7 +11,7 @@ pub use original_import::{
     import_original_settings, parse_original_settings, ImportError, ImportReport, MAX_ORIGINAL_SETTINGS_BYTES,
 };
 pub use registry::{
-    build_setting_patch, dock_badge_mode_of, get_all_setting_defs, interface_style_of,
+    build_setting_patch, colors_theme_settings, dock_badge_mode_of, get_all_setting_defs, interface_style_of,
     non_relative_dimming_of, notification_mode_of, read_setting, settings_pages, terminal_app_of,
     DockBadgeMode, InterfaceStyle, NonRelativeDimming, NotificationMode, SettingChoice, SettingDef,
     SettingKind, SettingTool, SettingValue, SettingsGroupDef, SettingsPageDef, SettingsPageKind,

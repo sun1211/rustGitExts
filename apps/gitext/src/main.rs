@@ -23,6 +23,8 @@ struct GitExtApp {
     normal: Option<gx_desktop_model::window_chrome::SavedWindowState>,
     /// The native layout (the default); `GITEXT_INTERFACE_STYLE=classic` keeps the menu strip and flat toolbar.
     native: bool,
+    /// Whether the design's dark tokens are installed now (the window starts light; the theme setting changes it).
+    dark: bool,
     /// The control channel exists only in e2e builds.
     #[cfg(feature = "e2e")]
     control: Option<(gx_control::ControlServer, gitext::e2e::Pump)>,
@@ -84,6 +86,25 @@ impl eframe::App for GitExtApp {
     }
 
     fn update(&mut self, ctx: &eframe::egui::Context, _frame: &mut eframe::Frame) {
+        // 0. The theme setting decides light or dark (`useAppliedTheme`); "system" follows the OS. The e2e build reads "system" as light, so
+        //    a run's pictures do not depend on the hour of the day the Mac switches its own appearance.
+        let theme = self
+            .shell
+            .kernel
+            .view()
+            .slice::<gx_feature_settings::SettingsState>()
+            .map(|state| state.settings().appearance.theme);
+        if let Some(theme) = theme {
+            #[cfg(feature = "e2e")]
+            let os_dark = false;
+            #[cfg(not(feature = "e2e"))]
+            let os_dark = ctx.system_theme() == Some(eframe::egui::Theme::Dark);
+            let dark = theme.is_dark(os_dark);
+            if dark != self.dark {
+                gx_ui_kit::theme::design::apply(ctx, dark);
+                self.dark = dark;
+            }
+        }
         // 1. The shell polls the kernel and draws banners.
         self.shell.update(ctx);
         // 2. An alert takes Escape and Enter before any screen below it can; a new refusal of the workspace opens one, unless the folder
@@ -298,6 +319,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         credential: Default::default(),
                         exit_after_first_frame: smoke_exit,
                         native: env("GITEXT_INTERFACE_STYLE").as_deref() != Some("classic"),
+                        // The window starts with the light tokens installed above; the first frame switches when the setting says dark.
+                        dark: false,
                         #[cfg(feature = "e2e")]
                         control,
                     }))

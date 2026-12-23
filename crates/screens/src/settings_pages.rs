@@ -10,7 +10,9 @@
 use std::collections::BTreeMap;
 
 use egui::{Align2, FontId, Pos2, Rect, Sense, Ui, Vec2};
-use gx_settings_model::{SettingDef, SettingKind, SettingTool, SettingValue, SettingsPageDef};
+use gx_settings_model::{
+    colors_theme_settings, SettingDef, SettingKind, SettingTool, SettingValue, SettingsPageDef,
+};
 use gx_ui_kit::fonts::weight_family;
 use gx_ui_kit::theme::design::Design;
 use gx_ui_kit::widgets::a11y::{name, tag};
@@ -387,6 +389,100 @@ pub fn draw_page(
             draw_form(ui, top, place, style, def, values, state, enabled, d);
         }
     }
+    // 3. The Colors page has a "Theme" group of its own under the registry's group.
+    if page.id == COLORS_PAGE {
+        draw_theme_group(ui, origin, places.height, values, state, d);
+    }
+}
+
+/// The id of the page that has the extra "Theme" group.
+pub const COLORS_PAGE: &str = "colors";
+/// The "Theme" group of the Colors page is a plain group box (`GroupBox` without the settings caption): a rule on top, a bold legend, then
+/// its rows. Measured in headless Chromium on the original's markup: the box starts 23 px under the registry group (its 4 px margin, the
+/// page's 9 px gap and the box's own 10 px margin), the legend 9 px into it (the rule and 8 px of padding), the select row 32.55 and the
+/// check box 59.55; the row's label column is 235.52 wide because its grid has no fixed first column.
+const THEME_GAP: f32 = 23.0;
+const THEME_LEGEND_TOP: f32 = 9.0;
+const THEME_LEGEND_FONT: f32 = 13.0;
+const THEME_ROW_TOP: f32 = 32.55;
+const THEME_CHECK_TOP: f32 = 59.55;
+const THEME_LABEL_COLUMN: f32 = 235.52;
+/// The height of the group box (rule, padding, legend, the two rows and the check box's margin).
+pub const THEME_GROUP_HEIGHT: f32 = 80.09;
+
+/// The Theme group: the theme select and the "Colorblind" check box, under a rule and a legend.
+fn draw_theme_group(
+    ui: &mut Ui,
+    origin: Pos2,
+    content_height: f32,
+    values: &mut dyn Values,
+    state: &mut PagesUi,
+    d: &Design,
+) {
+    let top = origin.y + content_height + THEME_GAP;
+    // 1. The rule across the page, and the legend under it.
+    ui.painter().hline(
+        origin.x..=origin.x + BODY_WIDTH,
+        top + 0.5,
+        egui::Stroke::new(1.0_f32, d.separator),
+    );
+    let legend = Rect::from_min_size(
+        Pos2::new(origin.x, top + THEME_LEGEND_TOP),
+        Vec2::new(BODY_WIDTH, CHECK_ROW),
+    );
+    ui.painter().text(
+        Pos2::new(legend.min.x, legend.center().y + TEXT_NUDGE_Y),
+        Align2::LEFT_CENTER,
+        "Theme",
+        FontId::new(THEME_LEGEND_FONT, weight_family(600)),
+        d.label,
+    );
+    let node = ui.interact(legend, ui.id().with("settings-group-theme"), Sense::hover());
+    tag(ui.ctx(), &node, Some("settings-group:Theme"));
+    name(ui.ctx(), &node, "Theme");
+    // 2. The theme select (a 24 px row, no padding) and the check box.
+    let [theme, colorblind] = colors_theme_settings() else {
+        return;
+    };
+    let style = PageStyle {
+        label_column: THEME_LABEL_COLUMN,
+        grid: false,
+    };
+    let select_row = RowAt {
+        group: 0,
+        row: 0,
+        x: 0.0,
+        width: BODY_WIDTH,
+        y: 0.0,
+        height: FIELD_HEIGHT,
+        lines: vec![theme.label.clone()],
+        check: false,
+    };
+    draw_form(
+        ui,
+        Pos2::new(origin.x, top + THEME_ROW_TOP),
+        &select_row,
+        style,
+        theme,
+        values,
+        state,
+        true,
+        d,
+    );
+    let check_row = RowAt {
+        height: CHECK_ROW,
+        lines: vec![colorblind.label.clone()],
+        check: true,
+        ..select_row
+    };
+    draw_check(
+        ui,
+        Pos2::new(origin.x, top + THEME_CHECK_TOP),
+        &check_row,
+        colorblind,
+        values,
+        true,
+    );
 }
 
 /// Where `page`'s groups and rows go, with its labels broken where the browser breaks them (the widths are the ones egui lays out).
@@ -649,10 +745,16 @@ pub fn show_select_list(
         return;
     };
     // 1. The setting must be on the page being shown; a list left over from another page is dropped.
+    let extra: &[SettingDef] = if page.id == COLORS_PAGE {
+        colors_theme_settings()
+    } else {
+        &[]
+    };
     let def = page
         .groups
         .iter()
         .flat_map(|g| g.settings.iter())
+        .chain(extra)
         .find(|s| s.key == open.key);
     let Some(def) = def else {
         state.open_select = None;
@@ -815,6 +917,34 @@ mod tests {
         assert!((layout.rows[0].height - 17.55).abs() < 0.01);
         assert!((layout.rows[1].y - 48.39).abs() < 0.05, "{}", layout.rows[1].y);
         assert!((layout.rows[1].height - 30.0).abs() < 0.01);
+    }
+
+    /// Chromium (the Colors markup): the registry's "Revision graph" group is 142.58 high with its rows 22.85 under its top and 25.55 apart;
+    /// the Theme box starts 23 px under it, so 165.58 under the page's top, and is 80.09 high, which puts its select row 198.13 and its
+    /// check box 225.13 under the page's top.
+    #[test]
+    fn the_colors_page_sits_where_chromium_puts_it() {
+        let layout = layout(page("colors"), &one_line);
+        assert!(
+            (layout.groups[0].height - 142.58).abs() < 0.05,
+            "{}",
+            layout.groups[0].height
+        );
+        assert!((layout.rows[0].y - 22.85).abs() < 0.05, "{}", layout.rows[0].y);
+        assert!((layout.rows[1].y - layout.rows[0].y - 25.55).abs() < 0.05);
+        let theme_top = layout.height + THEME_GAP;
+        assert!((theme_top - 165.58).abs() < 0.05, "{theme_top}");
+        assert!((theme_top + THEME_ROW_TOP - 198.13).abs() < 0.05);
+        assert!((theme_top + THEME_CHECK_TOP - 225.13).abs() < 0.05);
+        assert!((THEME_GROUP_HEIGHT - 80.09).abs() < 0.01);
+    }
+
+    /// The Colors page offers its theme select with the five themes of the original, whatever page it is on.
+    #[test]
+    fn the_theme_is_a_choice_of_five() {
+        let theme = &colors_theme_settings()[0];
+        assert_eq!(theme.choices.as_ref().map(Vec::len), Some(5));
+        assert_eq!(theme.kind, SettingKind::Choice);
     }
 
     /// Chromium: Confirmations has three groups 116.49 and 116.49 px apart (91.48 high, then 25 between), the last one 40.39 high.

@@ -76,6 +76,18 @@ pub fn theme_appearance_of(theme: ThemeName) -> ThemeAppearance {
     }
 }
 
+impl ThemeName {
+    /// Whether the app is drawn dark for this theme (`resolveBuiltInTheme`: `system` takes the OS's appearance, the others are what they
+    /// say; `light+` and `dark+` are the light and dark family).
+    pub fn is_dark(self, system_dark: bool) -> bool {
+        match theme_appearance_of(self) {
+            ThemeAppearance::System => system_dark,
+            ThemeAppearance::Dark => true,
+            ThemeAppearance::Light => false,
+        }
+    }
+}
+
 /// convention §11.4: safety-policy confirmations the UI must honour before a destructive action.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Confirmations {
@@ -576,6 +588,18 @@ mod tests {
         assert_eq!(decode(&encode_app_settings(&decoded)), decoded);
         // `$SRC` shape (known keys only) leaves them out.
         assert!(!encode_app_settings_known_only(&decoded).contains("newSection"));
+    }
+
+    /// Spec (`resolveBuiltInTheme`, `theme.ts`): `system` follows the OS; every other theme decides alone, the `+` variants with their family.
+    #[test]
+    fn settings_schema_a_theme_is_dark_when_it_says_so_or_when_system_follows_a_dark_os() {
+        for os_dark in [false, true] {
+            assert!(!ThemeName::Light.is_dark(os_dark));
+            assert!(!ThemeName::LightPlus.is_dark(os_dark));
+            assert!(ThemeName::Dark.is_dark(os_dark));
+            assert!(ThemeName::DarkPlus.is_dark(os_dark));
+            assert_eq!(ThemeName::System.is_dark(os_dark), os_dark);
+        }
     }
 
     #[test]

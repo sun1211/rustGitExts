@@ -596,6 +596,33 @@ pub fn settings_pages() -> &'static [SettingsPageDef] {
     PAGES.get_or_init(build_pages)
 }
 
+/// The two controls the Colors page adds under its registry group (`ColorsPage` in `custom-pages.tsx`): the theme, stored in
+/// `appearance.theme`, and "Colorblind", stored in `values["colors.colorblind"]`. They are not registry settings (the original keeps them
+/// out of it), so `get_all_setting_defs` does not list them.
+pub fn colors_theme_settings() -> &'static [SettingDef] {
+    static THEME: OnceLock<Vec<SettingDef>> = OnceLock::new();
+    THEME.get_or_init(|| {
+        vec![
+            with_path(
+                choice(
+                    "appearance.theme",
+                    "Theme",
+                    "system",
+                    &[
+                        ("system", "System"),
+                        ("light", "Light"),
+                        ("light+", "Light+"),
+                        ("dark", "Dark"),
+                        ("dark+", "Dark+"),
+                    ],
+                ),
+                "appearance.theme",
+            ),
+            boolean("colors.colorblind", "Colorblind", false),
+        ]
+    })
+}
+
 /// All registry settings, flattened.
 pub fn get_all_setting_defs() -> Vec<&'static SettingDef> {
     settings_pages()
@@ -845,6 +872,48 @@ mod tests {
             generic,
             serde_json::json!({"values": {"general.startWithRecent": true}})
         );
+    }
+
+    /// Spec (`ColorsPage`): the theme select offers System, Light, Light+, Dark and Dark+ in that order and stores into the typed
+    /// `appearance.theme`; "Colorblind" is a plain `values` boolean that starts off.
+    #[test]
+    fn settings_colors_page_adds_a_theme_and_a_colorblind_control() {
+        let controls = colors_theme_settings();
+        assert_eq!(controls.len(), 2);
+        let theme = &controls[0];
+        let offered: Vec<(&str, &str)> = theme
+            .choices
+            .iter()
+            .flatten()
+            .map(|c| (c.value.as_str(), c.label.as_str()))
+            .collect();
+        assert_eq!(
+            offered,
+            [
+                ("system", "System"),
+                ("light", "Light"),
+                ("light+", "Light+"),
+                ("dark", "Dark"),
+                ("dark+", "Dark+")
+            ]
+        );
+        let settings = default_app_settings();
+        assert_eq!(
+            read_setting(&settings, theme),
+            SettingValue::Text("system".into())
+        );
+        let patch = build_setting_patch(&settings, theme, &SettingValue::Text("dark".into()));
+        assert_eq!(patch["appearance"]["theme"], "dark");
+        let colorblind = &controls[1];
+        assert_eq!(read_setting(&settings, colorblind), SettingValue::Bool(false));
+        assert_eq!(
+            build_setting_patch(&settings, colorblind, &SettingValue::Bool(true)),
+            serde_json::json!({"values": {"colors.colorblind": true}})
+        );
+        // Neither is a registry setting.
+        assert!(get_all_setting_defs()
+            .iter()
+            .all(|d| d.key != "appearance.theme" && d.key != "colors.colorblind"));
     }
 
     #[test]

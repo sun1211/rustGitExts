@@ -751,7 +751,7 @@ pub fn show(ctx: &Context, view: &ReadView<'_>, state: &mut SettingsDialogState,
         state.pages.open_select = None;
     }
     match settings_pages().iter().find(|p| p.id == state.page) {
-        Some(page) if page.kind == SettingsPageKind::App => {
+        Some(page) if page.kind == SettingsPageKind::App || page.id == settings_pages::COLORS_PAGE => {
             if let Some(draft) = state.draft.as_mut() {
                 settings_pages::show_select_list(ctx, page, draft, &mut state.pages);
             }
@@ -1093,8 +1093,8 @@ fn draw_page(
         // The checklist's rows are placed for a page that starts under the instant note; an error banner pushes them down with the page.
         let shifted = Pos2::new(o.x, o.y + (top - (BANNER_Y + BANNER_HEIGHT + PAGE_GAP)));
         draw_checklist(ui, state, config, shifted, d);
-    } else if page.kind == SettingsPageKind::App {
-        // The generic pages: the registry's groups and settings, editing the draft.
+    } else if page.kind == SettingsPageKind::App || page.id == settings_pages::COLORS_PAGE {
+        // The generic pages: the registry's groups and settings, editing the draft (Colors adds its own group under them).
         if let Some(draft) = state.draft.as_mut() {
             settings_pages::draw_page(ui, at(PAGE_X, top), page, draft, &mut state.pages, d);
         }

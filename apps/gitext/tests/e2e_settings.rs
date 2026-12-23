@@ -1430,3 +1430,165 @@ fn st_30_a_browse_button_sits_where_chromium_puts_it() {
     assert!(says(&nodes, "browse-git:core.editor", "Browse"));
     assert!(app.quit().unwrap());
 }
+
+/// The window's colour at a logical position (x, y), read from a real screenshot (the picture may be scaled on a retina display).
+fn window_pixel(app: &mut App, data: &Path, x: f64, y: f64) -> [u8; 3] {
+    let path = data.join("probe.png");
+    app.screenshot(&path).unwrap();
+    let picture = image::open(&path).unwrap().to_rgba8();
+    let scale = f64::from(picture.width()) / WINDOW.0;
+    let p = picture.get_pixel((x * scale) as u32, (y * scale) as u32);
+    [p[0], p[1], p[2]]
+}
+
+/// Whether a colour is dark (the three channels average below 100) or light (above 200).
+fn is_dark(pixel: [u8; 3]) -> bool {
+    pixel.iter().map(|c| u32::from(*c)).sum::<u32>() < 300
+}
+
+fn is_light(pixel: [u8; 3]) -> bool {
+    pixel.iter().map(|c| u32::from(*c)).sum::<u32>() > 600
+}
+
+/// `settings-pages.test.ts` "Colors page" (the registry group): the five revision-graph options are there under their caption, the theme
+/// select lists System, Light, Light+, Dark and Dark+ in that order, and what is changed is saved by OK (an option left alone stays out of
+/// the file).
+#[test]
+fn st_31_the_colors_page_edits_the_graph_options_the_theme_and_colorblind() {
+    let (repo, data) = fixture("settings-colors");
+    let mut app = launch(&repo, &data);
+    open_settings(&mut app);
+    go_to(&mut app, "colors");
+    let nodes = app.inspect().unwrap().0;
+    for key in [
+        "colors.alternateBackground",
+        "colors.nonRelativesGray",
+        "colors.nonRelativesTextGray",
+        "colors.highlightAuthored",
+        "colors.fillRefLabels",
+        "colors.colorblind",
+    ] {
+        assert!(enabled(&nodes, &ctl(key)), "{key}");
+    }
+    assert!(says(&nodes, "settings-group:Revision graph", "Revision graph"));
+    assert!(says(&nodes, "settings-group:Theme", "Theme"));
+    assert!(says(&nodes, &ctl("appearance.theme"), "System"));
+    // 1. The theme's list.
+    app.click_id(&ctl("appearance.theme")).unwrap();
+    app.wait_for_id("setting-option").unwrap();
+    let (nodes, _, _) = app.inspect().unwrap();
+    let mut options: Vec<&Node> = nodes.iter().filter(|n| n.id == "setting-option").collect();
+    options.sort_by(|a, b| a.rect[1].partial_cmp(&b.rect[1]).unwrap());
+    let labels: Vec<&str> = options.iter().filter_map(|n| n.label.as_deref()).collect();
+    assert_eq!(labels, ["System", "Light", "Light+", "Dark", "Dark+"]);
+    app.click_id_with_label("setting-option", "Light+").unwrap();
+    app.wait_for("the list closed", |n| absent(n, "setting-option"))
+        .unwrap();
+    // 2. One graph option off, Colorblind on; nothing is written before OK.
+    app.click_id(&ctl("colors.fillRefLabels")).unwrap();
+    app.click_id(&ctl("colors.colorblind")).unwrap();
+    assert_eq!(stored(&data)["appearance"]["theme"], json!(null));
+    press_ok(&mut app);
+    let value = wait_stored(&data, "the colours", |v| {
+        v["appearance"]["theme"] == json!("light+")
+    });
+    assert_eq!(value["values"]["colors.fillRefLabels"], json!(false));
+    assert_eq!(value["values"]["colors.colorblind"], json!(true));
+    assert_eq!(
+        value["values"]["colors.alternateBackground"],
+        json!(null),
+        "an option left alone stays out"
+    );
+    assert!(app.quit().unwrap());
+}
+
+/// "the theme select ... and the choice applies when OK is pressed": picking Dark changes nothing in the window until OK, then the window
+/// is drawn dark (read from a real screenshot); picking Light and OK brings it back; a new run starts dark again.
+#[test]
+fn st_32_the_theme_applies_when_ok_is_pressed_and_survives_a_restart() {
+    let (repo, data) = fixture("settings-theme");
+    let mut app = launch(&repo, &data);
+    assert!(
+        is_light(window_pixel(&mut app, &data, 20.0, 600.0)),
+        "starts light"
+    );
+    open_settings(&mut app);
+    go_to(&mut app, "colors");
+    // The dialog dims the window behind it: what is read now is the light window under the scrim.
+    let under_scrim = window_pixel(&mut app, &data, 20.0, 600.0);
+    choose(&mut app, "appearance.theme", "Dark");
+    // 1. Still the same: the choice is a draft.
+    app.wait_idle().unwrap();
+    let after_choice = window_pixel(&mut app, &data, 20.0, 600.0);
+    assert!(
+        under_scrim
+            .iter()
+            .zip(after_choice.iter())
+            .all(|(a, b)| a.abs_diff(*b) <= 2),
+        "not before OK: {under_scrim:?} then {after_choice:?}"
+    );
+    press_ok(&mut app);
+    // 2. Dark once the setting is written.
+    wait_stored(&data, "the theme", |v| v["appearance"]["theme"] == json!("dark"));
+    app.wait_for("the window is dark", |_| true).unwrap();
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while !is_dark(window_pixel(&mut app, &data, 20.0, 600.0)) {
+        assert!(Instant::now() < deadline, "the window never turned dark");
+        std::thread::sleep(Duration::from_millis(200));
+    }
+    // 3. Back to light.
+    open_settings(&mut app);
+    go_to(&mut app, "colors");
+    choose(&mut app, "appearance.theme", "Light");
+    press_ok(&mut app);
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while !is_light(window_pixel(&mut app, &data, 20.0, 600.0)) {
+        assert!(Instant::now() < deadline, "the window never turned light");
+        std::thread::sleep(Duration::from_millis(200));
+    }
+    // 4. Dark is kept for the next run.
+    open_settings(&mut app);
+    go_to(&mut app, "colors");
+    choose(&mut app, "appearance.theme", "Dark+");
+    press_ok(&mut app);
+    wait_stored(&data, "the theme", |v| v["appearance"]["theme"] == json!("dark+"));
+    assert!(app.quit().unwrap());
+    let mut app = launch(&repo, &data);
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while !is_dark(window_pixel(&mut app, &data, 20.0, 600.0)) {
+        assert!(Instant::now() < deadline, "the new run did not start dark");
+        std::thread::sleep(Duration::from_millis(200));
+    }
+    assert!(app.quit().unwrap());
+}
+
+/// The Colors page against the original's markup in headless Chromium: the registry group's boxes 25.55 apart from y 75.7, the Theme group
+/// 23 px under it with its select at x 473.52 (a 290 x 24 box) and the Colorblind box at y 277.98.
+#[test]
+fn st_33_the_colors_page_sits_where_chromium_puts_it() {
+    let (repo, data) = fixture("settings-colors-layout");
+    let mut app = launch(&repo, &data);
+    open_settings(&mut app);
+    let search = node(&mut app, "settings-search");
+    let corner = (search.rect[0] as f32 - 8.0, search.rect[1] as f32 - 10.0);
+    go_to(&mut app, "colors");
+    for (index, key) in [
+        "colors.alternateBackground",
+        "colors.nonRelativesGray",
+        "colors.nonRelativesTextGray",
+        "colors.highlightAuthored",
+        "colors.fillRefLabels",
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let rect = body_rect(&mut app, &ctl(key), corner);
+        // A check box's node holds the box and its label, so only where it starts and how high it is are compared.
+        assert_rect(key, rect, [228.0, 75.7 + index as f32 * 25.545, 0.0, 15.0], 0.8);
+    }
+    let select = body_rect(&mut app, &ctl("appearance.theme"), corner);
+    assert_rect("theme select", select, [473.52, 249.72, 290.0, 24.0], 0.8);
+    let colorblind = body_rect(&mut app, &ctl("colors.colorblind"), corner);
+    assert_rect("colorblind", colorblind, [228.0, 277.98, 0.0, 15.0], 0.8);
+    assert!(app.quit().unwrap());
+}
