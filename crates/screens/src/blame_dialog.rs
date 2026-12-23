@@ -195,6 +195,8 @@ pub struct BlameState {
     hovered: Option<String>,
     /// The line menu: where it opened and for which line.
     menu: Option<(Rect, MenuLine)>,
+    /// The revision the File history dialog last handed to the embedded view (`None` before it did).
+    followed: Option<String>,
 }
 
 impl BlameState {
@@ -209,6 +211,7 @@ impl BlameState {
             started: false,
             hovered: None,
             menu: None,
+            followed: None,
         }
     }
 }
@@ -237,17 +240,8 @@ fn answer_of<'a>(
     }
 }
 
-/// Draws the dialog (if open) and sends what it was asked to do.
-pub fn show(
-    ctx: &Context,
-    view: &ReadView<'_>,
-    session: SessionId,
-    slot: &mut Option<BlameState>,
-    out: &mut Vec<Intent>,
-) {
-    let Some(mut st) = slot.take() else {
-        return;
-    };
+/// The first frame reads the two remembered switches; a revision that was not asked yet is asked for.
+fn prepare(st: &mut BlameState, view: &ReadView<'_>, session: SessionId, out: &mut Vec<Intent>) {
     // 1. The first frame reads the two remembered switches.
     if !st.started {
         st.started = true;
@@ -263,14 +257,62 @@ pub fn show(
             json!({ "kind": "blame", "path": st.path, "revision": st.revision }),
         ));
     }
-    let result = answer_of(view, session, &st.path, st.revision.as_deref());
-    let body = match result {
+}
+
+/// What the view shows now: the answer for the file and revision it asked about.
+fn body_of<'a>(st: &BlameState, view: &'a ReadView<'_>, session: SessionId) -> Body<'a> {
+    match answer_of(view, session, &st.path, st.revision.as_deref()) {
         None => Body::Loading,
         Some(Err(error)) => Body::Failed(error),
         Some(Ok(Output::Blame(lines))) => Body::Lines(lines),
         Some(Ok(_)) => Body::Loading,
+    }
+}
+
+/// The Blame tab of the File history dialog (`<BlameView path revision={current?.objectId}/>`): the same view without its panel, in `page`.
+/// `revision` is the commit the history has selected; a change of it blames that commit (a "Blame this revision" pick made in the view
+/// stays until the history's selection changes).
+pub(crate) fn embedded(
+    ui: &mut Ui,
+    view: &ReadView<'_>,
+    session: SessionId,
+    page: Rect,
+    st: &mut BlameState,
+    revision: Option<&str>,
+    out: &mut Vec<Intent>,
+) {
+    // 1. `useEffect(() => setRevision(props.revision), [props.revision])`: the view follows the history's selection.
+    if st.followed.as_deref() != revision {
+        st.followed = revision.map(str::to_owned);
+        st.revision = revision.map(str::to_owned);
+    }
+    prepare(st, view, session, out);
+    let d = Design::of(ui.ctx().style().visuals.dark_mode);
+    let body = body_of(st, view, session);
+    draw_in(ui, &d, page, st, &body, out);
+    show_menu(ui.ctx(), st);
+}
+
+/// True while the line menu is open: Escape then closes the menu, not the dialog around it.
+pub(crate) fn menu_is_open(st: &BlameState) -> bool {
+    st.menu.is_some()
+}
+
+/// Draws the dialog (if open) and sends what it was asked to do.
+pub fn show(
+    ctx: &Context,
+    view: &ReadView<'_>,
+    session: SessionId,
+    slot: &mut Option<BlameState>,
+    out: &mut Vec<Intent>,
+) {
+    let Some(mut st) = slot.take() else {
+        return;
     };
-    // 3. The panel: only a Close button, which Enter and Escape press too; a line menu above it takes Escape first.
+    // 1. The switches and the read, then what they answered.
+    prepare(&mut st, view, session, out);
+    let body = body_of(&st, view, session);
+    // 2. The panel: only a Close button, which Enter and Escape press too; a line menu above it takes Escape first.
     let buttons = [FooterButton {
         label: "Close",
         test_id: "dialog-ok",
@@ -292,9 +334,9 @@ pub fn show(
         covered: false,
     };
     let outcome = show_panel(ctx, &spec, |ui| draw(ui, &mut st, &body, out));
-    // 4. The line menu, on a layer above the panel.
+    // 3. The line menu, on a layer above the panel.
     show_menu(ctx, &mut st);
-    // 5. Close, Escape, Enter and the close control close it.
+    // 4. Close, Escape, Enter and the close control close it.
     let pressed = outcome.pressed.as_deref();
     if pressed == Some("dialog-ok") || outcome.escape || outcome.enter || outcome.close {
         return;
@@ -346,6 +388,12 @@ fn show_menu(ctx: &Context, st: &mut BlameState) {
 fn draw(ui: &mut Ui, st: &mut BlameState, body: &Body<'_>, out: &mut Vec<Intent>) {
     let d = Design::of(ui.ctx().style().visuals.dark_mode);
     let page = ui.max_rect().shrink(PAD);
+    draw_in(ui, &d, page, st, body, out);
+}
+
+/// [`draw`] in `page` (the body less its padding, or the History dialog's tab page).
+fn draw_in(ui: &mut Ui, d: &Design, page: Rect, st: &mut BlameState, body: &Body<'_>, out: &mut Vec<Intent>) {
+    let d = *d;
     match body {
         Body::Loading => message(ui, &d, page, "Loading blame…", "blame-loading"),
         Body::Failed(error) => message(ui, &d, page, error, "blame-error"),

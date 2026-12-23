@@ -591,3 +591,214 @@ fn reflog_defaults_to_head_even_when_head_is_detached() {
     read(&mut k, id, json!({ "kind": "reflog", "reference": "main" })).unwrap();
     assert!(matches!(answer(&k, id, "reflog").unwrap(), Output::Reflog(r) if r.len() < on_head));
 }
+
+/// The subjects of a history answer, newest first.
+fn history(k: &TestKernel, id: SessionId) -> Vec<String> {
+    match answer(k, id, "fileHistory").unwrap() {
+        Output::History(revisions) => revisions.iter().map(|r| r.subject.clone()).collect(),
+        other => panic!("not a history: {other:?}"),
+    }
+}
+
+/// `getRevisions({ paths: [path], follow, allBranches: false, maxCount: 1000 })` (the File history dialog): the commits of the checked-out
+/// branch that touched the path, newest first, each with its message and author; a commit that touched another file is not listed. The
+/// witness is git's own `git log -- <path>`.
+#[test]
+fn file_history_lists_the_commits_that_touched_the_path_newest_first() {
+    let repo = repo();
+    repo.commit_file("a.txt", "one\ntwo\nthree\nfour\n", "third\n\nthe body of third")
+        .unwrap();
+    let mut k = kernel();
+    let id = open(&mut k, &repo);
+    read(
+        &mut k,
+        id,
+        json!({ "kind": "fileHistory", "path": "a.txt", "follow": true }),
+    )
+    .unwrap();
+    assert_eq!(history(&k, id), ["third", "first"]);
+    assert_eq!(
+        history(&k, id).join("\n"),
+        repo.git(&["log", "--format=%s", "--", "a.txt"]).unwrap(),
+        "git's own answer"
+    );
+    // 1. The message and the author come with each commit: the Commit tab shows them without another read.
+    let Output::History(revisions) = answer(&k, id, "fileHistory").unwrap() else {
+        panic!("not a history");
+    };
+    // The body is the whole message, subject included (`GitRevision.body`: "full message excluding notes"); the dialog shows it as it is.
+    assert_eq!(
+        revisions[0].body.as_deref().map(str::trim),
+        Some("third\n\nthe body of third")
+    );
+    assert_eq!(revisions[0].author.as_deref(), Some("E2E Tester"));
+    assert_eq!(
+        revisions[0].object_id.as_str(),
+        repo.git(&["rev-parse", "HEAD"]).unwrap()
+    );
+    // 2. A path nothing touched has no history, and that is an answer, not an error.
+    read(
+        &mut k,
+        id,
+        json!({ "kind": "fileHistory", "path": "missing.txt", "follow": true }),
+    )
+    .unwrap();
+    assert_eq!(history(&k, id), Vec::<String>::new());
+}
+
+/// "Detect and follow renames": with it on, the history of the new name goes on through the rename; with it off it stops there. Each
+/// equals git's `--follow` and plain answers.
+#[test]
+fn file_history_follows_a_rename_only_when_asked() {
+    let repo = repo();
+    repo.git(&["mv", "a.txt", "c.txt"]).unwrap();
+    repo.git(&["commit", "-q", "-m", "rename a to c"]).unwrap();
+    let mut k = kernel();
+    let id = open(&mut k, &repo);
+    read(
+        &mut k,
+        id,
+        json!({ "kind": "fileHistory", "path": "c.txt", "follow": true }),
+    )
+    .unwrap();
+    assert_eq!(history(&k, id), ["rename a to c", "first"]);
+    assert_eq!(
+        history(&k, id).join("\n"),
+        repo.git(&["log", "--follow", "--format=%s", "--", "c.txt"])
+            .unwrap()
+    );
+    read(
+        &mut k,
+        id,
+        json!({ "kind": "fileHistory", "path": "c.txt", "follow": false }),
+    )
+    .unwrap();
+    assert_eq!(history(&k, id), ["rename a to c"]);
+    assert_eq!(
+        history(&k, id).join("\n"),
+        repo.git(&["log", "--format=%s", "--", "c.txt"]).unwrap()
+    );
+}
+
+/// `allBranches: false`: only what the checked-out branch can reach is listed, not a side branch's commits.
+#[test]
+fn file_history_is_the_checked_out_branch_only() {
+    let repo = repo();
+    let main = repo.git(&["rev-parse", "--abbrev-ref", "HEAD"]).unwrap();
+    repo.git(&["checkout", "-q", "-b", "side"]).unwrap();
+    repo.commit_file("a.txt", "side\n", "only on side").unwrap();
+    repo.git(&["checkout", "-q", &main]).unwrap();
+    let mut k = kernel();
+    let id = open(&mut k, &repo);
+    read(
+        &mut k,
+        id,
+        json!({ "kind": "fileHistory", "path": "a.txt", "follow": true }),
+    )
+    .unwrap();
+    assert_eq!(history(&k, id), ["first"]);
+}
+
+/// `maxCount: 1000`, one path after `--` (so a path that looks like an option is a path), `--follow` only when asked.
+#[test]
+fn the_history_query_is_one_path_at_most_a_thousand_commits_and_follow_when_asked() {
+    let options = gx_feature_files::history_options("-dash.txt", true);
+    assert_eq!(options.max_count, Some(1000));
+    assert_eq!(options.paths, ["-dash.txt"]);
+    assert!(options.follow);
+    assert!(!gx_feature_files::history_options("a.txt", false).follow);
+    assert_eq!(gx_feature_files::HISTORY_LIMIT, 1000);
+    // 1. A path that begins with a dash reaches git after `--` and is not read as an option.
+    let repo = repo();
+    repo.commit_file("-dash.txt", "x\n", "dash").unwrap();
+    let mut k = kernel();
+    let id = open(&mut k, &repo);
+    read(
+        &mut k,
+        id,
+        json!({ "kind": "fileHistory", "path": "-dash.txt", "follow": true }),
+    )
+    .unwrap();
+    assert_eq!(history(&k, id), ["dash"]);
+}
+
+/// The dialog's Diff and View tabs read on their own channels: the lower pane's `commitFileDiff` and `fileContent` answers (what the
+/// pane shows behind the dialog) are not replaced, and each channel answers what the pane's own kind answers for the same request.
+#[test]
+fn the_history_dialog_reads_diffs_and_content_on_channels_of_its_own() {
+    let repo = repo();
+    let first = repo.git(&["rev-parse", "HEAD~1"]).unwrap();
+    let head = repo.git(&["rev-parse", "HEAD"]).unwrap();
+    let mut k = kernel();
+    let id = open(&mut k, &repo);
+    // 1. The pane's own reads: a diff of b.txt in HEAD and the content of a.txt at the first commit.
+    read(
+        &mut k,
+        id,
+        json!({ "kind": "commitFileDiff", "objectId": head, "path": "b.txt" }),
+    )
+    .unwrap();
+    read(
+        &mut k,
+        id,
+        json!({ "kind": "fileContent", "revision": first, "path": "a.txt" }),
+    )
+    .unwrap();
+    let pane_diff = patch(&k, id, "commitFileDiff").text;
+    // 2. The dialog's reads, for other commits and files.
+    read(
+        &mut k,
+        id,
+        json!({ "kind": "historyDiff", "objectId": first, "path": "a.txt", "contextLines": 3 }),
+    )
+    .unwrap();
+    read(
+        &mut k,
+        id,
+        json!({ "kind": "historyContent", "revision": head, "path": "b.txt" }),
+    )
+    .unwrap();
+    // 3. The pane's answers are the ones it asked for.
+    assert_eq!(patch(&k, id, "commitFileDiff").text, pane_diff);
+    assert!(matches!(
+        answer(&k, id, "fileContent").unwrap(),
+        Output::Content(t) if t.text == "one\ntwo\nthree\n"
+    ));
+    // 4. The dialog's answers are what git says for its own request.
+    let shown = patch(&k, id, "historyDiff").text;
+    assert!(shown.contains("+one") && shown.contains("a.txt"), "{shown}");
+    assert!(matches!(
+        answer(&k, id, "historyContent").unwrap(),
+        Output::Content(t) if t.text == "bee\n"
+    ));
+    // 5. The same request on the pane's kind gives the same text.
+    read(
+        &mut k,
+        id,
+        json!({ "kind": "commitFileDiff", "objectId": first, "path": "a.txt", "contextLines": 3 }),
+    )
+    .unwrap();
+    assert_eq!(patch(&k, id, "commitFileDiff").text, shown);
+}
+
+/// The dialog's channels take the same care as the pane's: an id that looks like an option never reaches git.
+#[test]
+fn the_history_channels_refuse_a_revision_that_looks_like_an_option() {
+    let repo = repo();
+    let mut k = kernel();
+    let id = open(&mut k, &repo);
+    let before = k.runner.calls().len();
+    for request in [
+        json!({ "kind": "historyDiff", "objectId": "--output=/tmp/x", "path": "a.txt" }),
+        json!({ "kind": "historyContent", "revision": "-r", "path": "a.txt" }),
+    ] {
+        assert!(
+            matches!(
+                read(&mut k, id, request.clone()),
+                Err(CommandError::InvalidParams(_))
+            ),
+            "{request}"
+        );
+    }
+    assert_eq!(k.runner.calls().len(), before);
+}

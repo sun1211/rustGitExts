@@ -298,6 +298,16 @@ pub fn native_window(
     let pane = Rect::from_min_max(egui::pos2(split.content.min.x, handle.max.y), split.content.max);
     let primary = state.grid.primary.clone();
     lower_pane(ui, view, session, pane, primary.as_ref(), &mut state.lower, out);
+    // 7a. The File history dialog opened from the File tree's header lies over the window; it starts reverts and cherry picks through the
+    //     window's process sheet.
+    crate::file_history_dialog::show(
+        ui.ctx(),
+        view,
+        session,
+        &mut state.lower.tree.history,
+        &mut state.toolbar.sheet,
+        out,
+    );
     // 8. The two splitters, over everything: the lines between the panes with a grab area on both sides (the panel's is not there
     //    while the panel is hidden).
     let d = Design::of(ui.visuals().dark_mode);

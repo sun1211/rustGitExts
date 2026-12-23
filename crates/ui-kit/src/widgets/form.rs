@@ -27,6 +27,8 @@ const CHOICE_BORDER: f32 = 1.0;
 pub const TAB_HEIGHT: f32 = 32.0;
 const TAB_PAD: f32 = 14.0;
 const TAB_ICON_SLOT: f32 = 14.0 + 6.0;
+/// The icon in that slot (`.ui-tabs-underline .ui-tab .ui-icon { width: 14px; height: 14px }`).
+const TAB_ICON_SIZE: f32 = 14.0;
 const TAB_GAP: f32 = 2.0;
 const TAB_FONT: f32 = 12.5;
 /// The strip's padding on the left (`.ui-tabs-underline > .ui-tabs-strip`).
@@ -544,6 +546,18 @@ pub struct TabSpec<'a> {
 /// The strip of underline tabs in `strip` (its top-left is the first tab's row, its width the rule's): the selected tab has weight 600, the
 /// label colour and a 2 px accent underline, the others the secondary colour. Returns the index of a pressed tab.
 pub fn underline_tabs(ui: &mut Ui, strip: Rect, tabs: &[TabSpec<'_>], selected: usize) -> Option<usize> {
+    underline_tabs_with_icons(ui, strip, tabs, &[], selected)
+}
+
+/// [`underline_tabs`] where tab `n` draws the icon `icons[n]` (`<Icon name={tab.icon}/>`, 14 px, in the label's ink) in the slot before its
+/// label; a tab with no entry in `icons` keeps the slot empty.
+pub fn underline_tabs_with_icons(
+    ui: &mut Ui,
+    strip: Rect,
+    tabs: &[TabSpec<'_>],
+    icons: &[&str],
+    selected: usize,
+) -> Option<usize> {
     let d = Design::of(ui.visuals().dark_mode);
     let mut pressed = None;
     let mut left = strip.min.x + TAB_STRIP_PAD;
@@ -578,6 +592,16 @@ pub fn underline_tabs(ui: &mut Ui, strip: Rect, tabs: &[TabSpec<'_>], selected: 
             galley,
             color,
         );
+        // The icon fills the slot before the label, centred in the content box (the tab less its 2 px underline).
+        if let Some(icon) = icons.get(index) {
+            paint_icon_at(
+                ui,
+                icon,
+                Pos2::new(rect.min.x + TAB_PAD, rect.min.y + (TAB_HEIGHT - 2.0) / 2.0),
+                TAB_ICON_SIZE,
+                color,
+            );
+        }
         if on {
             ui.painter().rect_filled(
                 Rect::from_min_max(Pos2::new(rect.min.x, rect.max.y - 2.0), rect.max),

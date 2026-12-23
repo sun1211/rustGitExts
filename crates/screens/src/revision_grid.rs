@@ -494,7 +494,7 @@ fn read_data<'a>(view: &ReadView<'a>, session: SessionId) -> Option<GridData<'a>
 }
 
 /// The clock the relative dates read (the original's `Date.now()`).
-fn now_seconds() -> i64 {
+pub(crate) fn now_seconds() -> i64 {
     std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| i64::try_from(d.as_secs()).unwrap_or(0))

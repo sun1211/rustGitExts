@@ -311,6 +311,74 @@ pub fn column_splitter(
     }
 }
 
+/// The horizontal splitter of a dialog's two rows (`.ui-splitter`, `SplitContainer direction="column"`): a 1 px `line` with a 4 px grab area
+/// above and below it, accent while hovered, dragged or holding the keyboard. `size` is the first row's height and `resize` the height
+/// being dragged; it is remembered under `pref` when the pointer lets go, or at once for an arrow key. `page` is the container the two rows
+/// share. [`column_splitter`] is the same for two columns.
+#[allow(clippy::too_many_arguments)]
+pub fn row_splitter(
+    ui: &mut Ui,
+    d: &Design,
+    test_id: &str,
+    line: Rect,
+    page: Rect,
+    size: &mut f32,
+    resize: &mut Option<f32>,
+    minimums: (f32, f32),
+    pref: &str,
+    out: &mut Vec<Intent>,
+) {
+    let (min_first, min_second) = minimums;
+    let remember = |height: f32| Intent::Run {
+        id: "uiPrefs.set".to_owned(),
+        params: serde_json::json!({ "key": pref, "value": height }),
+        repo: None,
+    };
+    let grab = line.expand2(Vec2::new(0.0, 4.0));
+    let response = ui.interact(grab, ui.id().with(test_id), Sense::click_and_drag());
+    tag(ui.ctx(), &response, Some(test_id));
+    if response.hovered() || response.dragged() {
+        ui.ctx().set_cursor_icon(CursorIcon::ResizeVertical);
+    }
+    // 1. A drag shows the height under the pointer; letting go keeps and remembers it.
+    if let (true, Some(at)) = (response.dragged(), response.interact_pointer_pos()) {
+        *resize = Some(first_from_pointer(
+            at.y - page.min.y,
+            page.height(),
+            min_first,
+            min_second,
+        ));
+    }
+    if response.drag_stopped() {
+        if let Some(height) = resize.take() {
+            *size = height;
+            out.push(remember(height));
+        }
+    }
+    // 2. With the keyboard on it, the up and down arrows move it (and the focus stays: they are the splitter's).
+    if response.has_focus() {
+        ui.memory_mut(|m| {
+            m.set_focus_lock_filter(
+                response.id,
+                EventFilter {
+                    vertical_arrows: true,
+                    ..Default::default()
+                },
+            );
+        });
+        for (key, toward_end) in [(Key::ArrowUp, false), (Key::ArrowDown, true)] {
+            if ui.input_mut(|i| i.consume_key(Modifiers::NONE, key)) {
+                let height = first_after_key(toward_end, *size, page.height(), min_first, min_second);
+                *size = height;
+                out.push(remember(height));
+            }
+        }
+    }
+    if response.hovered() || response.dragged() || response.has_focus() {
+        ui.painter().rect_filled(line, 0.0, d.accent);
+    }
+}
+
 /// Remembers a split's size (`uiPrefs.set`).
 pub fn remember_split(split: Split, size: f32) -> Intent {
     Intent::Run {

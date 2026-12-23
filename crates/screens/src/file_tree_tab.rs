@@ -46,6 +46,8 @@ pub struct TreeState {
     content_for: Option<String>,
     /// The Blame dialog of the selected file; it belongs to the pane, not to the commit, so a new commit leaves it be.
     pub blame: Option<crate::blame_dialog::BlameState>,
+    /// The File history dialog opened from the header's History button.
+    pub history: Option<crate::file_history_dialog::FileHistoryState>,
 }
 
 /// A `files.read` intent.
@@ -102,6 +104,7 @@ pub fn file_tree_tab(
         *state = TreeState {
             revision: Some(revision.clone()),
             blame: state.blame.take(),
+            history: state.history.take(),
             ..TreeState::default()
         };
         state.requested.insert(ROOT.to_owned());
@@ -404,9 +407,11 @@ fn file_header(ui: &mut Ui, d: &Design, header: Rect, path: &str, revision: &str
         Pos2::new(header.max.x - HEADER_PAD - HEADER_BUTTON / 2.0, middle),
         Vec2::splat(HEADER_BUTTON),
     );
+    // File history's button is the Blame button's left neighbour, one flex gap away (`<Button File history/><Button Blame/>`).
+    let history_button = button.translate(Vec2::new(-(HEADER_BUTTON + HEADER_GAP), 0.0));
     let text_area = Rect::from_min_max(
         Pos2::new(header.min.x + HEADER_PAD, header.min.y),
-        Pos2::new(button.min.x - HEADER_GAP, header.max.y),
+        Pos2::new(history_button.min.x - HEADER_GAP, header.max.y),
     );
     let galley = ui
         .painter()
@@ -416,10 +421,35 @@ fn file_header(ui: &mut Ui, d: &Design, header: Rect, path: &str, revision: &str
         galley,
         d.label,
     );
-    // 2. The button: no fill until the pointer is on it, then the control tints.
-    let response = ui.interact(button, ui.id().with("file-tree-blame"), Sense::click());
-    tag(ui.ctx(), &response, Some("file-tree-blame"));
-    name(ui.ctx(), &response, "Blame");
+    // 2. The two buttons: File history, then Blame; a press opens that dialog on this file in this commit.
+    if header_button(
+        ui,
+        d,
+        history_button,
+        "file-tree-history",
+        "File history",
+        "file-history",
+    ) {
+        state.history = Some(crate::file_history_dialog::FileHistoryState::new(path));
+    }
+    if header_button(ui, d, button, "file-tree-blame", "Blame", "text-search") {
+        state.blame = Some(crate::blame_dialog::BlameState::new(path, Some(revision)));
+    }
+}
+
+/// A flat icon button of the file header (`<Button variant="flat" size="small" icon title testId/>`): no fill until the pointer is on it,
+/// then the control tints; its tooltip and name are `label`. True when it was pressed.
+fn header_button(
+    ui: &mut Ui,
+    d: &Design,
+    button: Rect,
+    test_id: &'static str,
+    label: &str,
+    icon: &str,
+) -> bool {
+    let response = ui.interact(button, ui.id().with(test_id), Sense::click());
+    tag(ui.ctx(), &response, Some(test_id));
+    name(ui.ctx(), &response, label);
     let fill = if response.is_pointer_button_down_on() {
         Some(d.control_active)
     } else if response.hovered() {
@@ -433,25 +463,34 @@ fn file_header(ui: &mut Ui, d: &Design, header: Rect, path: &str, revision: &str
     }
     paint_icon_at(
         ui,
-        "text-search",
+        icon,
         Pos2::new(button.center().x - HEADER_ICON / 2.0, button.center().y),
         HEADER_ICON,
         d.label,
     );
-    let response = response.on_hover_text("Blame");
-    // 3. A press opens the dialog on this file in this commit.
-    if response.clicked() {
-        state.blame = Some(crate::blame_dialog::BlameState::new(path, Some(revision)));
-    }
+    response.on_hover_text(label).clicked()
 }
 
 /// A file's text as monospace lines in a scroll area.
 fn text_lines(ui: &mut Ui, d: &Design, area: Rect, text: &str) {
+    text_lines_as(ui, d, area, text, "file-content", "file-content-text");
+}
+
+/// [`text_lines`] under another name: `salt` keeps the widgets' ids apart from the File tree's own and `test_id` names the first line's node,
+/// for the File history dialog's View tab, which lies over the tree.
+pub(crate) fn text_lines_as(
+    ui: &mut Ui,
+    d: &Design,
+    area: Rect,
+    text: &str,
+    salt: &str,
+    test_id: &'static str,
+) {
     let lines: Vec<&str> = text.lines().collect();
-    let mut inner = ui.new_child(UiBuilder::new().id_salt("file-content").max_rect(area));
+    let mut inner = ui.new_child(UiBuilder::new().id_salt(salt).max_rect(area));
     inner.spacing_mut().item_spacing.y = 0.0;
     ScrollArea::both()
-        .id_salt("file-content-scroll")
+        .id_salt((salt, "scroll"))
         .auto_shrink([false, false])
         .show_rows(&mut inner, 18.0, lines.len(), |ui, range| {
             for index in range {
@@ -466,8 +505,8 @@ fn text_lines(ui: &mut Ui, d: &Design, area: Rect, text: &str) {
                 );
                 // The first line is a node the tests and the screen reader find.
                 if index == 0 {
-                    let response = ui.interact(rect, ui.id().with("file-content-first"), Sense::hover());
-                    tag(ui.ctx(), &response, Some("file-content-text"));
+                    let response = ui.interact(rect, ui.id().with((salt, "first")), Sense::hover());
+                    tag(ui.ctx(), &response, Some(test_id));
                     name(ui.ctx(), &response, lines[index]);
                 }
             }

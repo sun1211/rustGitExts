@@ -10,17 +10,19 @@
 //! DEVIATIONS (for review): (1) one tagged command instead of one command per method (same behaviours, one key
 //! per kind); (2) a patch or file larger than [`SIZE_LIMIT_BYTES`] answers [`Output::TooLarge`] instead of its text
 //! ($SRC had no limit; ARCHITECTURE P8 "input is hostile"); (3) binary patches and files are flagged, not decoded;
-//! (4) `quickLookFile`/`quickLookRevision` are OS actions, they belong to the shell (P4-04), not here.
+//! (4) `quickLookFile`/`quickLookRevision` are OS actions, they belong to the shell (P4-04), not here; (5) the File history dialog
+//! (P7-04) reads on channels of its own, `fileHistory`, `historyDiff` and `historyContent`: its Diff and View tabs ask for
+//! another commit's file than the lower pane shows behind it, and one channel per kind would replace the pane's answer.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use gx_contracts::{Origin, RepoSessionInfo};
 use gx_git_commands::commands::read::{
-    DiffFileOptions, DiffOptions, DiffWhitespaceMode, GrepOptions, LsTreeOptions,
+    DiffFileOptions, DiffOptions, DiffWhitespaceMode, GrepOptions, LogOptions, LsTreeOptions,
 };
 use gx_git_engine::GitModule;
-use gx_git_model::{BlameLine, GitExtError, GitItemStatus};
+use gx_git_model::{BlameLine, GitExtError, GitItemStatus, GitRevision};
 use gx_git_parsers::{parse_grep_output, text::decode, DiffNumstatEntry, GrepMatch, ReflogEntry, TreeEntry};
 use gx_kernel::{
     Command, CommandError, CommandMeta, CommandRequest, Ctx, Feature, FeatureKind, InstallError, Installer,
@@ -33,6 +35,8 @@ use serde_json::json;
 pub const SIZE_LIMIT_BYTES: usize = 8 * 1024 * 1024;
 /// Git's well-known empty tree: the "parent" of a root commit.
 pub const EMPTY_TREE_OBJECT_ID: &str = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
+/// The most commits the File history dialog lists (`getRevisions({ …, maxCount: 1000 })`).
+pub const HISTORY_LIMIT: u64 = 1000;
 /// Announced when an answer arrived (payload `{kind}`; `repo` = the session).
 pub const ANSWER_EVENT: &str = "Files.Answered";
 
@@ -115,6 +119,25 @@ pub enum Request {
     ShowObject {
         object_id: String,
     },
+    /// The commits of the checked-out branch that touched `path` (the File history dialog's list), at most [`HISTORY_LIMIT`].
+    FileHistory {
+        path: String,
+        /// `--follow`: go on through renames.
+        #[serde(default)]
+        follow: bool,
+    },
+    /// [`Request::CommitFileDiff`] on the File history dialog's own channel.
+    HistoryDiff {
+        object_id: String,
+        path: String,
+        #[serde(flatten)]
+        text: TextOptions,
+    },
+    /// [`Request::FileContent`] on the File history dialog's own channel.
+    HistoryContent {
+        revision: String,
+        path: String,
+    },
 }
 
 impl Request {
@@ -133,6 +156,9 @@ impl Request {
             Self::Grep { .. } => "grep",
             Self::Reflog { .. } => "reflog",
             Self::ShowObject { .. } => "showObject",
+            Self::FileHistory { .. } => "fileHistory",
+            Self::HistoryDiff { .. } => "historyDiff",
+            Self::HistoryContent { .. } => "historyContent",
         }
     }
 
@@ -141,6 +167,7 @@ impl Request {
         match self {
             Self::CommitFiles { object_id }
             | Self::CommitFileDiff { object_id, .. }
+            | Self::HistoryDiff { object_id, .. }
             | Self::ShowObject { object_id } => {
                 vec![object_id]
             }
@@ -151,7 +178,9 @@ impl Request {
             Self::DiffStat {
                 stat: StatTarget::Commit { object_id },
             } => vec![object_id],
-            Self::Tree { revision, .. } | Self::FileContent { revision, .. } => vec![revision],
+            Self::Tree { revision, .. }
+            | Self::FileContent { revision, .. }
+            | Self::HistoryContent { revision, .. } => vec![revision],
             Self::Blame {
                 revision: Some(revision),
                 ..
@@ -189,6 +218,8 @@ pub enum Output {
     Blame(Vec<BlameLine>),
     Grep(Vec<GrepMatch>),
     Reflog(Vec<ReflogEntry>),
+    /// The commits of a file's history, newest first, each with its full message.
+    History(Vec<GitRevision>),
     Object(String),
     /// Bigger than [`SIZE_LIMIT_BYTES`]; the text is not sent.
     TooLarge {
@@ -391,6 +422,17 @@ fn range(from: &str, to: &str) -> DiffOptions {
     }
 }
 
+/// The log of the File history dialog: the checked-out branch's commits that touched `path` (given after `--`, so a name that looks
+/// like an option is a name), newest first, at most [`HISTORY_LIMIT`], with `--follow` when asked.
+pub fn history_options(path: &str, follow: bool) -> LogOptions {
+    LogOptions {
+        paths: vec![path.to_owned()],
+        follow,
+        max_count: Some(HISTORY_LIMIT),
+        ..LogOptions::default()
+    }
+}
+
 /// The git work of one request.
 fn read(module: &GitModule, request: &Request) -> Result<Output, GitExtError> {
     Ok(match request {
@@ -410,6 +452,11 @@ fn read(module: &GitModule, request: &Request) -> Result<Output, GitExtError> {
             patch_output(module.get_diff_content(path, &options)?)
         }
         Request::CommitFileDiff {
+            object_id,
+            path,
+            text,
+        }
+        | Request::HistoryDiff {
             object_id,
             path,
             text,
@@ -447,7 +494,7 @@ fn read(module: &GitModule, request: &Request) -> Result<Output, GitExtError> {
                 path: path.clone(),
             },
         )?),
-        Request::FileContent { revision, path } => {
+        Request::FileContent { revision, path } | Request::HistoryContent { revision, path } => {
             let bytes = module.get_file_content(revision, path)?;
             if bytes.len() > SIZE_LIMIT_BYTES {
                 return Ok(Output::TooLarge {
@@ -463,6 +510,9 @@ fn read(module: &GitModule, request: &Request) -> Result<Output, GitExtError> {
                 decode(&bytes).into_owned()
             };
             Output::Content(Text { text, is_binary })
+        }
+        Request::FileHistory { path, follow } => {
+            Output::History(module.get_revisions(&history_options(path, *follow))?)
         }
         Request::Blame { path, revision } => Output::Blame(module.get_blame(path, revision.as_deref())?),
         Request::Grep {

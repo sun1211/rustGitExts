@@ -29,11 +29,16 @@ const WINDOW: (f64, f64) = (1280.0, 773.0);
 /// Starts the app on a fresh data folder at the reference size, with the repository's own git environment (nothing of the person's
 /// global or system configuration, no keychain).
 fn launch(label: &str, repo: &TempRepo) -> App {
+    launch_in(temp_dir(label).unwrap(), repo)
+}
+
+/// [`launch`] on the data folder `data`, which a second start can use again to find what the first remembered.
+fn launch_in(data: std::path::PathBuf, repo: &TempRepo) -> App {
     let mut app = launch_app(&LaunchOptions {
         binary: env!("CARGO_BIN_EXE_gitext").into(),
         env: repo.env(),
         args: vec![],
-        data_dir: Some(temp_dir(label).unwrap()),
+        data_dir: Some(data),
     })
     .unwrap();
     app.call("ui.resize", json!({ "width": WINDOW.0, "height": WINDOW.1 }))
@@ -75,6 +80,22 @@ fn column(app: &mut App, id: &str) -> Vec<String> {
         .into_iter()
         .map(|n| n.label.unwrap_or_default())
         .collect()
+}
+
+/// Waits (at most 15 s) until `git <args>` prints something `ok` accepts: what the app does to the repository happens on another thread.
+fn wait_for_git(repo: &TempRepo, args: &[&str], ok: impl Fn(&str) -> bool) {
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(15);
+    loop {
+        let out = repo.git(args).unwrap_or_default();
+        if ok(&out) {
+            return;
+        }
+        assert!(
+            std::time::Instant::now() < until,
+            "git {args:?} stayed at {out:?}"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
 }
 
 /// The first node with `id`.
@@ -660,5 +681,917 @@ fn fb_11_close_enter_and_escape_close_the_dialog_and_escape_closes_an_open_menu_
         .unwrap();
     assert_eq!(git(&repo, &["status", "--porcelain"]), "");
     assert_eq!(git(&repo, &["stash", "list"]), "");
+    assert!(app.quit().unwrap());
+}
+
+// ---- File history (P7-04 S2) --------------------------------------------------------------------------------------------------------
+//
+// Ported from `file-history-blame.test.ts` ("opens File history for a renamed file, following it back through the rename", "shows the
+// Commit/Diff/View/Blame tabs of the selected file-history row", "navigates the file-history grid to an older commit and back") and
+// `lower-pane.test.ts` ("selecting a file shows its content and a header with History and Blame"). The original opens the dialog from the
+// Diff tab's file menu (`openDiffFileMenu`, row `history`), which the Rust lower pane does not have; it is opened from the File tree tab's
+// header button `file-tree-history`, the original's other entry for the same dialog.
+
+/// The original's fixture: `notes.txt` added and extended, renamed to `renamed-notes.txt`, then given a third line; four commits that touch
+/// the file, two of them under the old name.
+fn rename_repo() -> TempRepo {
+    let repo = TempRepo::new().unwrap();
+    repo.commit_file("notes.txt", "first line\n", "Add notes")
+        .unwrap();
+    repo.commit_file("notes.txt", "first line\nsecond line\n", "Extend notes")
+        .unwrap();
+    git(&repo, &["mv", "notes.txt", "renamed-notes.txt"]);
+    git(&repo, &["commit", "-q", "-m", "Rename notes file"]);
+    repo.commit_file(
+        "renamed-notes.txt",
+        "first line\nsecond line\nthird line\n",
+        "Add third line\n\nThe third line, with a body\nover two lines.",
+    )
+    .unwrap();
+    repo
+}
+
+/// Opens the dialog from the header's History button and waits for the rows.
+fn open_history(app: &mut App) {
+    app.click_id("file-tree-history").unwrap();
+    app.wait_for_id("file-history-dialog").unwrap();
+    app.wait_for("the history rows", |n| {
+        n.iter().any(|x| x.id == "file-history-row")
+    })
+    .unwrap();
+    app.wait_idle().unwrap();
+}
+
+/// Presses the node `id` inside the box `within`: behind a modal there can be nodes with the same id (the lower pane's `tab-commit` and
+/// `tab-diff` behind the dialog's own, the dialog's `dialog-ok` behind the process window's), and `click_id` takes the first of them.
+fn click_inside(app: &mut App, id: &str, within: [f64; 4]) {
+    let found = inside(app, id, within)
+        .into_iter()
+        .next()
+        .unwrap_or_else(|| panic!("no {id} inside {within:?}"));
+    app.click_at(
+        (found.rect[0] + found.rect[2]) / 2.0,
+        (found.rect[1] + found.rect[3]) / 2.0,
+    )
+    .unwrap();
+}
+
+/// Presses the dialog's own tab `id`: the one whose strip ends where the dialog's page begins (the lower pane's strip is somewhere else).
+fn click_top(app: &mut App, id: &str) {
+    let page = node(app, "file-history-page").rect;
+    let tab = app
+        .inspect()
+        .unwrap()
+        .0
+        .into_iter()
+        .find(|x| x.id == id && (x.rect[3] - page[1]).abs() <= 2.0)
+        .unwrap_or_else(|| panic!("no {id} over the dialog's page {page:?}"));
+    app.click_at(
+        (tab.rect[0] + tab.rect[2]) / 2.0,
+        (tab.rect[1] + tab.rect[3]) / 2.0,
+    )
+    .unwrap();
+}
+
+/// The subjects the history grid lists, top to bottom.
+fn history_rows(app: &mut App) -> Vec<String> {
+    column(app, "file-history-row")
+}
+
+/// Waits until the grid lists exactly `want`.
+fn wait_for_history(app: &mut App, want: &[String]) {
+    let what = format!("the history lists exactly {want:?}");
+    app.wait_for(&what, |n| {
+        let mut rows: Vec<&Node> = n.iter().filter(|x| x.id == "file-history-row").collect();
+        rows.sort_by(|a, b| a.rect[1].total_cmp(&b.rect[1]));
+        let got: Vec<String> = rows.iter().map(|x| x.label.clone().unwrap_or_default()).collect();
+        got == want
+    })
+    .unwrap_or_else(|e| panic!("{e}; the grid lists {:?}", history_rows(app)));
+}
+
+/// Waits until the Commit tab shows `subject` (the selected commit's first line); the tab is the one open when the dialog opens.
+fn wait_for_selected(app: &mut App, subject: &str) {
+    app.wait_for(&format!("the Commit tab shows {subject}"), |n| {
+        n.iter()
+            .any(|x| x.id == "history-commit-subject" && x.label.as_deref() == Some(subject))
+    })
+    .unwrap_or_else(|e| {
+        let nodes = app.inspect().unwrap().0;
+        let ids: Vec<String> = nodes
+            .iter()
+            .filter(|x| x.id.starts_with("history-") || x.id.starts_with("tab-") || x.id.starts_with("blame"))
+            .map(|x| format!("{}={:?}", x.id, x.label))
+            .collect();
+        panic!("{e}; the dialog has {ids:?}");
+    });
+}
+
+/// The first line of every commit that touched `path` under `git log <flags>`.
+fn log_subjects(repo: &TempRepo, flags: &[&str], path: &str) -> Vec<String> {
+    let mut args = vec!["log"];
+    args.extend_from_slice(flags);
+    args.extend(["--format=%s", "--", path]);
+    git(repo, &args).lines().map(str::to_owned).collect()
+}
+
+/// `a` is within 0.6 of `b` (a point is sub-pixel in this window).
+fn near(a: f64, b: f64, what: &str) {
+    assert!((a - b).abs() < 0.6, "{what}: {a} is not {b}");
+}
+
+/// The File tree's header holds the History button, then the Blame button: both flat 26-point icon buttons, 8 points apart (the header's
+/// flex gap), the pair 12 points from the right edge; they are named "File history" and "Blame".
+#[test]
+fn fb_12_the_header_has_a_file_history_button_before_the_blame_button() {
+    let (repo, _) = blame_repo();
+    let mut app = launch("fb12", &repo);
+    select_file(&mut app, "Change beta", "notes.txt");
+    let header = node(&mut app, "file-tree-file-header");
+    let history = node(&mut app, "file-tree-history");
+    let blame = node(&mut app, "file-tree-blame");
+    assert_eq!(history.label.as_deref(), Some("File history"));
+    assert_eq!(blame.label.as_deref(), Some("Blame"));
+    for (button, what) in [(&history, "History"), (&blame, "Blame")] {
+        near(button.rect[2] - button.rect[0], 26.0, &format!("{what} width"));
+        near(button.rect[3] - button.rect[1], 26.0, &format!("{what} height"));
+    }
+    near(
+        header.rect[2] - blame.rect[2],
+        12.0,
+        "the Blame button is 12 from the edge",
+    );
+    near(blame.rect[0] - history.rect[2], 8.0, "8 between the buttons");
+    near(history.rect[1], blame.rect[1], "on one line");
+    // The path is cut before the first button, not under it.
+    assert!(app.quit().unwrap());
+}
+
+/// "opens File history for a renamed file, following it back through the rename": renames are followed at first (four commits, as git's
+/// `--follow` lists them), off the list stops at the rename (two), on again it is four, and each new list selects the newest commit.
+#[test]
+fn fb_13_detect_and_follow_renames_decides_whether_the_history_goes_back_through_the_rename() {
+    let repo = rename_repo();
+    let mut app = launch("fb13", &repo);
+    select_file(&mut app, "Add third line", "renamed-notes.txt");
+    open_history(&mut app);
+    // 1. On at first: git's `--follow` list, newest first.
+    let followed = log_subjects(&repo, &["--follow"], "renamed-notes.txt");
+    assert_eq!(followed.len(), 4);
+    assert_eq!(followed[1], "Rename notes file");
+    wait_for_history(&mut app, &followed);
+    wait_for_selected(&mut app, "Add third line");
+    // 2. A commit other than the newest is picked, then the box is turned off: the list is git's plain one and the newest is selected again.
+    app.click_id_with_label("file-history-row", "Rename notes file")
+        .unwrap();
+    wait_for_selected(&mut app, "Rename notes file");
+    app.click_id("file-history-follow").unwrap();
+    let plain = log_subjects(&repo, &[], "renamed-notes.txt");
+    assert_eq!(plain.len(), 2);
+    wait_for_history(&mut app, &plain);
+    wait_for_selected(&mut app, "Add third line");
+    // 3. On again.
+    app.click_id("file-history-follow").unwrap();
+    wait_for_history(&mut app, &followed);
+    // 4. Close.
+    app.click_id("dialog-ok").unwrap();
+    app.wait_for("closed", |n| absent(n, "file-history-dialog"))
+        .unwrap();
+    assert_eq!(git(&repo, &["status", "--porcelain"]), "");
+    assert!(app.quit().unwrap());
+}
+
+/// "shows the Commit/Diff/View/Blame tabs of the selected file-history row": the Commit tab names the commit (subject, short id and date,
+/// the whole message), Diff shows that commit's change to the file, View the file as it was, Blame its lines; each equals what git says.
+#[test]
+fn fb_14_the_tabs_show_the_selected_commits_message_change_file_and_blame() {
+    let repo = rename_repo();
+    let id = git(&repo, &["rev-parse", "HEAD"]);
+    let mut app = launch("fb14", &repo);
+    select_file(&mut app, "Add third line", "renamed-notes.txt");
+    open_history(&mut app);
+    wait_for_selected(&mut app, "Add third line");
+    // 1. The Commit tab: the caption is the first 8 characters of the id, a dot and the full date; the body is the message as git has it.
+    let caption = node(&mut app, "history-commit-caption").label.unwrap();
+    let (short, date) = caption.split_once(" · ").expect("a dot between id and date");
+    assert_eq!(short, &id[..8]);
+    // The date is `M/D/YYYY, h:mm:ss AM` in this machine's zone: its day is the day git reports in that zone.
+    let day = git(
+        &repo,
+        &["log", "-1", "--format=%ad", "--date=format-local:%Y-%m-%d", &id],
+    );
+    let (md, rest) = date.split_once(", ").expect("a comma after the day");
+    let parts: Vec<u32> = md.split('/').map(|p| p.parse().unwrap()).collect();
+    assert_eq!(
+        format!("{:04}-{:02}-{:02}", parts[2], parts[0], parts[1]),
+        day,
+        "the caption's day is git's"
+    );
+    assert!(rest.ends_with(" AM") || rest.ends_with(" PM"), "{rest}");
+    let body = node(&mut app, "history-commit-body").label.unwrap();
+    assert_eq!(body.trim_end(), git(&repo, &["log", "-1", "--format=%B", &id]));
+    // 2. The Diff tab: the commit's change to this file, as git diffs it.
+    click_top(&mut app, "tab-diff");
+    let want = git(
+        &repo,
+        &[
+            "diff",
+            "--unified=3",
+            &format!("{id}^"),
+            &id,
+            "--",
+            "renamed-notes.txt",
+        ],
+    );
+    app.wait_for("the patch", |n| {
+        n.iter()
+            .any(|x| x.id == "history-patch" && x.label.as_deref().map(str::trim_end) == Some(want.as_str()))
+    })
+    .unwrap_or_else(|e| panic!("{e}; the patch is {:?}", node(&mut app, "history-patch").label));
+    assert!(want.contains("+third line"));
+    // 3. The View tab: the file as it was in that commit.
+    click_top(&mut app, "tab-view");
+    app.wait_for("the file", |n| {
+        n.iter().any(|x| {
+            x.id == "history-view-text" && x.label.as_deref() == Some("first line\nsecond line\nthird line\n")
+        })
+    })
+    .unwrap();
+    assert_eq!(
+        git(&repo, &["show", &format!("{id}:renamed-notes.txt")]),
+        "first line\nsecond line\nthird line"
+    );
+    // 4. The Blame tab: the same three lines.
+    click_top(&mut app, "tab-blame");
+    wait_for_content(&mut app, &["first line", "second line", "third line"]);
+    // 5. Back on the Commit tab nothing was lost.
+    click_top(&mut app, "tab-commit");
+    wait_for_selected(&mut app, "Add third line");
+    assert!(app.quit().unwrap());
+}
+
+/// "navigates the file-history grid to an older commit and back", and with the keyboard: a click selects a row, ArrowDown and ArrowUp move
+/// one row, End and Home the last and the first, and the tabs follow.
+#[test]
+fn fb_15_a_click_and_the_keys_move_the_selected_commit_and_the_tabs_follow() {
+    let repo = rename_repo();
+    let mut app = launch("fb15", &repo);
+    select_file(&mut app, "Add third line", "renamed-notes.txt");
+    open_history(&mut app);
+    wait_for_selected(&mut app, "Add third line");
+    // 1. A click on an older row, and back.
+    app.click_id_with_label("file-history-row", "Rename notes file")
+        .unwrap();
+    wait_for_selected(&mut app, "Rename notes file");
+    app.click_id_with_label("file-history-row", "Add third line")
+        .unwrap();
+    wait_for_selected(&mut app, "Add third line");
+    // 2. The keys, with the grid holding the keyboard (the click gave it).
+    for (key, subject) in [
+        ("ArrowDown", "Rename notes file"),
+        ("ArrowDown", "Extend notes"),
+        ("ArrowUp", "Rename notes file"),
+        ("End", "Add notes"),
+        ("ArrowDown", "Add notes"),
+        ("Home", "Add third line"),
+        ("ArrowUp", "Add third line"),
+    ] {
+        app.key(key, false, false, false).unwrap();
+        wait_for_selected(&mut app, subject);
+    }
+    // 3. The Diff tab follows the selection. Like the original, the dialog diffs the path it was opened with, whatever the name was then:
+    //    the newest commit adds the third line; the rename commit is diffed with the new name only (git's own answer for that path).
+    app.key("Home", false, false, false).unwrap();
+    click_top(&mut app, "tab-diff");
+    for subject in ["Add third line", "Rename notes file"] {
+        let id = git(&repo, &["log", "-1", "--format=%H", "--grep", subject]);
+        let want = git(
+            &repo,
+            &[
+                "diff",
+                "--unified=3",
+                &format!("{id}^"),
+                &id,
+                "--",
+                "renamed-notes.txt",
+            ],
+        );
+        app.click_id_with_label("file-history-row", subject).unwrap();
+        app.wait_for(&format!("the patch of {subject}"), |n| {
+            n.iter().any(|x| {
+                x.id == "history-patch" && x.label.as_deref().map(str::trim_end) == Some(want.as_str())
+            })
+        })
+        .unwrap_or_else(|e| {
+            panic!(
+                "{e}; the patch is {:?}, git says {want:?}",
+                node(&mut app, "history-patch").label
+            )
+        });
+    }
+    assert!(app.quit().unwrap());
+}
+
+/// The grid's cells are git's: the author's name, the relative date (a commit of 2020 is "<n> years ago" by the original's 365-day year),
+/// and the first 8 characters of the id.
+#[test]
+fn fb_16_the_grid_cells_are_the_authors_name_the_relative_date_and_eight_characters_of_the_id() {
+    let (repo, [first, second, third]) = blame_repo();
+    let mut app = launch("fb16", &repo);
+    select_file(&mut app, "Change beta", "notes.txt");
+    open_history(&mut app);
+    wait_for_history(
+        &mut app,
+        &[
+            "Change beta".to_owned(),
+            "Extend notes".to_owned(),
+            "Add notes".to_owned(),
+        ],
+    );
+    assert_eq!(
+        column(&mut app, "file-history-author"),
+        ["Ada Author", "Bo Builder", "Ada Author"]
+    );
+    assert_eq!(
+        column(&mut app, "file-history-id"),
+        [&third[..8], &second[..8], &first[..8]]
+    );
+    // The dates: whole years since the commit, by 365-day years, as the original counts them.
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs() as i64;
+    let years = |iso: &str| {
+        let at: i64 = git(&repo, &["log", "-1", "--format=%at", iso]).parse().unwrap();
+        let n = (now - at) / (365 * 86_400);
+        if n == 1 {
+            "1 year ago".to_owned()
+        } else {
+            format!("{n} years ago")
+        }
+    };
+    assert_eq!(
+        column(&mut app, "file-history-date"),
+        [years(&third), years(&second), years(&first)]
+    );
+    assert!(app.quit().unwrap());
+}
+
+/// A file the checked-out branch never touched has no history: the grid says so, the Commit and Diff tabs say "Select a revision.", the
+/// View tab says the file is not there, and the Blame tab shows git's refusal (the original blames "no revision": the current file).
+#[test]
+fn fb_17_a_file_that_is_not_on_the_checked_out_branch_has_no_history() {
+    let repo = TempRepo::new().unwrap();
+    repo.commit_file("main.txt", "main\n", "Add main").unwrap();
+    let main = git(&repo, &["rev-parse", "--abbrev-ref", "HEAD"]);
+    git(&repo, &["checkout", "-q", "-b", "side"]);
+    repo.commit_file("side.txt", "side\n", "Only on side").unwrap();
+    git(&repo, &["checkout", "-q", &main]);
+    let mut app = launch("fb17", &repo);
+    // The grid shows every branch, so the side commit can be picked and its file browsed; the history is HEAD's.
+    select_file(&mut app, "Only on side", "side.txt");
+    app.click_id("file-tree-history").unwrap();
+    app.wait_for_id("file-history-dialog").unwrap();
+    app.wait_for_id("file-history-empty").unwrap();
+    assert_eq!(
+        node(&mut app, "file-history-empty").label.as_deref(),
+        Some("No history for this file.")
+    );
+    assert!(history_rows(&mut app).is_empty());
+    // 1. Commit and Diff.
+    for tab in ["tab-commit", "tab-diff"] {
+        click_top(&mut app, tab);
+        app.wait_for_id("history-select-revision").unwrap();
+        assert_eq!(
+            node(&mut app, "history-select-revision").label.as_deref(),
+            Some("Select a revision.")
+        );
+    }
+    // 2. View.
+    click_top(&mut app, "tab-view");
+    app.wait_for_id("history-view-message").unwrap();
+    assert_eq!(
+        node(&mut app, "history-view-message").label.as_deref(),
+        Some("The file does not exist at this revision.")
+    );
+    // 3. Blame: git has no such file at HEAD.
+    click_top(&mut app, "tab-blame");
+    app.wait_for_id("blame-error").unwrap();
+    let refused = std::process::Command::new("git")
+        .args(["blame", "--porcelain", "--", "side.txt"])
+        .current_dir(repo.path())
+        .envs(repo.env())
+        .output()
+        .unwrap();
+    assert_eq!(
+        node(&mut app, "blame-error").label,
+        Some(format!(
+            "git blame exited with code {}",
+            refused.status.code().unwrap()
+        ))
+    );
+    assert!(app.quit().unwrap());
+}
+
+/// A commit that deleted the file is in its history, and the View tab at that commit says the file is not there (git cannot show it).
+#[test]
+fn fb_18_the_view_tab_of_the_commit_that_deleted_the_file_says_it_is_gone() {
+    let repo = TempRepo::new().unwrap();
+    repo.commit_file("gone.txt", "here\n", "Add gone").unwrap();
+    git(&repo, &["rm", "-q", "gone.txt"]);
+    git(&repo, &["commit", "-q", "-m", "Delete gone"]);
+    repo.commit_file("other.txt", "x\n", "Add other").unwrap();
+    let deleted = git(&repo, &["rev-parse", "HEAD~1"]);
+    let mut app = launch("fb18", &repo);
+    select_file(&mut app, "Add gone", "gone.txt");
+    open_history(&mut app);
+    wait_for_history(&mut app, &["Delete gone".to_owned(), "Add gone".to_owned()]);
+    // 1. The deleting commit: git itself has no such file in it.
+    assert!(repo.git(&["show", &format!("{deleted}:gone.txt")]).is_err());
+    app.click_id_with_label("file-history-row", "Delete gone")
+        .unwrap();
+    click_top(&mut app, "tab-view");
+    app.wait_for_id("history-view-message").unwrap();
+    assert_eq!(
+        node(&mut app, "history-view-message").label.as_deref(),
+        Some("The file does not exist at this revision.")
+    );
+    // 2. The commit before it has the file.
+    app.click_id_with_label("file-history-row", "Add gone").unwrap();
+    app.wait_for("the file", |n| {
+        n.iter()
+            .any(|x| x.id == "history-view-text" && x.label.as_deref() == Some("here\n"))
+    })
+    .unwrap();
+    assert!(app.quit().unwrap());
+}
+
+/// A repository whose `hist.txt` has `count` commits ("Change 01" …): more rows than the grid shows at once.
+fn many_repo(count: usize) -> TempRepo {
+    let repo = TempRepo::new().unwrap();
+    for n in 1..=count {
+        repo.commit_file("hist.txt", &format!("version {n}\n"), &format!("Change {n:02}"))
+            .unwrap();
+    }
+    repo
+}
+
+/// The nodes with `id` inside the box `within`, top to bottom.
+fn inside(app: &mut App, id: &str, within: [f64; 4]) -> Vec<Node> {
+    let mut found: Vec<Node> = app
+        .inspect()
+        .unwrap()
+        .0
+        .into_iter()
+        .filter(|x| {
+            x.id == id
+                && x.rect[0] >= within[0] - 0.5
+                && x.rect[2] <= within[2] + 0.5
+                && x.rect[1] >= within[1] - 0.5
+                && x.rect[3] <= within[3] + 0.5
+        })
+        .collect();
+    found.sort_by(|a, b| a.rect[1].total_cmp(&b.rect[1]));
+    found
+}
+
+/// The dialog has the original's measures (`FileHistoryDialog`: `width={980} height={680}`; `useState(260)` for the grid; the grid's rows
+/// 22 px under a 29 px header and its 1 px rule; columns Author 140, Date 130, ID 80, the message takes the rest; `TabControl`'s strip).
+#[test]
+fn fb_19_the_dialog_has_the_originals_measures() {
+    let repo = many_repo(30);
+    let mut app = launch("fb19", &repo);
+    select_file(&mut app, "Change 30", "hist.txt");
+    open_history(&mut app);
+    let dialog = node(&mut app, "file-history-dialog").rect;
+    near(dialog[2] - dialog[0], 980.0, "dialog width");
+    near(dialog[3] - dialog[1], 680.0, "dialog height");
+    // 1. The grid: 260 high at first, inside the panel's border and 12 points of padding.
+    let grid = node(&mut app, "file-history-grid").rect;
+    near(grid[3] - grid[1], 260.0, "grid height");
+    near(grid[0] - dialog[0], 13.0, "grid left");
+    near(dialog[2] - grid[2], 13.0, "grid right");
+    // 2. Rows: 22 high, one under the other, the first below the 30 px header.
+    let rows = inside(&mut app, "file-history-row", grid);
+    assert!(rows.len() >= 10, "ten rows are in view: {}", rows.len());
+    near(rows[0].rect[1] - grid[1], 30.0, "first row top");
+    for (n, row) in rows.iter().enumerate() {
+        near(row.rect[3] - row.rect[1], 22.0, "row height");
+        near(row.rect[1], rows[0].rect[1] + 22.0 * n as f64, "row top");
+        near(row.rect[2] - row.rect[0], grid[2] - grid[0], "row width");
+    }
+    // 3. Columns: the three fixed ones from the right, the message the rest.
+    for (id, width) in [
+        ("file-history-author", 140.0),
+        ("file-history-date", 130.0),
+        ("file-history-id", 80.0),
+    ] {
+        let cell = inside(&mut app, id, grid)[0].rect;
+        near(cell[2] - cell[0], width, id);
+        near(cell[3] - cell[1], 22.0, id);
+    }
+    let id_cell = inside(&mut app, "file-history-id", grid)[0].rect;
+    let date_cell = inside(&mut app, "file-history-date", grid)[0].rect;
+    let author_cell = inside(&mut app, "file-history-author", grid)[0].rect;
+    near(id_cell[2], grid[2], "the id column ends at the grid's edge");
+    near(date_cell[2], id_cell[0], "date next to id");
+    near(author_cell[2], date_cell[0], "author next to date");
+    // 4. The tabs: a 32 px strip under the 1 px splitter, 12 points from the left edge.
+    let split = node(&mut app, "file-history-split").rect;
+    let tab = node(&mut app, "tab-view").rect;
+    near(
+        grid[3] + 1.0,
+        split[3] - 4.0,
+        "the splitter's line is under the grid",
+    );
+    near(tab[3] - tab[1], 32.0, "tab strip height");
+    assert!(tab[1] >= grid[3], "the strip is under the grid: {tab:?}");
+    // 5. The footer's only button is Close; the check box leads.
+    let close = node(&mut app, "dialog-ok");
+    assert_eq!(close.label.as_deref(), Some("Close"));
+    let follow = node(&mut app, "file-history-follow").rect;
+    assert!(follow[2] <= close.rect[0], "the check box is left of Close");
+    assert!(app.quit().unwrap());
+}
+
+/// The grid's own keys (`getNavigationTarget`): PageDown and PageUp move by the rows in view less one (nine of the ten that fit 230 px),
+/// End makes the oldest commit the active row and scrolls it into view, Home brings the newest back.
+#[test]
+fn fb_20_page_keys_move_by_a_page_and_end_scrolls_the_oldest_commit_into_view() {
+    let repo = many_repo(30);
+    let mut app = launch("fb20", &repo);
+    select_file(&mut app, "Change 30", "hist.txt");
+    open_history(&mut app);
+    wait_for_selected(&mut app, "Change 30");
+    // 1. A press on the first row gives the grid the keyboard.
+    app.click_id_with_label("file-history-row", "Change 30").unwrap();
+    // 2. 230 px of rows is ten rows, the page is nine.
+    app.key("PageDown", false, false, false).unwrap();
+    wait_for_selected(&mut app, "Change 21");
+    app.key("PageDown", false, false, false).unwrap();
+    wait_for_selected(&mut app, "Change 12");
+    app.key("PageUp", false, false, false).unwrap();
+    wait_for_selected(&mut app, "Change 21");
+    // 3. End: the oldest commit, and its row is on screen inside the grid.
+    app.key("End", false, false, false).unwrap();
+    wait_for_selected(&mut app, "Change 01");
+    let grid = node(&mut app, "file-history-grid").rect;
+    app.wait_for("the oldest row is in the grid", |n| {
+        n.iter().any(|x| {
+            x.id == "file-history-row"
+                && x.label.as_deref() == Some("Change 01")
+                && x.rect[1] >= grid[1]
+                && x.rect[3] <= grid[3] + 0.5
+        })
+    })
+    .unwrap();
+    // 4. A page down at the end stays there; Home goes back to the newest with its row in view.
+    app.key("PageDown", false, false, false).unwrap();
+    wait_for_selected(&mut app, "Change 01");
+    app.key("Home", false, false, false).unwrap();
+    wait_for_selected(&mut app, "Change 30");
+    app.wait_for("the newest row is in the grid", |n| {
+        n.iter().any(|x| {
+            x.id == "file-history-row"
+                && x.label.as_deref() == Some("Change 30")
+                && x.rect[1] >= grid[1]
+                && x.rect[3] <= grid[3] + 0.5
+        })
+    })
+    .unwrap();
+    // 5. The same 30 commits are what git lists.
+    assert_eq!(
+        git(&repo, &["rev-list", "--count", "HEAD", "--", "hist.txt"]),
+        "30"
+    );
+    assert!(app.quit().unwrap());
+}
+
+/// The splitter between the grid and the tabs (`SplitContainer direction="column"`, `usePersistedState("filehistory.height", 260)`, first
+/// pane at least 80, second at least 120): a drag moves it with the pointer, it stops at both minimums, and what was left is the height
+/// the next start of the app opens the dialog with.
+#[test]
+fn fb_21_the_splitter_moves_within_its_minimums_and_the_height_is_remembered() {
+    let repo = many_repo(30);
+    let data = temp_dir("fb21").unwrap();
+    let mut app = launch_in(data.clone(), &repo);
+    select_file(&mut app, "Change 30", "hist.txt");
+    open_history(&mut app);
+    let height = |app: &mut App| {
+        let grid = node(app, "file-history-grid").rect;
+        grid[3] - grid[1]
+    };
+    near(height(&mut app), 260.0, "the first height");
+    // 1. 60 points up: a drag starts in the middle of the line (260.5 from the grid's top) and the grid ends at the pointer less half the
+    //    original's 5 px splitter (`sizeFromPointer`, as `blay_02` has it for the panes): 260.5 - 60 - 2.5.
+    app.drag_id("file-history-split", 0.0, -60.0).unwrap();
+    near(height(&mut app), 198.0, "after 60 up");
+    // 2. Far up: the grid keeps 80. Far down: the tabs keep 120 (the page is 680 less the title bar, the footer and the padding).
+    app.drag_id("file-history-split", 0.0, -1000.0).unwrap();
+    near(height(&mut app), 80.0, "the grid's minimum");
+    let dialog = node(&mut app, "file-history-dialog").rect;
+    app.drag_id("file-history-split", 0.0, 2000.0).unwrap();
+    let tabs_top = node(&mut app, "tab-view").rect[1];
+    let page_bottom = dialog[3] - 58.0 - 12.0;
+    assert!(
+        page_bottom - tabs_top >= 120.0 - 1.0 && page_bottom - tabs_top <= 120.0 + 40.0,
+        "the tabs keep their 120: {} high",
+        page_bottom - tabs_top
+    );
+    // 3. A last drag to 150, remembered on disk, and the next start opens with it.
+    app.drag_id("file-history-split", 0.0, -2000.0).unwrap();
+    let target = 152.0 - height(&mut app);
+    app.drag_id("file-history-split", 0.0, target).unwrap();
+    near(height(&mut app), 150.0, "dragged to 150");
+    let file = data.join("config").join("GitExt").join("ui.json");
+    let started = std::time::Instant::now();
+    loop {
+        let text = std::fs::read_to_string(&file).unwrap_or_default();
+        if text.contains("filehistory.height") && text.contains("150") {
+            break;
+        }
+        assert!(
+            started.elapsed() < std::time::Duration::from_secs(10),
+            "nothing remembered: {text}"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(25));
+    }
+    assert!(app.quit().unwrap());
+    let mut again = launch_in(data, &repo);
+    select_file(&mut again, "Change 30", "hist.txt");
+    open_history(&mut again);
+    near(height(&mut again), 150.0, "the height after a restart");
+    assert!(again.quit().unwrap());
+}
+
+/// The grid's menu (`ContextMenu` with Copy commit hash, Revert this commit…, Cherry pick this commit…) opens on a right click that also
+/// selects the row; Escape closes the menu first and the dialog second. Copy is never pressed (it would replace the clipboard of whoever
+/// runs the test).
+#[test]
+fn fb_22_a_right_click_selects_the_row_and_opens_the_menu_and_escape_closes_the_menu_first() {
+    let repo = rename_repo();
+    let mut app = launch("fb22", &repo);
+    select_file(&mut app, "Add third line", "renamed-notes.txt");
+    open_history(&mut app);
+    wait_for_selected(&mut app, "Add third line");
+    app.right_click_id_with_label("file-history-row", "Rename notes file")
+        .unwrap();
+    app.wait_for_id("history-menu-revert").unwrap();
+    wait_for_selected(&mut app, "Rename notes file");
+    assert_eq!(
+        [
+            node(&mut app, "history-menu-copy").label,
+            node(&mut app, "history-menu-revert").label,
+            node(&mut app, "history-menu-cherry").label,
+        ],
+        [
+            Some("Copy commit hash".to_owned()),
+            Some("Revert this commit…".to_owned()),
+            Some("Cherry pick this commit…".to_owned()),
+        ]
+    );
+    // Escape: the menu goes, the dialog stays; the second Escape closes the dialog.
+    app.key("Escape", false, false, false).unwrap();
+    app.wait_for("the menu closed", |n| absent(n, "history-menu-revert"))
+        .unwrap();
+    assert!(!absent(&app.inspect().unwrap().0, "file-history-dialog"));
+    app.key("Escape", false, false, false).unwrap();
+    app.wait_for("closed by Escape", |n| absent(n, "file-history-dialog"))
+        .unwrap();
+    // Enter closes it too, and so does the close control.
+    open_history(&mut app);
+    app.key("Enter", false, false, false).unwrap();
+    app.wait_for("closed by Enter", |n| absent(n, "file-history-dialog"))
+        .unwrap();
+    assert_eq!(git(&repo, &["status", "--porcelain"]), "");
+    assert_eq!(git(&repo, &["stash", "list"]), "");
+    assert!(app.quit().unwrap());
+}
+
+/// Six lines of `notes.txt`, with a commit that changes the first and one that changes the last: the commit in the middle can be reverted
+/// (and picked again) without a conflict.
+fn separated_repo() -> TempRepo {
+    let repo = TempRepo::new().unwrap();
+    repo.commit_file("notes.txt", "a\nb\nc\nd\ne\nf\n", "Add notes")
+        .unwrap();
+    repo.commit_file("notes.txt", "A\nb\nc\nd\ne\nf\n", "Upper a")
+        .unwrap();
+    repo.commit_file("notes.txt", "A\nb\nc\nd\ne\nF\n", "Upper f")
+        .unwrap();
+    repo
+}
+
+/// "Revert this commit…" reverts the commit of the row (not the newest, not the first): git has a new commit `Revert "Upper a"` on top whose
+/// file has the first line back, the other change stays, and nothing is shown (`ui.operations.run` without `showOutput`) while the dialog
+/// stays open.
+#[test]
+fn fb_23_revert_from_the_menu_reverts_that_commit_quietly() {
+    let repo = separated_repo();
+    let before = git(&repo, &["rev-parse", "HEAD"]);
+    let mut app = launch("fb23", &repo);
+    select_file(&mut app, "Upper f", "notes.txt");
+    open_history(&mut app);
+    app.right_click_id_with_label("file-history-row", "Upper a")
+        .unwrap();
+    app.click_id("history-menu-revert").unwrap();
+    wait_for_git(&repo, &["log", "-1", "--format=%s"], |s| {
+        s == "Revert \"Upper a\""
+    });
+    assert_eq!(git(&repo, &["rev-parse", "HEAD~1"]), before);
+    assert_eq!(
+        git(&repo, &["show", "HEAD:notes.txt"]),
+        "a\nb\nc\nd\ne\nF",
+        "the first line is back and the last change stays"
+    );
+    app.wait_idle().unwrap();
+    let nodes = app.inspect().unwrap().0;
+    assert!(absent(&nodes, "process-dialog"), "nothing shows when it worked");
+    assert!(!absent(&nodes, "file-history-dialog"), "the dialog stays open");
+    assert_eq!(git(&repo, &["status", "--porcelain"]), "");
+    assert!(app.quit().unwrap());
+}
+
+/// "Cherry pick this commit…" applies the commit of the row to the checked-out branch: with the first line changed back after it, "Upper a"
+/// applies again as a new commit with its own subject on top.
+#[test]
+fn fb_24_cherry_pick_from_the_menu_applies_that_commit_on_top() {
+    let repo = separated_repo();
+    repo.commit_file("notes.txt", "a\nb\nc\nd\ne\nF\n", "Lower a again")
+        .unwrap();
+    let before = git(&repo, &["rev-parse", "HEAD"]);
+    let mut app = launch("fb24", &repo);
+    select_file(&mut app, "Lower a again", "notes.txt");
+    open_history(&mut app);
+    app.right_click_id_with_label("file-history-row", "Upper a")
+        .unwrap();
+    app.click_id("history-menu-cherry").unwrap();
+    wait_for_git(&repo, &["log", "-1", "--format=%s"], |s| s == "Upper a");
+    assert_eq!(git(&repo, &["rev-parse", "HEAD~1"]), before);
+    assert_eq!(git(&repo, &["show", "HEAD:notes.txt"]), "A\nb\nc\nd\ne\nF");
+    app.wait_idle().unwrap();
+    let nodes = app.inspect().unwrap().0;
+    assert!(absent(&nodes, "process-dialog"), "nothing shows when it worked");
+    assert!(!absent(&nodes, "file-history-dialog"));
+    assert!(app.quit().unwrap());
+}
+
+/// A revert that git stops on a conflict is reported: the process window opens over the dialog with git's failure (the original's
+/// `reportFailure`), HEAD stays where it was, and closing the window leaves the dialog as it was.
+#[test]
+fn fb_25_a_revert_that_conflicts_opens_the_process_window_over_the_dialog() {
+    let repo = TempRepo::new().unwrap();
+    repo.commit_file("c.txt", "a\n", "Add c").unwrap();
+    repo.commit_file("c.txt", "b\n", "Make b").unwrap();
+    repo.commit_file("c.txt", "c\n", "Make c").unwrap();
+    let before = git(&repo, &["rev-parse", "HEAD"]);
+    let mut app = launch("fb25", &repo);
+    select_file(&mut app, "Make c", "c.txt");
+    open_history(&mut app);
+    app.right_click_id_with_label("file-history-row", "Make b")
+        .unwrap();
+    app.click_id("history-menu-revert").unwrap();
+    app.wait_for_id("process-dialog").unwrap();
+    app.wait_for("the process ended", |n| !absent(n, "process-status"))
+        .unwrap();
+    let status = column(&mut app, "process-status");
+    assert!(
+        status.iter().any(|s| s.starts_with("Failed (exit code")),
+        "{status:?}"
+    );
+    assert_eq!(git(&repo, &["rev-parse", "HEAD"]), before);
+    // 1. While the window shows it blocks the dialog under it: a press on the dialog's Close button (outside the window) does nothing.
+    let close = node(&mut app, "dialog-ok").rect;
+    let dialog_close = app
+        .inspect()
+        .unwrap()
+        .0
+        .into_iter()
+        .filter(|x| x.id == "dialog-ok")
+        .map(|x| x.rect)
+        .find(|r| r[1] > 650.0)
+        .unwrap_or(close);
+    app.click_at(
+        (dialog_close[0] + dialog_close[2]) / 2.0,
+        (dialog_close[1] + dialog_close[3]) / 2.0,
+    )
+    .unwrap();
+    app.wait_idle().unwrap();
+    let nodes = app.inspect().unwrap().0;
+    assert!(!absent(&nodes, "file-history-dialog"), "the press went through");
+    assert!(
+        !absent(&nodes, "process-dialog"),
+        "the window was closed by that press"
+    );
+    // 2. The window's Close is on top of the dialog's own; it closes the window only.
+    let sheet = node(&mut app, "process-dialog").rect;
+    click_inside(&mut app, "dialog-ok", sheet);
+    app.wait_for("the window closed", |n| absent(n, "process-dialog"))
+        .unwrap();
+    assert!(!absent(&app.inspect().unwrap().0, "file-history-dialog"));
+    assert!(app.quit().unwrap());
+}
+
+/// The lower pane keeps what it shows while the dialog reads other revisions on its own channels (`historyDiff`, `historyContent`): the
+/// File tree's text behind the dialog is the same after browsing an older commit's tabs. The first line of the file differs per commit
+/// ("version N"), so a read that landed on the pane's channel would show.
+#[test]
+fn fb_26_browsing_the_history_does_not_change_what_the_file_tree_shows() {
+    let repo = many_repo(30);
+    let mut app = launch("fb26", &repo);
+    select_file(&mut app, "Change 30", "hist.txt");
+    let first_line = |app: &mut App| {
+        let (nodes, _, _) = app.inspect().unwrap();
+        nodes
+            .iter()
+            .find(|x| x.id == "file-content-text")
+            .and_then(|x| x.label.clone())
+    };
+    assert_eq!(first_line(&mut app).as_deref(), Some("version 30"));
+    open_history(&mut app);
+    // 1. An older commit's tabs: the View tab shows that commit's file, which is not the pane's.
+    app.click_id_with_label("file-history-row", "Change 22").unwrap();
+    wait_for_selected(&mut app, "Change 22");
+    click_top(&mut app, "tab-view");
+    app.wait_for("the older file", |n| {
+        n.iter()
+            .any(|x| x.id == "history-content-text" && x.label.as_deref() == Some("version 22"))
+    })
+    .unwrap();
+    click_top(&mut app, "tab-diff");
+    app.wait_for("the older patch", |n| {
+        n.iter()
+            .any(|x| x.id == "history-patch" && x.label.as_deref().is_some_and(|t| t.contains("+version 22")))
+    })
+    .unwrap();
+    // 2. Meanwhile and after closing, the File tree's text is still the commit the pane shows.
+    assert_eq!(first_line(&mut app).as_deref(), Some("version 30"));
+    app.click_id("dialog-ok").unwrap();
+    app.wait_for("closed", |n| absent(n, "file-history-dialog"))
+        .unwrap();
+    assert_eq!(first_line(&mut app).as_deref(), Some("version 30"));
+    assert!(app.quit().unwrap());
+}
+
+/// Each tab of the strip has its icon (`CommitSummary`, `Diff`, `ViewFile`, `Blame`), drawn left of the label in the label's colour: a
+/// real picture of the strip has ink in the 14 point box where the icon goes, for the selected tab and for the others.
+#[test]
+fn fb_27_every_tab_has_its_icon_drawn_in_the_labels_colour() {
+    let repo = rename_repo();
+    let mut app = launch("fb27", &repo);
+    select_file(&mut app, "Add third line", "renamed-notes.txt");
+    open_history(&mut app);
+    wait_for_selected(&mut app, "Add third line");
+    let path = temp_dir("fb27-picture").unwrap().join("window.png");
+    app.screenshot(&path).unwrap();
+    let picture = image::open(&path).unwrap().to_rgba8();
+    let scale = f64::from(picture.width()) / WINDOW.0;
+    for id in ["tab-view", "tab-blame"] {
+        let tab = node(&mut app, id).rect;
+        // The icon's box: 14 points wide, 12 points in from the tab's left edge, in the middle of the strip's 30 points above its rule.
+        let (x0, y0) = (tab[0] + 12.0, tab[1] + 8.0);
+        let background = picture.get_pixel((x0 * scale) as u32 - 3, (y0 * scale) as u32).0;
+        let mut inked = 0;
+        for dy in 0..14 {
+            for dx in 0..14 {
+                let p = picture
+                    .get_pixel(
+                        ((x0 + f64::from(dx)) * scale) as u32,
+                        ((y0 + f64::from(dy)) * scale) as u32,
+                    )
+                    .0;
+                let far: u32 = (0..3).map(|c| u32::from(p[c].abs_diff(background[c]))).sum();
+                if far > 150 {
+                    inked += 1;
+                }
+            }
+        }
+        assert!(inked >= 8, "{id}: only {inked} inked pixels where the icon goes");
+    }
+    assert!(app.quit().unwrap());
+}
+
+/// The Blame tab blames the file in the selected commit, not in the checked-out one (`<BlameView path revision={current?.objectId}/>`): with
+/// the middle commit picked the lines are that commit's (`beta`, not `BETA`) and the gutter is git's blame of that revision, and picking
+/// the newest again brings the current lines back.
+#[test]
+fn fb_28_the_blame_tab_follows_the_selected_commit() {
+    let (repo, [_, second, _]) = blame_repo();
+    let mut app = launch("fb28", &repo);
+    select_file(&mut app, "Change beta", "notes.txt");
+    open_history(&mut app);
+    app.click_id_with_label("file-history-row", "Extend notes")
+        .unwrap();
+    wait_for_selected(&mut app, "Extend notes");
+    click_top(&mut app, "tab-blame");
+    assert_eq!(
+        git_lines(&repo, &second, "notes.txt"),
+        ["alpha", "beta", "gamma", "delta"]
+    );
+    wait_for_content(&mut app, &["alpha", "beta", "gamma", "delta"]);
+    assert_eq!(column(&mut app, "blame-gutter"), [ADA_FIRST, "", BO, ""]);
+    // The newest commit again: the current file.
+    app.click_id_with_label("file-history-row", "Change beta")
+        .unwrap();
+    wait_for_content(&mut app, &["alpha", "BETA", "gamma", "delta"]);
     assert!(app.quit().unwrap());
 }

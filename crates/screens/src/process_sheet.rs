@@ -297,6 +297,17 @@ pub fn begin_above_dialogs(state: &mut SheetState, view: &ReadView<'_>, session:
     begin_with(state, view, session, label, true, false);
 }
 
+/// [`begin_quiet`] for an operation started from a dialog that stays open (the File history menu's Revert and Cherry pick): nothing shows
+/// unless it fails, and then the sheet dims and blocks that dialog too.
+pub fn begin_quiet_above_dialogs(
+    state: &mut SheetState,
+    view: &ReadView<'_>,
+    session: SessionId,
+    label: &str,
+) {
+    begin_with(state, view, session, label, true, true);
+}
+
 fn begin_with(
     state: &mut SheetState,
     view: &ReadView<'_>,
