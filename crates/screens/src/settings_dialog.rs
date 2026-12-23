@@ -9,6 +9,7 @@ use egui::{Align2, Color32, Context, CornerRadius, FontId, Pos2, Rect, Sense, St
 use gx_feature_settings::{ConfigView, SettingsState};
 use gx_kernel::ReadView;
 use gx_settings_model::{settings_pages, SettingsPageDef, SettingsPageKind};
+
 use gx_ui_kit::fonts::weight_family;
 use gx_ui_kit::theme::design::Design;
 use gx_ui_kit::widgets::a11y::{name, tag};
@@ -18,6 +19,8 @@ use gx_ui_kit::widgets::panel::{show_panel, PanelSpec};
 use gx_ui_kit::widgets::sheet::FooterButton;
 use serde_json::json;
 
+use crate::settings_draft::Draft;
+use crate::settings_pages::{self, PagesUi};
 use crate::Intent;
 
 /// The id of the dialog's node and the panel's size (`width={1000} height={700}`).
@@ -40,6 +43,12 @@ const PAGE_WIDTH: f32 = 742.0;
 const TITLE_TOP: f32 = 22.0;
 const TITLE_HEIGHT: f32 = 19.0;
 const TITLE_FONT: f32 = 16.0;
+/// The title's box (`.settings-page-title`: a 16 px line of 21.59 with 2 px above and 6 px below), which a page without a banner starts under.
+const TITLE_BOX: f32 = 29.59;
+/// The error banner's padding (10 px above and below, 12 px at the sides) and its 17 px line at 12.5 px.
+const ERROR_PAD_X: f32 = 12.0;
+const ERROR_PAD_Y: f32 = 10.0;
+const ERROR_LINE: f32 = 17.0;
 const BANNER_Y: f32 = 51.0;
 const BANNER_HEIGHT: f32 = 39.0;
 const BANNER_PAD_X: f32 = 13.0;
@@ -95,26 +104,30 @@ const PARAGRAPH_DY: f32 = -2.0;
 const ROW_LABEL_DY: f32 = 0.0;
 const WRAPPING_LABEL_DY: f32 = 1.0;
 const DETAIL_DY: f32 = -1.0;
-const FOOTER_BUTTONS: [FooterButton<'static>; 3] = [
-    FooterButton {
-        label: "OK",
-        test_id: "settings-ok",
-        primary: true,
-        enabled: true,
-    },
-    FooterButton {
-        label: "Cancel",
-        test_id: "settings-cancel",
-        primary: false,
-        enabled: true,
-    },
-    FooterButton {
-        label: "Apply",
-        test_id: "settings-apply",
-        primary: false,
-        enabled: false,
-    },
-];
+/// The three footer buttons: OK waits while a save is being written, Apply is on while there is something to write and nothing is being
+/// written (`disabled={isSaving}` and `disabled={anyOf(!isDirty, isSaving)}`).
+fn footer_buttons(ok_enabled: bool, apply_enabled: bool) -> [FooterButton<'static>; 3] {
+    [
+        FooterButton {
+            label: "OK",
+            test_id: "settings-ok",
+            primary: true,
+            enabled: ok_enabled,
+        },
+        FooterButton {
+            label: "Cancel",
+            test_id: "settings-cancel",
+            primary: false,
+            enabled: true,
+        },
+        FooterButton {
+            label: "Apply",
+            test_id: "settings-apply",
+            primary: false,
+            enabled: apply_enabled,
+        },
+    ]
+}
 
 /// One visible row of the page tree.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -327,6 +340,21 @@ pub struct SettingsDialogState {
     pub collapsed: BTreeSet<String>,
     /// "Check settings at startup" (default on; the original keeps it in the persisted UI state, not built here).
     pub check_at_startup: bool,
+    /// The edited copy of the app settings (`draft`); `None` until the dialog is opened.
+    pub draft: Option<Draft>,
+    /// What the generic pages keep between frames (the number boxes' text, the open select).
+    pub pages: PagesUi,
+    /// A write that was sent and has not been seen in the core yet (`savingBy`): which button started it.
+    pub saving: Option<Saving>,
+    /// Why the last save failed (`error`), shown in a red banner above the page.
+    pub error: Option<String>,
+}
+
+/// Which button started the save that is being written (only that one shows the spinner in the original; both are disabled).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Saving {
+    Ok,
+    Apply,
 }
 
 impl Default for SettingsDialogState {
@@ -337,15 +365,37 @@ impl Default for SettingsDialogState {
             search: String::new(),
             collapsed: BTreeSet::new(),
             check_at_startup: true,
+            draft: None,
+            pages: PagesUi::default(),
+            saving: None,
+            error: None,
         }
     }
 }
 
 /// Opens the dialog on its first page and asks the core for what the checklist shows: the merged config of the open repository and the
 /// version of git.
-pub fn open(state: &mut SettingsDialogState, repo_path: Option<&str>, out: &mut Vec<Intent>) {
+pub fn open(
+    state: &mut SettingsDialogState,
+    view: &ReadView<'_>,
+    repo_path: Option<&str>,
+    out: &mut Vec<Intent>,
+) {
+    let saved = view.slice::<SettingsState>().map(|s| s.settings().clone());
+    open_with(state, saved.as_ref(), repo_path, out);
+}
+
+/// [`open`] with the settings the core holds given.
+pub fn open_with(
+    state: &mut SettingsDialogState,
+    saved: Option<&gx_settings_model::AppSettings>,
+    repo_path: Option<&str>,
+    out: &mut Vec<Intent>,
+) {
+    // 1. The controls edit a copy of what the core holds now; the copy is thrown away when the dialog closes.
     *state = SettingsDialogState {
         open: true,
+        draft: saved.map(Draft::new),
         ..SettingsDialogState::default()
     };
     let mut params = json!({ "scope": "effective" });
@@ -355,40 +405,175 @@ pub fn open(state: &mut SettingsDialogState, repo_path: Option<&str>, out: &mut 
     out.push(Intent::run("settings.loadConfig", params));
 }
 
-/// Draws the dialog when it is open and applies what the user did: OK, Cancel, the close control and Escape close it (nothing on the
-/// pages that exist can be changed yet, so there is nothing to save), a row selects its page, a twisty folds it.
-pub fn show(ctx: &Context, view: &ReadView<'_>, state: &mut SettingsDialogState) {
+/// What a press of OK or Apply (or Enter) does with the draft.
+#[derive(Clone, Debug, PartialEq)]
+pub enum SaveStep {
+    /// Nothing is written and the dialog stays (Apply with nothing changed).
+    Nothing,
+    /// Nothing is written and the dialog closes (OK with nothing changed).
+    Close,
+    /// Send this patch to `settings.update` and wait for the core to hold it.
+    Write(serde_json::Value),
+}
+
+/// The step for `by` (`save`): a clean draft writes nothing, a draft whose changes cancelled out writes nothing either, anything else sends
+/// the changed sections.
+pub fn save_step(draft: &mut Draft, by: Saving) -> SaveStep {
+    // 1. Ticking a box and unticking it leaves Apply on but nothing to send: that counts as written.
+    let nothing_to_send = draft.patch().as_object().is_some_and(serde_json::Map::is_empty);
+    if draft.is_dirty() && nothing_to_send {
+        draft.mark_saved();
+    }
+    // 2. A clean draft: OK just closes, Apply has nothing to do.
+    if !draft.is_dirty() {
+        return match by {
+            Saving::Ok => SaveStep::Close,
+            Saving::Apply => SaveStep::Nothing,
+        };
+    }
+    SaveStep::Write(draft.patch())
+}
+
+/// How a write that was sent stands.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Settled {
+    /// The core does not hold the draft yet.
+    Waiting,
+    /// The core holds the draft.
+    Written,
+    /// The core holds it but could not put it on disk; these are its words.
+    Failed(String),
+}
+
+/// Looks at what the core holds. A failed disk write is reported by the core after it took the value, and taking a value clears the
+/// previous error, so an error is only this write's once the core holds the draft.
+pub fn settle_save(
+    draft: &Draft,
+    core: &gx_settings_model::AppSettings,
+    save_error: Option<&str>,
+) -> Settled {
+    if !draft.matches(core) {
+        return Settled::Waiting;
+    }
+    match save_error {
+        Some(words) => Settled::Failed(words.to_owned()),
+        None => Settled::Written,
+    }
+}
+
+/// OK, Apply or Enter was pressed: send what changed, or just close.
+fn begin_save(state: &mut SettingsDialogState, by: Saving, out: &mut Vec<Intent>) {
+    // 1. One write at a time (`isSaving`: Enter or Apply pressed again while it is being written does nothing).
+    if state.saving.is_some() {
+        return;
+    }
+    let Some(draft) = state.draft.as_mut() else {
+        // 2. No draft means the core's settings were not there to copy; OK has nothing to save and closes.
+        if by == Saving::Ok {
+            state.open = false;
+        }
+        return;
+    };
+    match save_step(draft, by) {
+        SaveStep::Nothing => {}
+        SaveStep::Close => state.open = false,
+        SaveStep::Write(patch) => {
+            state.error = None;
+            out.push(Intent::run("settings.update", patch));
+            state.saving = Some(by);
+        }
+    }
+}
+
+/// Draws the dialog when it is open and applies what the user did: Cancel, the close control and Escape close it without saving; OK and
+/// Enter save what changed and close; Apply saves and stays; a row selects its page, a twisty folds it; a control edits the draft.
+pub fn show(ctx: &Context, view: &ReadView<'_>, state: &mut SettingsDialogState, out: &mut Vec<Intent>) {
     if !state.open {
         return;
     }
-    let config = view
+    let (config, core, save_error) = view
         .slice::<SettingsState>()
-        .map(|s| s.config().clone())
+        .map(|s| {
+            (
+                s.config().clone(),
+                Some(s.settings().clone()),
+                s.save_error().map(str::to_owned),
+            )
+        })
         .unwrap_or_default();
+    // 1. A write that was sent is settled first, so the buttons below are drawn for what is true now.
+    if let (Some(by), Some(core)) = (state.saving, core.as_ref()) {
+        let settled = state.draft.as_ref().map_or(Settled::Written, |draft| {
+            settle_save(draft, core, save_error.as_deref())
+        });
+        match settled {
+            Settled::Waiting => {}
+            Settled::Written => {
+                if let Some(draft) = state.draft.as_mut() {
+                    draft.mark_saved();
+                }
+                state.saving = None;
+                state.error = None;
+                // OK closes once the write is in; Apply stays, clean.
+                if by == Saving::Ok {
+                    state.open = false;
+                    return;
+                }
+            }
+            Settled::Failed(words) => {
+                state.saving = None;
+                state.error = Some(format!("Failed to save all settings: {words}"));
+            }
+        }
+    }
+    let dirty = state.draft.as_ref().is_some_and(Draft::is_dirty);
+    let busy = state.saving.is_some();
+    let buttons = footer_buttons(!busy, dirty && !busy);
     let spec = PanelSpec {
         test_id: DIALOG_ID,
         title: "Settings",
         icon: "settings-gear",
         width: WIDTH,
         height: HEIGHT,
-        buttons: &FOOTER_BUTTONS,
+        buttons: &buttons,
         keys: true,
         plain_body: true,
         footer_strip: None,
         over_dialog: false,
         covered: false,
     };
+    // 2. An open select list takes Escape and Enter for itself: the dialog behind it stays.
+    let list_was_open = state.pages.open_select.is_some();
+    let page_before = state.page.clone();
     let outcome = show_panel(ctx, &spec, |ui| draw_body(ui, state, &config));
-    // 1. Every way out closes: OK and Enter would save the changed settings first, and none can change yet.
-    if outcome.close
-        || outcome.escape
-        || outcome.enter
-        || matches!(
-            outcome.pressed.as_deref(),
-            Some("settings-cancel" | "settings-ok")
-        )
+    // 3. A list left open on another page is dropped; the open one is drawn above the dialog.
+    if state.page != page_before {
+        state.pages.open_select = None;
+    }
+    if let Some(page) = settings_pages()
+        .iter()
+        .find(|p| p.id == state.page)
+        .filter(|p| p.kind == SettingsPageKind::App)
     {
+        if let Some(draft) = state.draft.as_mut() {
+            settings_pages::show_select_list(ctx, page, draft, &mut state.pages);
+        }
+    }
+    // 4. Escape with a list open closes the list only (the panel read the key first, so the list is closed here).
+    if outcome.escape && list_was_open {
+        state.pages.open_select = None;
+    }
+    // 5. Cancel, the close control and Escape close without saving.
+    let pressed = outcome.pressed.as_deref();
+    if outcome.close || pressed == Some("settings-cancel") || (outcome.escape && !list_was_open) {
         state.open = false;
+        return;
+    }
+    // 6. OK and Enter save and close; Apply saves and stays.
+    if pressed == Some("settings-ok") || (outcome.enter && !list_was_open) {
+        begin_save(state, Saving::Ok, out);
+    } else if pressed == Some("settings-apply") {
+        begin_save(state, Saving::Apply, out);
     }
 }
 
@@ -641,8 +826,8 @@ fn draw_page(
         FontId::new(TITLE_FONT, weight_family(600)),
         d.label,
     );
-    // 2. A page that saves as you type says so in a banner (the checklist).
-    let mut next = BANNER_Y;
+    // 2. A page that saves as you type says so in a banner (the checklist); without one the page starts under the title's box.
+    let mut top = TITLE_TOP + TITLE_BOX;
     if page.instant_save {
         let banner = Rect::from_min_size(at(PAGE_X, BANNER_Y), Vec2::new(PAGE_WIDTH, BANNER_HEIGHT));
         let node = ui.interact(banner, ui.id().with("settings-instant-note"), Sense::hover());
@@ -660,10 +845,13 @@ fn draw_page(
             FontId::new(BANNER_FONT, weight_family(400)),
             d.accent_strong,
         );
-        next = BANNER_Y + BANNER_HEIGHT;
+        top = BANNER_Y + BANNER_HEIGHT + PAGE_GAP;
     }
-    // 3. The page: a node of its own, with the body of the page inside.
-    let top = next + PAGE_GAP;
+    // 3. Why a save failed, above the page (`settings-error`), 10 px under whatever is above it.
+    if let Some(words) = state.error.clone() {
+        top += draw_error_banner(ui, at(PAGE_X, top), PAGE_WIDTH, &words, d) + PAGE_GAP;
+    }
+    // 4. The page: a node of its own, with the body of the page inside.
     let page_rect = Rect::from_min_max(
         at(PAGE_X, top),
         at(PAGE_X + PAGE_WIDTH, ui.max_rect().height() - 16.0),
@@ -672,8 +860,49 @@ fn draw_page(
     tag(ui.ctx(), &node, Some("settings-page"));
     name(ui.ctx(), &node, &page.id);
     if page.id == FIRST_PAGE {
-        draw_checklist(ui, state, config, o, d);
+        // The checklist's rows are placed for a page that starts under the instant note; an error banner pushes them down with the page.
+        let shifted = Pos2::new(o.x, o.y + (top - (BANNER_Y + BANNER_HEIGHT + PAGE_GAP)));
+        draw_checklist(ui, state, config, shifted, d);
+    } else if page.kind == SettingsPageKind::App {
+        // The generic pages: the registry's groups and settings, editing the draft.
+        if let Some(draft) = state.draft.as_mut() {
+            settings_pages::draw_page(ui, at(PAGE_X, top), page, draft, &mut state.pages, d);
+        }
     }
+}
+
+/// A red banner with `words` (`<Banner tone="error">`: 8 px radius, 10 px and 12 px of padding, 12.5 px text in the danger colour on its tint
+/// with a border of 30 %); the text wraps in the box. Returns its height.
+fn draw_error_banner(ui: &mut Ui, top_left: Pos2, width: f32, words: &str, d: &Design) -> f32 {
+    // 1. The text wraps inside the padding and the 1 px border.
+    let text_width = width - 2.0 - 2.0 * ERROR_PAD_X;
+    let galley = ui.painter().layout(
+        words.to_owned(),
+        FontId::new(BANNER_FONT, weight_family(400)),
+        d.danger,
+        text_width,
+    );
+    // 2. The box is as high as its lines (17 px each at this size) with 10 px of padding and the border above and below.
+    let lines = galley.rows.len().max(1) as f32;
+    let height = 2.0 + 2.0 * ERROR_PAD_Y + lines * ERROR_LINE;
+    let rect = Rect::from_min_size(top_left, Vec2::new(width, height));
+    ui.painter()
+        .rect_filled(rect, CornerRadius::same(8), d.danger_tint);
+    ui.painter().rect_stroke(
+        rect,
+        CornerRadius::same(8),
+        Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(209, 36, 47, 77)),
+        egui::StrokeKind::Inside,
+    );
+    ui.painter().galley(
+        Pos2::new(rect.min.x + 1.0 + ERROR_PAD_X, rect.min.y + 1.0 + ERROR_PAD_Y),
+        galley,
+        d.danger,
+    );
+    let node = ui.interact(rect, ui.id().with("settings-error"), Sense::hover());
+    tag(ui.ctx(), &node, Some("settings-error"));
+    name(ui.ctx(), &node, words);
+    height
 }
 
 /// The "Git Extensions" page: what GitExt needs to work, one line each, and the startup checkbox.
@@ -964,7 +1193,7 @@ mod tests {
             ..SettingsDialogState::default()
         };
         let mut out = Vec::new();
-        open(&mut state, Some("/work/demo"), &mut out);
+        open_with(&mut state, None, Some("/work/demo"), &mut out);
         assert!(state.open && state.page == "gitext" && state.search.is_empty());
         assert!(state.collapsed.is_empty() && state.check_at_startup);
         assert_eq!(out.len(), 1);
@@ -976,10 +1205,106 @@ mod tests {
             )
         );
         let mut without = Vec::new();
-        open(&mut state, None, &mut without);
+        open_with(&mut state, None, None, &mut without);
         assert_eq!(
             without[0],
             Intent::run("settings.loadConfig", json!({ "scope": "effective" }))
         );
+    }
+
+    fn draft_with(key: &str, value: gx_settings_model::SettingValue) -> Draft {
+        let mut draft = Draft::new(&gx_settings_model::default_app_settings());
+        let def = gx_settings_model::get_all_setting_defs()
+            .into_iter()
+            .find(|d| d.key == key)
+            .expect("setting");
+        assert!(draft.set(def, value));
+        draft
+    }
+
+    /// Spec (`save`, `ok`): OK with nothing changed just closes; Apply with nothing changed does nothing.
+    #[test]
+    fn a_clean_draft_writes_nothing() {
+        let mut clean = Draft::new(&gx_settings_model::default_app_settings());
+        assert_eq!(save_step(&mut clean, Saving::Ok), SaveStep::Close);
+        assert_eq!(save_step(&mut clean, Saving::Apply), SaveStep::Nothing);
+    }
+
+    /// Spec: a changed draft sends what changed, for OK and for Apply alike.
+    #[test]
+    fn a_changed_draft_sends_its_patch() {
+        let mut draft = draft_with(
+            "confirmations.amend",
+            gx_settings_model::SettingValue::Bool(false),
+        );
+        let step = save_step(&mut draft, Saving::Apply);
+        let SaveStep::Write(patch) = step else {
+            panic!("expected a write, got {step:?}");
+        };
+        assert_eq!(patch["confirmations"]["amend"], json!(false));
+        assert!(draft.is_dirty(), "the draft is clean only once the core holds it");
+    }
+
+    /// Spec: a box ticked and unticked again leaves Apply on, but there is nothing to send, so OK closes at once.
+    #[test]
+    fn changes_that_cancelled_out_send_nothing() {
+        // 1. A typed section goes back to exactly what was saved (Amend is on by default).
+        let mut draft = draft_with(
+            "confirmations.amend",
+            gx_settings_model::SettingValue::Bool(false),
+        );
+        let def = gx_settings_model::get_all_setting_defs()
+            .into_iter()
+            .find(|d| d.key == "confirmations.amend")
+            .expect("setting");
+        draft.set(def, gx_settings_model::SettingValue::Bool(true));
+        assert!(draft.is_dirty());
+        assert_eq!(save_step(&mut draft, Saving::Ok), SaveStep::Close);
+        assert!(!draft.is_dirty());
+    }
+
+    /// Spec (`save` throws, the banner says "Failed to save all settings"): the core holding the draft is the write taken; a disk error
+    /// counts only once the core holds it, because taking a value clears the previous error.
+    #[test]
+    fn a_write_is_settled_by_what_the_core_holds() {
+        let draft = draft_with(
+            "browse.terminalApp",
+            gx_settings_model::SettingValue::Text("iTerm".into()),
+        );
+        let before = gx_settings_model::default_app_settings();
+        let mut after = Draft::new(&before);
+        let def = gx_settings_model::get_all_setting_defs()
+            .into_iter()
+            .find(|d| d.key == "browse.terminalApp")
+            .expect("setting");
+        after.set(def, gx_settings_model::SettingValue::Text("iTerm".into()));
+        let held = gx_settings_model::decode_app_settings(Some(&gx_settings_model::encode_app_settings(
+            &gx_settings_model::decode_app_settings(Some(r#"{"values":{"browse.terminalApp":"iTerm"}}"#))
+                .unwrap(),
+        )))
+        .unwrap();
+        // 1. The core does not hold it yet: an old error is not this write's.
+        assert_eq!(settle_save(&draft, &before, Some("old")), Settled::Waiting);
+        assert_eq!(settle_save(&draft, &before, None), Settled::Waiting);
+        // 2. The core holds it: written, or written in memory but not on disk.
+        assert_eq!(settle_save(&draft, &held, None), Settled::Written);
+        assert_eq!(
+            settle_save(&draft, &held, Some("disk full")),
+            Settled::Failed("disk full".to_owned())
+        );
+    }
+
+    /// Opening copies what the core holds into a clean draft, so Apply starts off.
+    #[test]
+    fn opening_makes_a_clean_draft_of_the_stored_settings() {
+        let stored =
+            gx_settings_model::decode_app_settings(Some(r#"{"confirmations":{"amend":false}}"#)).unwrap();
+        let mut state = SettingsDialogState::default();
+        let mut out = Vec::new();
+        open_with(&mut state, Some(&stored), None, &mut out);
+        let draft = state.draft.expect("a draft");
+        assert!(!draft.is_dirty());
+        assert!(draft.matches(&stored));
+        assert!(state.saving.is_none() && state.error.is_none());
     }
 }

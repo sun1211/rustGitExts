@@ -388,6 +388,7 @@ pub fn native_toolbar(
         if id == "toolbar-settings" {
             crate::settings_dialog::open(
                 &mut state.settings,
+                view,
                 gx_feature_workspace::current_path(view).as_deref(),
                 out,
             );
@@ -507,7 +508,7 @@ pub fn native_toolbar(
         state.query.clear();
     }
     // 8. The Settings dialog.
-    crate::settings_dialog::show(ui.ctx(), view, &mut state.settings);
+    crate::settings_dialog::show(ui.ctx(), view, &mut state.settings, out);
     // 9. The Commit dialog.
     crate::commit_dialog::show(
         ui.ctx(),
