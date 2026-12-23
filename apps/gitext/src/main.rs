@@ -156,6 +156,28 @@ impl eframe::App for GitExtApp {
             &mut self.dashboard.clone,
             &mut intents,
         );
+        // 5a. A dialog's question for a file to write goes back to that dialog: the fake save picker answers it in e2e builds, else it is
+        //     cancelled (there is no native save dialog yet, as there is no native folder dialog).
+        let (saves, intents): (Vec<_>, Vec<_>) = intents
+            .into_iter()
+            .partition(|i| matches!(i, gx_screens::Intent::SaveFile { .. }));
+        for save in saves {
+            let gx_screens::Intent::SaveFile { name } = save else {
+                continue;
+            };
+            #[cfg(feature = "e2e")]
+            let path = self
+                .control
+                .as_mut()
+                .and_then(|(_, pump)| pump.next_save_answer(&name));
+            #[cfg(not(feature = "e2e"))]
+            let path = {
+                let _ = name;
+                None::<String>
+            };
+            self.browse.deliver_save_file(path);
+            ctx.request_repaint();
+        }
         // 5. Apply what the screens asked for; folder pickers answer from the fake queue in e2e builds, else cancel.
         #[cfg(feature = "e2e")]
         let mut pick = || {

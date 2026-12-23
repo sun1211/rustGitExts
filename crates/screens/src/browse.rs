@@ -34,6 +34,11 @@ pub struct BrowseState {
 }
 
 impl BrowseState {
+    /// The answer to a dialog's question for a file to write (`None`: the pick was cancelled).
+    pub fn deliver_save_file(&mut self, path: Option<String>) {
+        self.toolbar.branch_dialogs.deliver_save_file(path);
+    }
+
     fn columns(&mut self) -> &[GridColumn] {
         if self.columns.is_empty() {
             self.columns = vec![

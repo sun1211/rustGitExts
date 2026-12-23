@@ -8063,7 +8063,7 @@ fn open_grid_menu(app: &mut App, subject: &str) {
 /// right click on a commit opens a menu of what git has on that commit: Checkout for the other local branches there and for the remote
 /// ones, Push, Merge into current branch and Reset current branch to here (one commit, a branch checked out), Create new branch here and
 /// Reset another branch to here (one commit), Rename / Delete of the local branches
-/// (no Delete, no Checkout for the current one), Create new tag here, then (P7-01a) Revert this commit and Cherry pick this commit; a
+/// (no Delete, no Checkout for the current one), Create new tag here, then (P7-01a) Revert this commit and Cherry pick this commit, and (P7-05) Archive this commit; a
 /// commit with no ref offers the merge of the commit itself and the two "create" rows; the uncommitted row opens a small menu of its own (Reset changes…, Commit…); Escape and a press elsewhere
 /// close it. Each row does what its name says: Checkout switches branch (git agrees), the others open their sheets with the branch or
 /// the commit's full id already in them.
@@ -8100,6 +8100,7 @@ fn p5_05_01_the_grid_menu_offers_what_git_has_on_the_clicked_commit() {
             "Checkout this commit…",
             "Revert this commit…",
             "Cherry pick this commit…",
+            "Archive this commit…",
             "Advanced",
             "-",
             "Compare",
@@ -8137,6 +8138,7 @@ fn p5_05_01_the_grid_menu_offers_what_git_has_on_the_clicked_commit() {
             "Checkout this commit…",
             "Revert this commit…",
             "Cherry pick this commit…",
+            "Archive this commit…",
             "Advanced",
             "-",
             "Compare",
@@ -8165,6 +8167,7 @@ fn p5_05_01_the_grid_menu_offers_what_git_has_on_the_clicked_commit() {
             "Checkout this commit…",
             "Revert this commit…",
             "Cherry pick this commit…",
+            "Archive this commit…",
             "Advanced",
             "-",
             "Compare",

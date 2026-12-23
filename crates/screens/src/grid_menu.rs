@@ -95,6 +95,8 @@ pub enum Pick {
     Revert,
     /// The Cherry pick sheet with the clicked commit typed.
     CherryPick,
+    /// The Archive revision dialog with the clicked commit typed.
+    Archive,
     /// A fixup, squash or amend commit of the commit (`commit.fixup` with this kind).
     CreateFixup(&'static str),
     /// The Rebase panel with the commit typed (`rebase-onto`).
@@ -269,6 +271,13 @@ pub fn build(target: &Target) -> Menu {
         ),
         Pick::CherryPick,
     ));
+    // "Archive this commit…" (`hidden: !isSingle`) follows Cherry pick, still in the revision group.
+    if target.single {
+        groups[3].push((
+            row("archive", "Archive this commit…", Lead::Icon("archive")),
+            Pick::Archive,
+        ));
+    }
     // 2. During a bisect its rows come first (`hidden: !isBisecting`, and `!isSingle` for the two marks of one commit) and a rule
     //    (`s-bisect`) after them; then "Copy to clipboard" (no `hidden`: any selection has it) and the groups, a rule between two that
     //    have rows.
@@ -709,6 +718,7 @@ mod tests {
                 "Checkout this commit…",
                 "Revert this commit…",
                 "Cherry pick this commit…",
+                "Archive this commit…",
                 "Advanced",
                 "-",
                 "Compare",
@@ -744,6 +754,7 @@ mod tests {
                 "Checkout this commit…",
                 "Revert this commit…",
                 "Cherry pick this commit…",
+                "Archive this commit…",
                 "Advanced",
                 "-",
                 "Compare",
@@ -935,6 +946,29 @@ mod tests {
         assert_eq!(pick_of(&detached, "cherry-pick"), Some(Pick::CherryPick));
     }
 
+    /// `grid-context-menu.ts` "archive": "Archive this commit…" (`hidden: !isSingle`) follows Cherry pick in the revision group, before
+    /// Advanced, and opens the Archive dialog; with several commits selected it is not there.
+    #[test]
+    fn archive_is_for_one_commit_and_follows_cherry_pick() {
+        let menu = build(&target());
+        let at = |label: &str| {
+            labels(&menu)
+                .iter()
+                .position(|l| l == label)
+                .unwrap_or_else(|| panic!("no row {label}"))
+        };
+        assert_eq!(at("Cherry pick this commit…") + 1, at("Archive this commit…"));
+        assert_eq!(at("Archive this commit…") + 1, at("Advanced"));
+        let pick = menu.picks.iter().find(|(id, _)| id == "archive");
+        assert_eq!(pick.map(|(_, p)| p), Some(&Pick::Archive));
+        let several = build(&Target {
+            single: false,
+            ..target()
+        });
+        assert!(several.picks.iter().all(|(id, _)| id != "archive"));
+        assert!(labels(&several).iter().all(|l| l != "Archive this commit…"));
+    }
+
     /// A branch called `tag-v1` and a tag called `v1` get the same row id in the original (`delete-tag-v1`); a press on "Delete tag v1…"
     /// must never delete the branch, so the rows are told apart by their ids.
     #[test]
@@ -1020,7 +1054,7 @@ mod tests {
             .expect("an Advanced row");
         assert_eq!(
             labels[at - 1],
-            "Cherry pick this commit…",
+            "Archive this commit…",
             "it ends the revision group"
         );
         assert_eq!(labels[at + 1], "-");

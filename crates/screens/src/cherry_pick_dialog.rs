@@ -293,7 +293,7 @@ fn footer(ok: &str, enabled: bool) -> [FooterButton<'_>; 2] {
 }
 
 /// A paragraph at `top_left` (`<p>`: 13 px, 4 px margins above and below); returns the space it takes.
-fn paragraph(ui: &mut Ui, top_left: Pos2, text: &str) -> f32 {
+pub(crate) fn paragraph(ui: &mut Ui, top_left: Pos2, text: &str) -> f32 {
     let d = Design::of(ui.ctx().style().visuals.dark_mode);
     ui.painter().text(
         Pos2::new(

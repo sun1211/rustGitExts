@@ -1045,6 +1045,9 @@ fn show_menu(
             Pick::CherryPick => state
                 .asks
                 .push(LeftAsk::Dialog(Request::CherryPick { revision: commit })),
+            Pick::Archive => state
+                .asks
+                .push(LeftAsk::Dialog(Request::Archive { revision: commit })),
             // Advanced: a fixup, squash or amend commit of this commit from what is staged; the Rebase panel with this commit typed.
             Pick::CreateFixup(kind) => out.push(Intent::Run {
                 id: "commit.fixup".to_owned(),

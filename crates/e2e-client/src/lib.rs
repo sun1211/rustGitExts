@@ -440,6 +440,21 @@ impl App {
         .map(|_| ())
     }
 
+    /// Makes the next save-file picker answer with `path` (`None`: the person cancels the picker).
+    pub fn fake_pick_save_file(&mut self, path: Option<&Path>) -> Result<(), String> {
+        let params = match path {
+            Some(path) => json!({ "path": path.to_string_lossy() }),
+            None => json!({}),
+        };
+        self.call("platform.fake.pickSaveFile", params).map(|_| ())
+    }
+
+    /// The name the save-file picker was last asked to suggest (`None` before it was asked).
+    pub fn last_save_name(&mut self) -> Result<Option<String>, String> {
+        let answer = self.call("platform.fake.lastSaveName", json!({}))?;
+        Ok(answer.as_str().map(str::to_owned))
+    }
+
     /// Asks the app to quit and waits for the process to end; true when it exited with status 0.
     pub fn quit(&mut self) -> Result<bool, String> {
         let _ = self.call("app.quit", json!({}));

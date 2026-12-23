@@ -66,7 +66,14 @@ fn take_left_asks(state: &mut BrowseState, view: &ReadView<'_>, session: Session
     asks.append(&mut state.grid.asks);
     for ask in asks {
         match ask {
-            crate::left_panel::LeftAsk::Dialog(request) => state.toolbar.branch_dialogs.open(request),
+            crate::left_panel::LeftAsk::Dialog(request) => {
+                state.toolbar.branch_dialogs.open(request);
+                // The Archive dialog suggests a file named after the repository's folder.
+                state
+                    .toolbar
+                    .branch_dialogs
+                    .set_repository(gx_feature_workspace::current_path(view));
+            }
             crate::left_panel::LeftAsk::Push => {
                 crate::push_dialog::open(&mut state.toolbar.push, view, session)
             }

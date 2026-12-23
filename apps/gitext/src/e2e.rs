@@ -125,6 +125,9 @@ pub struct Pump {
     frame: u64,
     quiet_frames: u32,
     fake_folders: VecDeque<String>,
+    /// What the fake save-file picker answers next (`None`: the pick is cancelled), and the name it was last asked to suggest.
+    fake_saves: VecDeque<Option<String>>,
+    last_save_name: Option<String>,
     screenshots: Vec<(Reply, PathBuf)>,
     /// State of the harness widgets drawn in e2e builds.
     pub harness: HarnessState,
@@ -153,6 +156,8 @@ impl Pump {
             frame: 0,
             quiet_frames: 0,
             fake_folders: VecDeque::new(),
+            fake_saves: VecDeque::new(),
+            last_save_name: None,
             screenshots: Vec::new(),
             harness: HarnessState::default(),
             show_harness: false,
@@ -179,6 +184,12 @@ impl Pump {
     /// Next answer the fake folder picker gives.
     pub fn next_folder_answer(&mut self) -> Option<String> {
         self.fake_folders.pop_front()
+    }
+
+    /// The answer of the fake save-file picker to a question suggesting `name`: the next queued one, and a cancel when none is queued.
+    pub fn next_save_answer(&mut self, name: &str) -> Option<String> {
+        self.last_save_name = Some(name.to_owned());
+        self.fake_saves.pop_front().flatten()
     }
 
     /// One frame: answers queued calls, reads screenshots, keeps the node list of the last frame.
@@ -453,6 +464,13 @@ impl Pump {
                         json!(true)
                     })
             }
+            // A save-file picker's next answer: the path given, or a cancel when there is none.
+            "platform.fake.pickSaveFile" => {
+                self.fake_saves.push_back(str_param("path"));
+                Ok(json!(true))
+            }
+            // The name the save-file picker was last asked to suggest (null before it was asked).
+            "platform.fake.lastSaveName" => Ok(json!(self.last_save_name)),
             "app.metrics" => {
                 Ok(json!({ "frames": shell.frames(), "pendingJobs": shell.kernel.pending_jobs() }))
             }

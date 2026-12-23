@@ -4,6 +4,7 @@
 use serde_json::Value;
 
 pub mod alert_dialog;
+pub mod archive_dialog;
 pub mod blame_dialog;
 pub mod branch_dialogs;
 pub mod browse;
@@ -104,6 +105,9 @@ pub enum Intent {
     PickFolder { command: String },
     /// Ask the user for a folder and hand it back to a box of the dialog that asked (the dialog's "Browse" buttons).
     Browse { field: BrowseField },
+    /// Ask the user for a file to write, suggesting `name`; the answer (`None` when cancelled) goes back to the dialog that asked (the
+    /// Archive dialog's "Save as…").
+    SaveFile { name: String },
     /// Close the application.
     Quit,
 }

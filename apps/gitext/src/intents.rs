@@ -44,6 +44,8 @@ pub fn apply_intents(
                 });
                 continue;
             }
+            // A question for a file to write is the window's own (it answers the dialog that asked, no command runs).
+            Intent::SaveFile { .. } => continue,
             Intent::PickFolder { command } => match pick_folder() {
                 Some(path) => (command, json!({ "path": path }), None),
                 None => {

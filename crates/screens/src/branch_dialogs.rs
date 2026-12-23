@@ -170,6 +170,8 @@ pub enum Request {
     CompareToBranch { commit: String },
     /// The Grep dialog over the files of `revision`.
     Grep { revision: String },
+    /// The Archive revision dialog with `revision` typed (empty: `HEAD`).
+    Archive { revision: String },
 }
 
 /// The Create branch sheet's fields and what is going on.
@@ -290,6 +292,7 @@ pub struct BranchDialogs {
     compare: Option<crate::compare_dialog::CompareState>,
     compare_branch: Option<crate::compare_branch_dialog::CompareBranchState>,
     grep: Option<crate::grep_dialog::GrepState>,
+    archive: Option<crate::archive_dialog::ArchiveState>,
     /// The commit the Go to commit sheet resolved; the window hands it to the grid.
     pub go_to_target: Option<String>,
 }
@@ -335,6 +338,9 @@ impl BranchDialogs {
             }
             Request::Grep { revision } => {
                 self.grep = Some(crate::grep_dialog::GrepState::new(&revision));
+            }
+            Request::Archive { revision } => {
+                self.archive = Some(crate::archive_dialog::ArchiveState::new(revision, None));
             }
             Request::ResetChanges { paths } => {
                 self.reset_changes = Some(crate::reset_changes_dialog::ResetChangesState::new(paths));
@@ -394,6 +400,21 @@ impl BranchDialogs {
             || self.compare.is_some()
             || self.compare_branch.is_some()
             || self.grep.is_some()
+            || self.archive.is_some()
+    }
+
+    /// The folder of the repository the dialogs act on, which the Archive dialog names its file after.
+    pub fn set_repository(&mut self, path: Option<String>) {
+        if let Some(archive) = self.archive.as_mut() {
+            archive.set_repository(path);
+        }
+    }
+
+    /// The app's answer to the question for a file to write (`None`: cancelled).
+    pub fn deliver_save_file(&mut self, path: Option<String>) {
+        if let Some(archive) = self.archive.as_mut() {
+            archive.deliver(path);
+        }
     }
 }
 
@@ -425,6 +446,7 @@ pub fn show(
     }
     crate::compare_dialog::show(ctx, view, session, &mut state.compare, out);
     crate::grep_dialog::show(ctx, view, session, &mut state.grep, out);
+    crate::archive_dialog::show(ctx, view, session, &mut state.archive, sheet, out);
     crate::cherry_pick_dialog::show_pick(ctx, view, session, &mut state.cherry_pick, sheet, out);
     crate::cherry_pick_dialog::show_revert(ctx, view, session, &mut state.revert, sheet, out);
     crate::tag_dialog::show(ctx, view, session, &mut state.tag, sheet, out);
