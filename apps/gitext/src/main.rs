@@ -218,6 +218,12 @@ impl eframe::App for GitExtApp {
                 ctx.request_repaint();
                 continue;
             }
+            // A Browse button of the Settings dialog: the file goes into the setting that asked (a cancelled picker changes nothing).
+            if *field == gx_screens::BrowseField::SettingsFile {
+                self.browse.deliver_file(path.clone());
+                ctx.request_repaint();
+                continue;
+            }
             if let Some(path) = path {
                 gx_screens::clone_dialog::set_browsed(&mut self.dashboard.clone, *field, path);
                 ctx.request_repaint();

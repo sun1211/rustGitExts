@@ -25,7 +25,7 @@ use serde_json::json;
 use crate::settings_draft::Draft;
 use crate::settings_git::{GitBatch, GitDraft, GitScope, GitValues};
 use crate::settings_pages::{self, PagesUi};
-use crate::Intent;
+use crate::{BrowseField, Intent};
 
 /// The id of the dialog's node and the panel's size (`width={1000} height={700}`).
 const DIALOG_ID: &str = "settings-dialog";
@@ -767,6 +767,13 @@ pub fn show(ctx: &Context, view: &ReadView<'_>, state: &mut SettingsDialogState,
         }
         _ => {}
     }
+    // 3b. A Browse button that was pressed asks the app for a file; the answer comes back through `deliver_file`.
+    if let Some(ask) = state.pages.browse.take() {
+        state.pages.asking = Some(ask);
+        out.push(Intent::Browse {
+            field: BrowseField::SettingsFile,
+        });
+    }
     // 4. Escape with a list open closes the list only (the panel read the key first, so the list is closed here).
     if outcome.escape && list_was_open {
         state.pages.open_select = None;
@@ -782,6 +789,15 @@ pub fn show(ctx: &Context, view: &ReadView<'_>, state: &mut SettingsDialogState,
         begin_save(state, Saving::Ok, out);
     } else if pressed == Some("settings-apply") {
         begin_save(state, Saving::Apply, out);
+    }
+}
+
+/// The app's answer to a Browse button's question: the file picked goes into the setting that asked when the page is next drawn; a
+/// cancelled picker (`None`) changes nothing.
+pub fn deliver_file(state: &mut SettingsDialogState, path: Option<String>) {
+    let ask = state.pages.asking.take();
+    if let (Some(ask), Some(path)) = (ask, path) {
+        state.pages.picked = Some((ask, path));
     }
 }
 
@@ -1857,6 +1873,30 @@ mod tests {
         // 3. A second press while it writes does nothing.
         begin_save(&mut state, Saving::Ok, &mut out);
         assert!(state.open && out.is_empty());
+    }
+
+    /// The app's answer to a Browse: the file waits for the page to draw it into the setting that asked; a cancelled picker changes
+    /// nothing, and an answer nobody asked for is ignored.
+    #[test]
+    fn a_picked_file_is_kept_for_the_setting_that_asked_and_a_cancel_changes_nothing() {
+        let ask = settings_pages::BrowseAsk {
+            key: "git:core.editor".into(),
+            tool: None,
+        };
+        let mut state = SettingsDialogState::default();
+        state.pages.asking = Some(ask.clone());
+        deliver_file(&mut state, Some("/usr/bin/vi".into()));
+        assert_eq!(state.pages.picked, Some((ask.clone(), "/usr/bin/vi".to_owned())));
+        assert_eq!(state.pages.asking, None);
+        // A cancelled picker forgets the question and keeps nothing.
+        let mut state = SettingsDialogState::default();
+        state.pages.asking = Some(ask);
+        deliver_file(&mut state, None);
+        assert_eq!((state.pages.picked, state.pages.asking), (None, None));
+        // An answer with no question is dropped.
+        let mut state = SettingsDialogState::default();
+        deliver_file(&mut state, Some("/x".into()));
+        assert_eq!(state.pages.picked, None);
     }
 
     /// A save that fails says so, keeps the dialog and the edits, and ends the saving.

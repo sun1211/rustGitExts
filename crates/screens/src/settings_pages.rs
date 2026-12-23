@@ -10,12 +10,12 @@
 use std::collections::BTreeMap;
 
 use egui::{Align2, FontId, Pos2, Rect, Sense, Ui, Vec2};
-use gx_settings_model::{SettingDef, SettingKind, SettingValue, SettingsPageDef};
+use gx_settings_model::{SettingDef, SettingKind, SettingTool, SettingValue, SettingsPageDef};
 use gx_ui_kit::fonts::weight_family;
 use gx_ui_kit::theme::design::Design;
 use gx_ui_kit::widgets::a11y::{name, tag};
 use gx_ui_kit::widgets::form::{choice_in, select_box, text_box_hinted, text_box_invalid, FIELD_HEIGHT};
-use gx_ui_kit::widgets::native::TEXT_NUDGE_Y;
+use gx_ui_kit::widgets::native::{button_auto_width, native_button_at, NativeButton, TEXT_NUDGE_Y};
 use gx_ui_kit::widgets::popover_menu::{self, Entry, Lead, Row};
 
 use crate::settings_draft::Draft;
@@ -299,6 +299,51 @@ pub struct OpenSelect {
 pub struct PagesUi {
     pub numbers: BTreeMap<String, String>,
     pub open_select: Option<OpenSelect>,
+    /// A Browse button pressed this frame (the dialog turns it into the app's question for a file).
+    pub browse: Option<BrowseAsk>,
+    /// The Browse whose question was sent and is not answered yet.
+    pub asking: Option<BrowseAsk>,
+    /// The file the app answered with, applied when the page is next drawn.
+    pub picked: Option<(BrowseAsk, String)>,
+}
+
+/// Which Browse button asked for a file: the setting's registry key, and the tool when it is a merge or diff tool's row.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BrowseAsk {
+    pub key: String,
+    pub tool: Option<SettingTool>,
+}
+
+/// A Browse button is 26 px high, 8 px from its text box (`.setting-row { gap: 8px }`).
+const BROWSE_HEIGHT: f32 = 26.0;
+const BROWSE_GAP: f32 = 8.0;
+/// The button's label: 13 px, weight 500, 11 px of padding and a 1 px border.
+const BROWSE_FONT: f32 = 13.0;
+const BROWSE_PAD_X: f32 = 12.0;
+
+/// Puts a file the app picked into the setting that asked (`desktopServices.pickOpenFile().then(...)`): a path setting takes the path; a tool
+/// row names the tool and writes its path or command (the two edits `renderToolBrowse` makes, in that order).
+fn apply_pick(page: &SettingsPageDef, values: &mut dyn Values, ask: &BrowseAsk, path: &str) {
+    let find = |key: &str| {
+        page.groups
+            .iter()
+            .flat_map(|group| group.settings.iter())
+            .find(|def| def.key == key)
+    };
+    let Some(def) = find(&ask.key) else {
+        return;
+    };
+    let Some(tool) = ask.tool else {
+        values.set(def, SettingValue::Text(path.to_owned()));
+        return;
+    };
+    // 1. The tool keeps the name already chosen (what the page shows now, a pending edit included).
+    let current = text_of(&values.value(def));
+    for edit in crate::settings_git::tool_browse_edits(tool, &def.key, &current, path) {
+        if let Some(target) = find(&edit.key) {
+            values.set(target, SettingValue::Text(edit.value));
+        }
+    }
 }
 
 /// The test id of a setting's control (`setting-<key>`).
@@ -316,6 +361,10 @@ pub fn draw_page(
     d: &Design,
 ) {
     let style = style_of(page);
+    // 0. A file the app picked for a Browse button goes into the page before it is drawn.
+    if let Some((ask, path)) = state.picked.take() {
+        apply_pick(page, values, &ask, &path);
+    }
     let places = place_page(ui, page, style, d);
     // 1. The captions.
     for group in &places.groups {
@@ -492,12 +541,70 @@ fn draw_form(
         _ => {
             let value = text_of(&values.value(def));
             let mut text = value.clone();
-            let response = text_box_hinted(ui, at(BODY_WIDTH - control_x), &mut text, enabled, Some(&id), "");
+            // A path or a tool row has a Browse button after its box (none while the row is off: nothing to write the file to).
+            let browse = browse_label(def).filter(|_| enabled);
+            let button_width = browse.map(|label| browse_spec(label, def, ui).0);
+            let box_width = BODY_WIDTH - control_x - button_width.map_or(0.0, |w| w + BROWSE_GAP);
+            let response = text_box_hinted(ui, at(box_width), &mut text, enabled, Some(&id), "");
             if enabled && response.changed() && text != value {
                 values.set(def, SettingValue::Text(text));
             }
+            if let (Some(label), Some(width)) = (browse, button_width) {
+                let rect = Rect::from_min_size(
+                    Pos2::new(
+                        top.x + BODY_WIDTH - width,
+                        top.y + (place.height - BROWSE_HEIGHT) / 2.0,
+                    ),
+                    Vec2::new(width, BROWSE_HEIGHT),
+                );
+                let (_, test_id) = browse_spec(label, def, ui);
+                let spec = NativeButton {
+                    label: Some(label),
+                    height: BROWSE_HEIGHT,
+                    font_size: BROWSE_FONT,
+                    padding_x: BROWSE_PAD_X,
+                    width: Some(width),
+                    test_id: Some(&test_id),
+                    ..NativeButton::default()
+                };
+                if native_button_at(ui, rect, &spec).clicked() {
+                    state.browse = Some(BrowseAsk {
+                        key: def.key.clone(),
+                        tool: def.tool,
+                    });
+                }
+            }
         }
     }
+}
+
+/// The label of the Browse button of `def`: "Browse" after a path, "Browse…" after the row that names a merge or diff tool.
+fn browse_label(def: &SettingDef) -> Option<&'static str> {
+    if def.tool.is_some() {
+        Some("Browse\u{2026}")
+    } else if def.kind == SettingKind::Path {
+        Some("Browse")
+    } else {
+        None
+    }
+}
+
+/// The width of a Browse button (its label and padding) and its test id (`tool-browse-<tool>` as in the original; a path's button has
+/// none there, so it is named after its setting).
+fn browse_spec(label: &str, def: &SettingDef, ui: &Ui) -> (f32, String) {
+    let spec = NativeButton {
+        label: Some(label),
+        height: BROWSE_HEIGHT,
+        font_size: BROWSE_FONT,
+        padding_x: BROWSE_PAD_X,
+        ..NativeButton::default()
+    };
+    let id = match def.tool {
+        Some(SettingTool::Mergetool) => "tool-browse-mergetool".to_owned(),
+        Some(SettingTool::Difftool) => "tool-browse-difftool".to_owned(),
+        None => format!("browse-{}", def.key),
+    };
+    (button_auto_width(ui, &spec), id)
 }
 
 /// A number box: the text is kept as typed, and a value the schema takes becomes the draft's (the box turns red for one it does not).
@@ -603,6 +710,94 @@ mod tests {
 
     fn one_line(text: &str) -> Vec<String> {
         vec![text.to_owned()]
+    }
+
+    /// Values kept in a map by registry key (what the draft of a git source does for the page).
+    #[derive(Default)]
+    struct Held(std::collections::BTreeMap<String, String>);
+
+    impl Values for Held {
+        fn value(&self, def: &SettingDef) -> SettingValue {
+            SettingValue::Text(self.0.get(&def.key).cloned().unwrap_or_default())
+        }
+        fn set(&mut self, def: &SettingDef, value: SettingValue) -> bool {
+            self.0.insert(def.key.clone(), text_of(&value));
+            true
+        }
+        fn enabled(&self, _page: &SettingsPageDef, _def: &SettingDef) -> bool {
+            true
+        }
+    }
+
+    /// Spec (`renderExtras`, `external-tools.test.ts`): the Browse button of a path setting puts the picked file into that setting.
+    #[test]
+    fn a_picked_file_goes_into_the_path_setting_that_asked() {
+        let mut held = Held::default();
+        let ask = BrowseAsk {
+            key: "git:commit.template".into(),
+            tool: None,
+        };
+        apply_pick(page("gitconfig"), &mut held, &ask, "/home/me/.gitmessage");
+        assert_eq!(
+            held.0.get("git:commit.template").map(String::as_str),
+            Some("/home/me/.gitmessage")
+        );
+        assert_eq!(held.0.len(), 1, "{:?}", held.0);
+    }
+
+    /// Spec (`renderToolBrowse`): the Browse of the mergetool row names the tool after the file and writes the command that runs it; it
+    /// keeps a name that was chosen already (and a built-in tool takes the file as its path).
+    #[test]
+    fn a_picked_file_for_a_tool_row_names_the_tool_and_writes_how_to_run_it() {
+        let ask = BrowseAsk {
+            key: "git:merge.tool".into(),
+            tool: Some(SettingTool::Mergetool),
+        };
+        let mut held = Held::default();
+        apply_pick(page("gitconfig"), &mut held, &ask, "/t/e2e-merge.sh");
+        assert_eq!(
+            held.0.get("git:merge.tool").map(String::as_str),
+            Some("e2e-merge")
+        );
+        assert!(
+            held.0["git:mergetool.cmd"].starts_with("\"/t/e2e-merge.sh\" "),
+            "{:?}",
+            held.0
+        );
+        let mut held = Held::default();
+        held.0.insert("git:merge.tool".into(), "meld".into());
+        apply_pick(page("gitconfig"), &mut held, &ask, "/t/my-meld.sh");
+        assert_eq!(held.0.get("git:merge.tool").map(String::as_str), Some("meld"));
+        assert_eq!(
+            held.0.get("git:mergetool.path").map(String::as_str),
+            Some("/t/my-meld.sh")
+        );
+        assert!(!held.0.contains_key("git:mergetool.cmd"), "{:?}", held.0);
+    }
+
+    /// A Browse button is where Chromium puts it: 26 px high, 8 px after its box, at the row's right edge; the label of a tool row ends in
+    /// an ellipsis and a path's does not.
+    #[test]
+    fn browse_buttons_belong_to_path_and_tool_rows_only() {
+        let page = page("gitconfig");
+        let labelled: Vec<(&str, Option<&str>)> = page
+            .groups
+            .iter()
+            .flat_map(|g| g.settings.iter())
+            .map(|def| (def.key.as_str(), browse_label(def)))
+            .filter(|(_, label)| label.is_some())
+            .collect();
+        assert_eq!(
+            labelled,
+            [
+                ("git:core.editor", Some("Browse")),
+                ("git:merge.tool", Some("Browse\u{2026}")),
+                ("git:mergetool.path", Some("Browse")),
+                ("git:diff.tool", Some("Browse\u{2026}")),
+                ("git:difftool.path", Some("Browse")),
+                ("git:commit.template", Some("Browse")),
+            ]
+        );
     }
 
     /// Chromium (the original's markup, mac skin): General's first row is 22.85 px under the page's top and 17.55 high, the select row

@@ -2,8 +2,11 @@
 //! view, the repository's own file, the user's file, the machine's file), the edits made to them that wait for OK or Apply (`gitDraft`),
 //! and how a git value turns into a control's value and back. Nothing here draws or sends: every rule is a unit test.
 
+use gx_desktop_model::external_tools::{
+    default_tool_command, is_builtin_tool, tool_name_from_path, CustomToolKind,
+};
 use gx_feature_settings::ConfigEntryView;
-use gx_settings_model::{SettingDef, SettingKind, SettingValue, SettingsPageDef};
+use gx_settings_model::{SettingDef, SettingKind, SettingTool, SettingValue, SettingsPageDef};
 use serde_json::{json, Value};
 
 use crate::settings_pages::{number_text, Values};
@@ -199,6 +202,45 @@ pub fn to_git(value: &SettingValue, def: &SettingDef) -> String {
     }
 }
 
+/// One edit a Browse button makes: the registry key of the setting and the text to store in it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ToolEdit {
+    pub key: String,
+    pub value: String,
+}
+
+/// What picking an executable for a merge or diff tool edits (`renderToolBrowse`): the tool keeps the name already chosen, or is named after
+/// the executable; a tool git ships a driver for only needs its `path`, any other gets a custom `cmd` that runs the executable (git cannot
+/// run an unknown tool name without one). `tool_key` is the tool row's own registry key (`git:merge.tool`).
+pub fn tool_browse_edits(tool: SettingTool, tool_key: &str, current: &str, picked: &str) -> [ToolEdit; 2] {
+    let (kind, section) = match tool {
+        SettingTool::Mergetool => (CustomToolKind::Mergetool, "mergetool"),
+        SettingTool::Difftool => (CustomToolKind::Difftool, "difftool"),
+    };
+    // 1. The name already chosen stays; otherwise the executable's file name is the tool's name.
+    let name = if current.is_empty() {
+        tool_name_from_path(picked)
+    } else {
+        current.to_owned()
+    };
+    // 2. A built-in tool is relocated with its path; any other needs the command that runs it.
+    let (detail, value) = if is_builtin_tool(&name) {
+        ("path", picked.to_owned())
+    } else {
+        ("cmd", default_tool_command(kind, picked))
+    };
+    [
+        ToolEdit {
+            key: tool_key.to_owned(),
+            value: name,
+        },
+        ToolEdit {
+            key: format!("git:{section}.{detail}"),
+            value,
+        },
+    ]
+}
+
 /// What a git page's controls read and write: the entries of the source being shown, with the dialog's pending edits over them.
 pub struct GitValues<'a> {
     pub draft: &'a mut GitDraft,
@@ -345,6 +387,55 @@ mod tests {
         assert_eq!(entry_value(&entries, "user.email"), "e");
         assert_eq!(entry_value(&entries, "core.editor"), "");
         assert_eq!(entry_value(&entries, "i18n.filesEncoding"), "");
+    }
+
+    /// Spec (`renderToolBrowse`, `external-tools.test.ts` "picking an executable for the mergetool names the tool and writes its command"):
+    /// a tool that was not chosen yet is named after the executable and gets a custom command that runs it, with the arguments git
+    /// substitutes for that kind of tool.
+    #[test]
+    fn picking_an_executable_for_a_new_tool_names_it_and_writes_its_command() {
+        let [name, detail] = tool_browse_edits(
+            SettingTool::Mergetool,
+            "git:merge.tool",
+            "",
+            "/tools/e2e-merge.sh",
+        );
+        assert_eq!(
+            (name.key.as_str(), name.value.as_str()),
+            ("git:merge.tool", "e2e-merge")
+        );
+        assert_eq!(
+            (detail.key.as_str(), detail.value.as_str()),
+            (
+                "git:mergetool.cmd",
+                "\"/tools/e2e-merge.sh\" \"$LOCAL\" \"$REMOTE\" \"$BASE\" \"$MERGED\""
+            )
+        );
+        let [name, detail] =
+            tool_browse_edits(SettingTool::Difftool, "git:diff.tool", "", "/tools/e2e-diff.sh");
+        assert_eq!(name.value, "e2e-diff");
+        assert_eq!(detail.key, "git:difftool.cmd");
+        assert_eq!(detail.value, "\"/tools/e2e-diff.sh\" \"$LOCAL\" \"$REMOTE\"");
+    }
+
+    /// Spec ("keeps an already chosen tool name and, for a built-in one, only sets its path"): the chosen name stays; a built-in one takes
+    /// the executable as its `path`, one that git has no driver for gets a `cmd`.
+    #[test]
+    fn a_chosen_tool_keeps_its_name_and_a_built_in_one_only_takes_a_path() {
+        let [name, detail] = tool_browse_edits(
+            SettingTool::Mergetool,
+            "git:merge.tool",
+            "meld",
+            "/x/my-meld-wrapper.sh",
+        );
+        assert_eq!(name.value, "meld");
+        assert_eq!(
+            (detail.key.as_str(), detail.value.as_str()),
+            ("git:mergetool.path", "/x/my-meld-wrapper.sh")
+        );
+        let [name, detail] = tool_browse_edits(SettingTool::Difftool, "git:diff.tool", "my-own", "/x/d");
+        assert_eq!(name.value, "my-own");
+        assert_eq!(detail.key, "git:difftool.cmd");
     }
 
     /// Spec (`isReadOnly`): nothing is editable while the merged view or the system file is shown.

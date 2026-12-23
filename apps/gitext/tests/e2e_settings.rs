@@ -1168,3 +1168,265 @@ fn st_23_each_source_has_its_own_help_stacked_one_under_the_other() {
     assert_eq!(tops.len(), 4, "four rows one under the other: {tops:?}");
     assert!(app.quit().unwrap());
 }
+
+/// An executable shell script in the app's data folder: the file the fake picker answers with.
+fn make_script(data: &Path, name: &str) -> PathBuf {
+    use std::os::unix::fs::PermissionsExt;
+    let path = data.join(name);
+    std::fs::write(&path, "#!/bin/sh\nexit 0\n").unwrap();
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    path
+}
+
+/// Opens Config at the local source and waits until the repository's own file is shown.
+fn open_config_local(app: &mut App) {
+    open_settings(app);
+    go_to(app, "gitconfig");
+    pick_source(app, "local");
+    app.wait_for("the local file is read", |n| enabled(n, &ctl("git:user.name")))
+        .unwrap();
+}
+
+/// Presses Apply and waits until it is off again (the save is written and the page shows what git holds).
+fn press_apply(app: &mut App) {
+    app.click_id("settings-apply").unwrap();
+    app.wait_for("Apply is off again", |n| {
+        !enabled(n, "settings-apply") && !absent(n, "settings-dialog")
+    })
+    .unwrap();
+}
+
+/// The Browse buttons on the page, by id.
+fn browse_buttons(app: &mut App) -> Vec<String> {
+    let (nodes, _, _) = app.inspect().unwrap();
+    nodes
+        .into_iter()
+        .filter(|n| n.id.starts_with("browse-git:") || n.id.starts_with("tool-browse-"))
+        .map(|n| n.id)
+        .collect()
+}
+
+/// `external-tools.test.ts` "picking an executable for the mergetool names the tool and writes its command": the file the picker answers
+/// with names the tool (its file name) and becomes the command git runs; nothing is written before Apply.
+#[test]
+fn st_24_picking_an_executable_for_the_mergetool_names_it_and_writes_its_command() {
+    let (repo, data) = fixture("settings-browse-merge");
+    let script = make_script(&data, "e2e-merge.sh");
+    let mut app = launch(&repo, &data);
+    open_config_local(&mut app);
+    app.fake_pick_folder(&script).unwrap();
+    reveal(&mut app, "tool-browse-mergetool");
+    app.click_id("tool-browse-mergetool").unwrap();
+    app.wait_for("the tool is named", |n| {
+        says(n, &ctl("git:merge.tool"), "e2e-merge")
+    })
+    .unwrap();
+    let nodes = app.inspect().unwrap().0;
+    assert!(
+        nodes.iter().any(|n| n.id == ctl("git:mergetool.cmd")
+            && n.label
+                .as_deref()
+                .is_some_and(|l| l.contains(&*script.to_string_lossy()))),
+        "the command runs the file"
+    );
+    assert!(enabled(&nodes, "settings-apply"), "a pick is an edit");
+    assert_eq!(local_value(&repo, "merge.tool"), None, "nothing before Apply");
+    press_apply(&mut app);
+    assert_eq!(local_value(&repo, "merge.tool").as_deref(), Some("e2e-merge"));
+    let cmd = local_value(&repo, "mergetool.cmd").expect("a command");
+    assert!(cmd.contains(&*script.to_string_lossy()), "{cmd}");
+    assert!(app.quit().unwrap());
+}
+
+/// "picking an executable for the difftool does the same for diff.tool": the same, with the diff tool's keys and arguments.
+#[test]
+fn st_25_picking_an_executable_for_the_difftool_does_the_same() {
+    let (repo, data) = fixture("settings-browse-diff");
+    let script = make_script(&data, "e2e-diff.sh");
+    let mut app = launch(&repo, &data);
+    open_config_local(&mut app);
+    app.fake_pick_folder(&script).unwrap();
+    reveal(&mut app, "tool-browse-difftool");
+    app.click_id("tool-browse-difftool").unwrap();
+    app.wait_for("the tool is named", |n| {
+        says(n, &ctl("git:diff.tool"), "e2e-diff")
+    })
+    .unwrap();
+    press_apply(&mut app);
+    assert_eq!(local_value(&repo, "diff.tool").as_deref(), Some("e2e-diff"));
+    let cmd = local_value(&repo, "difftool.cmd").expect("a command");
+    assert!(cmd.contains(&*script.to_string_lossy()), "{cmd}");
+    assert_eq!(
+        local_value(&repo, "merge.tool"),
+        None,
+        "the other tool is left alone"
+    );
+    assert!(app.quit().unwrap());
+}
+
+/// "keeps an already chosen tool name and, for a built-in one, only sets its path": with `merge.tool = meld` the pick goes into the path
+/// box and the name and the command stay as they are.
+#[test]
+fn st_26_a_chosen_built_in_tool_keeps_its_name_and_only_takes_the_path() {
+    let (repo, data) = fixture("settings-browse-builtin");
+    repo.git(&["config", "--local", "merge.tool", "meld"]).unwrap();
+    let script = make_script(&data, "my-meld-wrapper.sh");
+    let mut app = launch(&repo, &data);
+    open_config_local(&mut app);
+    app.fake_pick_folder(&script).unwrap();
+    reveal(&mut app, "tool-browse-mergetool");
+    app.click_id("tool-browse-mergetool").unwrap();
+    let want = script.to_string_lossy().into_owned();
+    app.wait_for("the path is set", move |n| {
+        says(n, &ctl("git:mergetool.path"), &want)
+    })
+    .unwrap();
+    press_apply(&mut app);
+    assert_eq!(local_value(&repo, "merge.tool").as_deref(), Some("meld"));
+    assert_eq!(
+        local_value(&repo, "mergetool.path").as_deref(),
+        Some(&*script.to_string_lossy())
+    );
+    assert_eq!(local_value(&repo, "mergetool.cmd"), None);
+    assert!(app.quit().unwrap());
+}
+
+/// "offers no Browse button on the read-only Effective view, only once Local or Global is chosen": none at Effective or System; six at
+/// Local and at Global (the editor, the two tool paths, the commit template and the two tool rows).
+#[test]
+fn st_27_only_a_source_that_can_be_written_offers_browse() {
+    let (repo, data) = fixture("settings-browse-offered");
+    let mut app = launch(&repo, &data);
+    open_settings(&mut app);
+    go_to(&mut app, "gitconfig");
+    app.wait_for("the merged view is read", |n| {
+        says(n, &ctl("git:user.name"), "E2E Tester")
+    })
+    .unwrap();
+    assert_eq!(browse_buttons(&mut app), Vec::<String>::new(), "effective");
+    assert!(absent(&app.inspect().unwrap().0, "tool-browse-mergetool"));
+    pick_source(&mut app, "system");
+    app.wait_idle().unwrap();
+    assert_eq!(browse_buttons(&mut app), Vec::<String>::new(), "system");
+    for scope in ["local", "global"] {
+        pick_source(&mut app, scope);
+        app.wait_for("the source is writable", |n| enabled(n, &ctl("git:user.name")))
+            .unwrap();
+        let mut ids = browse_buttons(&mut app);
+        ids.sort();
+        assert_eq!(
+            ids,
+            [
+                "browse-git:commit.template",
+                "browse-git:core.editor",
+                "browse-git:difftool.path",
+                "browse-git:mergetool.path",
+                "tool-browse-difftool",
+                "tool-browse-mergetool"
+            ],
+            "{scope}"
+        );
+    }
+    assert!(app.quit().unwrap());
+}
+
+/// "cancelling the picker changes nothing": no answer is queued, the picker is cancelled, the tool name stays and Apply stays off.
+#[test]
+fn st_28_cancelling_the_picker_changes_nothing() {
+    let (repo, data) = fixture("settings-browse-cancel");
+    let mut app = launch(&repo, &data);
+    open_config_local(&mut app);
+    reveal(&mut app, "tool-browse-mergetool");
+    app.click_id("tool-browse-mergetool").unwrap();
+    app.wait_idle().unwrap();
+    let nodes = app.inspect().unwrap().0;
+    assert!(
+        says(&nodes, &ctl("git:merge.tool"), ""),
+        "the name is still empty"
+    );
+    assert!(!enabled(&nodes, "settings-apply"));
+    app.click_id("browse-git:core.editor").unwrap();
+    app.wait_idle().unwrap();
+    let nodes = app.inspect().unwrap().0;
+    assert!(says(&nodes, &ctl("git:core.editor"), ""));
+    assert!(!enabled(&nodes, "settings-apply"));
+    assert!(app.quit().unwrap());
+}
+
+/// The Browse button of a path setting (`renderExtras`): the file picked goes into that box, is written by Apply, and a pick into one box
+/// leaves the others alone.
+#[test]
+fn st_29_browse_after_a_path_puts_the_file_into_its_box() {
+    let (repo, data) = fixture("settings-browse-path");
+    let editor = make_script(&data, "my-editor.sh");
+    let template = data.join("message.txt");
+    std::fs::write(&template, "subject\n").unwrap();
+    let mut app = launch(&repo, &data);
+    open_config_local(&mut app);
+    app.fake_pick_folder(&editor).unwrap();
+    reveal(&mut app, "browse-git:core.editor");
+    app.click_id("browse-git:core.editor").unwrap();
+    let want = editor.to_string_lossy().into_owned();
+    app.wait_for("the editor is set", move |n| {
+        says(n, &ctl("git:core.editor"), &want)
+    })
+    .unwrap();
+    app.fake_pick_folder(&template).unwrap();
+    reveal(&mut app, "browse-git:commit.template");
+    app.click_id("browse-git:commit.template").unwrap();
+    let want = template.to_string_lossy().into_owned();
+    app.wait_for("the template is set", move |n| {
+        says(n, &ctl("git:commit.template"), &want)
+    })
+    .unwrap();
+    assert!(says(&app.inspect().unwrap().0, &ctl("git:mergetool.path"), ""));
+    press_apply(&mut app);
+    assert_eq!(
+        local_value(&repo, "core.editor").as_deref(),
+        Some(&*editor.to_string_lossy())
+    );
+    assert_eq!(
+        local_value(&repo, "commit.template").as_deref(),
+        Some(&*template.to_string_lossy())
+    );
+    assert_eq!(local_value(&repo, "mergetool.path"), None);
+    assert!(app.quit().unwrap());
+}
+
+/// A Browse button against the original's markup in headless Chromium: 26 px high, flush with the row's right edge, 8 px after its text
+/// box (which is shorter by the button and the gap), centred on the 30 px row; the tool rows' label ends in an ellipsis.
+#[test]
+fn st_30_a_browse_button_sits_where_chromium_puts_it() {
+    let (repo, data) = fixture("settings-browse-layout");
+    let mut app = launch(&repo, &data);
+    open_config_local(&mut app);
+    let search = node(&mut app, "settings-search");
+    let corner = (search.rect[0] as f32 - 8.0, search.rect[1] as f32 - 10.0);
+    reveal(&mut app, "browse-git:core.editor");
+    let button = body_rect(&mut app, "browse-git:core.editor", corner);
+    let editor = body_rect(&mut app, &ctl("git:core.editor"), corner);
+    let user_name = body_rect(&mut app, &ctl("git:user.name"), corner);
+    // 1. Height, the right edge (Chromium: 26 high, right edge at 964 of the dialog's body) and the top (2 px under the row's: 308.66).
+    assert!(near(button[3], 26.0, 0.6), "{button:?}");
+    assert!(near(button[0] + button[2], 964.0, 0.8), "{button:?}");
+    // 2. The width is the label's and its padding: 69.55 in Chromium's font, a few pixels more in the app's.
+    assert!((60.0..=80.0).contains(&button[2]), "{button:?}");
+    // 3. The box ends 8 px before the button and starts where every box starts; it is centred on the row like the button.
+    assert!(
+        near(editor[0] + editor[2] + 8.0, button[0], 0.6),
+        "{editor:?} {button:?}"
+    );
+    assert!(near(editor[0], user_name[0], 0.6), "{editor:?} {user_name:?}");
+    assert!(
+        near(editor[1] + editor[3] / 2.0, button[1] + button[3] / 2.0, 0.6),
+        "{editor:?} {button:?}"
+    );
+    // 4. A row without a button keeps its full 556 px.
+    assert!(near(user_name[2], 556.0, 0.6), "{user_name:?}");
+    // 5. The tool row's button says "Browse…".
+    reveal(&mut app, "tool-browse-mergetool");
+    let nodes = app.inspect().unwrap().0;
+    assert!(says(&nodes, "tool-browse-mergetool", "Browse\u{2026}"));
+    assert!(says(&nodes, "browse-git:core.editor", "Browse"));
+    assert!(app.quit().unwrap());
+}

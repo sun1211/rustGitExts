@@ -99,6 +99,8 @@ pub enum BrowseField {
     Locate,
     /// The Create worktree sheet's "New worktree directory".
     WorktreeDirectory,
+    /// A Browse button of the Settings dialog's pages (the path settings and the merge and diff tool rows): a file, not a folder.
+    SettingsFile,
 }
 
 /// What a screen asks the app to do.

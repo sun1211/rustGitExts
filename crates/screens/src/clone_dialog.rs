@@ -168,7 +168,7 @@ pub fn set_browsed(state: &mut CloneState, field: BrowseField, path: &str) {
         BrowseField::CloneTo => state.form.to = path.to_owned(),
         // 3. "Locate…" belongs to the Dashboard and the worktree directory to a sheet of the repository window, not to this dialog:
         //    nothing to fill.
-        BrowseField::Locate | BrowseField::WorktreeDirectory => {}
+        BrowseField::Locate | BrowseField::WorktreeDirectory | BrowseField::SettingsFile => {}
     }
 }
 
