@@ -195,6 +195,12 @@ pub enum LeftAsk {
     CloseRepository(String),
     /// Open the Commit dialog (the uncommitted rows' menu).
     Commit,
+    /// A repository tool the window runs with its output in the process window (`run(title, operation, true)`): the title and the
+    /// `repoTools.git` parameters.
+    Tool {
+        title: &'static str,
+        params: serde_json::Value,
+    },
     /// A bisect mark from the grid's menu: the window runs `history.bisect` with this action (and the commit, for good and bad) quietly.
     Bisect {
         action: &'static str,
@@ -316,7 +322,7 @@ fn show_menu(
     if let Some(row) = outcome.chosen {
         state.menu = None;
         if let Some(pick) = crate::left_menu::pick(&node, &row) {
-            apply_pick(ctx, session, state, pick, out);
+            apply_pick(ctx, view, session, state, pick, out);
         }
     } else if outcome.close {
         state.menu = None;
@@ -326,6 +332,7 @@ fn show_menu(
 /// What a picked row does: a command, a dialog or the filter.
 fn apply_pick(
     ctx: &egui::Context,
+    view: &ReadView<'_>,
     session: SessionId,
     state: &mut LeftPanelState,
     pick: crate::left_menu::Pick,
@@ -388,6 +395,33 @@ fn apply_pick(
                 source: crate::checkout_dialog::Source::Remote,
             },
         ))),
+        // `updateSubmodules(paths)` and `syncSubmodules()` show their output in the process window.
+        Pick::SubmoduleUpdate(paths) => state.asks.push(LeftAsk::Tool {
+            title: "Update submodules",
+            params: crate::left_menu::update_params(&paths),
+        }),
+        Pick::SubmoduleSync => state.asks.push(LeftAsk::Tool {
+            title: "Synchronize submodules",
+            params: crate::left_menu::sync_params(),
+        }),
+        // `openSubmodule(path)`: the folder under the repository's own; `openWorktree(path)`: the worktree's folder.
+        Pick::SubmoduleOpen(path) => {
+            let base = view
+                .session::<RepoSessionInfo>(session)
+                .map(|info| info.working_dir.clone())
+                .unwrap_or_default();
+            out.push(Intent::run(
+                "workspace.open",
+                serde_json::json!({ "path": crate::left_menu::submodule_folder(&base, &path) }),
+            ));
+        }
+        Pick::WorktreeOpen(path) => {
+            out.push(Intent::run("workspace.open", serde_json::json!({ "path": path })))
+        }
+        Pick::WorktreeShow(path) => out.push(Intent::run(
+            "external.reveal",
+            serde_json::json!({ "path": path }),
+        )),
     }
 }
 

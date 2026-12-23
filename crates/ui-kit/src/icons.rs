@@ -83,6 +83,7 @@ const ICONS: &[(&str, &str)] = &[
         include_str!("../../../assets/icons/skip-forward.svg"),
     ),
     ("square", include_str!("../../../assets/icons/square.svg")),
+    ("download", include_str!("../../../assets/icons/download.svg")),
     (
         "file-history",
         include_str!("../../../assets/icons/file-history.svg"),
@@ -376,6 +377,7 @@ mod tests {
             "arrow-up",
             "check",
             "refresh-cw",
+            "download",
             "rotate-cw",
             "sparkle-solid",
             "folder-search",

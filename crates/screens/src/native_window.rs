@@ -118,6 +118,15 @@ fn take_left_asks(state: &mut BrowseState, view: &ReadView<'_>, session: Session
                     .confirm
                     .ask(crate::confirm_dialog::close_repository_question(&name, close));
             }
+            // `run(title, operation, true)`: the command runs in the process window, which stays up to say Done or the failure.
+            crate::left_panel::LeftAsk::Tool { title, params } => {
+                crate::process_sheet::begin(&mut state.toolbar.sheet, view, session, title);
+                out.push(Intent::Run {
+                    id: "repoTools.git".to_owned(),
+                    params,
+                    repo: Some(session.0),
+                });
+            }
             // `commands.bisectGood(id)` and the others run as operations that show nothing unless they fail (`run(title, operation)`).
             crate::left_panel::LeftAsk::Bisect { action, revision } => {
                 let (params, label) = crate::repo_banner::bisect_call(action, revision.as_deref());
