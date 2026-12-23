@@ -623,6 +623,13 @@ pub fn colors_theme_settings() -> &'static [SettingDef] {
     })
 }
 
+/// The one value the Revision links page edits (`RevisionLinksPage` in `custom-pages.tsx`): the rules as JSON text in
+/// `values["links.definitions"]`. Not a registry setting either.
+pub fn links_definitions_setting() -> &'static SettingDef {
+    static LINKS: OnceLock<SettingDef> = OnceLock::new();
+    LINKS.get_or_init(|| text("links.definitions", "Revision links", ""))
+}
+
 /// All registry settings, flattened.
 pub fn get_all_setting_defs() -> Vec<&'static SettingDef> {
     settings_pages()
@@ -914,6 +921,22 @@ mod tests {
         assert!(get_all_setting_defs()
             .iter()
             .all(|d| d.key != "appearance.theme" && d.key != "colors.colorblind"));
+    }
+
+    /// Spec (`RevisionLinksPage`): the rules are one JSON text in `values["links.definitions"]`, empty until the first rule is added.
+    #[test]
+    fn settings_links_page_keeps_its_rules_as_text_in_the_values_map() {
+        let def = links_definitions_setting();
+        let settings = default_app_settings();
+        assert_eq!(def.key, "links.definitions");
+        assert_eq!(read_setting(&settings, def), SettingValue::Text(String::new()));
+        assert_eq!(
+            build_setting_patch(&settings, def, &SettingValue::Text("[]".into())),
+            serde_json::json!({"values": {"links.definitions": "[]"}})
+        );
+        assert!(get_all_setting_defs()
+            .iter()
+            .all(|d| d.key != "links.definitions"));
     }
 
     #[test]

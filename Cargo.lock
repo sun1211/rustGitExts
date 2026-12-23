@@ -2360,6 +2360,7 @@ dependencies = [
  "gx-graph",
  "gx-hotkeys-model",
  "gx-kernel",
+ "gx-links",
  "gx-menu-model",
  "gx-platform",
  "gx-repo-model",

@@ -24,6 +24,7 @@ use serde_json::json;
 
 use crate::settings_draft::Draft;
 use crate::settings_git::{GitBatch, GitDraft, GitScope, GitValues};
+use crate::settings_links::{self, LinksUi};
 use crate::settings_pages::{self, PagesUi};
 use crate::{BrowseField, Intent};
 
@@ -33,6 +34,9 @@ const WIDTH: f32 = 1000.0;
 const HEIGHT: f32 = 700.0;
 /// The page shown first (`props.initialPage ?? "gitext"`).
 const FIRST_PAGE: &str = "gitext";
+
+/// The id of the Revision links page.
+const LINKS_PAGE: &str = "links";
 
 /// The body: 998 x 603 inside the panel's border and rules. The left pane is 200 px wide with its 1 px right border; the right pane has
 /// `padding: 22px 28px 16px`.
@@ -366,6 +370,8 @@ pub struct SettingsDialogState {
     pub draft: Option<Draft>,
     /// What the generic pages keep between frames (the number boxes' text, the open select).
     pub pages: PagesUi,
+    /// What the Revision links page keeps between frames (the rule being edited); it starts afresh whenever the page is entered.
+    pub links: LinksUi,
     /// A write that was sent and has not been seen in the core yet (`savingBy`): which button started it.
     pub saving: Option<Saving>,
     /// Why the last save failed (`error`), shown in a red banner above the page.
@@ -402,6 +408,7 @@ impl Default for SettingsDialogState {
             check_at_startup: true,
             draft: None,
             pages: PagesUi::default(),
+            links: LinksUi::default(),
             saving: None,
             error: None,
             scope: GitScope::Effective,
@@ -749,6 +756,7 @@ pub fn show(ctx: &Context, view: &ReadView<'_>, state: &mut SettingsDialogState,
     // 3. A list left open on another page is dropped; the open one is drawn above the dialog.
     if state.page != page_before {
         state.pages.open_select = None;
+        state.links = LinksUi::default();
     }
     match settings_pages().iter().find(|p| p.id == state.page) {
         Some(page) if page.kind == SettingsPageKind::App || page.id == settings_pages::COLORS_PAGE => {
@@ -1097,6 +1105,11 @@ fn draw_page(
         // The generic pages: the registry's groups and settings, editing the draft (Colors adds its own group under them).
         if let Some(draft) = state.draft.as_mut() {
             settings_pages::draw_page(ui, at(PAGE_X, top), page, draft, &mut state.pages, d);
+        }
+    } else if page.id == LINKS_PAGE {
+        // Revision links: its own two panes, editing the rules in the draft.
+        if let Some(draft) = state.draft.as_mut() {
+            settings_links::draw(ui, page_rect.min, page_rect.height(), draft, &mut state.links, d);
         }
     } else if page.kind == SettingsPageKind::Git {
         draw_git_page(ui, state, page, config, page_rect, d);

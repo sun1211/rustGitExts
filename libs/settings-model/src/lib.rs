@@ -12,9 +12,9 @@ pub use original_import::{
 };
 pub use registry::{
     build_setting_patch, colors_theme_settings, dock_badge_mode_of, get_all_setting_defs, interface_style_of,
-    non_relative_dimming_of, notification_mode_of, read_setting, settings_pages, terminal_app_of,
-    DockBadgeMode, InterfaceStyle, NonRelativeDimming, NotificationMode, SettingChoice, SettingDef,
-    SettingKind, SettingTool, SettingValue, SettingsGroupDef, SettingsPageDef, SettingsPageKind,
+    links_definitions_setting, non_relative_dimming_of, notification_mode_of, read_setting, settings_pages,
+    terminal_app_of, DockBadgeMode, InterfaceStyle, NonRelativeDimming, NotificationMode, SettingChoice,
+    SettingDef, SettingKind, SettingTool, SettingValue, SettingsGroupDef, SettingsPageDef, SettingsPageKind,
 };
 pub use schema::{
     decode_app_settings, default_app_settings, encode_app_settings, encode_app_settings_known_only,

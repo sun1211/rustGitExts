@@ -1592,3 +1592,269 @@ fn st_33_the_colors_page_sits_where_chromium_puts_it() {
     assert_rect("colorblind", colorblind, [228.0, 277.98, 0.0, 15.0], 0.8);
     assert!(app.quit().unwrap());
 }
+
+/// The rules the app has stored for the Revision links page: the text of `values["links.definitions"]` parsed, or an empty list.
+fn stored_links(data: &Path) -> Vec<Value> {
+    let value = stored(data);
+    match value["values"]["links.definitions"].as_str() {
+        Some(text) => serde_json::from_str(text).unwrap(),
+        None => vec![],
+    }
+}
+
+/// `settings-pages.test.ts` "Revision links page ... adds a rule, edits its fields, persists it, and deletes it": nothing is selected on an
+/// empty page and its fields are off; "Add GitHub issue" adds the starter rule and selects it; the fields edit it; OK stores it (the
+/// file is the witness); a new opening lists "Tracker" and selecting it shows its fields; Remove and OK delete it.
+#[test]
+fn st_34_a_revision_link_rule_is_added_edited_stored_and_removed() {
+    let (repo, data) = fixture("settings-links");
+    let mut app = launch(&repo, &data);
+    open_settings(&mut app);
+    go_to(&mut app, "links");
+    // 1. The empty page.
+    let (nodes, _, _) = app.inspect().unwrap();
+    assert!(!absent(&nodes, "links-page"));
+    assert!(!absent(&nodes, "links-list"));
+    assert!(absent(&nodes, "links-item-0"), "no rule yet");
+    assert!(!enabled(&nodes, "links-remove"), "nothing to remove");
+    for id in [
+        "link-name",
+        "link-category",
+        "link-pattern",
+        "link-nested",
+        "link-url",
+        "link-enabled",
+    ] {
+        assert!(!enabled(&nodes, id), "{id} is off without a rule");
+    }
+    assert!(enabled(&nodes, "links-add-0") && enabled(&nodes, "links-add-1"));
+    // 2. Add GitHub issue: its starter values fill the fields, and it is the selected rule.
+    app.click_id("links-add-0").unwrap();
+    app.wait_for("the rule is listed and selected", |n| {
+        says(n, "link-name", "GitHub issue") && enabled(n, "link-name")
+    })
+    .unwrap();
+    let (nodes, _, _) = app.inspect().unwrap();
+    assert!(says(&nodes, "links-item-0", "GitHub issue GitHub"));
+    assert!(says(&nodes, "link-category", "GitHub"));
+    assert!(says(&nodes, "link-pattern", "#\\d+"));
+    assert!(says(
+        &nodes,
+        "link-url",
+        "https://github.com/OWNER/REPO/issues/{0}"
+    ));
+    assert!(enabled(&nodes, "links-remove"));
+    // 3. Edit three fields; nothing is stored before OK.
+    replace(&mut app, "link-name", "Tracker");
+    replace(&mut app, "link-pattern", "T-(\\d+)");
+    replace(&mut app, "link-url", "https://tracker.example/{0}");
+    assert!(stored_links(&data).is_empty(), "nothing before OK");
+    press_ok(&mut app);
+    let rules = {
+        let deadline = Instant::now() + Duration::from_secs(15);
+        loop {
+            let rules = stored_links(&data);
+            if !rules.is_empty() {
+                break rules;
+            }
+            assert!(Instant::now() < deadline, "the rule was never stored");
+            std::thread::sleep(Duration::from_millis(100));
+        }
+    };
+    assert_eq!(rules.len(), 1);
+    assert_eq!(rules[0]["name"], json!("Tracker"));
+    assert_eq!(rules[0]["searchPattern"], json!("T-(\\d+)"));
+    assert_eq!(rules[0]["urlTemplate"], json!("https://tracker.example/{0}"));
+    assert_eq!(rules[0]["category"], json!("GitHub"));
+    // 4. A new opening lists the rule and selecting it shows its fields.
+    open_settings(&mut app);
+    go_to(&mut app, "links");
+    app.wait_for("the rule is listed", |n| {
+        says(n, "links-item-0", "Tracker GitHub")
+    })
+    .unwrap();
+    // The page starts on the first rule.
+    assert!(says(&app.inspect().unwrap().0, "link-pattern", "T-(\\d+)"));
+    app.click_id("links-item-0").unwrap();
+    app.wait_idle().unwrap();
+    let (nodes, _, _) = app.inspect().unwrap();
+    assert!(says(&nodes, "link-url", "https://tracker.example/{0}"));
+    // 5. Remove and OK delete it.
+    app.click_id("links-remove").unwrap();
+    app.wait_for("the list is empty", |n| absent(n, "links-item-0"))
+        .unwrap();
+    assert!(
+        !enabled(&app.inspect().unwrap().0, "link-name"),
+        "nothing is selected after Remove"
+    );
+    press_ok(&mut app);
+    let deadline = Instant::now() + Duration::from_secs(15);
+    while !stored_links(&data).is_empty() {
+        assert!(Instant::now() < deadline, "the rule was never removed");
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    open_settings(&mut app);
+    go_to(&mut app, "links");
+    assert!(absent(&app.inspect().unwrap().0, "links-item-0"));
+    assert!(app.quit().unwrap());
+}
+
+/// The rest of the fields and the list's selection (`update`, `toggleTarget`): with two rules the row pressed is the one edited, the
+/// places to search are ticked and unticked in the order they were ticked, "Enabled" and the nested pattern are stored, and nothing
+/// changes in a rule that was not selected.
+#[test]
+fn st_35_each_field_edits_the_selected_rule_only() {
+    let (repo, data) = fixture("settings-links-fields");
+    let mut app = launch(&repo, &data);
+    open_settings(&mut app);
+    go_to(&mut app, "links");
+    app.click_id("links-add-0").unwrap();
+    app.click_id("links-add-1").unwrap();
+    app.wait_for("both rules are listed", |n| !absent(n, "links-item-1"))
+        .unwrap();
+    // 1. The second rule (Jira) is the selected one: Message and Local branch are searched.
+    assert!(says(&app.inspect().unwrap().0, "link-name", "Jira issue"));
+    app.click_id("link-search-remoteBranch").unwrap();
+    app.click_id("link-search-message").unwrap();
+    app.click_id("link-enabled").unwrap();
+    replace(&mut app, "link-nested", "\\d+");
+    replace(&mut app, "link-category", "Tracker");
+    // 2. The first rule is untouched and shows its own fields when pressed.
+    app.click_id("links-item-0").unwrap();
+    app.wait_for("the first rule's fields", |n| {
+        says(n, "link-name", "GitHub issue")
+    })
+    .unwrap();
+    assert!(says(&app.inspect().unwrap().0, "link-category", "GitHub"));
+    // 3. Entering the page again starts on the first rule, whichever was being edited when it was left.
+    app.click_id("links-item-1").unwrap();
+    app.wait_for("the second rule's fields", |n| says(n, "link-name", "Jira issue"))
+        .unwrap();
+    go_to(&mut app, "general");
+    go_to(&mut app, "links");
+    app.wait_for("the page starts on the first rule", |n| {
+        says(n, "link-name", "GitHub issue")
+    })
+    .unwrap();
+    press_ok(&mut app);
+    let deadline = Instant::now() + Duration::from_secs(15);
+    let rules = loop {
+        let rules = stored_links(&data);
+        if rules.len() == 2 {
+            break rules;
+        }
+        assert!(Instant::now() < deadline, "the rules were never stored");
+        std::thread::sleep(Duration::from_millis(100));
+    };
+    assert_eq!(rules[0]["name"], json!("GitHub issue"));
+    assert_eq!(rules[0]["searchIn"], json!(["message"]));
+    assert_eq!(rules[0]["enabled"], json!(true));
+    assert_eq!(rules[0]["category"], json!("GitHub"));
+    assert_eq!(rules[1]["name"], json!("Jira issue"));
+    assert_eq!(rules[1]["searchIn"], json!(["localBranch", "remoteBranch"]));
+    assert_eq!(rules[1]["enabled"], json!(false));
+    assert_eq!(rules[1]["nestedPattern"], json!("\\d+"));
+    assert_eq!(rules[1]["category"], json!("Tracker"));
+    assert!(app.quit().unwrap());
+}
+
+/// Cancel throws the rules away: a rule added and edited and then cancelled is not stored. Remove selects nothing: with two rules, the
+/// first removed, the other is still listed but its fields are off until it is pressed.
+#[test]
+fn st_36_cancel_keeps_a_new_rule_out_of_the_file() {
+    let (repo, data) = fixture("settings-links-cancel");
+    let mut app = launch(&repo, &data);
+    open_settings(&mut app);
+    go_to(&mut app, "links");
+    app.click_id("links-add-1").unwrap();
+    app.wait_for("the rule is listed", |n| !absent(n, "links-item-0"))
+        .unwrap();
+    assert!(
+        enabled(&app.inspect().unwrap().0, "settings-apply"),
+        "an added rule is an edit"
+    );
+    // Two rules, the first selected and removed: the second is listed (as the first now) and nothing is selected.
+    app.click_id("links-add-0").unwrap();
+    app.wait_for("both rules are listed", |n| !absent(n, "links-item-1"))
+        .unwrap();
+    app.click_id("links-item-0").unwrap();
+    app.click_id("links-remove").unwrap();
+    app.wait_for("one rule is left", |n| {
+        !absent(n, "links-item-0") && absent(n, "links-item-1")
+    })
+    .unwrap();
+    let nodes = app.inspect().unwrap().0;
+    assert!(says(&nodes, "links-item-0", "GitHub issue GitHub"));
+    assert!(!enabled(&nodes, "link-name"), "nothing is selected after Remove");
+    assert!(!enabled(&nodes, "links-remove"));
+    app.click_id("settings-cancel").unwrap();
+    app.wait_for("the dialog closed", |n| absent(n, "settings-dialog"))
+        .unwrap();
+    assert!(stored_links(&data).is_empty());
+    open_settings(&mut app);
+    go_to(&mut app, "links");
+    assert!(absent(&app.inspect().unwrap().0, "links-item-0"));
+    assert!(app.quit().unwrap());
+}
+
+/// The Revision links page against the original's markup in headless Chromium (empty and with a rule): the description at the page's
+/// top left, the list 122.16 under the page's top and 220 wide, a row 30 high; the buttons in two rows at the left column's bottom (the
+/// first at y 505, the second 38 lower); on the right the boxes 362 wide at x 594 and the checks at 466.
+#[test]
+fn st_37_the_revision_links_page_sits_where_chromium_puts_it() {
+    let (repo, data) = fixture("settings-links-layout");
+    let mut app = launch(&repo, &data);
+    open_settings(&mut app);
+    let search = node(&mut app, "settings-search");
+    let corner = (search.rect[0] as f32 - 8.0, search.rect[1] as f32 - 10.0);
+    go_to(&mut app, "links");
+    // 1. The empty page: the list and the buttons.
+    let list = body_rect(&mut app, "links-list", corner);
+    assert_rect("list", list, [236.0, 122.16, 220.0, 369.84], 1.5);
+    let add_github = body_rect(&mut app, "links-add-0", corner);
+    assert_rect("Add GitHub issue", add_github, [236.0, 505.0, 0.0, 32.0], 0.8);
+    let add_jira = body_rect(&mut app, "links-add-1", corner);
+    assert_rect("Add Jira issue", add_jira, [236.0, 543.0, 0.0, 32.0], 0.8);
+    let remove = body_rect(&mut app, "links-remove", corner);
+    // Where Remove starts across depends on the width of "Add Jira issue" (checked next); its row and height are Chromium's.
+    assert!(
+        near(remove[1], 543.0, 0.8) && near(remove[3], 32.0, 0.6),
+        "{remove:?}"
+    );
+    assert!(
+        near(remove[0], add_jira[0] + add_jira[2] + 6.0, 0.6),
+        "Remove follows Add Jira issue 6 px later: {remove:?} {add_jira:?}"
+    );
+    // 2. The right column, with its boxes.
+    for (id, y) in [
+        ("link-name", 62.59),
+        ("link-category", 102.59),
+        ("link-pattern", 214.69),
+        ("link-nested", 254.69),
+        ("link-url", 294.69),
+    ] {
+        let rect = body_rect(&mut app, id, corner);
+        assert_rect(id, rect, [594.0, y, 362.0, 24.0], 0.8);
+    }
+    let enabled_box = body_rect(&mut app, "link-enabled", corner);
+    assert_rect("Enabled", enabled_box, [466.0, 140.86, 0.0, 15.0], 0.8);
+    let message = body_rect(&mut app, "link-search-message", corner);
+    assert!(near(message[1], 181.41, 0.8), "{message:?}");
+    let local = body_rect(&mut app, "link-search-localBranch", corner);
+    let remote = body_rect(&mut app, "link-search-remoteBranch", corner);
+    assert!(
+        near(local[0], message[0] + message[2] + 8.0, 0.8),
+        "{message:?} {local:?}"
+    );
+    assert!(
+        near(remote[0], local[0] + local[2] + 8.0, 0.8),
+        "{local:?} {remote:?}"
+    );
+    // 3. With a rule: a row is 30 high inside the list's border, with its name 10 px in.
+    app.click_id("links-add-0").unwrap();
+    app.wait_for("the rule is listed", |n| !absent(n, "links-item-0"))
+        .unwrap();
+    let item = body_rect(&mut app, "links-item-0", corner);
+    assert_rect("item", item, [237.0, 123.16, 218.0, 30.0], 0.8);
+    assert!(app.quit().unwrap());
+}
