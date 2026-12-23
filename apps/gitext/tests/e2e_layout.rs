@@ -1943,6 +1943,20 @@ fn ui_s11_02_push_dialog_pixels() {
     assert!(app.quit().unwrap());
 }
 
+/// Presses the middle of a widget that is switched off, the way a person's click would land on it (with coordinates). The harness
+/// refuses to press a node that reports it is off, so the id-based press cannot say "a click on a disabled widget does nothing"; this one
+/// can, and it first checks that the node does report it is off.
+fn press_switched_off(app: &mut App, id: &str) {
+    let (nodes, _, _) = app.inspect().unwrap();
+    let node = nodes
+        .iter()
+        .find(|n| n.id == id)
+        .unwrap_or_else(|| panic!("no node {id}"));
+    assert!(!node.enabled, "{id} should report that it is switched off");
+    let [x, y, w, h] = rect_of(node);
+    app.click_at(x + w / 2.0, y + h / 2.0).unwrap();
+}
+
 /// The label of the one node with this test id (panics when it is missing or there are several).
 fn only_label(app: &mut App, id: &str) -> String {
     let labels = app.labels_of_all(id).unwrap();
@@ -2050,7 +2064,7 @@ fn ui_s11_04_push_dialog_form_behaviour() {
         .unwrap();
     // 2. "URL": the select stops opening its list and the URL box takes text.
     app.click_id("push-target-url").unwrap();
-    app.click_id("push-remote").unwrap();
+    press_switched_off(&mut app, "push-remote");
     app.wait_idle().unwrap();
     assert!(
         !app.has_id("push-remote-option").unwrap(),
@@ -9148,7 +9162,7 @@ fn p6_06_04_pull_dialog_layout_and_fields() {
         n.iter().any(|x| x.id == "pull-url" && x.enabled)
     })
     .unwrap();
-    app.click_id("pull-remote").unwrap();
+    press_switched_off(&mut app, "pull-remote");
     app.wait_idle().unwrap();
     assert!(
         absent(&app.inspect().unwrap().0, "pull-remote-option"),
@@ -11183,7 +11197,7 @@ fn p6_07_04_the_strategy_select_and_the_entries_of_the_grid_and_the_remote_branc
     app.click_id("merge-advanced").unwrap();
     app.wait_for_id("merge-advanced-panel").unwrap();
     assert_eq!(only_label(&mut app, "merge-strategy"), "recursive", "the start");
-    app.call("ui.clickId", json!({ "id": "merge-strategy" })).unwrap();
+    press_switched_off(&mut app, "merge-strategy");
     app.wait_idle().unwrap();
     assert!(
         absent(&app.inspect().unwrap().0, "merge-strategy-option"),
