@@ -35,7 +35,10 @@ use std::sync::Arc;
 #[derive(Clone, Default)]
 pub struct CommitState {
     seq: u64,
-    template: Option<String>,
+    /// The last answer of `commit.readTemplate`: `None` until it arrived, `Some(None)` when there is no template to read.
+    template: Option<Option<String>>,
+    /// The number of the ask (`seq`) that `template` answers.
+    template_seq: u64,
     /// The last answer of `commit.readHeadMessage`: `None` until it arrived, `Some(None)` when there is no commit to read.
     head: Option<Option<String>>,
 }
@@ -45,7 +48,14 @@ impl Slice for CommitState {}
 impl CommitState {
     /// The text of the configured `commit.template`, when there is one that can be read.
     pub fn template(&self) -> Option<&str> {
-        self.template.as_deref()
+        self.template.as_ref().and_then(|t| t.as_deref())
+    }
+
+    /// What the last `commit.readTemplate` found and the number of the ask it answers (every ask has a higher number than the one
+    /// before, so a dialog that remembers the number it saw when it opened takes only a newer answer): `None` before any answer,
+    /// `Some((_, None))` when no template is configured or it cannot be read.
+    pub fn template_answer(&self) -> Option<(u64, Option<&str>)> {
+        self.template.as_ref().map(|t| (self.template_seq, t.as_deref()))
     }
 
     /// The full message of the last commit (what Amend fills the box with): `None` before the answer arrived (asking again clears
@@ -604,7 +614,8 @@ impl Command for TemplateRead {
         let state = ctx.session_mut::<CommitState>(id)?;
         // A newer request is on its way: this answer is old.
         if p.seq == state.seq {
-            state.template = p.text;
+            state.template = Some(p.text);
+            state.template_seq = p.seq;
         }
         Ok(())
     }

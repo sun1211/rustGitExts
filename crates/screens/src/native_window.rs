@@ -81,6 +81,8 @@ fn take_left_asks(state: &mut BrowseState, view: &ReadView<'_>, session: Session
             crate::left_panel::LeftAsk::Commit => crate::commit_dialog::open(
                 &mut state.toolbar.commit_dialog,
                 gx_feature_workspace::current_path(view).as_deref(),
+                view,
+                session,
                 out,
             ),
             crate::left_panel::LeftAsk::DropStash(name) => {

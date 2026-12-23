@@ -164,6 +164,10 @@ pub struct CommitDialogState {
     amend: bool,
     /// The last commit's message was asked for and has not arrived (ticked and waiting).
     head_asked: bool,
+    /// `commit.template` was asked for when the dialog opened and its answer has not arrived (`useEffect(..., [])`: once per opening).
+    template_asked: bool,
+    /// The number of the newest template answer the core held when the dialog opened: only a newer one is the answer to this opening's ask.
+    template_after: u64,
     /// "Reset author" is ticked (it counts only while Amend is).
     reset_author: bool,
     /// The soft reset in flight, if any.
@@ -256,14 +260,43 @@ enum Action {
 }
 
 /// Opens the dialog: everything starts empty, the first filter has the keyboard, and the merged config is asked for (the strip shows
-/// the author from it).
-pub fn open(state: &mut CommitDialogState, repo_path: Option<&str>, out: &mut Vec<Intent>) {
+/// the author from it) and so is the commit template (`readCommitTemplate`, the box starts from it).
+pub fn open(
+    state: &mut CommitDialogState,
+    repo_path: Option<&str>,
+    view: &ReadView<'_>,
+    session: SessionId,
+    out: &mut Vec<Intent>,
+) {
+    // The core still holds the answer of an earlier opening until it runs this ask; that one must not start this opening's box.
+    let held = view
+        .session::<CommitState>(session)
+        .and_then(|c| c.template_answer())
+        .map_or(0, |(seq, _)| seq);
+    open_after(state, repo_path, held, session, out);
+}
+
+/// [`open`], given the number of the newest template answer the core holds.
+fn open_after(
+    state: &mut CommitDialogState,
+    repo_path: Option<&str>,
+    held: u64,
+    session: SessionId,
+    out: &mut Vec<Intent>,
+) {
     *state = CommitDialogState {
         open: true,
         focus_filter: true,
         cursor: (1, 1),
+        template_asked: true,
+        template_after: held,
         ..CommitDialogState::default()
     };
+    out.push(Intent::Run {
+        id: "commit.readTemplate".to_owned(),
+        params: serde_json::Value::Null,
+        repo: Some(session.0),
+    });
     let mut params = serde_json::json!({ "scope": "effective" });
     if let Some(path) = repo_path {
         params["repoPath"] = serde_json::json!(path);
@@ -361,6 +394,11 @@ pub fn show(
         .session::<CommitState>(session)
         .and_then(|c| c.head_message());
     fill_from_head(state, head);
+    // 0b2. The template arrived: it starts the box, when the box is still empty.
+    let template = view
+        .session::<CommitState>(session)
+        .and_then(|c| c.template_answer());
+    fill_from_template(state, template);
     // 0c. The last commit's message arrived for an amend that the Amend shortcut started with an empty box.
     let forced = take_forced_head(state, head);
     settle(view, session, state, sheet, confirm, out);
@@ -1020,6 +1058,38 @@ fn fill_from_head(state: &mut CommitDialogState, answer: Option<Option<&str>>) {
     state.head_asked = false;
     if let Some(text) = answer {
         state.message = text.to_owned();
+    }
+}
+
+/// The message a template starts (`getMessageWithTemplate`): what is in the box already when there is anything, else the template
+/// without its `#` comment lines (git drops them from an edited message; `-F` would keep them).
+pub fn message_with_template(current: &str, template: &str) -> String {
+    if !current.is_empty() {
+        return current.to_owned();
+    }
+    template
+        .split('\n')
+        .filter(|line| !line.starts_with('#'))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// The commit template arrived (`answer`, with the number of the ask it answers): it starts the box once per opening, only into an empty
+/// box (typing while it loaded wins); no template (`Some((_, None))`) leaves the box alone; no answer yet, or only the answer of an
+/// earlier opening, keeps waiting.
+fn fill_from_template(state: &mut CommitDialogState, answer: Option<(u64, Option<&str>)>) {
+    if !state.template_asked {
+        return;
+    }
+    let Some((seq, answer)) = answer else {
+        return;
+    };
+    if seq <= state.template_after {
+        return;
+    }
+    state.template_asked = false;
+    if let Some(template) = answer {
+        state.message = message_with_template(&state.message, template);
     }
 }
 
@@ -2314,6 +2384,80 @@ mod tests {
         apply(Action::ToggleAmend, session, &mut state, 0, 0, &mut out);
         assert!(!state.amend && !state.head_asked);
         assert_eq!(out.len(), 1, "unticking asks nothing");
+    }
+
+    /// Spec (`getMessageWithTemplate`): the template's `#` lines are dropped, the rest kept as written (blank lines and the final newline
+    /// too); text already in the box is never replaced.
+    #[test]
+    fn a_template_starts_an_empty_box_without_its_comment_lines() {
+        assert_eq!(
+            message_with_template("", "# Describe the change\nTemplate subject\n\nTemplate body\n"),
+            "Template subject\n\nTemplate body\n"
+        );
+        assert_eq!(
+            message_with_template("", "Absolute template\n"),
+            "Absolute template\n"
+        );
+        assert_eq!(message_with_template("", "# only a comment"), "");
+        // A `#` that is not at the start of a line is text.
+        assert_eq!(
+            message_with_template("", "fix #12\n #indented"),
+            "fix #12\n #indented"
+        );
+        assert_eq!(message_with_template("typed", "template"), "typed");
+    }
+
+    /// Spec (the effect runs once and `setMessage(current => ...)`): the answer is used once per opening, an answer for a repository
+    /// without a template changes nothing, and an answer that finds typed text keeps it; no answer yet keeps waiting.
+    #[test]
+    fn the_template_is_taken_once_and_never_over_typed_text() {
+        // The dialog opened when the core held the answer numbered 4; its own ask is answered with a higher number.
+        let asking = || CommitDialogState {
+            template_asked: true,
+            template_after: 4,
+            ..CommitDialogState::default()
+        };
+        let mut state = asking();
+        fill_from_template(&mut state, None);
+        assert_eq!((state.message.as_str(), state.template_asked), ("", true));
+        // The answer of an earlier opening (4, or older) is not this opening's: the box stays empty and the dialog keeps waiting.
+        fill_from_template(&mut state, Some((4, Some("Old template"))));
+        assert_eq!((state.message.as_str(), state.template_asked), ("", true));
+        fill_from_template(&mut state, Some((5, Some("# c\nSubject\n"))));
+        assert_eq!(
+            (state.message.as_str(), state.template_asked),
+            ("Subject\n", false)
+        );
+        // The person empties the box: a later frame with the same answer does not put the template back.
+        state.message.clear();
+        fill_from_template(&mut state, Some((5, Some("# c\nSubject\n"))));
+        assert_eq!(state.message, "");
+        let mut state = asking();
+        fill_from_template(&mut state, Some((5, None)));
+        assert_eq!((state.message.as_str(), state.template_asked), ("", false));
+        let mut state = CommitDialogState {
+            message: "typed".to_owned(),
+            ..asking()
+        };
+        fill_from_template(&mut state, Some((5, Some("Subject"))));
+        assert_eq!((state.message.as_str(), state.template_asked), ("typed", false));
+    }
+
+    /// Spec (`useEffect(() => { readCommitTemplate()... }, [])`): opening the dialog asks for the template, of the session it opened in.
+    #[test]
+    fn opening_the_dialog_asks_for_the_template_of_its_session() {
+        let mut state = CommitDialogState::default();
+        let mut out = Vec::new();
+        open_after(&mut state, Some("/repo"), 9, SessionId(7), &mut out);
+        assert!(state.template_asked);
+        assert_eq!(state.template_after, 9, "the answer the core held when it opened");
+        assert!(
+            out.iter().any(|i| matches!(
+                i,
+                Intent::Run { id, repo: Some(7), .. } if id == "commit.readTemplate"
+            )),
+            "{out:?}"
+        );
     }
 
     /// Spec (the effect's `cancelled` flag): the answer fills the box only while Amend is ticked and the answer is awaited; a commit

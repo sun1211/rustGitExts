@@ -571,6 +571,40 @@ fn reads_the_template_a_relative_path_names_and_nothing_when_unset_or_missing() 
     assert_eq!(template(&k, id), None);
 }
 
+/// What the last `commit.readTemplate` found, as the dialog sees it: nothing before any ask, "no template" once an ask found none, the
+/// text once it found one (`readCommitTemplate()` answers `undefined` for no template, which the dialog must tell from "not yet"); each
+/// answer carries a number higher than the one before, so a dialog can tell its own answer from an earlier opening's.
+#[test]
+fn the_answer_tells_no_template_from_not_asked_yet() {
+    let repo = repo();
+    repo.write("tpl.txt", "subject\n").unwrap();
+    let mut k = template_kernel();
+    let id = open(&mut k, &repo);
+    let answer = |k: &TestKernel| -> Option<(u64, Option<String>)> {
+        k.kernel
+            .view()
+            .session::<CommitState>(id)
+            .unwrap()
+            .template_answer()
+            .map(|(seq, t)| (seq, t.map(str::to_owned)))
+    };
+    assert_eq!(answer(&k), None, "nothing asked yet");
+    // The repository's own setting wins over the machine's global one, so this test does not depend on the developer's `~/.gitconfig`.
+    repo.git(&["config", "commit.template", "missing.txt"]).unwrap();
+    on(&mut k, id, "commit.readTemplate", json!(null)).unwrap();
+    let (first, text) = answer(&k).expect("asked, so answered");
+    assert_eq!(text, None, "asked, and the template cannot be read");
+    repo.git(&["config", "commit.template", "tpl.txt"]).unwrap();
+    on(&mut k, id, "commit.readTemplate", json!(null)).unwrap();
+    let (second, text) = answer(&k).unwrap();
+    assert_eq!(text.as_deref(), Some("subject\n"));
+    repo.git(&["config", "commit.template", "  "]).unwrap();
+    on(&mut k, id, "commit.readTemplate", json!(null)).unwrap();
+    let (third, text) = answer(&k).unwrap();
+    assert_eq!(text, None, "the earlier text is not kept");
+    assert!(first < second && second < third, "{first} {second} {third}");
+}
+
 #[test]
 fn the_most_specific_template_setting_wins() {
     let repo = repo();

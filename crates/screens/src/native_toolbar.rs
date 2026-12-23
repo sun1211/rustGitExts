@@ -399,6 +399,8 @@ pub fn native_toolbar(
             crate::commit_dialog::open(
                 &mut state.commit_dialog,
                 gx_feature_workspace::current_path(view).as_deref(),
+                view,
+                session,
                 out,
             );
             continue;
