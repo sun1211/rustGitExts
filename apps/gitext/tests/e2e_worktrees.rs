@@ -144,6 +144,9 @@ fn row_label(app: &mut App, path: &str) -> String {
 
 /// Chooses the row of `path` and waits until "Open selected" is enabled.
 fn choose(app: &mut App, path: &str) {
+    // egui counts two clicks within 0.3 s as a double click wherever they land, and a double click on a row opens it (and closes the
+    // dialog): a second `choose` straight after the first would open the second row 1 run in 4. Wait out the double-click time first.
+    std::thread::sleep(std::time::Duration::from_millis(350));
     app.click_id(&format!("worktree-row:{path}")).unwrap();
     app.wait_for("Open selected is enabled", |n| enabled(n, "worktree-open"))
         .unwrap();
