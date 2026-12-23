@@ -2,13 +2,15 @@
 //! describes (General, Appearance, Advanced, Confirmations, Browse repository window), driven through the real window and proven with the
 //! file the app writes (`settings.json` in its data folder), never with what the window says about itself.
 //!
-//! Ported from `settings-pages.test.ts` ("the page tree", "every app setting") and `generic-page.tsx`; the cases that edit the git config
-//! pages, the Colors, Revision links, Scripts and Hotkeys pages come with the next slices. Adaptations, each because of how the Rust window
+//! Ported from `settings-pages.test.ts` ("the page tree", "every app setting", "git pages") and `generic-page.tsx`; the Colors, Revision
+//! links, Scripts and Hotkeys pages and the Browse buttons come with the next slices. Adaptations, each because of how the Rust window
 //! differs from the browser one:
 //! - the dialog opens from the toolbar's gear (the menu bar has no host);
 //! - a control's value is not a node attribute, so what a control holds is proven by the stored file and by reopening the dialog (a select
 //!   and a text box also name their value);
-//! - a number outside what the schema takes is not applied (the original sends it and shows the core's refusal).
+//! - a number outside what the schema takes is not applied (the original sends it and shows the core's refusal);
+//! - the original's "a failed git write" case makes `.git/config` read-only, which git does not mind (it writes a lock file and renames it
+//!   over the config), so that case passes there whatever happens; here the failure is made for real with a stale `.git/config.lock`.
 #![cfg(feature = "e2e")]
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 // Why: tests assert by panicking.
@@ -601,5 +603,568 @@ fn st_13_the_pages_sit_where_chromium_puts_them() {
     go_to(&mut app, "browse");
     let terminal = body_rect(&mut app, &ctl("browse.terminalApp"), corner);
     assert_rect("terminal box", terminal, [468.0, 77.44, 496.0, 24.0], 0.7);
+    assert!(app.quit().unwrap());
+}
+
+/// The path of the global git config of this repository's environment (`GIT_CONFIG_GLOBAL`).
+fn global_config(repo: &TempRepo) -> PathBuf {
+    repo.env()
+        .into_iter()
+        .find(|(k, _)| k == "GIT_CONFIG_GLOBAL")
+        .map(|(_, v)| PathBuf::from(v))
+        .expect("GIT_CONFIG_GLOBAL")
+}
+
+/// `git config --local --get <key>` of the repository: the value, or `None` when the key is not set.
+fn local_value(repo: &TempRepo, key: &str) -> Option<String> {
+    repo.git(&["config", "--local", "--get", key]).ok()
+}
+
+/// What the file `path` holds for `key` (`git config --file`), or `None`.
+fn file_value(repo: &TempRepo, path: &Path, key: &str) -> Option<String> {
+    repo.git(&["config", "--file", &path.to_string_lossy(), "--get", key])
+        .ok()
+}
+
+/// The ids of the controls on the page that edit git config (`setting-git:...`), in the order the page lists them.
+fn git_controls(app: &mut App) -> Vec<Node> {
+    let (nodes, _, _) = app.inspect().unwrap();
+    let mut found: Vec<Node> = nodes
+        .into_iter()
+        .filter(|n| n.id.starts_with("setting-git:"))
+        .collect();
+    found.sort_by(|a, b| {
+        a.rect[1]
+            .partial_cmp(&b.rect[1])
+            .unwrap()
+            .then(a.rect[0].partial_cmp(&b.rect[0]).unwrap())
+    });
+    found
+}
+
+/// Picks the source `scope` (`effective`, `local`, `global`, `system`) and waits until the page shows it.
+fn pick_source(app: &mut App, scope: &str) {
+    app.click_id(&format!("settings-source-{scope}")).unwrap();
+    app.wait_idle().unwrap();
+}
+
+/// Scrolls the page until the control `id` is fully inside it (the page scrolls when it is taller than the dialog).
+fn reveal(app: &mut App, id: &str) {
+    for _ in 0..8 {
+        let (nodes, _, _) = app.inspect().unwrap();
+        let page = nodes.iter().find(|n| n.id == "settings-page").expect("page").rect;
+        let control = nodes
+            .iter()
+            .find(|n| n.id == id)
+            .unwrap_or_else(|| panic!("no node {id}"))
+            .rect;
+        if control[1] >= page[1] && control[3] <= page[3] {
+            return;
+        }
+        // 1. Down when the control is below the page's bottom, up when it is above its top.
+        let dy = if control[3] > page[3] {
+            control[3] - page[3] + 8.0
+        } else {
+            control[1] - page[1] - 8.0
+        };
+        app.scroll_id("settings-page", dy).unwrap();
+        app.wait_idle().unwrap();
+    }
+    panic!("could not scroll {id} into view");
+}
+
+/// Edits the text box `id`: scrolls it into view first, then replaces its text.
+fn edit(app: &mut App, id: &str, text: &str) {
+    reveal(app, id);
+    replace(app, id, text);
+}
+
+/// "the Git page introduces its subpages": its page is a paragraph, with no Settings source strip.
+#[test]
+fn st_14_the_git_page_is_an_introduction_without_a_source_strip() {
+    let (repo, data) = fixture("settings-intro");
+    let mut app = launch(&repo, &data);
+    open_settings(&mut app);
+    go_to(&mut app, "git");
+    app.wait_for("the paragraph", |n| {
+        says(
+            n,
+            "settings-intro",
+            "Select one of the subnodes to view or edit the Git settings",
+        )
+    })
+    .unwrap();
+    let (nodes, _, _) = app.inspect().unwrap();
+    assert!(absent(&nodes, "settings-source"));
+    // The sub pages do have it.
+    go_to(&mut app, "gitconfig");
+    assert!(!absent(&app.inspect().unwrap().0, "settings-source"));
+    assert!(app.quit().unwrap());
+}
+
+/// "Effective and System scopes are read-only; Local for current repository is editable": the strip lists the four sources with their
+/// words; the merged view is the one shown first, it and System offer nothing to edit, Local and Global do; the controls show what git holds
+/// at the source (the repository's own identity at Local and in the merged view, the user's file at Global).
+#[test]
+fn st_15_effective_and_system_are_read_only_and_each_source_shows_its_own_values() {
+    let (repo, data) = fixture("settings-scopes");
+    // 1. The user's file holds a name and an editor the repository does not.
+    std::fs::write(
+        global_config(&repo),
+        "[user]\n\tname = Global Dev\n[core]\n\teditor = vim-global\n",
+    )
+    .unwrap();
+    let mut app = launch(&repo, &data);
+    open_settings(&mut app);
+    go_to(&mut app, "gitconfig");
+    let (nodes, _, _) = app.inspect().unwrap();
+    for (scope, label) in [
+        ("effective", "Effective"),
+        ("local", "Local for current repository"),
+        ("global", "Global for all repositories"),
+        ("system", "System"),
+    ] {
+        assert!(
+            says(&nodes, &format!("settings-source-{scope}"), label),
+            "{scope}"
+        );
+    }
+    // 2. Each "?" carries the words of its source.
+    for (scope, start) in [
+        ("effective", "The merged view git actually uses here"),
+        ("local", "This repository's own .git/config."),
+        ("global", "Your user-wide ~/.gitconfig."),
+        ("system", "The machine-wide git config file"),
+    ] {
+        let help = nodes
+            .iter()
+            .find(|n| n.id == format!("help-scope-{scope}"))
+            .expect("help");
+        assert!(
+            help.label.as_deref().unwrap_or("").starts_with(start),
+            "{scope}: {:?}",
+            help.label
+        );
+    }
+    // 3. The merged view: the repository's name over the user's, the user's editor; nothing can be edited.
+    app.wait_for("the merged view is read", |n| {
+        says(n, &ctl("git:user.name"), "E2E Tester")
+    })
+    .unwrap();
+    assert!(says(
+        &app.inspect().unwrap().0,
+        &ctl("git:core.editor"),
+        "vim-global"
+    ));
+    let controls = git_controls(&mut app);
+    assert!(
+        controls.len() >= 13,
+        "the page lists its settings: {}",
+        controls.len()
+    );
+    assert!(
+        controls.iter().all(|c| !c.enabled),
+        "the merged view is read-only"
+    );
+    // 4. System: read-only too. A press on its "?" picks it as a press on the row does (the "?" is inside the radio's label).
+    pick_source(&mut app, "local");
+    app.wait_for("the local file is read", |n| enabled(n, &ctl("git:user.name")))
+        .unwrap();
+    app.click_id("help-scope-system").unwrap();
+    app.wait_for("the system source is shown", |n| {
+        !enabled(n, &ctl("git:user.name"))
+    })
+    .unwrap();
+    assert!(git_controls(&mut app).iter().all(|c| !c.enabled));
+    // 5. Local: the repository's own value; its controls can be edited.
+    pick_source(&mut app, "local");
+    app.wait_for("the local file is read", |n| {
+        says(n, &ctl("git:user.name"), "E2E Tester")
+    })
+    .unwrap();
+    assert!(
+        says(&app.inspect().unwrap().0, &ctl("git:core.editor"), ""),
+        "the repository sets no editor"
+    );
+    assert!(git_controls(&mut app).iter().any(|c| c.enabled));
+    // 6. Global: the user's file.
+    pick_source(&mut app, "global");
+    app.wait_for("the global file is read", |n| {
+        says(n, &ctl("git:user.name"), "Global Dev")
+    })
+    .unwrap();
+    assert!(says(
+        &app.inspect().unwrap().0,
+        &ctl("git:core.editor"),
+        "vim-global"
+    ));
+    assert!(git_controls(&mut app).iter().any(|c| c.enabled));
+    assert!(app.quit().unwrap());
+}
+
+/// "edits every control of gitconfig and gitadvanced at the local scope and writes real git config values": every enabled control is
+/// changed (a text gets a value, the select another choice, a box is flipped), OK writes, and `git config --local --get` is the witness.
+#[test]
+fn st_16_every_git_control_is_written_at_the_local_source() {
+    let (repo, data) = fixture("settings-git-local");
+    let mut app = launch(&repo, &data);
+    open_settings(&mut app);
+    // 1. Config: every text box and the line-endings select.
+    go_to(&mut app, "gitconfig");
+    pick_source(&mut app, "local");
+    app.wait_for("the local file is read", |n| {
+        says(n, &ctl("git:user.name"), "E2E Tester")
+    })
+    .unwrap();
+    let mut expected: Vec<(String, String)> = Vec::new();
+    for control in git_controls(&mut app) {
+        let key = control.id.trim_start_matches("setting-git:").to_owned();
+        if key == "core.autocrlf" {
+            continue;
+        }
+        let text = format!("e2e-{}", key.replace('.', "-"));
+        edit(&mut app, &control.id, &text);
+        expected.push((key, text));
+    }
+    assert!(expected.len() >= 12, "{expected:?}");
+    reveal(&mut app, &ctl("git:core.autocrlf"));
+    choose(
+        &mut app,
+        "git:core.autocrlf",
+        "Checkout as-is, commit Unix-style (\"core.autocrlf\" is set to \"input\")",
+    );
+    expected.push(("core.autocrlf".to_owned(), "input".to_owned()));
+    // 2. Advanced: every box is flipped.
+    go_to(&mut app, "gitadvanced");
+    pick_source(&mut app, "local");
+    app.wait_for("the boxes are enabled", |n| enabled(n, &ctl("git:pull.rebase")))
+        .unwrap();
+    for control in git_controls(&mut app) {
+        let key = control.id.trim_start_matches("setting-git:").to_owned();
+        app.click_id(&control.id).unwrap();
+        expected.push((key, "true".to_owned()));
+    }
+    // 3. Nothing is written before OK.
+    assert_eq!(local_value(&repo, "pull.rebase"), None);
+    press_ok(&mut app);
+    for (key, want) in &expected {
+        assert_eq!(
+            local_value(&repo, key).as_deref(),
+            Some(want.as_str()),
+            "git config {key}"
+        );
+    }
+    assert!(app.quit().unwrap());
+}
+
+/// "clearing a text value unsets the key; unsetting a key that was never set is not an error": the name is removed from the repository's
+/// file; the path to the merge tool, which was never set, is cleared without a complaint and the dialog closes.
+#[test]
+fn st_17_clearing_a_text_removes_the_key_and_a_key_never_set_is_no_error() {
+    let (repo, data) = fixture("settings-git-clear");
+    let mut app = launch(&repo, &data);
+    open_settings(&mut app);
+    go_to(&mut app, "gitconfig");
+    pick_source(&mut app, "local");
+    app.wait_for("the local file is read", |n| {
+        says(n, &ctl("git:user.name"), "E2E Tester")
+    })
+    .unwrap();
+    // 1. Typing into a box that was never set and clearing it again leaves a pending edit with an empty value.
+    edit(&mut app, &ctl("git:mergetool.path"), "x");
+    edit(&mut app, &ctl("git:mergetool.path"), "");
+    edit(&mut app, &ctl("git:user.name"), "");
+    press_ok(&mut app);
+    assert_eq!(local_value(&repo, "user.name"), None, "the key is gone");
+    assert_eq!(local_value(&repo, "mergetool.path"), None);
+    assert_eq!(
+        local_value(&repo, "user.email").as_deref(),
+        Some("e2e@example.com"),
+        "other keys stay"
+    );
+    assert!(app.quit().unwrap());
+}
+
+/// "a failed git write is reported in the dialog with the keys that failed, and the dialog stays open": git refuses while `.git/config.lock`
+/// exists; the banner says so with the key, the dialog stays and keeps the edit; once the lock is gone OK writes it.
+#[test]
+fn st_18_a_failed_git_write_is_reported_and_the_edit_is_kept() {
+    let (repo, data) = fixture("settings-git-fail");
+    let mut app = launch(&repo, &data);
+    open_settings(&mut app);
+    go_to(&mut app, "gitconfig");
+    pick_source(&mut app, "local");
+    app.wait_for("the local file is read", |n| {
+        says(n, &ctl("git:user.name"), "E2E Tester")
+    })
+    .unwrap();
+    edit(&mut app, &ctl("git:user.email"), "blocked@example.com");
+    let lock = repo.path().join(".git").join("config.lock");
+    std::fs::write(&lock, "").unwrap();
+    app.click_id("settings-ok").unwrap();
+    let nodes = app
+        .wait_for("the failure is shown", |n| !absent(n, "settings-error"))
+        .unwrap();
+    let words = nodes
+        .iter()
+        .find(|n| n.id == "settings-error")
+        .and_then(|n| n.label.clone())
+        .unwrap();
+    assert!(
+        words.starts_with("Failed to save all settings: git:user.email: "),
+        "{words}"
+    );
+    // 0. They are git's own words, as the original's `stderr.trim()`.
+    assert!(words.contains("could not lock config file"), "{words}");
+    assert!(!absent(&nodes, "settings-dialog"), "the dialog stays open");
+    assert_eq!(
+        local_value(&repo, "user.email").as_deref(),
+        Some("e2e@example.com"),
+        "nothing was written"
+    );
+    // 1. The edit is still in the box, and the buttons are back.
+    assert!(says(&nodes, &ctl("git:user.email"), "blocked@example.com"));
+    assert!(enabled(&nodes, "settings-ok") && enabled(&nodes, "settings-apply"));
+    // 2. With the lock gone the same press writes it, closes the dialog and the banner is gone.
+    std::fs::remove_file(&lock).unwrap();
+    press_ok(&mut app);
+    assert_eq!(
+        local_value(&repo, "user.email").as_deref(),
+        Some("blocked@example.com")
+    );
+    assert!(app.quit().unwrap());
+}
+
+/// "Apply" with git edits: it writes, the dialog stays, Apply turns off, and the page shows what git now holds; edits made at two sources
+/// are both written, each to its own file, the repository's before the user's (the order they were first edited in); app settings and git
+/// config are written in one press.
+#[test]
+fn st_19_apply_writes_edits_of_two_sources_and_the_app_settings_together() {
+    let (repo, data) = fixture("settings-git-apply");
+    let mut app = launch(&repo, &data);
+    open_settings(&mut app);
+    // 1. An app setting, then a local edit, then a global one.
+    go_to(&mut app, "general");
+    app.click_id(&ctl("general.startWithRecent")).unwrap();
+    go_to(&mut app, "gitconfig");
+    pick_source(&mut app, "local");
+    app.wait_for("the local file is read", |n| enabled(n, &ctl("git:user.name")))
+        .unwrap();
+    edit(&mut app, &ctl("git:user.name"), "Local Dev");
+    pick_source(&mut app, "global");
+    app.wait_for("the global file is read", |n| enabled(n, &ctl("git:user.email")))
+        .unwrap();
+    edit(&mut app, &ctl("git:user.email"), "global@example.com");
+    // 2. An edit made at one source is not shown at the other.
+    assert!(!says(
+        &app.inspect().unwrap().0,
+        &ctl("git:user.name"),
+        "Local Dev"
+    ));
+    // 3. Apply writes all three; the dialog stays and Apply is off again.
+    app.click_id("settings-apply").unwrap();
+    app.wait_for("Apply is off again", |n| {
+        !enabled(n, "settings-apply") && !absent(n, "settings-dialog")
+    })
+    .unwrap();
+    wait_stored(&data, "the app setting", |v| {
+        v["values"]["general.startWithRecent"] == json!(true)
+    });
+    assert_eq!(local_value(&repo, "user.name").as_deref(), Some("Local Dev"));
+    assert_eq!(
+        file_value(&repo, &global_config(&repo), "user.email").as_deref(),
+        Some("global@example.com")
+    );
+    // 4. The page shows what git now holds at the source being shown.
+    app.wait_for("the written value is shown", |n| {
+        says(n, &ctl("git:user.email"), "global@example.com")
+    })
+    .unwrap();
+    pick_source(&mut app, "local");
+    app.wait_for("the local file is read", |n| {
+        says(n, &ctl("git:user.name"), "Local Dev")
+    })
+    .unwrap();
+    assert!(app.quit().unwrap());
+}
+
+/// "Cancel discards": a git edit that was not written is gone with the dialog, and nothing reaches git.
+#[test]
+fn st_20_cancel_leaves_git_config_alone() {
+    let (repo, data) = fixture("settings-git-cancel");
+    let mut app = launch(&repo, &data);
+    open_settings(&mut app);
+    go_to(&mut app, "gitconfig");
+    pick_source(&mut app, "local");
+    app.wait_for("the local file is read", |n| enabled(n, &ctl("git:user.name")))
+        .unwrap();
+    edit(&mut app, &ctl("git:user.name"), "Never Written");
+    assert!(
+        enabled(&app.inspect().unwrap().0, "settings-apply"),
+        "an edit turns Apply on"
+    );
+    app.click_id("settings-cancel").unwrap();
+    app.wait_for("the dialog closed", |n| absent(n, "settings-dialog"))
+        .unwrap();
+    assert_eq!(local_value(&repo, "user.name").as_deref(), Some("E2E Tester"));
+    // A reopened dialog is clean.
+    open_settings(&mut app);
+    assert!(!enabled(&app.inspect().unwrap().0, "settings-apply"));
+    assert!(app.quit().unwrap());
+}
+
+/// The strip and the two git pages against the original's markup rendered by headless Chromium (mac skin): the strip starts 8 px under the
+/// title, is 119.06 high, its four radios 21.55 apart with their "?" after the label; Config has a 170 px label column, rows 38 apart and
+/// text boxes 556 wide; Advanced is two columns of 359 px, 377 apart, with the long labels on two lines.
+#[test]
+fn st_21_the_git_pages_sit_where_chromium_puts_them() {
+    let (repo, data) = fixture("settings-git-layout");
+    let mut app = launch(&repo, &data);
+    open_settings(&mut app);
+    let search = node(&mut app, "settings-search");
+    let corner = (search.rect[0] as f32 - 8.0, search.rect[1] as f32 - 10.0);
+    go_to(&mut app, "gitconfig");
+    pick_source(&mut app, "local");
+    app.wait_for("the page is drawn", |n| !absent(n, &ctl("git:user.name")))
+        .unwrap();
+    // 1. The strip.
+    let strip = body_rect(&mut app, "settings-source", corner);
+    assert_rect("strip", strip, [228.0, 59.59, 742.0, 119.06], 0.7);
+    for (index, scope) in ["effective", "local", "global", "system"].into_iter().enumerate() {
+        let radio = body_rect(&mut app, &format!("settings-source-{scope}"), corner);
+        let want_y = 83.47 + index as f32 * 21.55;
+        assert!(
+            near(radio[0], 228.0, 0.6) && near(radio[1], want_y, 0.8),
+            "{scope}: {radio:?}"
+        );
+        let help = body_rect(&mut app, &format!("help-scope-{scope}"), corner);
+        assert!(
+            near(help[1], want_y + 1.76, 0.8) && near(help[2], 14.0, 0.5),
+            "{scope} help {help:?}"
+        );
+    }
+    // 2. Config: the page starts 14 px under the strip.
+    let page = body_rect(&mut app, "settings-page", corner);
+    assert!(
+        near(page[0], 228.0, 0.6) && near(page[1], 192.66, 0.8),
+        "{page:?}"
+    );
+    let name_box = body_rect(&mut app, &ctl("git:user.name"), corner);
+    assert_rect("user name", name_box, [408.0, 195.66, 556.0, 24.0], 0.8);
+    let email = body_rect(&mut app, &ctl("git:user.email"), corner);
+    assert!(near(email[1], 233.66, 0.8), "rows are 38 apart: {email:?}");
+    let label = body_rect(&mut app, "setting-label-git:user.name", corner);
+    assert!(
+        near(label[0], 228.0, 0.6) && near(label[2], 170.0, 0.6),
+        "170 px label column: {label:?}"
+    );
+    // 3. The select takes 290 px, wherever the page has scrolled to.
+    reveal(&mut app, &ctl("git:core.autocrlf"));
+    let crlf = node(&mut app, &ctl("git:core.autocrlf"));
+    assert!(
+        near(crlf.rect[2] as f32 - crlf.rect[0] as f32, 290.0, 0.7),
+        "{:?}",
+        crlf.rect
+    );
+    // 4. Advanced: two columns.
+    go_to(&mut app, "gitadvanced");
+    app.wait_for("the boxes are drawn", |n| !absent(n, &ctl("git:pull.rebase")))
+        .unwrap();
+    let first = body_rect(&mut app, &ctl("git:pull.rebase"), corner);
+    let second = body_rect(&mut app, &ctl("git:fetch.prune"), corner);
+    let third = body_rect(&mut app, &ctl("git:merge.autostash"), corner);
+    assert!(
+        near(first[0], 228.0, 0.6) && near(second[0], 605.0, 0.8),
+        "columns: {first:?} {second:?}"
+    );
+    // The first label wraps on two lines (the item is 35.09 high) and its neighbour's stays on one (17.55); the next row starts 41.09 under the
+    // first, and an item is as wide as the text it holds, at most the column.
+    assert!(
+        near(first[1], 192.66, 0.8) && near(first[3], 35.09, 0.8),
+        "two lines: {first:?}"
+    );
+    assert!(
+        near(second[1], 193.92, 0.8) && near(second[3], 15.0, 0.8),
+        "one line (the item is its 15 px box, 1.27 under the row's top): {second:?}"
+    );
+    assert!(
+        near(third[1], 233.75, 1.0) && near(third[3], 35.09, 0.8),
+        "second row: {third:?}"
+    );
+    assert!(
+        first[2] <= 359.5 && second[2] <= 359.5,
+        "within the column: {first:?} {second:?}"
+    );
+    assert!(app.quit().unwrap());
+}
+
+/// `settings-help.test.ts` "the options on %s carry no help icon; only the Settings source choices do": on both git pages the only "?"
+/// icons are the four of the strip.
+#[test]
+fn st_22_only_the_source_choices_carry_a_help_icon() {
+    let (repo, data) = fixture("settings-help");
+    let mut app = launch(&repo, &data);
+    open_settings(&mut app);
+    for page in ["gitconfig", "gitadvanced"] {
+        go_to(&mut app, page);
+        pick_source(&mut app, "local");
+        let (nodes, _, _) = app.inspect().unwrap();
+        let helps: Vec<&str> = nodes
+            .iter()
+            .filter(|n| n.id.starts_with("help-"))
+            .map(|n| n.id.as_str())
+            .collect();
+        assert_eq!(
+            helps,
+            [
+                "help-scope-effective",
+                "help-scope-local",
+                "help-scope-global",
+                "help-scope-system"
+            ],
+            "{page}"
+        );
+    }
+    assert!(app.quit().unwrap());
+}
+
+/// `settings-help.test.ts` "each Settings source option has its own help icon, stacked one under the other": four radios at four different
+/// heights, each with a "?" that says what its source is.
+#[test]
+fn st_23_each_source_has_its_own_help_stacked_one_under_the_other() {
+    let (repo, data) = fixture("settings-help-words");
+    let mut app = launch(&repo, &data);
+    open_settings(&mut app);
+    go_to(&mut app, "gitconfig");
+    let (nodes, _, _) = app.inspect().unwrap();
+    for (scope, phrase) in [
+        ("effective", "merged view"),
+        ("local", ".git/config"),
+        ("global", "~/.gitconfig"),
+        ("system", "machine-wide"),
+    ] {
+        let help = nodes
+            .iter()
+            .find(|n| n.id == format!("help-scope-{scope}"))
+            .expect("help");
+        assert!(
+            help.label.as_deref().unwrap_or("").contains(phrase),
+            "help-scope-{scope}: {:?}",
+            help.label
+        );
+    }
+    let mut tops: Vec<i64> = ["effective", "local", "global", "system"]
+        .iter()
+        .map(|scope| {
+            nodes
+                .iter()
+                .find(|n| n.id == format!("settings-source-{scope}"))
+                .expect("radio")
+                .rect[1]
+                .round() as i64
+        })
+        .collect();
+    tops.dedup();
+    assert_eq!(tops.len(), 4, "four rows one under the other: {tops:?}");
     assert!(app.quit().unwrap());
 }

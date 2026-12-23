@@ -3,7 +3,9 @@
 //! `styles.css` and the mac skin, rendered by headless Chromium: the group is a flex column whose first item is the legend (a small
 //! uppercase caption, 14.84 px) and whose items are 8 px apart; a check box row is 17.55 px; a form row is a 230 px right-aligned label
 //! column, 10 px, then the control (a select 290 px, a number 60 px, a text box the rest), 3 px of padding above and below the taller of
-//! the label and the 24 px control; two groups are 25 px apart (4 px margin, 9 px page gap, 12 px margin).
+//! the label and the 24 px control; two groups are 25 px apart (4 px margin, 9 px page gap, 12 px margin). The git pages are the same
+//! pages with two differences of the mac skin: Config has a 170 px label column, and Advanced puts its check boxes in two columns
+//! (`grid-template-columns: 1fr 1fr; gap: 6px 18px`), where a label that does not fit wraps and the taller of two neighbours sets the row.
 
 use std::collections::BTreeMap;
 
@@ -12,7 +14,7 @@ use gx_settings_model::{SettingDef, SettingKind, SettingValue, SettingsPageDef};
 use gx_ui_kit::fonts::weight_family;
 use gx_ui_kit::theme::design::Design;
 use gx_ui_kit::widgets::a11y::{name, tag};
-use gx_ui_kit::widgets::form::{choice_enabled, select_box, text_box_hinted, text_box_invalid, FIELD_HEIGHT};
+use gx_ui_kit::widgets::form::{choice_in, select_box, text_box_hinted, text_box_invalid, FIELD_HEIGHT};
 use gx_ui_kit::widgets::native::TEXT_NUDGE_Y;
 use gx_ui_kit::widgets::popover_menu::{self, Entry, Lead, Row};
 
@@ -20,10 +22,15 @@ use crate::settings_draft::Draft;
 
 /// The page body's width: the 742 px pane less the 6 px the page keeps free for its scroll bar (`.settings-page { padding-right: 6px }`).
 pub const BODY_WIDTH: f32 = 736.0;
-/// The label column, the gap and so where a control starts.
+/// The label column of the app pages and of Config, the gap, and so where a control starts.
 const LABEL_COLUMN: f32 = 230.0;
+const GIT_LABEL_COLUMN: f32 = 170.0;
 const LABEL_GAP: f32 = 10.0;
-const CONTROL_X: f32 = LABEL_COLUMN + LABEL_GAP;
+/// Advanced's two columns and the gaps between its items.
+const GRID_COLUMN_GAP: f32 = 18.0;
+const GRID_ROW_GAP: f32 = 6.0;
+/// A check box row: the 15 px box and the 7 px before its label.
+const CHECK_LABEL_X: f32 = 22.0;
 /// A select keeps 290 px and a number box 60 px (`.settings-page .ui-form-field > select.ui-select:first-child` and `input[type="number"]`).
 const SELECT_WIDTH: f32 = 290.0;
 const NUMBER_WIDTH: f32 = 60.0;
@@ -38,9 +45,60 @@ const CHECK_BOX: f32 = 15.0;
 const LEGEND_HEIGHT: f32 = 14.84;
 const ITEM_GAP: f32 = 8.0;
 const GROUP_GAP: f32 = 25.0;
+/// A check box's label is 13 px.
+const CHECK_FONT: f32 = 13.0;
 /// The legend: 11 px, weight 600, 0.4 px of letter spacing, capitals.
 const LEGEND_FONT: f32 = 11.0;
 const LEGEND_SPACING: f32 = 0.4;
+
+/// How a page lays its rows out.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PageStyle {
+    /// The width of the column the labels of form rows are right-aligned in.
+    pub label_column: f32,
+    /// Two columns of items instead of one (Git > Advanced).
+    pub grid: bool,
+}
+
+/// The style of `page` (`mac.css`: `[data-page-id="gitconfig"]` narrows the label column, `[data-page-id="gitadvanced"]` is a grid).
+pub fn style_of(page: &SettingsPageDef) -> PageStyle {
+    match page.id.as_str() {
+        "gitconfig" => PageStyle {
+            label_column: GIT_LABEL_COLUMN,
+            grid: false,
+        },
+        "gitadvanced" => PageStyle {
+            label_column: LABEL_COLUMN,
+            grid: true,
+        },
+        _ => PageStyle {
+            label_column: LABEL_COLUMN,
+            grid: false,
+        },
+    }
+}
+
+/// What a page's controls read and write: the app settings' draft, or a git source's entries with the pending edits over them.
+pub trait Values {
+    /// The value a control shows.
+    fn value(&self, def: &SettingDef) -> SettingValue;
+    /// A control changed to `value`; whether it was taken.
+    fn set(&mut self, def: &SettingDef, value: SettingValue) -> bool;
+    /// Whether the control can be changed now.
+    fn enabled(&self, page: &SettingsPageDef, def: &SettingDef) -> bool;
+}
+
+impl Values for Draft {
+    fn value(&self, def: &SettingDef) -> SettingValue {
+        Draft::value(self, def)
+    }
+    fn set(&mut self, def: &SettingDef, value: SettingValue) -> bool {
+        Draft::set(self, def, value)
+    }
+    fn enabled(&self, page: &SettingsPageDef, def: &SettingDef) -> bool {
+        Draft::enabled(self, page, def)
+    }
+}
 
 /// One setting's place on the page, from the page's top.
 #[derive(Clone, Debug, PartialEq)]
@@ -48,6 +106,9 @@ pub struct RowAt {
     /// Which group and which setting in it.
     pub group: usize,
     pub row: usize,
+    /// Where it starts across the page (0, or the second column of a grid) and how wide it is.
+    pub x: f32,
+    pub width: f32,
     pub y: f32,
     pub height: f32,
     /// The label's lines (a form row's label wraps in its 230 px column; a check box row has one line).
@@ -96,11 +157,33 @@ pub fn wrap_words(text: &str, width: f32, measure: &dyn Fn(&str) -> f32) -> Vec<
     lines
 }
 
-/// The places of `page`'s groups and rows. `lines_of` breaks a form label into the lines the column takes.
+/// The places of `page`'s groups and rows in the app pages' style, a check box label on one line. `lines_of` breaks a form label into the
+/// lines the column takes.
 pub fn layout(page: &SettingsPageDef, lines_of: &dyn Fn(&str) -> Vec<String>) -> PageLayout {
+    layout_with(
+        page,
+        PageStyle {
+            label_column: LABEL_COLUMN,
+            grid: false,
+        },
+        lines_of,
+        &|text, _| vec![text.to_owned()],
+    )
+}
+
+/// The places of `page`'s groups and rows. `lines_of` breaks a form label into the lines its column takes; `check_lines_of` breaks a check
+/// box's label into the lines the width it is given takes.
+pub fn layout_with(
+    page: &SettingsPageDef,
+    style: PageStyle,
+    lines_of: &dyn Fn(&str) -> Vec<String>,
+    check_lines_of: &dyn Fn(&str, f32) -> Vec<String>,
+) -> PageLayout {
     let mut groups = Vec::new();
     let mut rows = Vec::new();
     let mut y = 0.0_f32;
+    // A grid's column is half of what is left after the gap between the two.
+    let column = (BODY_WIDTH - GRID_COLUMN_GAP) / 2.0;
     for (group_index, group) in page.groups.iter().enumerate() {
         let top = y;
         // 1. A titled group starts with its legend line; an untitled one starts with its first row.
@@ -109,31 +192,44 @@ pub fn layout(page: &SettingsPageDef, lines_of: &dyn Fn(&str) -> Vec<String>) ->
         } else {
             0.0
         };
-        for (row_index, def) in group.settings.iter().enumerate() {
-            let check = def.kind == SettingKind::Boolean;
-            // 2. A check box row has its own height; a form row is as tall as its label lines or the control, plus the padding.
-            let lines = if check {
-                vec![def.label.clone()]
-            } else {
-                lines_of(&def.label)
-            };
-            let height = if check {
-                CHECK_ROW
-            } else {
-                (lines.len() as f32 * LABEL_LINE).max(FIELD_HEIGHT) + 2.0 * FORM_PAD
-            };
-            rows.push(RowAt {
-                group: group_index,
-                row: row_index,
-                y: top + cursor,
-                height,
-                lines,
-                check,
-            });
-            cursor += height + ITEM_GAP;
+        // 2. Each item's place. A grid fills two to a row; the other pages stack them.
+        let per_row = if style.grid { 2 } else { 1 };
+        let item_width = if style.grid { column } else { BODY_WIDTH };
+        let gap = if style.grid { GRID_ROW_GAP } else { ITEM_GAP };
+        for (chunk_index, chunk) in group.settings.chunks(per_row).enumerate() {
+            let mut line_height = 0.0_f32;
+            let mut placed = Vec::new();
+            for (offset, def) in chunk.iter().enumerate() {
+                let row_index = chunk_index * per_row + offset;
+                let check = def.kind == SettingKind::Boolean;
+                // A check box row is as high as its label's lines; a form row is as tall as its label lines or the control, plus the padding.
+                let lines = if check {
+                    check_lines_of(&def.label, item_width - CHECK_LABEL_X)
+                } else {
+                    lines_of(&def.label)
+                };
+                let height = if check {
+                    lines.len() as f32 * CHECK_ROW
+                } else {
+                    (lines.len() as f32 * LABEL_LINE).max(FIELD_HEIGHT) + 2.0 * FORM_PAD
+                };
+                line_height = line_height.max(height);
+                placed.push(RowAt {
+                    group: group_index,
+                    row: row_index,
+                    x: offset as f32 * (column + GRID_COLUMN_GAP),
+                    width: item_width,
+                    y: top + cursor,
+                    height,
+                    lines,
+                    check,
+                });
+            }
+            rows.extend(placed);
+            cursor += line_height + gap;
         }
-        // 3. The items are 8 px apart, so the group ends at its last item (no gap after it).
-        let height = (cursor - ITEM_GAP).max(0.0);
+        // 3. The items are `gap` apart, so the group ends at its last line of items (no gap after it).
+        let height = (cursor - gap).max(0.0);
         groups.push(GroupAt {
             title: group.title.clone(),
             y: top,
@@ -215,25 +311,17 @@ pub fn draw_page(
     ui: &mut Ui,
     origin: Pos2,
     page: &SettingsPageDef,
-    draft: &mut Draft,
+    values: &mut dyn Values,
     state: &mut PagesUi,
     d: &Design,
 ) {
-    let label_font = FontId::new(LABEL_FONT, weight_family(400));
-    // 1. The label column breaks a label where the browser would; the widths are the ones egui lays out.
-    let measure = |text: &str| -> f32 {
-        ui.painter()
-            .layout_no_wrap(text.to_owned(), label_font.clone(), d.label)
-            .size()
-            .x
-    };
-    let lines_of = |text: &str| wrap_words(text, LABEL_COLUMN, &measure);
-    let places = layout(page, &lines_of);
-    // 2. The captions.
+    let style = style_of(page);
+    let places = place_page(ui, page, style, d);
+    // 1. The captions.
     for group in &places.groups {
         draw_legend(ui, origin, group, d);
     }
-    // 3. The rows.
+    // 2. The rows.
     for place in &places.rows {
         let Some(def) = page
             .groups
@@ -242,14 +330,33 @@ pub fn draw_page(
         else {
             continue;
         };
-        let top = Pos2::new(origin.x, origin.y + place.y);
-        let enabled = draft.enabled(page, def);
+        let top = Pos2::new(origin.x + place.x, origin.y + place.y);
+        let enabled = values.enabled(page, def);
         if place.check {
-            draw_check(ui, top, def, draft, enabled);
+            draw_check(ui, top, place, def, values, enabled);
         } else {
-            draw_form(ui, top, place, def, draft, state, enabled, d);
+            draw_form(ui, top, place, style, def, values, state, enabled, d);
         }
     }
+}
+
+/// Where `page`'s groups and rows go, with its labels broken where the browser breaks them (the widths are the ones egui lays out).
+pub fn place_page(ui: &Ui, page: &SettingsPageDef, style: PageStyle, d: &Design) -> PageLayout {
+    let measure_in = |font: FontId| {
+        let painter = ui.painter().clone();
+        let colour = d.label;
+        move |text: &str| -> f32 {
+            painter
+                .layout_no_wrap(text.to_owned(), font.clone(), colour)
+                .size()
+                .x
+        }
+    };
+    let measure_label = measure_in(FontId::new(LABEL_FONT, weight_family(400)));
+    let measure_check = measure_in(FontId::new(CHECK_FONT, weight_family(400)));
+    let lines_of = |text: &str| wrap_words(text, style.label_column, &measure_label);
+    let check_lines_of = |text: &str, width: f32| wrap_words(text, width, &measure_check);
+    layout_with(page, style, &lines_of, &check_lines_of)
 }
 
 /// A group's caption: capitals, 11 px, 0.4 px apart, in the tertiary label colour. The caption is a node so a test can tell the group.
@@ -278,19 +385,39 @@ fn draw_legend(ui: &mut Ui, origin: Pos2, group: &GroupAt, d: &Design) {
     name(ui.ctx(), &node, title);
 }
 
-/// A boolean: the box and its label; a press flips it unless the setting is held back by another.
-fn draw_check(ui: &mut Ui, top: Pos2, def: &SettingDef, draft: &mut Draft, enabled: bool) {
-    let on = draft.value(def) == SettingValue::Bool(true);
-    let response = choice_enabled(
+/// A boolean: the box and its label; a press flips it unless the setting is held back by another or by the source being read-only.
+fn draw_check(
+    ui: &mut Ui,
+    top: Pos2,
+    place: &RowAt,
+    def: &SettingDef,
+    values: &mut dyn Values,
+    enabled: bool,
+) {
+    let on = values.value(def) == SettingValue::Bool(true);
+    // A label that takes several lines wraps in the width its column leaves and the box is centred against the lines; one line is as before.
+    let wrap = (place.lines.len() > 1).then_some((place.width - CHECK_LABEL_X, CHECK_ROW));
+    let response = choice_in(
         ui,
-        Pos2::new(top.x, top.y + (CHECK_ROW - CHECK_BOX) / 2.0),
+        Pos2::new(
+            top.x,
+            top.y
+                + if wrap.is_some() {
+                    0.0
+                } else {
+                    (CHECK_ROW - CHECK_BOX) / 2.0
+                },
+        ),
         &def.label,
         on,
+        false,
         &control_id(&def.key),
         enabled,
+        wrap,
+        None,
     );
     if enabled && response.clicked() {
-        draft.set(def, SettingValue::Bool(!on));
+        values.set(def, SettingValue::Bool(!on));
     }
 }
 
@@ -300,19 +427,21 @@ fn draw_form(
     ui: &mut Ui,
     top: Pos2,
     place: &RowAt,
+    style: PageStyle,
     def: &SettingDef,
-    draft: &mut Draft,
+    values: &mut dyn Values,
     state: &mut PagesUi,
     enabled: bool,
     d: &Design,
 ) {
+    let control_x = style.label_column + LABEL_GAP;
     // 1. The label: right-aligned in its column, centred on the row, a line every 16.19 px.
     let label_height = place.lines.len() as f32 * LABEL_LINE;
     let label_top = top.y + (place.height - label_height) / 2.0;
     for (index, line) in place.lines.iter().enumerate() {
         ui.painter().text(
             Pos2::new(
-                top.x + LABEL_COLUMN,
+                top.x + style.label_column,
                 label_top + (index as f32 + 0.5) * LABEL_LINE + TEXT_NUDGE_Y,
             ),
             Align2::RIGHT_CENTER,
@@ -321,7 +450,10 @@ fn draw_form(
             d.label,
         );
     }
-    let label_rect = Rect::from_min_size(Pos2::new(top.x, label_top), Vec2::new(LABEL_COLUMN, label_height));
+    let label_rect = Rect::from_min_size(
+        Pos2::new(top.x, label_top),
+        Vec2::new(style.label_column, label_height),
+    );
     let label_node = ui.interact(
         label_rect,
         ui.id().with(("setting-label", &def.key)),
@@ -333,14 +465,14 @@ fn draw_form(
     let control_top = top.y + (place.height - FIELD_HEIGHT) / 2.0;
     let at = |width: f32| {
         Rect::from_min_size(
-            Pos2::new(top.x + CONTROL_X, control_top),
+            Pos2::new(top.x + control_x, control_top),
             Vec2::new(width, FIELD_HEIGHT),
         )
     };
     let id = control_id(&def.key);
     match def.kind {
         SettingKind::Choice => {
-            let value = text_of(&draft.value(def));
+            let value = text_of(&values.value(def));
             let rect = at(SELECT_WIDTH);
             let response = select_box(ui, rect, &choice_label(def, &value), enabled, &id);
             if enabled && response.clicked() {
@@ -356,13 +488,13 @@ fn draw_form(
                 };
             }
         }
-        SettingKind::Number => draw_number(ui, at(NUMBER_WIDTH), def, draft, state, enabled, &id),
+        SettingKind::Number => draw_number(ui, at(NUMBER_WIDTH), def, values, state, enabled, &id),
         _ => {
-            let value = text_of(&draft.value(def));
+            let value = text_of(&values.value(def));
             let mut text = value.clone();
-            let response = text_box_hinted(ui, at(BODY_WIDTH - CONTROL_X), &mut text, enabled, Some(&id), "");
+            let response = text_box_hinted(ui, at(BODY_WIDTH - control_x), &mut text, enabled, Some(&id), "");
             if enabled && response.changed() && text != value {
-                draft.set(def, SettingValue::Text(text));
+                values.set(def, SettingValue::Text(text));
             }
         }
     }
@@ -373,12 +505,12 @@ fn draw_number(
     ui: &mut Ui,
     rect: Rect,
     def: &SettingDef,
-    draft: &mut Draft,
+    values: &mut dyn Values,
     state: &mut PagesUi,
     enabled: bool,
     id: &str,
 ) {
-    let value = draft.value(def);
+    let value = values.value(def);
     let shown = state
         .numbers
         .entry(def.key.clone())
@@ -394,13 +526,18 @@ fn draw_number(
     // 2. Each change of the text offers its number to the draft.
     if enabled && response.changed() && *shown != before {
         if let Some(number) = parse_number(shown) {
-            draft.set(def, SettingValue::Number(number));
+            values.set(def, SettingValue::Number(number));
         }
     }
 }
 
 /// The list of the open select, above the dialog: the registry's choices, the current one checked. A pick goes to the draft.
-pub fn show_select_list(ctx: &egui::Context, page: &SettingsPageDef, draft: &mut Draft, state: &mut PagesUi) {
+pub fn show_select_list(
+    ctx: &egui::Context,
+    page: &SettingsPageDef,
+    values: &mut dyn Values,
+    state: &mut PagesUi,
+) {
     let Some(open) = state.open_select.clone() else {
         return;
     };
@@ -414,7 +551,7 @@ pub fn show_select_list(ctx: &egui::Context, page: &SettingsPageDef, draft: &mut
         state.open_select = None;
         return;
     };
-    let current = text_of(&draft.value(def));
+    let current = text_of(&values.value(def));
     let entries: Vec<Entry> = def
         .choices
         .iter()
@@ -443,7 +580,7 @@ pub fn show_select_list(ctx: &egui::Context, page: &SettingsPageDef, draft: &mut
     );
     // 2. A pick sets the value and closes the list; a press outside, or Escape, only closes it.
     if let Some(chosen) = outcome.chosen {
-        draft.set(def, SettingValue::Text(chosen));
+        values.set(def, SettingValue::Text(chosen));
         state.open_select = None;
     } else if outcome.close {
         state.open_select = None;
@@ -524,6 +661,72 @@ mod tests {
         let layout = layout(page("gitconfig"), &one_line);
         assert_eq!(layout.groups[0].title, None);
         assert!(layout.rows[0].y.abs() < 0.01);
+    }
+
+    /// Chromium (`set_git.html`, mac skin): Config's label column is 170 px, its 13 rows are 30 high and 38 apart in one group of 486.
+    #[test]
+    fn config_has_a_narrow_label_column_and_rows_thirty_eight_apart() {
+        let page = page("gitconfig");
+        let style = style_of(page);
+        assert!((style.label_column - 170.0).abs() < 0.01);
+        assert!(!style.grid);
+        let laid = layout_with(page, style, &one_line, &|text, _| vec![text.to_owned()]);
+        assert_eq!(laid.rows.len(), 13);
+        for (index, row) in laid.rows.iter().enumerate() {
+            assert!((row.y - index as f32 * 38.0).abs() < 0.01, "{index}: {}", row.y);
+            assert!((row.height - 30.0).abs() < 0.01);
+            assert!(row.x.abs() < 0.01 && (row.width - 736.0).abs() < 0.01);
+        }
+        assert!((laid.groups[0].height - 486.0).abs() < 0.01);
+    }
+
+    /// Chromium: Advanced is two columns 359 px wide and 18 apart; two neighbours share a row as tall as the taller, rows are 6 px apart;
+    /// a label that does not fit its column wraps (the first of the pair of lines is the width less the box and its 7 px).
+    #[test]
+    fn advanced_is_a_grid_of_two_columns() {
+        let page = page("gitadvanced");
+        let style = style_of(page);
+        assert!(style.grid);
+        let labels: Vec<&str> = page.groups[0].settings.iter().map(|s| s.label.as_str()).collect();
+        // The original's page wraps items 0, 2, 3, 4, 6 and 7 onto two lines and keeps 1 and 5 on one.
+        let two = |text: &str| {
+            let index = labels.iter().position(|l| *l == text).expect("label");
+            if matches!(index, 1 | 5) {
+                vec![text.to_owned()]
+            } else {
+                vec![text[..3].to_owned(), text[3..].to_owned()]
+            }
+        };
+        let laid = layout_with(page, style, &one_line, &|text, width| {
+            // 1. The text gets the column less the box and the gap before the label.
+            assert!((width - (359.0 - 22.0)).abs() < 0.01, "{width}");
+            two(text)
+        });
+        let places: Vec<(f32, f32, f32)> = laid.rows.iter().map(|r| (r.x, r.y, r.height)).collect();
+        let want = [
+            (0.0, 0.0, 35.09),
+            (377.0, 0.0, 17.55),
+            (0.0, 41.09, 35.09),
+            (377.0, 41.09, 35.09),
+            (0.0, 82.18, 35.09),
+            (377.0, 82.18, 17.55),
+            (0.0, 123.27, 35.09),
+            (377.0, 123.27, 35.09),
+        ];
+        for (got, want) in places.iter().zip(want) {
+            assert!(
+                (got.0 - want.0).abs() < 0.01
+                    && (got.1 - want.1).abs() < 0.05
+                    && (got.2 - want.2).abs() < 0.05,
+                "{places:?}"
+            );
+        }
+        assert!((laid.rows[0].width - 359.0).abs() < 0.01);
+        assert!(
+            (laid.groups[0].height - 158.36).abs() < 0.1,
+            "{}",
+            laid.groups[0].height
+        );
     }
 
     /// A label fills a line while the line fits, then wraps at a space; a word that is too wide stays whole.

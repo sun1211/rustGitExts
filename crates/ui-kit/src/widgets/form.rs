@@ -16,6 +16,8 @@ const FIELD_PAD: f32 = 8.0;
 /// The select's chevron: a 10 px glyph 8 px inside the right edge of the padding box.
 const CHEVRON_SIZE: f32 = 10.0;
 const CHEVRON_RIGHT: f32 = 8.0;
+/// A select's right padding (`.ui-select { padding-right: 26px }`): its text stops there.
+const SELECT_PAD_RIGHT: f32 = 26.0;
 /// A disabled field is the whole element at half opacity.
 const DISABLED_OPACITY: f32 = 0.5;
 /// The radio and checkbox box, and its gap to the label.
@@ -331,7 +333,14 @@ pub fn select_box(ui: &mut Ui, rect: Rect, value: &str, enabled: bool, test_id: 
     let d = Design::of(ui.visuals().dark_mode);
     let sense = if enabled { Sense::click() } else { Sense::hover() };
     let response = ui.interact(rect, ui.id().with(("select", test_id)), sense);
-    tag(ui.ctx(), &response, Some(test_id));
+    // The node says it is off when the select is (a select that is off only senses hover, which `Response::enabled` does not tell).
+    tag_with(
+        ui.ctx(),
+        &response,
+        response.rect,
+        Some(test_id),
+        enabled && response.enabled(),
+    );
     name(ui.ctx(), &response, value);
     paint_field(ui, rect, &d, enabled);
     // 1. The value, 13 px in the label colour, from the padding.
@@ -340,7 +349,13 @@ pub fn select_box(ui: &mut Ui, rect: Rect, value: &str, enabled: bool, test_id: 
         FontId::new(FIELD_FONT, weight_family(400)),
         ink(&d, d.label, enabled),
     );
-    ui.painter().galley(
+    // The text is clipped where the field's right padding begins (`overflow: clip` with `padding-right: 26px`): a long choice is cut, not
+    // drawn over the chevron.
+    let text_area = Rect::from_min_max(
+        rect.min,
+        Pos2::new(rect.max.x - 1.0 - SELECT_PAD_RIGHT, rect.max.y),
+    );
+    ui.painter().with_clip_rect(text_area).galley(
         Pos2::new(
             rect.min.x + 1.0 + FIELD_PAD,
             rect.center().y - galley.size().y / 2.0 + TEXT_NUDGE_Y,
@@ -388,7 +403,9 @@ pub fn choice_shifted(
     test_id: &str,
     label_dy: f32,
 ) -> Response {
-    choice_impl(ui, top_left, label, checked, radio, test_id, label_dy, true, None)
+    choice_impl(
+        ui, top_left, label, checked, radio, test_id, label_dy, true, None, None,
+    )
 }
 
 /// The width of a check box and its label (what [`choice`] covers), for a row that places something after it.
@@ -413,7 +430,28 @@ pub fn choice_enabled(
     test_id: &str,
     enabled: bool,
 ) -> Response {
-    choice_impl(ui, top_left, label, checked, false, test_id, 0.0, enabled, None)
+    choice_impl(
+        ui, top_left, label, checked, false, test_id, 0.0, enabled, None, None,
+    )
+}
+
+/// A check box or radio with every option: `enabled` (off draws the box at 40 % and ignores a press), `wrap` (the label's width and line
+/// pitch, when it may take several lines) and `ink` (the label's colour, when the row inherits one other than the label colour).
+#[allow(clippy::too_many_arguments)]
+pub fn choice_in(
+    ui: &mut Ui,
+    top_left: Pos2,
+    label: &str,
+    checked: bool,
+    radio: bool,
+    test_id: &str,
+    enabled: bool,
+    wrap: Option<(f32, f32)>,
+    ink: Option<Color32>,
+) -> Response {
+    choice_impl(
+        ui, top_left, label, checked, radio, test_id, 0.0, enabled, wrap, ink,
+    )
 }
 
 /// A check box whose label wraps at `text_width` on lines `line_height` apart (a long label in a narrow list: `.ui-checkbox` is a flex
@@ -437,6 +475,7 @@ pub fn choice_wrapped(
         0.0,
         true,
         Some((text_width, line_height)),
+        None,
     )
 }
 
@@ -480,6 +519,7 @@ fn choice_impl(
     label_dy: f32,
     enabled: bool,
     wrap: Option<(f32, f32)>,
+    ink: Option<Color32>,
 ) -> Response {
     let d = Design::of(ui.visuals().dark_mode);
     // 0. The box's colours at full strength, or at 40 % when the box is off.
@@ -558,8 +598,8 @@ fn choice_impl(
             );
         }
     }
-    // 2. The label.
-    let ink_color = d.label;
+    // 2. The label, in the label colour unless the caller's row inherits another (the Settings source's radios are secondary).
+    let ink_color = ink.unwrap_or(d.label);
     ui.painter().galley(
         Pos2::new(
             top_left.x + CHOICE_SIZE + CHOICE_GAP,

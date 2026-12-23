@@ -7,6 +7,7 @@ use gx_contracts::Origin;
 use gx_git_commands::commands::local::{set_setting, unset_setting};
 use gx_git_commands::commands::read::ConfigScope;
 use gx_git_engine::{ExecuteOptions, GitModule};
+use gx_git_model::GitExtError;
 use gx_kernel::{
     Command, CommandError, CommandMeta, CommandRequest, Ctx, InstallError, Installer, JobKey, JobSpec, Pool,
 };
@@ -36,15 +37,20 @@ pub struct ConfigView {
     pub error: Option<String>,
     /// The version of the git that answered (`2.43.0`), read with the effective scope only; `None` when git did not say.
     pub git_version: Option<String>,
+    /// How many answers the core has stored. Every answer is a new one, so a dialog that sent a change can tell that its own answer has
+    /// arrived even when the entries read back are the same as before.
+    pub revision: u64,
 }
 
-/// The scopes the dialog reads; the two files it edits are `Local` and `Global`, `Effective` is the merged view git uses (read-only).
+/// The scopes the dialog reads; the two files it edits are `Local` and `Global`, `Effective` is the merged view git uses and `System` the
+/// machine-wide file (both read-only).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "lowercase")]
 enum Scope {
     Effective,
     Local,
     Global,
+    System,
 }
 
 impl Scope {
@@ -53,6 +59,7 @@ impl Scope {
             Scope::Effective => "effective",
             Scope::Local => "local",
             Scope::Global => "global",
+            Scope::System => "system",
         }
     }
     /// The scope flag git is asked with; none for the merged view.
@@ -61,6 +68,7 @@ impl Scope {
             Scope::Effective => None,
             Scope::Local => Some(ConfigScope::Local),
             Scope::Global => Some(ConfigScope::Global),
+            Scope::System => Some(ConfigScope::System),
         }
     }
 }
@@ -76,6 +84,28 @@ struct ConfigChange {
     /// The repository folder for the local scope (the UI passes the open repository).
     #[serde(default)]
     repo_path: Option<String>,
+}
+
+/// One key of a batch: a value to set, or none (or an empty one) to remove the key (`save` calls `unsetConfig` for an empty value).
+#[derive(Debug, Deserialize)]
+struct KeyChange {
+    key: String,
+    #[serde(default)]
+    value: Option<String>,
+    /// The words that name this change when git refuses it (the dialog passes the registry key, `git:<key>`); the key itself when absent.
+    #[serde(default)]
+    label: Option<String>,
+}
+
+/// What `applyConfig` takes.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ConfigBatch {
+    scope: Scope,
+    /// The repository folder for the local scope.
+    #[serde(default)]
+    repo_path: Option<String>,
+    changes: Vec<KeyChange>,
 }
 
 /// What `loadConfig` takes.
@@ -106,6 +136,7 @@ impl Serialize for Scope {
 pub(crate) fn install(installer: &mut Installer<'_>) -> Result<(), InstallError> {
     installer.command::<SetConfig>()?;
     installer.command::<UnsetConfig>()?;
+    installer.command::<ApplyConfig>()?;
     installer.command::<LoadConfig>()?;
     installer.command::<ConfigResultCommand>()
 }
@@ -124,7 +155,7 @@ fn check_key(key: &str) -> Result<(), CommandError> {
 /// A change goes to a file: the merged view has none to write back to.
 fn check_writable(scope: Scope) -> Result<(), CommandError> {
     match scope {
-        Scope::Effective => Err(CommandError::Failed {
+        Scope::Effective | Scope::System => Err(CommandError::Failed {
             key: "settings.configReadOnly".into(),
             detail: String::new(),
         }),
@@ -136,7 +167,7 @@ fn check_writable(scope: Scope) -> Result<(), CommandError> {
 fn working_dir(scope: Scope, repo_path: Option<&str>) -> Result<PathBuf, CommandError> {
     match (scope, repo_path) {
         (Scope::Effective, Some(path)) if !path.is_empty() => Ok(PathBuf::from(path)),
-        (Scope::Effective, _) => Ok(std::env::temp_dir()),
+        (Scope::Effective | Scope::System, _) => Ok(std::env::temp_dir()),
         (Scope::Local, Some(path)) if !path.is_empty() => Ok(PathBuf::from(path)),
         (Scope::Local, _) => Err(CommandError::Failed {
             key: "settings.noRepositoryPath".into(),
@@ -146,8 +177,44 @@ fn working_dir(scope: Scope, repo_path: Option<&str>) -> Result<PathBuf, Command
     }
 }
 
-/// Starts the job: optionally change, then always read the scope back.
-fn start_job(ctx: &mut Ctx<'_>, scope: Scope, cwd: PathBuf, change: Option<gx_git_commands::GitCommand>) {
+/// What git said when it refused: its own words (stderr, trimmed) when it printed any, else the error's text.
+fn refusal_words(refused: &GitExtError) -> String {
+    match refused {
+        GitExtError::Git { stderr, .. } if !stderr.trim().is_empty() => stderr.trim().to_owned(),
+        other => other.to_string(),
+    }
+}
+
+/// One change of a job: the words that name it, the command, and the exit codes that count as done (`git config --unset` exits 5 for a key
+/// that is not there, which is "already as wanted").
+struct Step {
+    name: String,
+    command: gx_git_commands::GitCommand,
+    accept: Vec<i32>,
+}
+
+/// The step that sets `key` to `value`.
+fn set_step(key: &str, value: &str, global: bool) -> Step {
+    Step {
+        name: key.to_owned(),
+        command: set_setting(key, value, global),
+        accept: Vec::new(),
+    }
+}
+
+/// The step that removes `key`. A batch counts a key that was never set as done (`tolerate_missing`); the single command reports git's
+/// exit 5 as the refusal it is.
+fn unset_step(key: &str, global: bool, tolerate_missing: bool) -> Step {
+    Step {
+        name: key.to_owned(),
+        command: unset_setting(key, global),
+        accept: if tolerate_missing { vec![5] } else { Vec::new() },
+    }
+}
+
+/// Starts the job: the changes in order, then always read the scope back. `name_key` puts the key before a refusal's words
+/// (`<key>: <stderr>`, as `save` words it) and stops at the first refusal; without it a single change reports git's words as they are.
+fn start_job(ctx: &mut Ctx<'_>, scope: Scope, cwd: PathBuf, steps: Vec<Step>, name_key: bool) {
     ctx.spawn(JobSpec {
         pool: Pool::Io,
         // Latest wins: a newer config request replaces an older one still running.
@@ -155,14 +222,24 @@ fn start_job(ctx: &mut Ctx<'_>, scope: Scope, cwd: PathBuf, change: Option<gx_gi
         name: "settings-config",
         run: Box::new(move |env| {
             let module = GitModule::new(std::sync::Arc::clone(env.git), cwd);
-            let options = ExecuteOptions {
-                cancel: env.cancel.clone(),
-                ..ExecuteOptions::default()
-            };
-            // 1. The change, when there is one; its failure is reported but the entries are still read.
-            let mut error = change
-                .and_then(|command| module.execute(&command, &options).err())
-                .map(|e| e.to_string());
+            // 1. The changes in order; the first refusal is reported and ends them, and the entries are still read.
+            let mut error: Option<String> = None;
+            for step in steps {
+                let options = ExecuteOptions {
+                    cancel: env.cancel.clone(),
+                    accept_exit_codes: step.accept.clone(),
+                    ..ExecuteOptions::default()
+                };
+                if let Err(refused) = module.execute(&step.command, &options) {
+                    let words = refusal_words(&refused);
+                    error = Some(if name_key {
+                        format!("{}: {words}", step.name)
+                    } else {
+                        words
+                    });
+                    break;
+                }
+            }
             // 2. The entries of the scope.
             let entries = match module.get_config_entries(scope.git()) {
                 Ok(list) => list
@@ -219,7 +296,8 @@ impl Command for SetConfig {
             ctx,
             p.scope,
             cwd,
-            Some(set_setting(&p.key, &value, p.scope == Scope::Global)),
+            vec![set_step(&p.key, &value, p.scope == Scope::Global)],
+            false,
         );
         Ok(())
     }
@@ -246,8 +324,51 @@ impl Command for UnsetConfig {
             ctx,
             p.scope,
             cwd,
-            Some(unset_setting(&p.key, p.scope == Scope::Global)),
+            vec![unset_step(&p.key, p.scope == Scope::Global, false)],
+            false,
         );
+        Ok(())
+    }
+}
+
+/// `settings.applyConfig`: a batch of changes to one scope, in order (what the Settings dialog's OK and Apply write for the git pages).
+struct ApplyConfig;
+
+impl Command for ApplyConfig {
+    const ID: &'static str = "settings.applyConfig";
+    type Params = ConfigBatch;
+    type Output = ();
+    fn metadata() -> CommandMeta {
+        CommandMeta {
+            destructive: true,
+            ..CommandMeta::basic("settings.applyConfig")
+        }
+    }
+    fn run(ctx: &mut Ctx<'_>, p: ConfigBatch) -> Result<(), CommandError> {
+        // 1. Everything is checked before any process starts, so a bad key writes none of the batch.
+        check_writable(p.scope)?;
+        for change in &p.changes {
+            check_key(&change.key)?;
+        }
+        let cwd = working_dir(p.scope, p.repo_path.as_deref())?;
+        // 2. A value sets the key; no value, or an empty one, removes it.
+        let global = p.scope == Scope::Global;
+        let steps = p
+            .changes
+            .iter()
+            .map(|change| {
+                let mut step = match change.value.as_deref() {
+                    Some(value) if !value.is_empty() => set_step(&change.key, value, global),
+                    _ => unset_step(&change.key, global, true),
+                };
+                // The refusal names the change by its label when it has one.
+                if let Some(label) = &change.label {
+                    step.name.clone_from(label);
+                }
+                step
+            })
+            .collect();
+        start_job(ctx, p.scope, cwd, steps, true);
         Ok(())
     }
 }
@@ -264,7 +385,7 @@ impl Command for LoadConfig {
     }
     fn run(ctx: &mut Ctx<'_>, p: ConfigLoad) -> Result<(), CommandError> {
         let cwd = working_dir(p.scope, p.repo_path.as_deref())?;
-        start_job(ctx, p.scope, cwd, None);
+        start_job(ctx, p.scope, cwd, Vec::new(), false);
         Ok(())
     }
 }
@@ -283,11 +404,14 @@ impl Command for ConfigResultCommand {
         }
     }
     fn run(ctx: &mut Ctx<'_>, result: ConfigResult) -> Result<(), CommandError> {
+        // Every answer is a new one: the revision grows by one.
+        let revision = ctx.slice::<SettingsState>()?.config().revision + 1;
         ctx.slice_mut::<SettingsState>()?.set_config(ConfigView {
             scope: Some(result.scope.name().to_owned()),
             entries: result.entries,
             error: result.error,
             git_version: result.git_version,
+            revision,
         });
         Ok(())
     }

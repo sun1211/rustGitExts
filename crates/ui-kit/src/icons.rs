@@ -92,6 +92,11 @@ const ICONS: &[(&str, &str)] = &[
         "delete-file",
         include_str!("../../../assets/icons/delete-file.svg"),
     ),
+    // The "?" beside a Settings source (`HelpIcon` in `generic-page.tsx`): a ring, a hook and a dot.
+    (
+        "help-circle",
+        include_str!("../../../assets/icons/help-circle.svg"),
+    ),
     (
         "file-history",
         include_str!("../../../assets/icons/file-history.svg"),
@@ -388,6 +393,7 @@ mod tests {
             "download",
             "folder-git-2",
             "delete-file",
+            "help-circle",
             "rotate-cw",
             "sparkle-solid",
             "folder-search",

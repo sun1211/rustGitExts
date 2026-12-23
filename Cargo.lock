@@ -2093,6 +2093,7 @@ dependencies = [
  "gx-contracts",
  "gx-git-commands",
  "gx-git-engine",
+ "gx-git-model",
  "gx-git-parsers",
  "gx-kernel",
  "gx-platform",

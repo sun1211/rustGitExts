@@ -422,7 +422,7 @@ fn a_bad_key_or_a_missing_repository_path_is_refused_before_git_runs() {
     assert!(matches!(r, Err(CommandError::InvalidParams(_))), "{r:?}");
     let r = k.run(
         "settings.setConfig",
-        json!({ "key": "a.b", "value": "v", "scope": "system", "repoPath": "/x" }),
+        json!({ "key": "a.b", "value": "v", "scope": "worktree", "repoPath": "/x" }),
     );
     assert!(matches!(r, Err(CommandError::InvalidParams(_))), "{r:?}");
     assert!(
@@ -431,21 +431,20 @@ fn a_bad_key_or_a_missing_repository_path_is_refused_before_git_runs() {
     );
 }
 
-/// Spec (`SCOPE_HELP.effective`: "Read-only: there's no single file to write a change back to"): a change to the merged view is refused
-/// before git runs, for a set and for an unset.
+/// Spec (`SCOPE_HELP.effective`: "Read-only: there's no single file to write a change back to"; `SCOPE_HELP.system`: "Read-only here."): a
+/// change to the merged view or to the system file is refused before git runs, for a set and for an unset.
 #[test]
-fn a_change_to_the_effective_scope_is_refused_before_git_runs() {
+fn a_change_to_the_effective_or_system_scope_is_refused_before_git_runs() {
     let dir = tempfile::tempdir().unwrap();
     let mut k = kernel_with(file_store(&dir));
-    for command in ["settings.setConfig", "settings.unsetConfig"] {
-        let r = k.run(
-            command,
-            json!({ "key": "a.b", "value": "v", "scope": "effective" }),
-        );
-        assert!(
-            matches!(r, Err(CommandError::Failed { ref key, .. }) if key == "settings.configReadOnly"),
-            "{command}: {r:?}"
-        );
+    for scope in ["effective", "system"] {
+        for command in ["settings.setConfig", "settings.unsetConfig"] {
+            let r = k.run(command, json!({ "key": "a.b", "value": "v", "scope": scope }));
+            assert!(
+                matches!(r, Err(CommandError::Failed { ref key, .. }) if key == "settings.configReadOnly"),
+                "{command} {scope}: {r:?}"
+            );
+        }
     }
     assert!(
         k.runner.calls().is_empty(),
