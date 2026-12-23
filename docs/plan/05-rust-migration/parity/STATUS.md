@@ -818,6 +818,21 @@ Spec: `custom-pages.tsx` `HotkeysPage` (state scope / selectedCommand / recorded
 - **Findings / deviations:** (1) the core decision above; (2) the punctuation bug of the shell, which would have made the dispatch card fail for four default chords; (3) Inter is 4 to 5 % wider than the reference font, so label-dependent x positions differ a little (the test compares relations, not those x values); (4) the original disables Apply and Clear while a request is in flight (`busy`); the core answers within a frame, so this is not modelled; (5) the original's third Hotkeys case (the menu strip follows a rebound key) is classic-only, its native twin is `native-menu.test.ts` "follows a rebound key" (P7-09b); (6) there is no global key dispatch in the Rust app yet, so the page is the only place a binding takes effect (**P7-09b NOT STARTED**).
 - **Checks (2026-12-23):** fmt, clippy `--workspace --all-targets -D warnings` with and without `--features gitext/e2e` clean, `cargo xtask layers` 54 crates 0 violations, unit tests (screens 727, kit, core hotkeys 17, shell 15, model crates), e2e `settings` 43/43 (140.59 s), `layout` `ui_s14_*` 4/4 and the whole `layout` run 113/116 with the three failures fixed in `8efa829` (they were test steps pressing a switched-off select by id, not this card), 25 break-its (one survived at first, see the E2E report) red and restored, real screenshots of the page looked at (probe deleted).
 
+## P7-10a detail: the Scripts page
+
+Spec: `custom-pages.tsx` `ScriptsPage`, `scripts-service.ts`, `service-map.ts` `runScript`. New `crates/screens/src/settings_scripts.rs`; `gx-screens` now depends on the core `scripts` feature and `scripts-model`.
+
+- **Behaviour:** list, Add ("New script" / `echo`), Delete (asks "Delete script \"name\"?"), Run (in the open folder), Name, Command, Arguments with the tokens hint, Event, Enabled, Ask for confirmation, Run in background. Every change is saved at once (`scripts.update`), so Cancel takes nothing back.
+- **Adaptation:** an emptied name or command is refused with "A script needs a name and a command" (the original's service accepts it and its own schema then rejects the entry on the next load).
+- **Found by the tests:** a refused empty text came back when the box was pressed again (fixed); the check boxes sat 4 px low (fixed).
+- **NOT BUILT:** the spinner on Run while the script runs; a message after a run; a list that scrolls when it is taller than the box.
+- **Next:** P7-10b the script buttons under the toolbar (`ToolStripScripts`, shown by the mac layout too); P7-10c scripts on Before/After events (owner decided 2026-12-24: follow the plan, the original never runs them).
+- **Checks (2026-12-24):** fmt, clippy with and without `gitext/e2e`, `cargo xtask layers` 0 violations, unit tests (screens 747), e2e `scripts` 11/11, `settings` 43/43, `settings_effects` 12/12, `hotkeys` 5/5, `layout ui_s14` 4/4; 16 break-its red and restored; real screenshots looked at.
+
+## Owner decisions (2026-12-24)
+
+1. Scripts run on Before/After events as the plan says (the original app does not run them). 2. The `rfd` crate may be added for the system open and save dialogs. 3. Open directory (P7-07) is to be built and the affected tests updated. 4. A double click must be two clicks on the same row (egui counts any two clicks within 0.3 s).
+
 ## P7-09b detail: the key dispatch
 
 Spec: `use-hotkeys.ts` (the Browse and RevisionGrid hooks live while the browse window is mounted; in a text field only a function key `^F\d{1,2}$` or `allowInTextFields` runs; no rule about dialogs; the Hotkeys recorder does not stop propagation), `menu-spec.md` §5 and §6 (on a Mac a menu accelerator fires even in a text field; the keys of menu items are the menu's), `browse-command-handlers.ts` and `commands.tsx` (what each command does), `hotkeys.test.ts` (4 cases) and `hotkeys-defaults.test.ts` (14 cases, skipped on darwin), `native-menu.test.ts` (menu based, not applicable without a menu host).

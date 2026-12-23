@@ -524,6 +524,20 @@ pub fn native_toolbar(
     }
     // 8. The Settings dialog.
     crate::settings_dialog::show(ui.ctx(), view, &mut state.settings, out);
+    // 8b. Delete on the Scripts page asks first, in the confirmation sheet above the dialog; a yes removes the script.
+    if let Some((id, script_name)) = state.settings.scripts.ask_delete.take() {
+        let (question, message) = crate::settings_scripts::delete_words(&script_name);
+        state.confirm.ask(crate::confirm_dialog::Confirmation {
+            question,
+            message,
+            ok_label: "Delete Script".to_owned(),
+            cancel_label: "Cancel".to_owned(),
+            danger: true,
+            asking: crate::confirm_dialog::Asking::Always,
+            on_ok: vec![Intent::run("scripts.remove", serde_json::json!(id))],
+            token: None,
+        });
+    }
     // 9. The Commit dialog.
     crate::commit_dialog::show(
         ui.ctx(),

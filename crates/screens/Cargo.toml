@@ -20,6 +20,8 @@ gx-repo-model = { path = "../../libs/repo-model" }
 gx-menu-model = { path = "../../libs/menu-model" }
 gx-feature-recent = { path = "../../features/core/recent" }
 gx-feature-hotkeys = { path = "../../features/core/hotkeys" }
+gx-feature-scripts = { path = "../../features/core/scripts" }
+gx-scripts-model = { path = "../../libs/scripts-model" }
 gx-contracts = { path = "../contracts" }
 gx-shell = { path = "../shell" }
 gx-hotkeys-model = { path = "../../libs/hotkeys-model" }

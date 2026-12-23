@@ -82,6 +82,7 @@ pub mod settings_git;
 pub mod settings_hotkeys;
 pub mod settings_links;
 pub mod settings_pages;
+pub mod settings_scripts;
 pub mod sidebar_model;
 pub mod splits;
 pub mod stash_dialog;

@@ -27,6 +27,7 @@ use crate::settings_git::{GitBatch, GitDraft, GitScope, GitValues};
 use crate::settings_hotkeys::{self, HotkeysUi};
 use crate::settings_links::{self, LinksUi};
 use crate::settings_pages::{self, PagesUi};
+use crate::settings_scripts::{self, ScriptsUi};
 use crate::{BrowseField, Intent};
 
 /// The id of the dialog's node and the panel's size (`width={1000} height={700}`).
@@ -40,6 +41,7 @@ const FIRST_PAGE: &str = "gitext";
 const LINKS_PAGE: &str = "links";
 /// The id of the Hotkeys page.
 const HOTKEYS_PAGE: &str = "hotkeys";
+const SCRIPTS_PAGE: &str = "scripts";
 
 /// The body: 998 x 603 inside the panel's border and rules. The left pane is 200 px wide with its 1 px right border; the right pane has
 /// `padding: 22px 28px 16px`.
@@ -378,6 +380,9 @@ pub struct SettingsDialogState {
     /// What the Hotkeys page keeps between frames (the scope, the command and the chord being recorded); it starts afresh whenever the
     /// page is entered.
     pub hotkeys: HotkeysUi,
+    /// What the Scripts page keeps between frames (the script being edited and the text of its boxes); it starts afresh whenever the page is
+    /// entered.
+    pub scripts: ScriptsUi,
     /// A write that was sent and has not been seen in the core yet (`savingBy`): which button started it.
     pub saving: Option<Saving>,
     /// Why the last save failed (`error`), shown in a red banner above the page.
@@ -416,6 +421,7 @@ impl Default for SettingsDialogState {
             pages: PagesUi::default(),
             links: LinksUi::default(),
             hotkeys: HotkeysUi::default(),
+            scripts: ScriptsUi::default(),
             saving: None,
             error: None,
             scope: GitScope::Effective,
@@ -757,13 +763,19 @@ pub fn show(ctx: &Context, view: &ReadView<'_>, state: &mut SettingsDialogState,
         covered: false,
     };
     // 2. An open select list takes Escape and Enter for itself: the dialog behind it stays.
-    let list_was_open = state.pages.open_select.is_some();
+    let list_was_open = state.pages.open_select.is_some() || state.scripts.open_event.is_some();
     let page_before = state.page.clone();
     // The Hotkeys page shows the keymap the core holds now.
     state.hotkeys.keymap = view
         .slice::<gx_feature_hotkeys::HotkeyState>()
         .map(gx_feature_hotkeys::HotkeyState::keymap)
         .unwrap_or_default();
+    // The Scripts page shows the scripts the core holds now.
+    settings_scripts::sync(
+        &mut state.scripts,
+        settings_scripts::scripts_of(view),
+        state.repo_path.clone(),
+    );
     let outcome = show_panel(ctx, &spec, |ui| draw_body(ui, state, &config));
     // The chords the page's buttons asked to store go to the core; while its recording box has the keyboard Escape and Enter are chords,
     // so the dialog leaves them alone from the next frame on.
@@ -774,6 +786,7 @@ pub fn show(ctx: &Context, view: &ReadView<'_>, state: &mut SettingsDialogState,
         state.pages.open_select = None;
         state.links = LinksUi::default();
         state.hotkeys = HotkeysUi::default();
+        state.scripts = ScriptsUi::default();
     }
     match settings_pages().iter().find(|p| p.id == state.page) {
         Some(page) if page.kind == SettingsPageKind::App || page.id == settings_pages::COLORS_PAGE => {
@@ -792,6 +805,10 @@ pub fn show(ctx: &Context, view: &ReadView<'_>, state: &mut SettingsDialogState,
         }
         _ => {}
     }
+    // 3a. The Event select of the Scripts page lists its choices above the dialog; what the page asked of the core goes out at once (the page
+    //     keeps no draft, so Cancel does not take a change back).
+    settings_scripts::show_event_list(ctx, &mut state.scripts);
+    out.append(&mut state.scripts.asks);
     // 3b. A Browse button that was pressed asks the app for a file; the answer comes back through `deliver_file`.
     if let Some(ask) = state.pages.browse.take() {
         state.pages.asking = Some(ask);
@@ -802,6 +819,7 @@ pub fn show(ctx: &Context, view: &ReadView<'_>, state: &mut SettingsDialogState,
     // 4. Escape with a list open closes the list only (the panel read the key first, so the list is closed here).
     if outcome.escape && list_was_open {
         state.pages.open_select = None;
+        state.scripts.open_event = None;
     }
     // 5. Cancel, the close control and Escape close without saving.
     let pressed = outcome.pressed.as_deref();
@@ -1131,6 +1149,9 @@ fn draw_page(
     } else if page.id == HOTKEYS_PAGE {
         // Hotkeys: the keymap the core holds; a change goes to the core at once, not through the draft.
         settings_hotkeys::draw(ui, page_rect, &mut state.hotkeys, d);
+    } else if page.id == SCRIPTS_PAGE {
+        // Scripts: the list the core holds; a change goes to the core at once, not through the draft.
+        settings_scripts::draw(ui, page_rect, &mut state.scripts, d);
     } else if page.kind == SettingsPageKind::Git {
         draw_git_page(ui, state, page, config, page_rect, d);
     } else if page.kind == SettingsPageKind::Intro {
