@@ -76,6 +76,7 @@ pub mod reset_changes_dialog;
 pub mod reset_dialogs;
 pub mod revision_filter_dialog;
 pub mod revision_grid;
+pub mod scripts_strip;
 pub mod settings_dialog;
 pub mod settings_draft;
 pub mod settings_git;

@@ -829,6 +829,10 @@ Spec: `custom-pages.tsx` `ScriptsPage`, `scripts-service.ts`, `service-map.ts` `
 - **Next:** P7-10b the script buttons under the toolbar (`ToolStripScripts`, shown by the mac layout too); P7-10c scripts on Before/After events (owner decided 2026-12-24: follow the plan, the original never runs them).
 - **Checks (2026-12-24):** fmt, clippy with and without `gitext/e2e`, `cargo xtask layers` 0 violations, unit tests (screens 747), e2e `scripts` 11/11, `settings` 43/43, `settings_effects` 12/12, `hotkeys` 5/5, `layout ui_s14` 4/4; 16 break-its red and restored; real screenshots looked at.
 
+## P7-10b detail: the script buttons under the toolbar
+
+`browse/toolbars.tsx` `ScriptsToolbar` → `crates/screens/src/scripts_strip.rs`: one button per enabled `ShowInUserMenuBar` script, 37 px strip, wraps; banner and body start under it; a press runs the script in the open folder (no confirmation, as the original). **NOT BUILT:** the "Script finished" / "exited with code N" message (no toasts), the toolbar's right-click menu that hides the strip (`toolbars.test.ts` "can be hidden from the toolbar context menu" not ported), the script's icon. **Checks (2026-12-24):** e2e `scripts` 13/13, 6 break-its red and restored, real screenshot.
+
 ## Owner decisions (2026-12-24)
 
 1. Scripts run on Before/After events as the plan says (the original app does not run them). 2. The `rfd` crate may be added for the system open and save dialogs. 3. Open directory (P7-07) is to be built and the affected tests updated. 4. A double click must be two clicks on the same row (egui counts any two clicks within 0.3 s).

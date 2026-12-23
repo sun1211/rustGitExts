@@ -259,7 +259,15 @@ pub fn native_window(
     if let Some(id) = state.toolbar.branch_dialogs.go_to_target.take() {
         state.grid.go_to = Some(id);
     }
-    // 0a. The in-progress banner right under the strip; the body starts under it. Its "Resolve…" opens the conflicts resolver.
+    // 0c. The script buttons under the toolbar; everything below starts under them.
+    let strip = crate::scripts_strip::show(
+        ui,
+        view,
+        egui::pos2(window.min.x, window.min.y + BAR_HEIGHT),
+        window.width(),
+        out,
+    );
+    // 0a. The in-progress banner right under the strips; the body starts under it. Its "Resolve…" opens the conflicts resolver.
     let toolbar = &mut state.toolbar;
     let mut dialogs = crate::repo_banner::Dialogs {
         confirm: &mut toolbar.confirm,
@@ -271,7 +279,7 @@ pub fn native_window(
         session,
         &mut toolbar.banner,
         &mut dialogs,
-        egui::pos2(window.min.x, window.min.y + BAR_HEIGHT),
+        egui::pos2(window.min.x, window.min.y + BAR_HEIGHT + strip),
         out,
     );
     if std::mem::take(&mut toolbar.banner.resolve_asked) {
@@ -291,7 +299,7 @@ pub fn native_window(
         });
     }
     // 1. Everything under the toolbar, split into panel | divider | content.
-    let body = body_rect_below(window, banner);
+    let body = body_rect_below(window, strip + banner);
     let left_width = state.layout.size(Split::BrowseLeft, body.width());
     let split = body_split(body, state.toolbar.left_hidden, left_width);
     // 2. The panel and its divider; the split container is a node of its own, as in the reference.

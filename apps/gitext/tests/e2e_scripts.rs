@@ -548,3 +548,125 @@ fn sc_11_the_page_is_laid_out_as_the_original() {
     );
     assert!(app.quit().unwrap());
 }
+
+/// The top of the node `id`, or nothing while it is not there.
+fn rect_of(app: &mut App, id: &str) -> [f64; 4] {
+    let (nodes, _, _) = app.inspect().unwrap();
+    let node = nodes
+        .iter()
+        .find(|n| n.id == id)
+        .unwrap_or_else(|| panic!("no node {id}"));
+    node.rect
+}
+
+/// Writes `scripts` as the stored list, so the app starts with them.
+fn preload(data: &Path, scripts: Value) {
+    let folder = data.join("config").join("GitExt");
+    std::fs::create_dir_all(&folder).unwrap();
+    let outer = json!({ "gitext.scripts": scripts.to_string() });
+    std::fs::write(folder.join("scripts.json"), outer.to_string()).unwrap();
+}
+
+/// `toolbars.test.ts` "shows no scripts toolbar until a script with the toolbar event exists, then a button that runs it": no script, no
+/// button and the body starts at 52; a script saved with the event `ShowInUserMenuBar` gets a button with its name in a 37 px strip
+/// under the toolbar; pressing it runs the script; deleting the script takes the strip away again.
+#[test]
+fn sc_12_a_script_of_the_menu_bar_has_a_button_under_the_toolbar() {
+    let (repo, data) = fixture("sc12");
+    let file = marker("sc12-marker");
+    let mut app = launch_on_page(&repo, &data);
+    close_with_ok(&mut app);
+    let (nodes, _, _) = app.inspect().unwrap();
+    assert!(!nodes.iter().any(|n| n.id.starts_with("toolbar-script-")));
+    assert_eq!(rect_of(&mut app, "browse-split-left")[1].round(), 52.0);
+    // 1. Add "Say hello", bound to the menu bar.
+    open_page(&mut app);
+    add(&mut app, 1);
+    retype(&mut app, "script-name", "Say hello");
+    retype(&mut app, "script-command", "touch");
+    retype(&mut app, "script-arguments", &format!("\"{}\"", file.display()));
+    app.click_id("script-event").unwrap();
+    app.click_id_with_label("script-event-option", "ShowInUserMenuBar")
+        .unwrap();
+    let saved = wait_stored(&data, "the event", |s| {
+        s.first().is_some_and(|s| s["event"] == "ShowInUserMenuBar")
+    });
+    let button = format!("toolbar-script-{}", saved[0]["id"].as_str().unwrap());
+    close_with_ok(&mut app);
+    // 2. The strip: the button at 12,54, 32 high, and the body 37 px lower.
+    app.wait_for("the button", |n| says(n, &button, "Say hello"))
+        .unwrap();
+    app.wait_idle().unwrap();
+    let [left, top, _, bottom] = rect_of(&mut app, &button);
+    assert!(
+        (left - 12.0).abs() <= 0.6 && (top - 54.0).abs() <= 0.6,
+        "button at {left},{top}"
+    );
+    assert!((bottom - top - 32.0).abs() <= 0.6, "button {} high", bottom - top);
+    assert_eq!(rect_of(&mut app, "browse-split-left")[1].round(), 89.0);
+    // 3. Pressing it runs the script.
+    assert!(!file.exists());
+    app.click_id(&button).unwrap();
+    let deadline = Instant::now() + Duration::from_secs(15);
+    while !file.exists() {
+        assert!(Instant::now() < deadline, "the script did not run");
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    // 4. Deleting the script takes the strip away.
+    open_page(&mut app);
+    app.click_id("scripts-item-0").unwrap();
+    delete_and_confirm(&mut app);
+    close_with_ok(&mut app);
+    app.wait_for("no button", |n| absent(n, &button)).unwrap();
+    app.wait_idle().unwrap();
+    assert_eq!(rect_of(&mut app, "browse-split-left")[1].round(), 52.0);
+    assert!(app.quit().unwrap());
+}
+
+/// A switched-off script and a manual one have no button (`script.enabled && script.event === "ShowInUserMenuBar"`), and the banner of
+/// an operation in progress sits under the strip, not behind it.
+#[test]
+fn sc_13_the_strip_holds_only_enabled_menu_bar_scripts_and_the_banner_is_under_it() {
+    let (repo, data) = fixture("sc13");
+    repo.git(&["checkout", "-b", "left"]).unwrap();
+    repo.commit_file("a.txt", "left\n", "Left").unwrap();
+    repo.git(&["checkout", "main"]).unwrap();
+    repo.commit_file("a.txt", "right\n", "Right").unwrap();
+    assert!(repo.git(&["merge", "left"]).is_err(), "the merge has to stop");
+    let script = |id: &str, enabled: bool, event: Value| {
+        json!({ "id": id, "name": id, "command": "echo", "arguments": "", "enabled": enabled,
+            "askConfirmation": false, "runInBackground": false, "event": event })
+    };
+    let mut manual = script("manual", true, Value::Null);
+    manual.as_object_mut().unwrap().remove("event");
+    preload(
+        &data,
+        json!([
+            script("off", false, json!("ShowInUserMenuBar")),
+            manual,
+            script("shown", true, json!("ShowInUserMenuBar")),
+        ]),
+    );
+    let mut app = launch_app(&LaunchOptions {
+        binary: env!("CARGO_BIN_EXE_gitext").into(),
+        env: repo.env(),
+        args: vec![],
+        data_dir: Some(data.clone()),
+    })
+    .unwrap();
+    app.call("ui.resize", json!({ "width": WINDOW.0, "height": WINDOW.1 }))
+        .unwrap();
+    app.wait_for_id("dashboard").unwrap();
+    app.fake_pick_folder(repo.path()).unwrap();
+    app.click_id("dashboard-open").unwrap();
+    app.wait_for_id("toolbar-script-shown").unwrap();
+    app.wait_for_id("banner-resolve").unwrap();
+    app.wait_idle().unwrap();
+    let (nodes, _, _) = app.inspect().unwrap();
+    assert!(absent(&nodes, "toolbar-script-off") && absent(&nodes, "toolbar-script-manual"));
+    // The banner is 48 high and its button 11 px in: under the 37 px strip it starts at 89, so the button is at 100 and the body at 137.
+    let button = rect_of(&mut app, "banner-resolve");
+    assert!((button[1] - 100.0).abs() <= 1.0, "Resolve… is at {}", button[1]);
+    assert_eq!(rect_of(&mut app, "browse-split-left")[1].round(), 137.0);
+    assert!(app.quit().unwrap());
+}
