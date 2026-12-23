@@ -184,7 +184,13 @@ fn reb_01_the_dialog_lists_the_commits_and_the_switch_turns_the_editor_on() {
     // 3. Not interactive: nothing in the table can be changed (the arrows are off, and the select does not open its list, as the off selects
     //    of the Pull and Push dialogs do not); the options are hidden.
     assert!(!enabled(&nodes, "rebase-up-1") && !enabled(&nodes, "rebase-down-1"));
-    app.click_id("rebase-action-0").unwrap();
+    // The harness refuses to press a node that reports it is off, so the press lands where a person's click would (the select's middle).
+    assert!(
+        !enabled(&nodes, "rebase-action-0"),
+        "the select should report that it is switched off"
+    );
+    let [left, top, right, bottom] = rect_of(&nodes, "rebase-action-0");
+    app.click_at((left + right) / 2.0, (top + bottom) / 2.0).unwrap();
     app.wait_idle().unwrap();
     assert!(
         absent(&app.inspect().unwrap().0, "rebase-action-option"),
