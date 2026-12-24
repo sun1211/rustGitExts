@@ -1510,3 +1510,17 @@ Before: one layout made for 1280 px, so at 1080 px the icon buttons covered Push
   user_flows 4, repo_banner 12, perf_counts 1, menu_bar 5, settings_effects 12, scripts 19, conflicts 8, rebase 13, bisect 10; units gx-screens 784,
   gx-ui-kit 97. All but `toolbar_widths`, `ui_s1_` and the units ran before the last change (three widths, less than half a pixel).
 - Not tested: a repository name too long for its pill (cut with "…"), dark mode, the inline Terminal and Command Log buttons being pressed.
+
+## P8-04c window details (2026-12-25)
+
+Found by reading the original's `native-ui`, `native-toolbar` and `mac-design` cases against the Rust app. Built: the window's title
+("repository — branch"), ⌘. as Cancel in dialogs, the funnel menu's Message / Author / Committer / Diff contains rows, tooltips on the toolbar's
+buttons, "No commits match …" with Clear Filter, the refused expression's own title.
+
+- Fixed on the way: an icon drawn at two sizes was one picture stretched (egui keeps one texture per address), so large glyphs were blurred.
+- Checked: `window_details` 4, smart_search 5, menu_bar 5, hotkeys 5, revision_dialogs 32 (before the icon fix), layout 115 of 116; the 116th,
+  `p5_05_01`, listed the commit menu without "Select in left panel", a row built in `0fe450c`, after the last full sweep; its list now follows the
+  original's rule and the case passes.
+- `ss_05` now rests the pointer on the filter field between two tooltips: Commit, where it rested before, has a tooltip of its own like the original.
+- BLOCKED (owner's choice): the Dock badge, the edited dot in the close button and Quick Look need `objc2`; the setting "Dock badge" does nothing yet.
+- Not built: "Refreshing…" as Refresh's tooltip while it runs; "No commits." has no glyph (the icon is not in our set).

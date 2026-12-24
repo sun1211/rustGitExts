@@ -375,6 +375,24 @@ pub fn dialog_is_open(ctx: &Context) -> bool {
         .is_some_and(|last| last.saturating_add(1) >= now)
 }
 
+/// ⌘. is the Mac's Cancel key: while a dialog is open it is read as Escape (`dialog.tsx` `isCancelKey`). Call it first in a pass.
+pub fn read_cancel_chord(ctx: &Context) {
+    if !dialog_is_open(ctx) {
+        return;
+    }
+    ctx.input_mut(|i| {
+        if i.consume_key(egui::Modifiers::COMMAND, egui::Key::Period) {
+            i.events.push(egui::Event::Key {
+                key: egui::Key::Escape,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: egui::Modifiers::NONE,
+            });
+        }
+    });
+}
+
 /// The dimmed layer over the whole window. Its layer is the top one under the pointer, so presses stop there and nothing below
 /// reacts (checked: without this area a press on the toolbar reaches it; `interactable(false)` does not change that).
 pub(crate) fn show_scrim(ctx: &Context, id: Id, window: Rect, overlay: Color32, order: Order) {

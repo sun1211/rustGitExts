@@ -11,7 +11,7 @@ use gx_hotkeys_model::{find_binding, format_binding, HotkeyCommand, HotkeyPlatfo
 use gx_kernel::{ReadView, SessionId};
 use gx_ui_kit::widgets::popover_menu::{self, Entry, Lead, Row, SearchSlot};
 
-use crate::browse_filter::{load_params, Branches, BrowseFilter};
+use crate::browse_filter::{load_params, Branches, BrowseFilter, TextKind};
 use crate::Intent;
 
 /// The popover's width per kind (`width={240}`, `230`, `180`).
@@ -132,6 +132,8 @@ pub enum Action {
     StashDialog,
     /// "Reset path filter": the history is no longer narrowed to a path.
     ResetPath,
+    /// What the filter field's text is looked for in.
+    TextKind(TextKind),
     /// "Reset revision filters" and "Advanced filter…", carried out by the window (see [`FilterChoice`]).
     Filter(FilterChoice),
     /// "Command Log": the window opens, asked for through [`PopoverState::command_log`].
@@ -323,11 +325,41 @@ pub fn more_entries(level: u8) -> Vec<Entry> {
     .collect()
 }
 
-/// The funnel's menu (spec `buildFilterOptionsItem`): "Reset path filter", "Reset revision filters", a rule, "Advanced filter…". The
-/// four rows above them, which choose what the filter field matches (Message, Author, Committer, Diff contains), belong to the field's
-/// own filtering, which is not built yet, so they are not drawn.
-pub fn filter_entries() -> Vec<Entry> {
-    vec![
+/// The funnel's menu (spec `buildFilterOptionsItem`): what the filter field matches, with the current one checked, a rule, "Reset path
+/// filter", "Reset revision filters", a rule, "Advanced filter…".
+pub fn filter_entries(kind: TextKind) -> Vec<Entry> {
+    let kinds = [
+        (
+            "filter:kind-message",
+            "filter-menu-kind-message",
+            "Message",
+            TextKind::Message,
+        ),
+        (
+            "filter:kind-author",
+            "filter-menu-kind-author",
+            "Author",
+            TextKind::Author,
+        ),
+        (
+            "filter:kind-committer",
+            "filter-menu-kind-committer",
+            "Committer",
+            TextKind::Committer,
+        ),
+        (
+            "filter:kind-diff",
+            "filter-menu-kind-diff",
+            "Diff contains (SLOW)",
+            TextKind::Diff,
+        ),
+    ];
+    let mut entries: Vec<Entry> = kinds
+        .into_iter()
+        .map(|(id, test_id, label, of)| row(id, test_id, label, Lead::Check(of == kind), None))
+        .collect();
+    entries.push(Entry::Rule);
+    entries.extend([
         row(
             "filter:reset-path",
             "filter-menu-reset-path",
@@ -350,7 +382,8 @@ pub fn filter_entries() -> Vec<Entry> {
             Lead::Check(false),
             None,
         ),
-    ]
+    ]);
+    entries
 }
 
 /// What the row with this id does in the popover `which`.
@@ -375,6 +408,10 @@ pub fn action_of(id: &str) -> Action {
         "new-branch" => Action::NewBranch,
         "checkout" => Action::CheckoutDialog,
         "more:stash" => Action::StashDialog,
+        "filter:kind-message" => Action::TextKind(TextKind::Message),
+        "filter:kind-author" => Action::TextKind(TextKind::Author),
+        "filter:kind-committer" => Action::TextKind(TextKind::Committer),
+        "filter:kind-diff" => Action::TextKind(TextKind::Diff),
         "filter:reset-path" => Action::ResetPath,
         "filter:reset-all" => Action::Filter(FilterChoice::ResetAll),
         "filter:advanced" => Action::Filter(FilterChoice::Advanced),
@@ -446,6 +483,16 @@ pub fn apply(
             Applied {
                 intents: vec![reload(filter)],
                 close: false,
+            }
+        }
+        Action::TextKind(kind) => {
+            let before = load_params(filter);
+            filter.text_kind = *kind;
+            // With nothing typed the history stays as it is.
+            let changed = load_params(filter) != before;
+            Applied {
+                intents: changed.then(|| reload(filter)).into_iter().collect(),
+                close: true,
             }
         }
         Action::ResetPath => {
@@ -538,7 +585,7 @@ pub fn show_open(
         }
         Which::More => (more_entries(anchors.level), anchors.more, MORE_WIDTH, "more-menu"),
         Which::Filter => {
-            let entries = filter_entries();
+            let entries = filter_entries(filter.text_kind);
             let width = crate::commit_dialog::menu_width(ctx, &entries);
             (entries, anchors.filter, width, "filter-menu")
         }
@@ -846,13 +893,20 @@ mod tests {
         assert!(same.intents.is_empty() && same.close);
     }
 
-    /// Spec `buildFilterOptionsItem`: the funnel's menu is "Reset path filter", "Reset revision filters", a rule and "Advanced filter…".
+    /// Spec `buildFilterOptionsItem`: what the field matches (the current one checked), the two resets and "Advanced filter…".
     #[test]
-    fn the_funnel_menu_lists_two_resets_a_rule_and_advanced() {
-        let entries = filter_entries();
+    fn the_funnel_menu_lists_the_kinds_two_resets_and_advanced() {
+        let entries = filter_entries(TextKind::Author);
+        assert!(matches!(&entries[1], Entry::Row(r) if r.lead == Lead::Check(true)));
+        assert!(matches!(&entries[0], Entry::Row(r) if r.lead == Lead::Check(false)));
         assert_eq!(
             labels(&entries),
             [
+                "Message",
+                "Author",
+                "Committer",
+                "Diff contains (SLOW)",
+                "-",
                 "Reset path filter",
                 "Reset revision filters",
                 "-",

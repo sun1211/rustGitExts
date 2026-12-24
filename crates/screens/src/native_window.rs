@@ -396,6 +396,7 @@ pub fn native_window(
             .max_rect(split.content),
     );
     crate::diff_tab::take_hunk_keys(child.ctx(), view, &mut state.lower.diff);
+    state.grid.filter_in_use = state.toolbar.in_use();
     native_grid(&mut child, view, session, grid, &mut state.grid, out);
     if let Some(words) = state.grid.notice.take() {
         let now = ui.input(|i| i.time);

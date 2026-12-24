@@ -27,6 +27,8 @@ struct GitExtApp {
     native: bool,
     /// Whether the design's dark tokens are installed now (the window starts light; the theme setting changes it).
     dark: bool,
+    /// The window's title now.
+    title: String,
     /// The git calls made so far, and the window that lists them.
     log: gx_feature_command_log::SharedCommandLog,
     command_log: gx_screens::command_log_window::CommandLogState,
@@ -252,6 +254,12 @@ impl eframe::App for GitExtApp {
                 gx_ui_kit::theme::design::apply(ctx, dark);
                 self.dark = dark;
             }
+        }
+        gx_ui_kit::widgets::sheet::read_cancel_chord(ctx);
+        let title = gitext::session::window_title(&self.shell.kernel.view());
+        if title != self.title {
+            ctx.send_viewport_cmd(eframe::egui::ViewportCommand::Title(title.clone()));
+            self.title = title;
         }
         // The menu bar follows the window; what was chosen in it runs before the screens are drawn.
         let mut from_menu = Vec::new();
@@ -621,6 +629,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         native,
                         // The window starts with the light tokens installed above; the first frame switches when the setting says dark.
                         dark: false,
+                        title: String::new(),
                         #[cfg(feature = "e2e")]
                         control,
                     }))

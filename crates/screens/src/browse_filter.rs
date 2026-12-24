@@ -14,6 +14,16 @@ pub enum Branches {
     Filtered,
 }
 
+/// What the toolbar field's text is looked for in (`textFilterKind`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum TextKind {
+    #[default]
+    Message,
+    Author,
+    Committer,
+    Diff,
+}
+
 /// The filter state the branch popover edits.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct BrowseFilter {
@@ -30,6 +40,8 @@ pub struct BrowseFilter {
     pub text_pattern: String,
     /// Match case is off.
     pub ignore_case: bool,
+    /// What the text is looked for in.
+    pub text_kind: TextKind,
 }
 
 impl BrowseFilter {
@@ -92,11 +104,17 @@ pub fn load_params(filter: &BrowseFilter) -> Value {
     if !filter.path_filter.is_empty() {
         query["paths"] = json!([filter.path_filter]);
     }
-    // The field's text searches the messages; its two flags are global to the walk, so the dialog's patterns are read under them too.
+    // The field's text searches what the filter menu chose (the messages at first); its two flags are global to the walk, so the dialog's patterns are read under them too.
     if !filter.text_pattern.is_empty() {
         query["extendedRegexp"] = json!(true);
         query["ignoreCase"] = json!(filter.ignore_case);
-        query["messagePattern"] = json!(filter.text_pattern);
+        let field = match filter.text_kind {
+            TextKind::Message => "messagePattern",
+            TextKind::Author => "author",
+            TextKind::Committer => "committer",
+            TextKind::Diff => "diffContainsPattern",
+        };
+        query[field] = json!(filter.text_pattern);
     }
     // The dialog's fields come last, so a set one replaces what was there (`...filter.advanced`).
     let advanced = &filter.advanced;
@@ -170,6 +188,30 @@ mod tests {
         filter.advanced.message = None;
         for (query, smart) in [("fix", true), ("   ", false)] {
             filter.set_text(query, smart, &plain);
+            assert_eq!(load_params(&filter), load_params(&BrowseFilter::default()));
+        }
+    }
+
+    /// Spec `toRevisionFilter`: the text goes to the one field the kind names; blank text sends none, whatever the kind.
+    #[test]
+    fn the_text_is_looked_for_where_the_kind_says() {
+        let fields = ["messagePattern", "author", "committer", "diffContainsPattern"];
+        let kinds = [
+            TextKind::Message,
+            TextKind::Author,
+            TextKind::Committer,
+            TextKind::Diff,
+        ];
+        for (kind, field) in kinds.into_iter().zip(fields) {
+            let mut filter = BrowseFilter {
+                text_pattern: "x".to_owned(),
+                text_kind: kind,
+                ..BrowseFilter::default()
+            };
+            let query = load_params(&filter)["filter"].clone();
+            let sent: Vec<&str> = fields.into_iter().filter(|f| query.get(f).is_some()).collect();
+            assert_eq!(sent, [field]);
+            filter.text_pattern.clear();
             assert_eq!(load_params(&filter), load_params(&BrowseFilter::default()));
         }
     }

@@ -364,7 +364,8 @@ pub fn image(name: &str, size: f32, tint: Color32) -> Option<Image<'static>> {
     let bytes = white_svgs().get(name)?;
     Some(
         Image::from_bytes(
-            format!("bytes://icon-{name}.svg"),
+            // Why the size: egui keeps one texture per address, so without it the first size drawn is stretched to all others.
+            format!("bytes://icon-{name}-{size}.svg"),
             egui::load::Bytes::Shared(bytes.clone()),
         )
         .tint(tint)

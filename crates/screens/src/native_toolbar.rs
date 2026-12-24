@@ -353,6 +353,21 @@ pub struct ToolbarState {
 }
 
 impl ToolbarState {
+    /// What the grid's empty state says about the filter (`isFilterActive`: the Advanced dialog's own fields do not count).
+    pub fn in_use(&self) -> crate::revision_grid::FilterInUse {
+        let typed = self.query.trim().to_owned();
+        let f = &self.filter;
+        crate::revision_grid::FilterInUse {
+            active: f.branches != crate::browse_filter::Branches::All
+                || !typed.is_empty()
+                || !f.path_filter.trim().is_empty()
+                || f.first_parent_only
+                || f.show_reflog,
+            regex: self.regex && !self.smart && !typed.is_empty(),
+            typed,
+        }
+    }
+
     /// The filter field as `DEFAULT_FILTER_STATE` has it: no text, and Match case, Whole word, Regex and Smart switched off.
     pub fn clear_field(&mut self) {
         self.query.clear();
@@ -478,7 +493,18 @@ pub fn native_toolbar(
     );
     // 4. The elements, left to right.
     let mut clicked: Vec<&str> = Vec::new();
+    let repo_tip = format!("{} — click to switch repos", info.repo);
     let mut press = |response: egui::Response, id: &'static str| {
+        let words = if id == "toolbar-repo" {
+            repo_tip.as_str()
+        } else {
+            button_tip(id)
+        };
+        let response = if words.is_empty() {
+            response
+        } else {
+            response.on_hover_ui(|ui| toggle_tip(ui, words))
+        };
         if response.clicked() {
             clicked.push(id);
         }
@@ -947,7 +973,27 @@ const REGEX_OFF_IN_SMART_TITLE: &str =
     "Regular expressions apply to the filter, not to Smart search (turn Smart off to use them)";
 const SMART_TITLE: &str = "Smart search: rank commits by words and by meaning, listed above the grid (Cmd/Ctrl+K). Match case and Whole word make it literal (no matches by meaning). Operators: author:name path:src/ since:2026-01-01 \"a phrase\" -exclude";
 
-/// A toggle's tooltip; its text is a node, so it can be read.
+/// What a button's tooltip says (`buildMacMainItems`); the repository pill's names the repository, the Fetch arrow has none.
+fn button_tip(id: &str) -> &'static str {
+    match id {
+        "toolbar-toggle-left" => "Show or hide the sidebar (⌥⌘S)",
+        "toolbar-branch" => "Switch branch",
+        "toolbar-pull" => "Fetch from the remotes",
+        "toolbar-push" => "Push…",
+        "toolbar-commit" => "Commit…",
+        "toolbar-stash" => "Stash changes",
+        "toolbar-refresh" => "Refresh",
+        "toolbar-file-explorer" => "Open in Finder",
+        "toolbar-terminal" => "Open in Terminal",
+        "toolbar-command-log" => "Command Log",
+        "toolbar-filter-options" => "Filter options",
+        "toolbar-settings" => "Settings",
+        "toolbar-more" => "More",
+        _ => "",
+    }
+}
+
+/// A tooltip; its text is a node, so it can be read.
 fn toggle_tip(ui: &mut Ui, title: &str) {
     ui.set_max_width(360.0);
     let shown = ui.label(title);

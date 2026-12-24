@@ -485,6 +485,7 @@ impl Pump {
                 Ok(json!({
                     "outer": rect(info.outer_rect),
                     "inner": rect(info.inner_rect),
+                    "title": info.title,
                     "maximized": info.maximized,
                     "fullscreen": info.fullscreen,
                 }))

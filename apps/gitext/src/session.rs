@@ -67,6 +67,22 @@ pub fn restore_intent(view: &ReadView<'_>, invoked_with_path: bool) -> Option<In
     ))
 }
 
+/// The window's title (`windowTitleFor`): the repository and its branch, or the program's name over the Dashboard.
+pub fn window_title(view: &ReadView<'_>) -> String {
+    let Some(session) = view.active_session() else {
+        return "GitExt".to_owned();
+    };
+    let repo = gx_screens::left_panel::repo_name_of(view, session);
+    let branch = view
+        .session::<gx_feature_status::StatusState>(session)
+        .and_then(|status| status.branch());
+    match (repo.is_empty(), branch) {
+        (true, _) => "GitExt".to_owned(),
+        (false, Some(branch)) if !branch.is_empty() => format!("{repo} — {branch}"),
+        _ => repo,
+    }
+}
+
 /// A window's place as the window system reports it, in points.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Geometry {

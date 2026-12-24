@@ -180,6 +180,7 @@ impl Form {
             // OK empties the typed text (`textFilter: ""`).
             text_pattern: String::new(),
             ignore_case: false,
+            text_kind: current.text_kind,
         }
     }
 }

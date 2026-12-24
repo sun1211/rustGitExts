@@ -345,7 +345,9 @@ pub struct GridState {
     widen: Option<Widen>,
     /// Something to tell the person; the window shows it as an error notice.
     pub notice: Option<&'static str>,
-    /// "Clear Filter" of the error view was pressed; the window takes it.
+    /// What of the toolbar's filter is set (the window keeps it up to date): the words of an empty grid.
+    pub filter_in_use: FilterInUse,
+    /// "Clear Filter" was pressed; the window takes it.
     pub clear_filter_asked: bool,
     /// The row to scroll into view on the next frame.
     reveal: Option<usize>,
@@ -827,7 +829,8 @@ pub fn native_grid(
         .and_then(RevisionsState::error);
     if let Some(message) = error {
         draw_header(ui, &d, grid, &column_rects(grid, column_width(1), &state.widths));
-        state.clear_filter_asked = draw_filter_error(ui, &d, grid, message);
+        let title = error_title(&state.filter_in_use);
+        state.clear_filter_asked = draw_empty_state(ui, &d, grid, title, message, "grid-filter-error");
         return;
     }
     // 2. Without a page there is only the header.
@@ -857,30 +860,102 @@ pub fn native_grid(
     state.primary = primary_of(&data, &state.selected);
     // 3. The rows with their graphs, and the column widths they need.
     draw_rows(ui, &d, dark, grid, &data, state);
+    // 3a. No row at all: say why, and offer to clear the filter when there is one.
+    if data.slots.is_empty() {
+        let (title, line) = empty_words(&state.filter_in_use);
+        state.clear_filter_asked = draw_empty_state(ui, &d, grid, &title, line, "grid-empty");
+    }
     show_menu(ui.ctx(), session, &data, state, out);
     finish_pending_copy(ui.ctx(), &data, state);
     // 4. The relative dates change once a minute.
     ui.ctx().request_repaint_after(std::time::Duration::from_secs(60));
 }
 
-/// `renderGridError` of the macOS skin: what to check, git's line, and "Clear Filter". Returns whether that was pressed.
-fn draw_filter_error(ui: &mut Ui, d: &Design, grid: Rect, message: &str) -> bool {
-    const TITLE: &str = "The filter could not be applied.";
-    let middle = grid.center();
-    for (offset, text, size, color) in [(-28.0, TITLE, 13.0, d.label), (-6.0, message, 12.0, d.label_2)] {
-        let at = Pos2::new(middle.x, middle.y + offset);
-        let font = FontId::new(size, weight_family(400));
-        ui.painter()
-            .text(at, egui::Align2::CENTER_CENTER, text, font, color);
+/// What of the filter is set, for the words of an empty grid.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct FilterInUse {
+    pub active: bool,
+    /// Regex is on and something is typed: a refused query is the expression's fault.
+    pub regex: bool,
+    pub typed: String,
+}
+
+/// The title over git's line when it refused the query (`getGridErrorTitle`).
+fn error_title(filter: &FilterInUse) -> &'static str {
+    if filter.regex {
+        return "That regular expression cannot be used. Check it, or turn Regex off.";
     }
-    // The alert is one node named by both lines, so it can be read.
-    let area = Rect::from_center_size(
-        Pos2::new(middle.x, middle.y - 17.0),
-        Vec2::new((grid.width() - 16.0).max(0.0), 44.0),
+    "The filter could not be applied."
+}
+
+/// The title of a grid without rows, and the line under it when a filter can be cleared (`renderGridEmptyState`).
+fn empty_words(filter: &FilterInUse) -> (String, &'static str) {
+    if !filter.active {
+        return ("No commits.".to_owned(), "");
+    }
+    let title = if filter.typed.is_empty() {
+        "No commits match the current filter".to_owned()
+    } else {
+        format!("No commits match \"{}\"", filter.typed)
+    };
+    (title, "Check the spelling, or clear the filter")
+}
+
+/// The macOS skin's `.empty-state` in the middle of the grid's body: a 34 px glyph, a title, a line and "Clear Filter", 10 px apart. Without a
+/// line there is nothing to clear, so there is no button either. Returns whether it was pressed.
+fn draw_empty_state(ui: &mut Ui, d: &Design, grid: Rect, title: &str, line: &str, id: &str) -> bool {
+    let body = Rect::from_min_max(Pos2::new(grid.min.x, grid.min.y + HEADER_HEIGHT), grid.max);
+    let limit = (body.width() - 48.0).max(0.0);
+    let clears = !line.is_empty();
+    let text = |words: &str, size: f32, weight: u16, color: Color32| {
+        let font = FontId::new(size, weight_family(weight));
+        ui.painter().layout(words.to_owned(), font, color, limit)
+    };
+    let title_text = text(title, 14.0, 600, d.label_2);
+    let line_text = text(line, 12.0, 400, d.label_2);
+    // 1. The stack's height decides where it starts.
+    let below = if clears {
+        10.0 + line_text.size().y + 10.0 + 32.0
+    } else {
+        0.0
+    };
+    let icon = if clears { 34.0 + 10.0 } else { 0.0 };
+    let mut y = body.center().y - (icon + title_text.size().y + below) / 2.0;
+    let middle = body.center().x;
+    let top = y;
+    if clears {
+        gx_ui_kit::widgets::native::paint_icon_at(
+            ui,
+            "search",
+            Pos2::new(middle - 17.0, y + 17.0),
+            34.0,
+            d.label_3,
+        );
+    }
+    y += icon;
+    let mut end = y + title_text.size().y;
+    ui.painter().galley(
+        Pos2::new(middle - title_text.size().x / 2.0, y),
+        title_text,
+        d.label_2,
     );
-    let node = ui.interact(area, ui.id().with("grid-filter-error"), Sense::hover());
-    tag(ui.ctx(), &node, Some("grid-filter-error"));
-    name(ui.ctx(), &node, &format!("{TITLE} {message}"));
+    if clears {
+        let at = Pos2::new(middle - line_text.size().x / 2.0, end + 10.0);
+        end = at.y + line_text.size().y;
+        ui.painter().galley(at, line_text, d.label_2);
+    }
+    // 2. The message is one node named by both lines, so it can be read.
+    let area = Rect::from_min_max(
+        Pos2::new(middle - limit / 2.0, top),
+        Pos2::new(middle + limit / 2.0, end),
+    );
+    let node = ui.interact(area, ui.id().with(id), Sense::hover());
+    tag(ui.ctx(), &node, Some(id));
+    name(ui.ctx(), &node, format!("{title} {line}").trim());
+    if !clears {
+        return false;
+    }
+    // 3. The way out.
     let spec = crate::submodules_dialog::action_spec(
         "Clear Filter",
         None,
@@ -889,7 +964,10 @@ fn draw_filter_error(ui: &mut Ui, d: &Design, grid: Rect, message: &str) -> bool
         "grid-clear-filter",
     );
     let width = gx_ui_kit::widgets::native::button_auto_width(ui, &spec);
-    let button = Rect::from_center_size(Pos2::new(middle.x, middle.y + 26.0), Vec2::new(width, 32.0));
+    let button = Rect::from_min_size(
+        Pos2::new(middle - width / 2.0, end + 10.0),
+        Vec2::new(width, 32.0),
+    );
     gx_ui_kit::widgets::native::native_button_at(ui, button, &spec).clicked()
 }
 
@@ -2134,5 +2212,19 @@ mod tests {
         let cell = Rect::from_min_size(pos2(831.0, 242.0), Vec2::new(110.0, 32.0));
         let (avatar, name) = author_layout(cell);
         assert_eq!((avatar, name), (841.0, 865.0));
+    }
+
+    /// Spec `getGridErrorTitle`, `renderGridEmptyState`.
+    #[test]
+    fn an_empty_grid_says_why() {
+        let mut filter = FilterInUse::default();
+        assert_eq!(empty_words(&filter), ("No commits.".to_owned(), ""));
+        assert_eq!(error_title(&filter), "The filter could not be applied.");
+        filter.active = true;
+        assert_eq!(empty_words(&filter).0, "No commits match the current filter");
+        filter.typed = "(x".to_owned();
+        filter.regex = true;
+        assert_eq!(empty_words(&filter).0, "No commits match \"(x\"");
+        assert!(error_title(&filter).starts_with("That regular expression cannot be used."));
     }
 }

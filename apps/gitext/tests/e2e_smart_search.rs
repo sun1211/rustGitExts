@@ -317,7 +317,7 @@ fn ss_05_every_toggle_explains_itself() {
     let mut app = launch("ss05", &f.repo);
     let tip = |app: &mut App, toggle: &str, starts: &str| {
         // Off the toggle first, so the next hover is a new one.
-        app.hover_id("toolbar-commit").unwrap();
+        app.hover_id("toolbar-search").unwrap();
         app.wait_for("no tooltip", |n| absent(n, "tooltip")).unwrap();
         app.hover_id(&format!("toolbar-{toggle}")).unwrap();
         app.wait_for(&format!("the tooltip of {toggle}: {starts}"), |n| {
