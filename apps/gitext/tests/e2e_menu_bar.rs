@@ -65,7 +65,10 @@ fn mb_01_the_menu_follows_the_window_and_runs_commands() {
     present(&mut app, "toolbar-more");
     app.wait_idle().unwrap();
     assert_eq!(enabled(&mut app, "refresh"), Some(true));
-    assert_eq!(enabled(&mut app, "clone"), Some(false));
+    // The original puts no condition on Clone: it opens over a repository too.
+    choose(&mut app, "clone");
+    present(&mut app, "clone-dialog");
+    close_dialog(&mut app, "clone-dialog");
     assert_eq!(enabled(&mut app, "clean"), Some(false));
     // 3. A dialog of the window, by the menu.
     choose(&mut app, "new-branch");
@@ -134,4 +137,41 @@ fn mb_03_the_operation_in_progress_is_run_from_the_menu() {
     .unwrap();
     assert!(!repo.path().join(".git/MERGE_HEAD").exists());
     assert!(app.quit().unwrap());
+}
+
+#[test]
+fn mb_04_about_and_changelog_open_with_and_without_a_repository() {
+    let repo = TempRepo::in_folder("about").unwrap();
+    repo.commit_file("a.txt", "a\n", "First").unwrap();
+    let mut app = launch("mb04", &repo);
+    let git = repo.git(&["--version"]).unwrap();
+    let version = git.split_whitespace().nth(2).unwrap().to_owned();
+    // 1. Over the Dashboard: the version and git's, then OK closes it.
+    choose(&mut app, "about");
+    present(&mut app, "about-dialog");
+    app.wait_for("git's version", |n| {
+        n.iter()
+            .any(|x| x.id == "about-git" && x.label.as_deref().is_some_and(|l| l.contains(&version)))
+    })
+    .unwrap();
+    assert_eq!(
+        app.label_of("about-version").unwrap().as_deref(),
+        Some(env!("CARGO_PKG_VERSION"))
+    );
+    app.click_id("dialog-ok").unwrap();
+    app.wait_for("About closed", |n| n.iter().all(|x| x.id != "about-dialog"))
+        .unwrap();
+    // 2. Over a repository: the changelog's seven lines, closed by Escape.
+    app.fake_pick_folder(repo.path()).unwrap();
+    choose(&mut app, "open");
+    present(&mut app, "toolbar-more");
+    app.wait_idle().unwrap();
+    choose(&mut app, "changelog");
+    present(&mut app, "changelog-dialog");
+    let lines = app.inspect().unwrap().0;
+    assert!(lines.iter().filter(|x| x.id == "changelog-item").count() > 3);
+    close_dialog(&mut app, "changelog-dialog");
+    // 3. This build has no update feed, so the menu has no "Check for Updates…" (the original's rule).
+    assert_eq!(enabled(&mut app, "updates"), None);
+    app.quit().unwrap();
 }

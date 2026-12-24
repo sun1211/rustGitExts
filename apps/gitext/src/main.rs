@@ -2,6 +2,7 @@
 
 use gitext::cli::{decide_mode, Mode};
 use gitext::compose::{compose, ComposeOptions};
+use gx_screens::about_dialogs::Which;
 use gx_shell::app::ShellApp;
 
 /// The eframe adapter around the shell.
@@ -29,6 +30,8 @@ struct GitExtApp {
     /// The git calls made so far, and the window that lists them.
     log: gx_feature_command_log::SharedCommandLog,
     command_log: gx_screens::command_log_window::CommandLogState,
+    /// About, Changelog and Check for updates.
+    about: gx_screens::about_dialogs::AboutState,
     /// The macOS menu bar.
     menu: gitext::native_menu::MenuBar,
     /// The one-instance lock and what later launches send (`None` when the lock could not be taken, and in a smoke run).
@@ -105,6 +108,16 @@ impl GitExtApp {
                 "workspace.open",
                 serde_json::json!({ "path": path }),
             )),
+            ("app.about", _) => gx_screens::about_dialogs::open(&mut self.about, Which::About, intents),
+            ("app.changelog", _) => {
+                gx_screens::about_dialogs::open(&mut self.about, Which::Changelog, intents)
+            }
+            ("app.checkUpdates", _) => {
+                gx_screens::about_dialogs::open(&mut self.about, Which::Updates, intents)
+            }
+            // The same two dialogs over the Dashboard and over a repository.
+            ("repo.clone", _) => gx_screens::clone_dialog::open(&mut self.dashboard.clone),
+            ("repo.create", _) => gx_screens::init_dialog::open(&mut self.dashboard.init),
             _ => {
                 let view = self.shell.kernel.view();
                 match view.active_session() {
@@ -119,14 +132,10 @@ impl GitExtApp {
                             intents,
                         );
                     }
-                    None => match id.as_str() {
-                        "repo.open" => intents.push(gx_screens::Intent::PickFolder {
-                            command: "workspace.open".to_owned(),
-                        }),
-                        "repo.clone" => gx_screens::clone_dialog::open(&mut self.dashboard.clone),
-                        "repo.create" => gx_screens::init_dialog::open(&mut self.dashboard.init),
-                        _ => {}
-                    },
+                    None if id == "repo.open" => intents.push(gx_screens::Intent::PickFolder {
+                        command: "workspace.open".to_owned(),
+                    }),
+                    None => {}
                 }
             }
         }
@@ -332,6 +341,13 @@ impl eframe::App for GitExtApp {
                     pump.draw_harness(ui);
                 }
             });
+        // 3b. The Clone and Create repository dialogs opened over a repository (the Dashboard draws its own).
+        let view = self.shell.kernel.view();
+        if view.active_session().is_some() {
+            gx_screens::init_dialog::show(ctx, &view, &mut self.dashboard.init, &mut intents);
+            gx_screens::clone_dialog::show(ctx, &view, &mut self.dashboard.clone, &mut intents);
+        }
+        gx_screens::about_dialogs::show(ctx, &view, &mut self.about, &mut intents);
         // 4. The credential question and the alert are drawn above the screens; an answer is applied with the screens' intents.
         // "Open local repository": what it ends with runs below with the screens' intents.
         if let Some(ended) = gx_screens::open_directory_dialog::show(
@@ -430,6 +446,14 @@ impl eframe::App for GitExtApp {
             // "Browse…" of the "Open local repository" dialog: the folder goes into its box.
             if *field == gx_screens::BrowseField::OpenDirectory {
                 self.open_directory.deliver(path.clone());
+                ctx.request_repaint();
+                continue;
+            }
+            // The Create new repository dialog's "Browse": the folder goes into its location (a cancelled picker changes nothing).
+            if *field == gx_screens::BrowseField::InitDirectory {
+                if let Some(path) = path {
+                    self.dashboard.init.form.location = path.clone();
+                }
                 ctx.request_repaint();
                 continue;
             }
@@ -571,6 +595,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         log: composed.command_log,
                         menu: gitext::native_menu::MenuBar::new(&cc.egui_ctx),
                         command_log: Default::default(),
+                        about: Default::default(),
                         instance,
                         pending,
                         stays_behind: cfg!(feature = "e2e")

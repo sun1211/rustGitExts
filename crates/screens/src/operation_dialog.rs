@@ -95,6 +95,19 @@ impl Run {
 
     /// Looks for the end of the operation. When git printed nothing the words are its exit code (`getFailureText`).
     pub fn settle(&mut self, view: &ReadView<'_>, session: SessionId) -> Option<Ended> {
+        let ended = self.settle_finished(view, session)?;
+        Some(if ended.outcome == Outcome::Succeeded {
+            Ended::Succeeded
+        } else {
+            Ended::Failed(failure_text_or(
+                &ended,
+                &format!("git exited with code {}", ended.exit_code),
+            ))
+        })
+    }
+
+    /// [`Run::settle`] for a dialog that shows what git printed.
+    pub fn settle_finished(&mut self, view: &ReadView<'_>, session: SessionId) -> Option<Finished> {
         let after = self.after?;
         let ended = view.session::<OperationsState>(session).and_then(|operations| {
             operations
@@ -104,14 +117,7 @@ impl Run {
                 .cloned()
         })?;
         self.after = None;
-        Some(if ended.outcome == Outcome::Succeeded {
-            Ended::Succeeded
-        } else {
-            Ended::Failed(failure_text_or(
-                &ended,
-                &format!("git exited with code {}", ended.exit_code),
-            ))
-        })
+        Some(ended)
     }
 }
 

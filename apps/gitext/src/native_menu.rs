@@ -97,8 +97,8 @@ fn first_text(command: &AppCommand) -> Option<&str> {
 /// Whether choosing this command does something: with no repository open only the Dashboard's own do.
 fn runs(command: &AppCommand, has_repo: bool) -> bool {
     match command.id.as_str() {
-        "repo.open" | "repo.openRecent" | "repo.openFavorite" | "app.commandLog" => true,
-        "repo.clone" | "repo.create" => !has_repo,
+        "repo.open" | "repo.openRecent" | "repo.openFavorite" | "app.commandLog" | "app.about"
+        | "app.changelog" | "app.checkUpdates" | "repo.clone" | "repo.create" => true,
         id => has_repo && gx_screens::app_commands::action_of(id, first_text(command)).is_some(),
     }
 }
@@ -351,7 +351,9 @@ mod tests {
         assert_eq!(enabled(&dashboard, "refresh"), Some(false));
         let open = menus(true);
         assert_eq!(enabled(&open, "refresh"), Some(true));
-        assert_eq!(enabled(&open, "clone"), Some(false));
+        // The original puts no condition on Clone and New: they are on over a repository too.
+        assert_eq!(enabled(&open, "clone"), Some(true));
+        assert_eq!(enabled(&open, "about"), Some(true));
         assert_eq!(enabled(&open, "clean"), Some(false));
         assert_eq!(enabled(&open, "copy"), None);
         assert_eq!(enabled(&open, "quit"), Some(true));

@@ -3,6 +3,7 @@
 
 use serde_json::Value;
 
+pub mod about_dialogs;
 pub mod alert_dialog;
 pub mod app_commands;
 pub mod archive_dialog;
@@ -77,6 +78,7 @@ pub mod refresh;
 pub mod remotes_dialog;
 pub mod rename_dialog;
 pub mod repo_banner;
+pub mod repo_tools_dialogs;
 pub mod reset_changes_dialog;
 pub mod reset_dialogs;
 pub mod revision_filter_dialog;
@@ -97,6 +99,7 @@ pub mod stash_dialog;
 pub mod submodules_dialog;
 pub mod tag_dialog;
 pub mod templates_dialog;
+pub mod toast;
 pub mod toolbar;
 pub mod worktrees_dialog;
 
@@ -109,6 +112,8 @@ pub enum BrowseField {
     CloneTo,
     /// The "Open local repository" dialog's "Browse…".
     OpenDirectory,
+    /// The Create new repository dialog's "Location".
+    InitDirectory,
     /// The Create worktree sheet's "New worktree directory".
     WorktreeDirectory,
     /// A Browse button of the Settings dialog's pages (the path settings and the merge and diff tool rows): a file, not a folder.

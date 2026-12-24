@@ -172,6 +172,12 @@ pub enum Request {
     Grep { revision: String },
     /// The Archive revision dialog with `revision` typed (empty: `HEAD`).
     Archive { revision: String },
+    /// "Add files".
+    AddFiles,
+    /// The editor of one of git's own text files.
+    EditRepoFile(crate::repo_tools_dialogs::RepoFile),
+    /// "Add file(s) to .gitignore" for these files.
+    Ignore { paths: Vec<String> },
     /// The Submodules dialog ("Manage submodules…").
     Submodules,
     /// The Add submodule sheet ("Add Submodule…").
@@ -301,6 +307,9 @@ pub struct BranchDialogs {
     compare_branch: Option<crate::compare_branch_dialog::CompareBranchState>,
     grep: Option<crate::grep_dialog::GrepState>,
     archive: Option<crate::archive_dialog::ArchiveState>,
+    add_files: Option<crate::repo_tools_dialogs::AddFilesState>,
+    edit_file: Option<crate::repo_tools_dialogs::EditFileState>,
+    ignore: Option<crate::repo_tools_dialogs::IgnoreState>,
     submodules: Option<crate::submodules_dialog::SubmodulesState>,
     add_submodule: Option<crate::submodules_dialog::AddState>,
     worktrees: Option<crate::worktrees_dialog::WorktreesState>,
@@ -353,6 +362,13 @@ impl BranchDialogs {
             }
             Request::Archive { revision } => {
                 self.archive = Some(crate::archive_dialog::ArchiveState::new(revision, None));
+            }
+            Request::AddFiles => self.add_files = Some(Default::default()),
+            Request::EditRepoFile(file) => {
+                self.edit_file = Some(crate::repo_tools_dialogs::EditFileState::new(file));
+            }
+            Request::Ignore { paths } => {
+                self.ignore = Some(crate::repo_tools_dialogs::IgnoreState::new(&paths));
             }
             Request::Submodules => {
                 self.submodules = Some(crate::submodules_dialog::SubmodulesState::new());
@@ -425,6 +441,9 @@ impl BranchDialogs {
             || self.compare_branch.is_some()
             || self.grep.is_some()
             || self.archive.is_some()
+            || self.add_files.is_some()
+            || self.edit_file.is_some()
+            || self.ignore.is_some()
             || self.submodules.is_some()
             || self.add_submodule.is_some()
             || self.worktrees.is_some()
@@ -490,6 +509,19 @@ pub fn show(
     crate::delete_branch_dialog::show(ctx, view, session, &mut state.delete, confirm, out);
     crate::delete_remote_dialog::show(ctx, view, session, &mut state.delete_remote, out);
     crate::stash_dialog::show(ctx, view, session, &mut state.stash, confirm, out);
+    // The repository tools' dialogs say when they are done.
+    {
+        use crate::repo_tools_dialogs::{show_add_files, show_edit_file, show_ignore};
+        state
+            .add_files
+            .take_if(|dialog| !show_add_files(ctx, view, session, dialog, out));
+        state
+            .edit_file
+            .take_if(|dialog| !show_edit_file(ctx, view, session, dialog, out));
+        state
+            .ignore
+            .take_if(|dialog| !show_ignore(ctx, view, session, dialog, out));
+    }
     // The Submodules dialog; its "Add submodule" opens the sheet over it.
     let add_open = state.add_submodule.is_some();
     if crate::submodules_dialog::show(

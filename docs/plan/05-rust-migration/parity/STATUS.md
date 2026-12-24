@@ -1418,3 +1418,10 @@ focus ring or typed text depended on this; the harness never made sure of it.
 
 One more watcher test failed in three of the full `cargo test --workspace --no-fail-fast` runs (after UI-S7, UI-S9 and UI-S10) and passed when run alone:
 `opening_a_repository_starts_its_watchers_and_closing_it_stops_them` (same file-event timing family; no code of it was touched by these cards). Likewise the e2e `harness` case `an_idle_app_draws_no_frames_once_settled` failed twice, each time directly after heavy cargo runs (after the UI-S9 workspace run, and after the UI-S10 clippy runs, the second time already with the focus fix) and passed in 8 of 8 reruns on a quiet machine; the dashboard it measures does not run any UI-S9 or UI-S10 code.
+
+## P7-07 repository tools, P7-12 About and Changelog
+
+Evidence: e2e `repo_tools` 5/5 (twice), `menu_bar` 4/4, `external_tools` 4/4, 2026-12-24. No break-its and no picture comparison yet.
+- Different on purpose: a text file that cannot be read shows why and cannot be saved (the original shows it empty and lets Save replace it).
+- NOT BUILT: the editor's movable divider and resize corner; the app picture in About; Quick Look and Open working directory file in the file menu.
+- Check for updates is reachable only in a build with an update feed. No build has one: the release page's address is open (P10).

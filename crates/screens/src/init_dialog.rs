@@ -231,7 +231,7 @@ pub fn show(ctx: &Context, view: &ReadView<'_>, state: &mut InitState, out: &mut
         danger_ok: false,
         above_dialogs: false,
     };
-    let outcome = show_sheet(ctx, &spec, |ui| draw_body(ui, state));
+    let outcome = show_sheet(ctx, &spec, |ui| draw_body(ui, state, out));
     // 2. Cancel and Escape close; nothing already started is undone.
     if outcome.escape || outcome.pressed.as_deref() == Some("dialog-cancel") {
         state.open = false;
@@ -281,7 +281,7 @@ pub fn content_height(has_error: bool) -> f32 {
 }
 
 /// The form: everything is placed at the dump's offsets from the body's corner.
-fn draw_body(ui: &mut Ui, state: &mut InitState) {
+fn draw_body(ui: &mut Ui, state: &mut InitState, out: &mut Vec<Intent>) {
     let d = Design::of(ui.visuals().dark_mode);
     let opening = std::mem::take(&mut state.opening);
     // 1. The body's box: its corner is where every offset starts, its size is what the sheet measures.
@@ -330,7 +330,9 @@ fn draw_body(ui: &mut Ui, state: &mut InitState) {
         },
     );
     if browse.clicked() {
-        state.form.error = Some("Browse is not available yet.".to_owned());
+        out.push(Intent::Browse {
+            field: crate::BrowseField::InitDirectory,
+        });
     }
     // 3. Name: the caption and the box; it shows the detected name until the user types one.
     ui.painter().text(

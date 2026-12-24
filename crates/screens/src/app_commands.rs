@@ -37,6 +37,10 @@ pub enum Do {
     /// A button of the banner over the history (continue, skip, abort, resolve).
     Banner(crate::repo_banner::Kind),
     CopyCommit(&'static str),
+    AddFiles,
+    EditRepoFile(crate::repo_tools_dialogs::RepoFile),
+    CompressDatabase,
+    DeleteIndexLock,
 }
 
 /// The keys whose command runs in this window.
@@ -85,6 +89,12 @@ pub fn action_of(id: &str, arg: Option<&str>) -> Option<Do> {
         "stash.manage" => Some(Do::Stashes),
         "history.grep" => Some(Do::Grep),
         "branch.archive" => Some(Do::Archive),
+        "changes.addFiles" => Some(Do::AddFiles),
+        "repo.editFile" => arg
+            .and_then(crate::repo_tools_dialogs::RepoFile::of)
+            .map(Do::EditRepoFile),
+        "repo.gc" => Some(Do::CompressDatabase),
+        "repo.deleteIndexLock" => Some(Do::DeleteIndexLock),
         "history.compareSelected" => Some(Do::CompareSelected),
         // The grid menu runs one and the same compare for both.
         "history.compareCurrent" | "history.compareWorkingDir" => Some(Do::CompareWithCurrent),
@@ -170,6 +180,18 @@ pub fn run(
             second: "HEAD".to_owned(),
         }),
         Do::CompareToBranch => dialogs.open(Request::CompareToBranch { commit: or_head() }),
+        Do::AddFiles => dialogs.open(Request::AddFiles),
+        Do::EditRepoFile(file) => dialogs.open(Request::EditRepoFile(file)),
+        Do::CompressDatabase => state.left.asks.push(crate::left_panel::LeftAsk::Tool {
+            title: "Compress git database",
+            params: serde_json::json!({ "action": "gc", "aggressive": false }),
+        }),
+        // No question first, as in the original; a notice says what happened.
+        Do::DeleteIndexLock => {
+            state.toolbar.index_lock = Some(crate::repo_tools_dialogs::ask_delete_index_lock(
+                view, session, out,
+            ));
+        }
         Do::Submodules => dialogs.open(Request::Submodules),
         Do::Worktrees => dialogs.open(Request::Worktrees),
         Do::UpdateSubmodules => state.left.asks.push(crate::left_panel::LeftAsk::Tool {
@@ -235,9 +257,9 @@ mod tests {
         );
         for id in [
             "changes.clean",
-            "repo.gc",
+            "repo.verify",
             "patch.apply",
-            "changes.addFiles",
+            "repo.sparse",
             "app.about",
             "nothing",
         ] {

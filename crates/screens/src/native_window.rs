@@ -426,6 +426,10 @@ pub fn native_window(
                 .open(crate::branch_dialogs::Request::ResetChanges {
                     paths: Some(vec![path]),
                 }),
+            Pick::Ignore => state
+                .toolbar
+                .branch_dialogs
+                .open(crate::branch_dialogs::Request::Ignore { paths: vec![path] }),
             Pick::History => {
                 state.lower.tree.history = Some(crate::file_history_dialog::FileHistoryState::new(&path));
             }

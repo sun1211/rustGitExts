@@ -206,8 +206,11 @@ fn file_menu(
         (Primary::Index(_), _) => Source::Index,
         _ => Source::Worktree,
     };
-    let deleted = entry.status.letter() == "D";
-    let outcome = crate::diff_file_menu::show(ui.ctx(), at, source, deleted);
+    let change = crate::diff_file_menu::Change {
+        deleted: entry.status == FileStatus::Removed,
+        new: matches!(entry.status, FileStatus::Added | FileStatus::Untracked),
+    };
+    let outcome = crate::diff_file_menu::show(ui.ctx(), at, source, change);
     if outcome == Outcome::Open {
         return;
     }
@@ -240,7 +243,7 @@ fn file_menu(
             }
         }
         Pick::CopyPath => ui.ctx().copy_text(path),
-        Pick::Difftool | Pick::Reset | Pick::History | Pick::Blame => {
+        Pick::Difftool | Pick::Reset | Pick::History | Pick::Blame | Pick::Ignore => {
             state.asked = Some((pick, path, commit))
         }
     }

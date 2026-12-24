@@ -1,5 +1,5 @@
 //! The right-click menu of a file in the Diff tab (`diff-tab.tsx` `buildFileMenu`), with the entries the app can run. Not built:
-//! Quick Look, Open working directory file, Add file to .gitignore. The list selects one file, so the menu acts on that one.
+//! Quick Look, Open working directory file. The list selects one file, so the menu acts on that one.
 
 use egui::{Context, Pos2, Rect, Vec2};
 use gx_ui_kit::widgets::popover_menu::{self, menu_origin, popover_size, Entry, Lead, Row};
@@ -23,6 +23,7 @@ pub enum Pick {
     Difftool,
     History,
     Blame,
+    Ignore,
     Assume,
     Skip,
     StopTracking,
@@ -35,7 +36,7 @@ pub enum Outcome {
     Picked(Pick),
 }
 
-const ALL: [(Pick, &str, &str); 11] = [
+const ALL: [(Pick, &str, &str); 12] = [
     (Pick::Stage, "stage", "Stage selected"),
     (Pick::Unstage, "unstage", "Unstage selected"),
     (Pick::Reset, "reset", "Reset file(s)…"),
@@ -44,34 +45,43 @@ const ALL: [(Pick, &str, &str); 11] = [
     (Pick::Difftool, "difftool", "Open in difftool"),
     (Pick::History, "history", "File history"),
     (Pick::Blame, "blame", "Blame"),
+    (Pick::Ignore, "ignore", "Add file to .gitignore"),
     (Pick::Assume, "assume", "Assume unchanged"),
     (Pick::Skip, "skip", "Skip worktree"),
     (Pick::StopTracking, "stop-tracking", "Stop tracking this file"),
 ];
 
-/// The original's `hidden` rules; `deleted`: the change removes the file.
-fn shown(pick: Pick, source: Source<'_>, deleted: bool) -> bool {
+/// What of the file's change the rules look at: it removes the file, or the file is new (added or untracked).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Change {
+    pub deleted: bool,
+    pub new: bool,
+}
+
+/// The original's `hidden` rules.
+fn shown(pick: Pick, source: Source<'_>, change: Change) -> bool {
     let worktree = source == Source::Worktree;
     match pick {
         Pick::Stage | Pick::Reset | Pick::Assume | Pick::Skip => worktree,
         Pick::Unstage => source == Source::Index,
-        Pick::Blame => !deleted,
+        Pick::Blame => !change.deleted,
+        Pick::Ignore => change.new,
         Pick::StopTracking => worktree || source == Source::Index,
         Pick::CopyPath | Pick::Reveal | Pick::Difftool | Pick::History => true,
     }
 }
 
 /// The rows in the original's order, a rule between its groups.
-pub fn rows(source: Source<'_>, deleted: bool) -> Vec<Entry> {
+pub fn rows(source: Source<'_>, change: Change) -> Vec<Entry> {
     let mut entries = Vec::new();
     for (pick, id, label) in ALL {
-        // The groups start at Copy path, Difftool and Assume.
-        if matches!(pick, Pick::CopyPath | Pick::Difftool | Pick::Assume)
+        // The groups start at Copy path, Difftool and Ignore.
+        if matches!(pick, Pick::CopyPath | Pick::Difftool | Pick::Ignore)
             && !matches!(entries.last(), None | Some(Entry::Rule))
         {
             entries.push(Entry::Rule);
         }
-        if shown(pick, source, deleted) {
+        if shown(pick, source, change) {
             entries.push(Entry::Row(Row {
                 id: id.to_owned(),
                 test_id: format!("diff-file-menu-{id}"),
@@ -99,8 +109,8 @@ pub fn difftool_params(source: Source<'_>, path: &str) -> serde_json::Value {
 }
 
 /// Draws the menu with its corner at `at` and says what happened.
-pub fn show(ctx: &Context, at: Pos2, source: Source<'_>, deleted: bool) -> Outcome {
-    let entries = rows(source, deleted);
+pub fn show(ctx: &Context, at: Pos2, source: Source<'_>, change: Change) -> Outcome {
+    let entries = rows(source, change);
     let width = crate::commit_dialog::menu_width(ctx, &entries);
     let size = popover_size(width, &entries);
     let origin = menu_origin(at, size, ctx.screen_rect().size(), None);
@@ -130,7 +140,7 @@ mod tests {
     use super::*;
 
     fn labels(source: Source<'_>, deleted: bool) -> Vec<String> {
-        rows(source, deleted)
+        rows(source, Change { deleted, new: false })
             .iter()
             .map(|e| match e {
                 Entry::Row(r) => r.label.clone(),
@@ -171,6 +181,13 @@ mod tests {
             ]
         );
         assert_eq!(labels(Source::Index, false)[0], "Unstage selected");
+        let new = Change {
+            deleted: false,
+            new: true,
+        };
+        assert!(rows(Source::Worktree, new)
+            .iter()
+            .any(|e| matches!(e, Entry::Row(r) if r.id == "ignore")));
         assert_eq!(
             difftool_params(Source::Commit("abc"), "a"),
             serde_json::json!({ "revisions": ["abc^!"], "path": "a" })

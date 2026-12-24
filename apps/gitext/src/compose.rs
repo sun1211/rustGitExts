@@ -10,11 +10,13 @@ use gx_feature_remote::credential_notifier;
 use gx_feature_status::RepoWatchHost;
 use gx_kernel::{CommandRequest, InboxHandle, Kernel, KernelConfig, Services};
 use gx_platform::MacOsIntegration;
+// The shipped macOS build has a real integration and needs no stand-in.
+#[cfg(any(feature = "e2e", not(target_os = "macos")))]
+use gx_platform::UnsupportedPlatform;
 use gx_platform::{
     discover_system_git, native_repo_watch_starter, AskpassSetup, Clock, CredentialBroker, FileSystem,
     HttpClient, JsonFileStore, KeyValueStore, KeyringSecureStore, Launcher, MemorySecureStore, OsIntegration,
-    Paths, SecureStore, StdFileSystem, StdGitRunner, StdLauncher, SystemClock, UnsupportedPlatform,
-    UreqHttpClient,
+    Paths, SecureStore, StdFileSystem, StdGitRunner, StdLauncher, SystemClock, UreqHttpClient,
 };
 
 /// What can go wrong while composing.

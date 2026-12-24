@@ -2387,6 +2387,7 @@ dependencies = [
  "gx-feature-stash",
  "gx-feature-status",
  "gx-feature-ui-prefs",
+ "gx-feature-updates",
  "gx-feature-workspace",
  "gx-git-model",
  "gx-git-parsers",

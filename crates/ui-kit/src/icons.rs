@@ -253,6 +253,16 @@ const ICONS: &[(&str, &str)] = &[
         "circle-minus",
         include_str!("../../../assets/icons/circle-minus.svg"),
     ),
+    ("eye-off", include_str!("../../../assets/icons/eye-off.svg")),
+    ("file-pen", include_str!("../../../assets/icons/file-pen.svg")),
+    (
+        "scroll-text",
+        include_str!("../../../assets/icons/scroll-text.svg"),
+    ),
+    (
+        "cloud-download",
+        include_str!("../../../assets/icons/cloud-download.svg"),
+    ),
     ("pencil", include_str!("../../../assets/icons/pencil.svg")),
     (
         "clipboard-list",

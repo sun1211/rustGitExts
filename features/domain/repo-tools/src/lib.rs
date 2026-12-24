@@ -404,13 +404,15 @@ fn steps_of(action: GitAction) -> Result<(&'static str, Vec<Step>), CommandError
 // Reads and file writes
 // ---------------------------------------------------------------------------------------------------------------
 
-/// The three text files the repository tools edit.
+/// The text files the repository tools edit.
 #[derive(Debug, Clone, Copy, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 enum RepoFile {
     Gitignore,
     Exclude,
+    Gitattributes,
     Mailmap,
+    Config,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -638,7 +640,9 @@ fn git_path(module: &GitModule, cwd: &Path, name: &str) -> Result<PathBuf, Strin
 fn repo_file_path(module: &GitModule, cwd: &Path, file: RepoFile) -> Result<PathBuf, String> {
     Ok(match file {
         RepoFile::Gitignore => cwd.join(".gitignore"),
+        RepoFile::Gitattributes => cwd.join(".gitattributes"),
         RepoFile::Mailmap => cwd.join(".mailmap"),
+        RepoFile::Config => git_path(module, cwd, "config")?,
         RepoFile::Exclude => git_path(module, cwd, "info/exclude")?,
     })
 }

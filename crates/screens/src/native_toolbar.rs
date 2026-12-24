@@ -169,6 +169,10 @@ pub struct ToolbarState {
     pub query: String,
     /// The Command log was asked for (a key, the More menu); the app takes it and opens the window.
     pub command_log_asked: bool,
+    /// The notices at the bottom right.
+    pub toasts: crate::toast::Toasts,
+    /// "Delete index.lock" was sent: the write answer before it.
+    pub index_lock: Option<Option<u64>>,
     /// The Smart search panel under the field's ✦ mode.
     pub search_panel: crate::search_panel::SearchPanelState,
     /// The filter field had the keyboard in the last frame (Escape takes it away before the field is drawn).
@@ -550,6 +554,14 @@ pub fn native_toolbar(
         &mut state.sheet,
         out,
     );
+    // 7b2. What became of "Delete index.lock", then the notices.
+    if let Some((message, tone)) =
+        crate::repo_tools_dialogs::index_lock_answer(view, session, &mut state.index_lock)
+    {
+        let now = ui.input(|i| i.time);
+        state.toasts.notify(message, tone, now);
+    }
+    crate::toast::show(ui.ctx(), &mut state.toasts);
     // 7c. The Advanced filter dialog; OK also empties the typed text (`textFilter: ""`).
     if crate::revision_filter_dialog::show(
         ui.ctx(),
