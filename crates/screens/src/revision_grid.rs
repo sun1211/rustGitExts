@@ -341,6 +341,10 @@ pub struct GridState {
     cascade: gx_ui_kit::widgets::popover_menu::Cascade,
     /// A commit the grid was asked to go to (`goToRevision`): it is selected and brought into view once its row is listed.
     pub go_to: Option<String>,
+    /// The commit `go_to` named is not on the loaded page: what is being waited for.
+    widen: Option<Widen>,
+    /// Something to tell the person; the window shows it as an error notice.
+    pub notice: Option<&'static str>,
     /// "Clear Filter" of the error view was pressed; the window takes it.
     pub clear_filter_asked: bool,
     /// The row to scroll into view on the next frame.
@@ -591,21 +595,102 @@ fn apply_head_jump(state: &mut GridState, data: &GridData<'_>) {
     }
 }
 
+/// One page of the history (`GRID_PAGE_SIZE`), and how many more a "go to" may load (`MAX_HEAD_JUMP_PAGES`).
+const PAGE_SIZE: u64 = 1000;
+const MAX_JUMP_PAGES: u64 = 5;
+
+/// How far the search for a commit beyond the loaded page has come.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Widen {
+    /// Git was asked where the commit stands; the number of the answer before.
+    Locating { id: String, before: u64 },
+    /// A longer page was asked for; the number of the page before.
+    Loading { id: String, before: u64 },
+}
+
+/// The page size that holds the row `index`, in whole pages.
+fn pages_for(index: usize) -> u64 {
+    (index as u64 / PAGE_SIZE + 1) * PAGE_SIZE
+}
+
 /// `goToRevision`: selects the commit the grid was asked to go to and remembers its row to scroll into view. A commit that is not on
-/// the loaded page is dropped (the original widens the page first; that is not built here).
+/// the loaded page stays asked for: [`widen_for_go_to`] looks further.
 fn apply_go_to(state: &mut GridState, data: &GridData<'_>) {
-    let Some(id) = state.go_to.take() else {
-        return;
-    };
-    let Some(index) = data.slots.iter().position(|slot| match slot {
-        RowSlot::Commit(i) => data.page.revisions[*i].object_id.as_str() == id,
-        _ => false,
+    let Some(index) = state.go_to.as_deref().and_then(|id| {
+        data.slots.iter().position(|slot| match slot {
+            RowSlot::Commit(i) => data.page.revisions[*i].object_id.as_str() == id,
+            _ => false,
+        })
     }) else {
         return;
     };
-    state.selected = BTreeSet::from([id]);
+    state.selected = state.go_to.take().into_iter().collect();
     state.anchor = Some(index);
     state.reveal = Some(index);
+    state.widen = None;
+}
+
+/// The commit asked for is older than the page: git says where it stands in the same query, and exactly enough pages are read. Out of
+/// reach (five more pages) or filtered out, the person is told.
+fn widen_for_go_to(
+    view: &ReadView<'_>,
+    session: SessionId,
+    state: &mut GridState,
+    data: &GridData<'_>,
+    out: &mut Vec<Intent>,
+) {
+    let Some(id) = state.go_to.clone() else {
+        return;
+    };
+    let Some(held) = view.session::<RevisionsState>(session) else {
+        return;
+    };
+    let mut query = held.last_request().cloned().unwrap_or_default();
+    let limit = query.filter.max_count;
+    let run = |id: &str, params: serde_json::Value| Intent::Run {
+        id: id.to_owned(),
+        params,
+        repo: Some(session.0),
+    };
+    let not_there = |state: &mut GridState| {
+        state.go_to = None;
+        state.widen = None;
+        state.notice = Some("That revision is not in the list with the current filter.");
+    };
+    let answered = held.located().map_or(0, |a| a.seq);
+    match state.widen.clone() {
+        Some(Widen::Locating { id: asked, before }) if asked == id => {
+            let Some(answer) = held.located().filter(|a| a.seq > before && a.object_id == id) else {
+                return;
+            };
+            let Some(index) = answer.index else {
+                return not_there(state);
+            };
+            query.filter.max_count = Some(pages_for(index));
+            out.push(run("revisions.load", serde_json::json!(query)));
+            state.widen = Some(Widen::Loading {
+                id,
+                before: data.page.seq,
+            });
+        }
+        Some(Widen::Loading { id: asked, before }) if asked == id => {
+            // The longer page is here and still does not list it: the history changed meanwhile.
+            if data.page.seq > before {
+                not_there(state);
+            }
+        }
+        _ => {
+            // A page that is not full is the whole history of this filter.
+            let Some(limit) = limit.filter(|limit| data.page.revisions.len() as u64 >= *limit) else {
+                return not_there(state);
+            };
+            let params = serde_json::json!({
+                "filter": query.filter, "objectId": id, "searchLimit": limit + MAX_JUMP_PAGES * PAGE_SIZE,
+            });
+            out.push(run("revisions.locate", params));
+            state.widen = Some(Widen::Locating { id, before: answered });
+        }
+    }
 }
 
 /// Where the Navigate rows lead from the commit `from` (`goToParent`, `goToChild`): its first parent, or the topmost listed commit that
@@ -753,6 +838,7 @@ pub fn native_grid(
     refresh_decorations(state, &data);
     // 2a0. A "go to" the person asked for selects that commit like a click does (so no automatic jump takes it back).
     apply_go_to(state, &data);
+    widen_for_go_to(view, session, state, &data, out);
     // 2a. A selection other than the one the last frame left is the person's pick.
     state
         .follow
@@ -1208,6 +1294,7 @@ fn show_menu(
                 state.go_to =
                     navigate_target(&data.page.revisions, data.page.head_id.as_deref(), &pick, &commit);
             }
+            Pick::SelectInPanel(shown) => state.asks.push(LeftAsk::Reveal(shown)),
             Pick::GoToCommit => state.asks.push(LeftAsk::Dialog(Request::GoToCommit)),
             Pick::Grep => state
                 .asks

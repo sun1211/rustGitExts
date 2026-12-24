@@ -121,6 +121,8 @@ pub struct Page {
 /// The answer of the last `revisions.locate`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LocateAnswer {
+    /// Which answer this is; every answer has a higher number than the one before.
+    pub seq: u64,
     /// The commit that was looked for.
     pub object_id: String,
     /// Its position, or `None` when it is not within the search limit.
@@ -659,7 +661,10 @@ impl Command for Located {
     }
     fn run(ctx: &mut Ctx<'_>, p: LocatedParams) -> Result<(), CommandError> {
         let id = session(ctx)?;
-        ctx.session_mut::<RevisionsState>(id)?.located = Some(LocateAnswer {
+        let state = ctx.session_mut::<RevisionsState>(id)?;
+        let seq = state.located.as_ref().map_or(0, |a| a.seq) + 1;
+        state.located = Some(LocateAnswer {
+            seq,
             object_id: p.object_id,
             index: p.index,
         });

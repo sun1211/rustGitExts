@@ -1914,3 +1914,79 @@ fn rv_30_copy_to_clipboard_lists_the_six_texts_and_the_refs_of_the_commit() {
         "Copy to clipboard is offered for two commits"
     );
 }
+
+/// `revision-grid.test.ts`: going to a commit older than the loaded page loads as much as it takes; one the filter leaves out says so.
+#[test]
+fn rv_31_go_to_a_commit_beyond_the_loaded_page() {
+    let repo = TempRepo::in_folder("deep").unwrap();
+    repo.commit_file("a.txt", "a\n", "Root").unwrap();
+    let root = git(&repo, &["rev-parse", "HEAD"]);
+    // 1 200 commits on top of the first, written by one git process.
+    let branch = git(&repo, &["symbolic-ref", "HEAD"]);
+    let mut stream = String::new();
+    for n in 1..=1200 {
+        let message = format!("Commit {n}");
+        let time = 1_800_000_000 + n;
+        stream += &format!(
+            "commit {branch}\ncommitter T <t@example.com> {time} +0000\ndata {}\n{message}\n",
+            message.len()
+        );
+        if n == 1 {
+            stream += &format!("from {root}\n");
+        }
+        stream.push('\n');
+    }
+    let file = temp_dir("deep-stream").unwrap().join("stream");
+    std::fs::write(&file, stream).unwrap();
+    let import = format!("alias.load=!git fast-import --quiet < '{}'", file.display());
+    git(&repo, &["-c", &import, "load"]);
+    let mut app = launch("rd31", &repo);
+    // 1. The first commit is row 1 201: it is loaded, selected and shown.
+    let go = |app: &mut App, from: &str, text: &str| {
+        open_go_to(app, from);
+        app.type_into("go-to-expression", text).unwrap();
+        app.wait_for("Go is on", |n| enabled(n, "dialog-ok")).unwrap();
+        app.click_id("dialog-ok").unwrap();
+    };
+    go(&mut app, "Commit 1200", &root);
+    app.wait_for("the first commit's row", |n| {
+        n.iter()
+            .any(|x| x.id == "row-commit" && x.label.as_deref() == Some("Root"))
+    })
+    .unwrap();
+    // 2. A commit that no branch holds is not in the list: the notice says so.
+    let tree = git(&repo, &["rev-parse", "HEAD^{tree}"]);
+    let loose = git(&repo, &["commit-tree", &tree, "-m", "Loose"]);
+    go(&mut app, "Root", &loose);
+    app.wait_for("the notice", |n| {
+        n.iter().any(|x| {
+            x.id == "toast"
+                && x.label.as_deref() == Some("That revision is not in the list with the current filter.")
+        })
+    })
+    .unwrap();
+    assert!(app.quit().unwrap());
+}
+
+/// `grid-context-menu.ts` "Select in left panel": the closed folder of the branch opens; a commit without a ref has no such row.
+#[test]
+fn rv_32_select_in_left_panel_opens_the_folders_of_the_branch() {
+    let repo = TempRepo::in_folder("reveal").unwrap();
+    repo.commit_file("a.txt", "a\n", "First").unwrap();
+    repo.commit_file("a.txt", "b\n", "Second").unwrap();
+    git(&repo, &["checkout", "-q", "-b", "team/deep/topic"]);
+    repo.commit_file("a.txt", "c\n", "Third").unwrap();
+    git(&repo, &["checkout", "-q", "-"]);
+    let mut app = launch("rd32", &repo);
+    assert!(absent(&app.inspect().unwrap().0, "branch:team/deep/topic"));
+    app.right_click_id_with_label("row-commit", "First").unwrap();
+    app.wait_for_id("grid-menu").unwrap();
+    assert!(absent(&app.inspect().unwrap().0, "grid-menu-select-in-panel"));
+    app.key("Escape", false, false, false).unwrap();
+    app.wait_for("closed", |n| absent(n, "grid-menu")).unwrap();
+    app.right_click_id_with_label("row-commit", "Third").unwrap();
+    app.wait_for_id("grid-menu").unwrap();
+    app.click_id("grid-menu-select-in-panel").unwrap();
+    app.wait_for_id("branch:team/deep/topic").unwrap();
+    assert!(app.quit().unwrap());
+}

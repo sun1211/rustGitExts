@@ -127,6 +127,16 @@ impl SidebarState {
         }
     }
 
+    /// Opens a node; an open one stays open.
+    pub fn open(&mut self, node_id: &str) {
+        self.expanded.insert(node_id.to_owned());
+    }
+
+    /// Shows a category; a shown one stays shown.
+    pub fn show_category(&mut self, root: Root) {
+        self.hidden.remove(&root);
+    }
+
     pub fn is_expanded(&self, node_id: &str) -> bool {
         self.expanded.contains(node_id)
     }

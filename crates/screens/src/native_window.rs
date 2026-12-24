@@ -130,6 +130,16 @@ fn take_left_asks(state: &mut BrowseState, view: &ReadView<'_>, session: Session
                 });
             }
             // `commands.bisectGood(id)` and the others run as operations that show nothing unless they fail (`run(title, operation)`).
+            crate::left_panel::LeftAsk::Reveal(shown) => {
+                let overview = view
+                    .session::<gx_feature_refs::RefsState>(session)
+                    .and_then(|refs| refs.overview());
+                let remotes: Vec<String> = overview
+                    .iter()
+                    .flat_map(|o| o.remotes.iter().map(|r| r.name.clone()))
+                    .collect();
+                state.left.reveal(&shown, &remotes);
+            }
             crate::left_panel::LeftAsk::Bisect { action, revision } => {
                 let (params, label) = crate::repo_banner::bisect_call(action, revision.as_deref());
                 crate::process_sheet::begin_quiet(&mut state.toolbar.sheet, view, session, label);
@@ -386,6 +396,10 @@ pub fn native_window(
             .max_rect(split.content),
     );
     native_grid(&mut child, view, session, grid, &mut state.grid, out);
+    if let Some(words) = state.grid.notice.take() {
+        let now = ui.input(|i| i.time);
+        state.toolbar.toasts.notify(words, crate::toast::Tone::Error, now);
+    }
     // "Clear Filter" of the grid's error view: every filter back to its start (`resetFilters`), and the history read again.
     if std::mem::take(&mut state.grid.clear_filter_asked) {
         state.toolbar.clear_field();

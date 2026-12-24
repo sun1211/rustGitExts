@@ -180,6 +180,49 @@ pub struct LeftPanelState {
     pub asks: Vec<LeftAsk>,
 }
 
+impl LeftPanelState {
+    /// Opens what hides the ref's row and selects it (`leftPanelRequest`): the search is emptied, its category shown, and its section,
+    /// remote and folders opened. `remotes` tells where a remote's name ends (it may hold a `/`).
+    pub fn reveal(&mut self, shown: &crate::grid_menu::PanelRef, remotes: &[String]) {
+        use crate::grid_menu::PanelRef;
+        use crate::sidebar_model::Root;
+        let (root, node, scope, path) = match shown {
+            PanelRef::Branch(name) => (
+                Root::Branches,
+                format!("branch:{name}"),
+                "branch".to_owned(),
+                name.as_str(),
+            ),
+            PanelRef::Tag(name) => (Root::Tags, format!("tag:{name}"), "tag".to_owned(), name.as_str()),
+            PanelRef::Remote(name) => {
+                let of = remotes
+                    .iter()
+                    .filter_map(|remote| {
+                        Some((remote, name.strip_prefix(remote.as_str())?.strip_prefix('/')?))
+                    })
+                    .max_by_key(|(remote, _)| remote.len());
+                let Some((remote, path)) = of else {
+                    return;
+                };
+                self.sidebar.open(&format!("remote:{remote}"));
+                (
+                    Root::Remotes,
+                    format!("remote-branch:{name}"),
+                    format!("remote-{remote}"),
+                    path,
+                )
+            }
+        };
+        self.sidebar.filter.clear();
+        self.sidebar.show_category(root);
+        self.sidebar.open(&format!("root:{}", root.slug()));
+        for (at, _) in path.match_indices('/') {
+            self.sidebar.open(&format!("folder:{scope}:{}", &path[..at]));
+        }
+        self.selected = Some(node);
+    }
+}
+
 /// What the panel cannot do itself: the dialogs and the filter belong to the toolbar.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum LeftAsk {
@@ -201,6 +244,8 @@ pub enum LeftAsk {
         title: &'static str,
         params: serde_json::Value,
     },
+    /// "Select in left panel" of the grid's menu: the window shows this ref's row.
+    Reveal(crate::grid_menu::PanelRef),
     /// A bisect mark from the grid's menu: the window runs `history.bisect` with this action (and the commit, for good and bad) quietly.
     Bisect {
         action: &'static str,

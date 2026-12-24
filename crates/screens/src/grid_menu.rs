@@ -64,6 +64,14 @@ pub struct CopyTexts {
     pub refs: Vec<(String, String)>,
 }
 
+/// A ref the left panel can show.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum PanelRef {
+    Branch(String),
+    Remote(String),
+    Tag(String),
+}
+
 /// What a row does.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Pick {
@@ -111,6 +119,8 @@ pub enum Pick {
     CompareToBranch,
     /// The Compare sheet for the commit and HEAD (`cmp-current` and `cmp-worktree`).
     CompareWithCurrent,
+    /// Reveal and select this ref's row in the left panel (`selectInLeftPanel`).
+    SelectInPanel(PanelRef),
     /// Select the first selected commit's first parent (`goToParent`).
     GoToParent,
     /// Select the first commit listed that has the selected commit as a parent (`goToChild`).
@@ -377,6 +387,19 @@ pub fn build(target: &Target) -> Menu {
         menu.picks.push((id.to_owned(), pick));
     }
     menu.submenus.push(("navigate".to_owned(), children));
+    // 4b. "Select in left panel" is there when the commit has a ref (`hidden: refs.length === 0`). The panel selects one row, so it is the
+    //     first local branch, else the first remote one, else the first tag.
+    let first = |names: &[String]| names.first().cloned();
+    let shown = first(&target.local)
+        .map(PanelRef::Branch)
+        .or_else(|| first(&target.remote).map(PanelRef::Remote))
+        .or_else(|| first(&target.tags).map(PanelRef::Tag));
+    if let Some(shown) = shown {
+        menu.entries
+            .push(row("select-in-panel", "Select in left panel", Lead::Check(false)));
+        menu.picks
+            .push(("select-in-panel".to_owned(), Pick::SelectInPanel(shown)));
+    }
     // 5. "View" follows with no rule (the original puts "Select in left panel" and then "View" straight after "Navigate"): "File history of
     //    the selected path…" is always disabled (`disabled: true`, its dialog is opened from a file, not from here), and "Find in this
     //    commit's files…" opens the Grep dialog.
@@ -724,6 +747,7 @@ mod tests {
                 "Compare",
                 "-",
                 "Navigate",
+                "Select in left panel",
                 "View",
             ]
         );
@@ -833,6 +857,7 @@ mod tests {
                 "Compare",
                 "-",
                 "Navigate",
+                "Select in left panel",
                 "View",
             ]
         );
@@ -1170,9 +1195,36 @@ mod tests {
         }
     }
 
+    /// `grid-context-menu.ts` "select-in-panel": hidden without a ref; the panel shows the local branch first, then the remote one, then
+    /// the tag.
+    #[test]
+    fn select_in_left_panel_names_the_first_ref_and_is_hidden_without_one() {
+        let picked = |local: &[&str], remote: &[&str], tags: &[&str]| {
+            let own = |names: &[&str]| names.iter().map(|n| (*n).to_owned()).collect::<Vec<_>>();
+            let menu = build(&Target {
+                local: own(local),
+                remote: own(remote),
+                tags: own(tags),
+                ..target()
+            });
+            let found = menu.picks.into_iter().find(|(id, _)| id == "select-in-panel");
+            found.map(|(_, pick)| pick)
+        };
+        let branch = PanelRef::Branch("a/b".into());
+        assert_eq!(
+            picked(&["a/b", "c"], &["o/x"], &["v1"]),
+            Some(Pick::SelectInPanel(branch))
+        );
+        let remote = PanelRef::Remote("o/x".into());
+        assert_eq!(picked(&[], &["o/x"], &["v1"]), Some(Pick::SelectInPanel(remote)));
+        let tag = PanelRef::Tag("v1".into());
+        assert_eq!(picked(&[], &[], &["v1"]), Some(Pick::SelectInPanel(tag)));
+        assert_eq!(picked(&[], &[], &[]), None);
+    }
+
     /// `grid-context-menu.ts` "view": a row with no icon that opens "File history of the selected path…" (`disabled: true`, no action) and
     /// "Find in this commit's files…" (the Grep dialog); nothing hides it, so it is there for one commit and for several, and it is the
-    /// last row, straight after "Navigate" with no rule between them.
+    /// last row, after "Navigate" and "Select in left panel" with no rule between them.
     #[test]
     fn view_opens_a_disabled_file_history_row_and_the_grep_dialog() {
         for single in [true, false] {
@@ -1181,7 +1233,7 @@ mod tests {
                 .entries
                 .iter()
                 .rev()
-                .take(2)
+                .take(3)
                 .filter_map(|e| match e {
                     Entry::Row(r) => Some(r.label.as_str()),
                     _ => None,
@@ -1189,8 +1241,8 @@ mod tests {
                 .collect();
             assert_eq!(
                 labels,
-                ["View", "Navigate"],
-                "View follows Navigate directly (single: {single})"
+                ["View", "Select in left panel", "Navigate"],
+                "View is last, after Select in left panel (single: {single})"
             );
             let (_, children) = menu
                 .submenus
