@@ -146,6 +146,19 @@ impl GitExtApp {
                             intents,
                         );
                     }
+                    // Settings opens over the Dashboard too, without a repository's own pages.
+                    None if id == "app.settings" => gx_screens::settings_dialog::open(
+                        &mut self.browse.toolbar.settings,
+                        &view,
+                        None,
+                        intents,
+                    ),
+                    None if id == "app.shortcuts" => gx_screens::settings_dialog::open_shortcuts(
+                        &mut self.browse.toolbar.settings,
+                        &view,
+                        None,
+                        intents,
+                    ),
                     None if id == "repo.open" => intents.push(gx_screens::Intent::PickFolder {
                         command: "workspace.open".to_owned(),
                     }),
@@ -358,7 +371,11 @@ impl eframe::App for GitExtApp {
                             gx_screens::browse::browse(ui, &view, session, &mut self.browse, &mut intents);
                         }
                     }
-                    None => gx_screens::dashboard::dashboard(ui, &view, &mut self.dashboard, &mut intents),
+                    None => {
+                        gx_screens::dashboard::dashboard(ui, &view, &mut self.dashboard, &mut intents);
+                        let settings = &mut self.browse.toolbar.settings;
+                        gx_screens::settings_dialog::show(ui.ctx(), &view, settings, &mut intents);
+                    }
                 }
                 #[cfg(feature = "e2e")]
                 if let Some((_, pump)) = self.control.as_mut() {

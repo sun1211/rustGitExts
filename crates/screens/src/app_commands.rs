@@ -34,6 +34,16 @@ pub enum Do {
     Popover(Action),
     Filter(FilterChoice),
     Bisect(&'static str),
+    /// A row of the toolbar's Fetch drop-down.
+    Remote(crate::pull_menu::Choice),
+    StashStaged,
+    UndoLastCommit,
+    GoToMergeBase,
+    /// "File History…" (false) and "Blame…" (true) of the file selected in the Diff tab.
+    OfFile {
+        blame: bool,
+    },
+    Shortcuts,
     /// A button of the banner over the history (continue, skip, abort, resolve).
     Banner(crate::repo_banner::Kind),
     CopyCommit(&'static str),
@@ -52,7 +62,7 @@ pub enum Do {
 }
 
 /// The keys whose command runs in this window.
-const KEYS: [HotkeyCommand; 24] = {
+const KEYS: [HotkeyCommand; 25] = {
     use HotkeyCommand as C;
     [
         C::Refresh,
@@ -60,6 +70,7 @@ const KEYS: [HotkeyCommand; 24] = {
         C::Pull,
         C::Push,
         C::Stash,
+        C::PopStash,
         C::Commit,
         C::OpenSettings,
         C::CheckoutBranch,
@@ -85,6 +96,7 @@ const KEYS: [HotkeyCommand; 24] = {
 /// What the command `id` (with its first argument) does here, or `None` when the window has nothing to run for it.
 pub fn action_of(id: &str, arg: Option<&str>) -> Option<Do> {
     use crate::browse_filter::Branches;
+    use crate::pull_menu::Choice;
     use crate::repo_banner::Kind;
     let other = match id {
         "branch.checkoutRevision" => Some(Do::Key(HotkeyCommand::CheckoutRevision)),
@@ -94,7 +106,19 @@ pub fn action_of(id: &str, arg: Option<&str>) -> Option<Do> {
         "tag.create" => Some(Do::CreateTag),
         "tag.delete" => Some(Do::DeleteTag),
         "changes.reset" => Some(Do::ResetChanges),
-        "stash.manage" => Some(Do::Stashes),
+        // "Apply Stash…" lets the person choose the stash in the same dialog.
+        "stash.manage" | "stash.apply" => Some(Do::Stashes),
+        "stash.saveStaged" => Some(Do::StashStaged),
+        "changes.undoLastCommit" => Some(Do::UndoLastCommit),
+        "remote.fetchAll" => Some(Do::Remote(Choice::FetchAll)),
+        "remote.fetchPruneAll" => Some(Do::Remote(Choice::FetchPruneAll)),
+        "remote.pullMerge" => Some(Do::Remote(Choice::Merge)),
+        "remote.pullRebase" => Some(Do::Remote(Choice::Rebase)),
+        "history.goMergeBase" => Some(Do::GoToMergeBase),
+        "history.fileHistory" => Some(Do::OfFile { blame: false }),
+        "history.blame" => Some(Do::OfFile { blame: true }),
+        "bisect.start" => Some(Do::Bisect("start")),
+        "app.shortcuts" => Some(Do::Shortcuts),
         "history.grep" => Some(Do::Grep),
         "branch.archive" => Some(Do::Archive),
         "patch.format" => Some(Do::FormatPatch),
@@ -237,12 +261,58 @@ pub fn run(
             apply_row(&Action::Filter(choice), state, view, session, out);
             state.toolbar.popover.filter = Some(choice);
         }
+        // The toolbar carries the row out, as when its own menu chose it.
+        Do::Remote(choice) => state.toolbar.popover.pull = Some(choice),
+        Do::StashStaged => out.push(crate::left_panel::stash_staged_intent(session)),
+        Do::UndoLastCommit => state.toolbar.confirm.ask(undo_question(session)),
+        Do::GoToMergeBase => {
+            let ids: Vec<String> = state.grid.selected.iter().cloned().collect();
+            let [first, second] = ids.as_slice() else {
+                return false;
+            };
+            out.push(Intent::Run {
+                id: "revisions.mergeBase".to_owned(),
+                params: serde_json::json!({ "first": first, "second": second }),
+                repo: Some(session.0),
+            });
+            state.grid.merge_base_of = Some((first.clone(), second.clone()));
+        }
+        Do::OfFile { blame } => {
+            use crate::diff_file_menu::Pick;
+            let Some(path) = state.lower.selected_file() else {
+                return false;
+            };
+            let pick = if blame { Pick::Blame } else { Pick::History };
+            state.lower.diff.asked = Some((pick, path.to_owned(), commit));
+        }
+        Do::Shortcuts => {
+            let path = gx_feature_workspace::current_path(view);
+            crate::settings_dialog::open_shortcuts(&mut state.toolbar.settings, view, path.as_deref(), out);
+        }
         Do::Bisect(action) => state.left.asks.push(crate::left_panel::LeftAsk::Bisect {
             action,
             revision: None,
         }),
     }
     true
+}
+
+/// "Undo Last Commit…" (`undoLastCommit`): always asked; a yes is a soft reset, so the commit's changes stay.
+fn undo_question(session: SessionId) -> crate::confirm_dialog::Confirmation {
+    crate::confirm_dialog::Confirmation {
+        question: "Undo the last commit?".to_owned(),
+        message: "Its changes stay in your working directory (a soft reset).".to_owned(),
+        ok_label: "Undo commit".to_owned(),
+        cancel_label: "Cancel".to_owned(),
+        danger: false,
+        asking: crate::confirm_dialog::Asking::Always,
+        on_ok: vec![Intent::Run {
+            id: "resetClean.reset".to_owned(),
+            params: serde_json::json!({ "mode": "soft", "options": { "commit": "HEAD~1" } }),
+            repo: Some(session.0),
+        }],
+        token: None,
+    }
 }
 
 fn apply_row(

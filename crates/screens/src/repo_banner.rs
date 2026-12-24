@@ -322,6 +322,7 @@ pub fn params_of(kind: Kind) -> serde_json::Value {
 /// `bisectStop()`): good and bad name the clicked commit, skip and stop name none.
 pub fn bisect_call(action: &str, revision: Option<&str>) -> (serde_json::Value, &'static str) {
     let label = match action {
+        "start" => "Bisect start",
         "good" => "Mark good",
         "bad" => "Mark bad",
         "skip" => "Skip revision",

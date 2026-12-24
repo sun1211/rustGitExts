@@ -29,7 +29,7 @@ pub fn context(view: &ReadView<'_>, browse: &BrowseState) -> MenuContext {
         // Unknown until the status was read: a branch command is not greyed out for that moment.
         is_detached: status.is_some_and(|s| s.repo_state().is_some() && s.branch().is_none()),
         selected_count: u32::try_from(browse.grid.selected.len()).unwrap_or(u32::MAX),
-        has_file_selected: false,
+        has_file_selected: browse.lower.selected_file().is_some(),
         filter: MenuFilterInput {
             branches: match filter.branches {
                 Branches::All => BranchesMode::All,
@@ -105,6 +105,8 @@ fn runs(command: &AppCommand, has_repo: bool) -> bool {
         | "app.about"
         | "app.changelog"
         | "app.checkUpdates"
+        | "app.settings"
+        | "app.shortcuts"
         | "repo.clone"
         | "repo.create" => true,
         id => has_repo && gx_screens::app_commands::action_of(id, first_text(command)).is_some(),

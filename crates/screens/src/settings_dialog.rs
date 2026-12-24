@@ -449,6 +449,17 @@ pub fn open(
     open_with(state, saved.as_ref(), repo_path, revision, out);
 }
 
+/// "Keyboard Shortcuts…" of the Help menu: [`open`] on the Hotkeys page.
+pub fn open_shortcuts(
+    state: &mut SettingsDialogState,
+    view: &ReadView<'_>,
+    repo_path: Option<&str>,
+    out: &mut Vec<Intent>,
+) {
+    open(state, view, repo_path, out);
+    state.page = HOTKEYS_PAGE.to_owned();
+}
+
 /// [`open`] with the settings the core holds given.
 pub fn open_with(
     state: &mut SettingsDialogState,

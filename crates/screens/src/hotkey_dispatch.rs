@@ -105,6 +105,8 @@ pub enum Target {
     Push,
     /// The left panel's "Stash changes".
     Stash,
+    /// The newest stash is applied and dropped.
+    PopStash,
     /// The branch menu's "New Branch…".
     NewBranch,
     /// The branch menu's "Checkout…".
@@ -152,7 +154,7 @@ pub fn target(command: HotkeyCommand) -> Target {
         C::CherryPick => Target::Grid(KeyCommand::CherryPick),
         C::RevertCommit => Target::Grid(KeyCommand::Revert),
         C::CheckoutRevision => Target::Grid(KeyCommand::CheckoutRevision),
-        C::PopStash => Target::Absent("Pop stash has no entry without a stash name (P7-02)"),
+        C::PopStash => Target::PopStash,
         C::OpenRepository => Target::OpenRepository,
         C::NewRepository => Target::Absent(
             "the browse window has no place for the New repository dialog, which the Dashboard hosts",
@@ -281,6 +283,7 @@ pub fn run(
         ),
         Target::Push => crate::push_dialog::open(&mut state.toolbar.push, view, session),
         Target::Stash => out.push(crate::left_panel::stash_changes_intent(session)),
+        Target::PopStash => out.push(crate::left_panel::stash_pop_intent(session)),
         Target::NewBranch => {
             // `createBranchDialog(primary()?.objectId)`: the sheet starts from the selected commit, else from HEAD.
             let start =
@@ -602,12 +605,12 @@ mod tests {
             C::CommandLog,
             C::FileExplorer,
             C::OpenTerminal,
+            C::PopStash,
         ];
         for command in runs {
             assert!(!matches!(target(command), Target::Absent(_)), "{command:?}");
         }
         let absent = [
-            C::PopStash,
             C::NewRepository,
             C::CloneRepository,
             C::FindInList,

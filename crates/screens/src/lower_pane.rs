@@ -65,6 +65,17 @@ pub struct LowerState {
     pub notes: Option<crate::notes_dialog::NotesState>,
 }
 
+impl LowerState {
+    /// The file "File History…" and "Blame…" of the menu bar act on: the one selected in the Diff tab while that tab shows
+    /// (`setSelectedFile`).
+    pub fn selected_file(&self) -> Option<&str> {
+        self.diff
+            .selected
+            .as_deref()
+            .filter(|_| self.tab == LowerTab::Diff)
+    }
+}
+
 /// The tab content's rectangle under the pane's top edge.
 pub fn body_rect(pane: Rect) -> Rect {
     Rect::from_min_max(Pos2::new(pane.min.x, pane.min.y + BODY_OFFSET), pane.max)

@@ -341,6 +341,8 @@ pub struct GridState {
     cascade: gx_ui_kit::widgets::popover_menu::Cascade,
     /// A commit the grid was asked to go to (`goToRevision`): it is selected and brought into view once its row is listed.
     pub go_to: Option<String>,
+    /// "Go to Merge Base": the two commits whose merge base core was asked for.
+    pub merge_base_of: Option<(String, String)>,
     /// The commit `go_to` named is not on the loaded page: what is being waited for.
     widen: Option<Widen>,
     /// Something to tell the person; the window shows it as an error notice.
@@ -719,6 +721,27 @@ fn navigate_target(
     }
 }
 
+/// The merge base came: the grid goes to it, or says that the two commits have none (`goToMergeBase`).
+fn take_merge_base(view: &ReadView<'_>, session: SessionId, state: &mut GridState) {
+    let answer = view
+        .session::<RevisionsState>(session)
+        .and_then(RevisionsState::merge_base);
+    // The answer for another pair (the Compare dialog asks too) is not the one waited for.
+    let Some(answer) = answer.filter(|a| {
+        state
+            .merge_base_of
+            .as_ref()
+            .is_some_and(|(first, second)| a.first == *first && a.second == *second)
+    }) else {
+        return;
+    };
+    state.merge_base_of = None;
+    match &answer.object_id {
+        Some(id) => state.go_to = Some(id.clone()),
+        None => state.notice = Some("The selected commits have no common ancestor."),
+    }
+}
+
 /// A command of the grid that a key runs on the first selected commit (the RevisionGrid scope, and the Go to keys of the Browse scope).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum KeyCommand {
@@ -840,6 +863,7 @@ pub fn native_grid(
     };
     refresh_decorations(state, &data);
     // 2a0. A "go to" the person asked for selects that commit like a click does (so no automatic jump takes it back).
+    take_merge_base(view, session, state);
     apply_go_to(state, &data);
     widen_for_go_to(view, session, state, &data, out);
     // 2a. A selection other than the one the last frame left is the person's pick.

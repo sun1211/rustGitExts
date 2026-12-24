@@ -1560,3 +1560,14 @@ branches and tags (`commit-hover-card.tsx`, `markdown-line.tsx`). 360 px wide, 6
   no side padding.
 - Checked: commit_hover 2, browse_layout 9, window_details 4, smart_search 5, hotkeys 5, revision_dialogs 32, bisect 10, notes 13, perf_counts 1,
   idle_release 1, user_flows 4, menu_bar 5, layout 116, gx-screens 790, clippy 0, layers 0. Placement above a low row: unit test only. Dark mode not seen.
+
+## P8-04g menu-bar items that were always grey (2026-12-25)
+
+Compared `mac-spec.ts` with what the window runs. Now connected: Undo Last Commit, Stash Staged Changes, Pop Stash (and its key), Apply Stash, Fetch All, Fetch
+and Prune All, Pull (Merge), Pull (Rebase), Go to Merge Base, File History, Blame, Bisect ▸ Start, Keyboard Shortcuts. Settings opens over the Dashboard.
+
+- Still grey: Find in List (deferred by the owner); View ▸ Columns, Details, Details Position (P8-04h).
+- Break-it: undoing without the question turns `mb_07` red.
+- Checked: menu_bar 9, hotkeys 5, settings 43, settings_effects 12, dashboard 16, bisect 10, file_history_blame 28, toolbar_widths 3, repo_tabs 4,
+  browse_layout 9, gx-screens 790, gitext lib 26, clippy 0, layers 0. Not chosen in a test: Fetch and Prune All, Pull (Rebase), Apply Stash, two commits
+  without a common ancestor.

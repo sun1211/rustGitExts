@@ -430,11 +430,7 @@ fn apply_pick(
         Pick::StashDrop(name) => state.asks.push(LeftAsk::DropStash(name)),
         // `stashSave({ untracked: true })` and `stashSave({ stagedOnly: true })`.
         Pick::StashChanges => out.push(stash_changes_intent(session)),
-        Pick::StashStaged => out.push(stash_intent(
-            session,
-            "stash.save",
-            serde_json::json!({ "stagedOnly": true }),
-        )),
+        Pick::StashStaged => out.push(stash_staged_intent(session)),
         Pick::StashManage => state.asks.push(LeftAsk::Dialog(Request::Stash)),
         Pick::Merge(branch) => state.asks.push(LeftAsk::Dialog(Request::Merge { branch })),
         Pick::Rebase(onto) => state.asks.push(LeftAsk::Dialog(Request::Rebase { onto })),
@@ -483,6 +479,16 @@ fn apply_pick(
 /// "Stash changes" (`stashSave({ untracked: true })`): the left panel's row and the Stash key run this one command.
 pub fn stash_changes_intent(session: SessionId) -> Intent {
     stash_intent(session, "stash.save", serde_json::json!({ "untracked": true }))
+}
+
+/// "Stash staged changes" (`stashSave({ stagedOnly: true })`), of the left panel's menu and the menu bar.
+pub fn stash_staged_intent(session: SessionId) -> Intent {
+    stash_intent(session, "stash.save", serde_json::json!({ "stagedOnly": true }))
+}
+
+/// "Pop Stash" without a name: git takes the newest one.
+pub fn stash_pop_intent(session: SessionId) -> Intent {
+    stash_intent(session, "stash.pop", serde_json::json!({}))
 }
 
 /// The name of the repository of `session` (its folder's last name), empty before the session is known.

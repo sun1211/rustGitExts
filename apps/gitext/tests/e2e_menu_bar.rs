@@ -231,3 +231,266 @@ fn mb_05_the_recent_repositories_settings_pin_unpin_and_forget() {
     app.click_id("dialog-ok").unwrap();
     assert!(app.quit().unwrap());
 }
+
+/// The field `key` of the item `id`.
+fn field(app: &mut App, id: &str, key: &str) -> Value {
+    let menu = app.call("app.menu", json!({})).unwrap();
+    find(&menu, id).unwrap_or_else(|| panic!("no menu item {id}"))[key].clone()
+}
+
+/// Waits until the item `id` is enabled (or greyed out).
+fn until_enabled(app: &mut App, id: &str, wanted: bool) {
+    for _ in 0..80 {
+        if enabled(app, id) == Some(wanted) {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    panic!("{id} is not {wanted}");
+}
+
+fn open(app: &mut App, repo: &TempRepo) {
+    app.fake_pick_folder(repo.path()).unwrap();
+    choose(app, "open");
+    present(app, "row-commit");
+    app.wait_idle().unwrap();
+}
+
+/// `native-menu.test.ts`: "has the documented top-level menus in order", "shows accelerators from the keymap", "toggling the sidebar flips its
+/// label"; Settings and Keyboard Shortcuts also open with no repository.
+#[test]
+fn mb_06_the_menus_their_order_their_keys_and_the_settings_over_the_dashboard() {
+    let repo = TempRepo::in_folder("menubar").unwrap();
+    repo.commit_file("a.txt", "a\n", "First").unwrap();
+    let mut app = launch("mb06", &repo);
+    let menu = app.call("app.menu", json!({})).unwrap();
+    let titles: Vec<&str> = menu
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|m| m["label"].as_str())
+        .collect();
+    assert_eq!(
+        titles,
+        [
+            "GitExt",
+            "File",
+            "Edit",
+            "View",
+            "Repository",
+            "Changes",
+            "Branch",
+            "Remote",
+            "History",
+            "Window",
+            "Help"
+        ]
+    );
+    for item in ["settings", "shortcuts"] {
+        choose(&mut app, item);
+        present(&mut app, "settings-dialog");
+        close_dialog(&mut app, "settings-dialog");
+    }
+    open(&mut app, &repo);
+    for (item, keys) in [
+        ("settings", "CommandOrControl+,"),
+        ("refresh", "CommandOrControl+R"),
+        ("pull", "CommandOrControl+Alt+Down"),
+        ("push", "CommandOrControl+Alt+Up"),
+        ("go-commit", "CommandOrControl+Shift+G"),
+        ("new-branch", "CommandOrControl+Shift+B"),
+    ] {
+        assert_eq!(field(&mut app, item, "accelerator"), json!(keys), "{item}");
+    }
+    assert_eq!(field(&mut app, "toggle-left", "label"), json!("Hide Sidebar"));
+    choose(&mut app, "toggle-left");
+    assert_eq!(field(&mut app, "toggle-left", "label"), json!("Show Sidebar"));
+    assert!(!app.has_id("branch:main").unwrap());
+    choose(&mut app, "toggle-left");
+    present(&mut app, "branch:main");
+    // "follows a rebound key without a restart".
+    assert_eq!(
+        field(&mut app, "fetch", "accelerator"),
+        json!("CommandOrControl+Shift+F")
+    );
+    let binding = json!({ "scope": "Browse", "command": "fetch", "binding": { "key": "U", "mod": true, "shift": true } });
+    app.call(
+        "engine.execute",
+        json!({ "id": "hotkeys.setBinding", "params": binding }),
+    )
+    .unwrap();
+    app.wait_idle().unwrap();
+    assert_eq!(
+        field(&mut app, "fetch", "accelerator"),
+        json!("CommandOrControl+Shift+U")
+    );
+    assert!(app.quit().unwrap());
+}
+
+/// "gates Undo Last Commit and In Progress items on repository state", and the undo itself: asked first, the changes stay.
+#[test]
+fn mb_07_undo_last_commit_asks_and_keeps_the_changes_and_is_off_during_a_merge() {
+    let repo = TempRepo::in_folder("menubar").unwrap();
+    repo.commit_file("a.txt", "a\n", "First").unwrap();
+    let first = repo.git(&["rev-parse", "HEAD"]).unwrap();
+    repo.commit_file("a.txt", "b\n", "Second").unwrap();
+    let second = repo.git(&["rev-parse", "HEAD"]).unwrap();
+    let mut app = launch("mb07", &repo);
+    open(&mut app, &repo);
+    until_enabled(&mut app, "undo-commit", true);
+    assert_eq!(enabled(&mut app, "op-abort"), Some(false));
+    // 1. No: nothing happens.
+    choose(&mut app, "undo-commit");
+    present(&mut app, "confirm-dialog");
+    close_dialog(&mut app, "confirm-dialog");
+    assert_eq!(repo.git(&["rev-parse", "HEAD"]).unwrap(), second);
+    // 2. Yes: the commit is gone, its change is still there.
+    choose(&mut app, "undo-commit");
+    present(&mut app, "confirm-dialog");
+    app.click_id("dialog-ok").unwrap();
+    app.wait_for("the commit is gone", |n: &[Node]| {
+        n.iter()
+            .all(|x| !(x.id == "row-commit" && x.label.as_deref() == Some("Second")))
+    })
+    .unwrap();
+    app.wait_idle().unwrap();
+    assert_eq!(repo.git(&["rev-parse", "HEAD"]).unwrap(), first);
+    assert_eq!(std::fs::read_to_string(repo.path().join("a.txt")).unwrap(), "b\n");
+    // 3. A merge that stopped: no undo, no Continue while conflicts remain; Abort and Resolve.
+    repo.git(&["commit", "-q", "-am", "Main side"]).unwrap();
+    repo.git(&["checkout", "-q", "-b", "other", &first]).unwrap();
+    repo.commit_file("a.txt", "other\n", "Other side").unwrap();
+    repo.git(&["checkout", "-q", "main"]).unwrap();
+    assert!(repo.git(&["merge", "other"]).is_err(), "the merge must stop");
+    choose(&mut app, "refresh");
+    until_enabled(&mut app, "op-abort", true);
+    assert_eq!(field(&mut app, "op-abort", "label"), json!("Abort Merge"));
+    assert_eq!(enabled(&mut app, "undo-commit"), Some(false));
+    assert_eq!(enabled(&mut app, "op-continue"), Some(false));
+    assert_eq!(enabled(&mut app, "op-resolve"), Some(true));
+    assert_eq!(enabled(&mut app, "resolve"), Some(true));
+    assert!(app.quit().unwrap());
+}
+
+/// "tracks the selection: compare and merge-base need the right number of commits"; the merge base is gone to.
+#[test]
+fn mb_08_the_history_menu_follows_the_selected_commits_and_the_selected_file() {
+    let repo = TempRepo::in_folder("menubar").unwrap();
+    repo.commit_file("a.txt", "a\n", "Base").unwrap();
+    repo.git(&["checkout", "-q", "-b", "side"]).unwrap();
+    repo.commit_file("b.txt", "b\n", "Side one").unwrap();
+    repo.git(&["checkout", "-q", "main"]).unwrap();
+    repo.commit_file("a.txt", "a2\n", "Main one").unwrap();
+    let mut app = launch("mb08", &repo);
+    open(&mut app, &repo);
+    // 1. One commit, then two.
+    app.click_id_with_label("row-commit", "Side one").unwrap();
+    until_enabled(&mut app, "compare-current", true);
+    assert_eq!(enabled(&mut app, "go-merge-base"), Some(false));
+    app.click_id_with_label_holding("row-commit", "Main one", true, false)
+        .unwrap();
+    until_enabled(&mut app, "go-merge-base", true);
+    assert_eq!(enabled(&mut app, "compare-selected"), Some(true));
+    choose(&mut app, "go-merge-base");
+    app.wait_for("the merge base is selected", |n: &[Node]| {
+        n.iter()
+            .any(|x| x.id == "commit-info-message" && x.label.as_deref().is_some_and(|l| l.trim() == "Base"))
+    })
+    .unwrap();
+    // 2. File History and Blame need a file selected in the Diff tab.
+    assert_eq!(enabled(&mut app, "blame"), Some(false));
+    app.click_id("tab-diff").unwrap();
+    present(&mut app, "diff-file-row");
+    app.click_id("diff-file-row").unwrap();
+    until_enabled(&mut app, "blame", true);
+    choose(&mut app, "blame");
+    present(&mut app, "blame-dialog");
+    close_dialog(&mut app, "blame-dialog");
+    choose(&mut app, "file-history");
+    present(&mut app, "file-history-dialog");
+    close_dialog(&mut app, "file-history-dialog");
+    app.click_id("tab-commit").unwrap();
+    until_enabled(&mut app, "blame", false);
+    assert!(app.quit().unwrap());
+}
+
+/// The rows that run git at once: Stash Staged Changes, Pop Stash, Fetch All, Pull (Merge), Bisect ▸ Start.
+#[test]
+fn mb_09_stash_fetch_pull_and_bisect_run_from_the_menu() {
+    let origin = TempRepo::in_folder("menubar-origin").unwrap();
+    origin.commit_file("a.txt", "a\n", "First").unwrap();
+    let repo = TempRepo::in_folder("menubar").unwrap();
+    let url = origin.path().to_string_lossy().into_owned();
+    repo.git(&["remote", "add", "origin", &url]).unwrap();
+    repo.git(&["fetch", "-q", "origin"]).unwrap();
+    repo.git(&["checkout", "-q", "-B", "main", "--track", "origin/main"])
+        .unwrap();
+    let mut app = launch("mb09", &repo);
+    open(&mut app, &repo);
+    let wait = |app: &mut App, what: &str, done: &dyn Fn() -> bool| {
+        for _ in 0..100 {
+            if done() {
+                app.wait_idle().unwrap();
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+        panic!("{what}");
+    };
+    // 1. Only the staged file is stashed; Pop brings it back.
+    std::fs::write(repo.path().join("a.txt"), "changed\n").unwrap();
+    std::fs::write(repo.path().join("new.txt"), "staged\n").unwrap();
+    repo.git(&["add", "new.txt"]).unwrap();
+    choose(&mut app, "stash-staged");
+    wait(&mut app, "nothing was stashed", &|| {
+        !repo.git(&["stash", "list"]).unwrap().is_empty()
+    });
+    assert!(
+        !repo.path().join("new.txt").exists(),
+        "the staged file is stashed"
+    );
+    assert_eq!(
+        std::fs::read_to_string(repo.path().join("a.txt")).unwrap(),
+        "changed\n"
+    );
+    choose(&mut app, "stash-pop");
+    wait(&mut app, "the stash was not popped", &|| {
+        repo.git(&["stash", "list"]).unwrap().is_empty()
+    });
+    assert!(repo.path().join("new.txt").exists());
+    repo.git(&["rm", "-q", "-f", "new.txt"]).unwrap();
+    repo.git(&["checkout", "-q", "--", "a.txt"]).unwrap();
+    // 2. Fetch All brings the new commit of the remote; Pull (Merge) moves the branch to it.
+    origin.commit_file("b.txt", "b\n", "Second").unwrap();
+    let second = origin.git(&["rev-parse", "HEAD"]).unwrap();
+    choose(&mut app, "fetch-all");
+    wait(&mut app, "nothing was fetched", &|| {
+        repo.git(&["rev-parse", "origin/main"]).unwrap() == second
+    });
+    finish(&mut app);
+    choose(&mut app, "pull-merge");
+    wait(&mut app, "nothing was pulled", &|| {
+        repo.git(&["rev-parse", "main"]).unwrap() == second
+    });
+    finish(&mut app);
+    // 3. Bisect.
+    choose(&mut app, "bisect-start");
+    wait(&mut app, "no bisect", &|| {
+        repo.path().join(".git/BISECT_START").exists()
+    });
+    until_enabled(&mut app, "bisect-stop", true);
+    choose(&mut app, "bisect-stop");
+    wait(&mut app, "still bisecting", &|| {
+        !repo.path().join(".git/BISECT_START").exists()
+    });
+    assert!(app.quit().unwrap());
+}
+
+/// The process window of a fetch or pull stays to say Done: it is closed.
+fn finish(app: &mut App) {
+    app.wait_for("the process window says Done", |n: &[Node]| {
+        n.iter().any(|x| x.id == "process-dialog") && n.iter().any(|x| x.label.as_deref() == Some("Done"))
+    })
+    .unwrap();
+    close_dialog(app, "process-dialog");
+}
