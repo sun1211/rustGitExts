@@ -207,7 +207,18 @@ fn changed_files(view: &ReadView<'_>, session: SessionId, primary: &Primary) -> 
                 });
             files.unwrap_or_default()
         }
-        // 2. The working tree and the index: the status snapshot's unstaged or staged files.
+        // 2. Two commits: the answer for exactly this pair.
+        Primary::Compare { from, to } => {
+            let answer = view
+                .session::<FilesState>(session)
+                .and_then(|s| s.answer("filesBetween"))
+                .filter(|a| matches!(&a.request, Request::FilesBetween { from: f, to: t } if f == from && t == to));
+            match answer.map(|a| &a.result) {
+                Some(Ok(Output::Files(files))) => files.iter().map(Entry::of).collect(),
+                _ => Vec::new(),
+            }
+        }
+        // 3. The working tree and the index: the status snapshot's unstaged or staged files.
         Primary::Worktree(_) | Primary::Index(_) => {
             let staged = matches!(primary, Primary::Index(_));
             let snapshot = view.session::<StatusState>(session).and_then(|s| s.snapshot());
@@ -240,20 +251,30 @@ pub fn diff_tab(
     // 1. The source's files, and a request for them when the source changed.
     settle_apply(view, session, state);
     let entries = primary.map_or_else(Vec::new, |p| changed_files(view, session, p));
-    if let Some(Primary::Commit { revision, .. }) = primary {
-        let key = revision.object_id.as_str().to_owned();
+    let wanted = match primary {
+        Some(Primary::Commit { revision, .. }) => {
+            let id = revision.object_id.as_str();
+            Some((
+                id.to_owned(),
+                serde_json::json!({ "kind": "commitFiles", "objectId": id }),
+            ))
+        }
+        Some(Primary::Compare { from, to }) => Some((
+            format!("{from}:{to}"),
+            serde_json::json!({ "kind": "filesBetween", "from": from, "to": to }),
+        )),
+        _ => None,
+    };
+    if let Some((key, request)) = wanted {
         if state.files_for.as_deref() != Some(&key) && state.files_burst.pass(ui, &key) {
             state.files_for = Some(key.clone());
             state.signature = None;
             state.selected = None;
-            out.push(read_request(
-                session,
-                serde_json::json!({ "kind": "commitFiles", "objectId": key }),
-            ));
+            out.push(read_request(session, request));
         }
     }
     // 1b. The files' states changed (something was staged, a file came or went): the list starts over with no file chosen.
-    if !matches!(primary, Some(Primary::Commit { .. }) | None) {
+    if matches!(primary, Some(Primary::Worktree(_) | Primary::Index(_))) {
         let signature = status_signature(view, session, primary);
         if state.signature.as_ref() != Some(&signature) {
             state.signature = Some(signature);
@@ -299,6 +320,10 @@ fn stat_target(primary: &Primary) -> StatTarget {
         Primary::Commit { revision, .. } => StatTarget::Commit {
             object_id: revision.object_id.as_str().to_owned(),
         },
+        Primary::Compare { from, to } => StatTarget::Compare {
+            from: from.clone(),
+            to: to.clone(),
+        },
         Primary::Worktree(_) => StatTarget::Worktree,
         Primary::Index(_) => StatTarget::Index,
     }
@@ -317,8 +342,12 @@ fn ask_stats(
         state.stats_for = None;
         return;
     };
-    // 1. A commit never changes; the uncommitted files do.
+    // 1. Commits never change; the uncommitted files do.
     let (key, stat) = match stat_target(primary) {
+        StatTarget::Compare { from, to } => (
+            format!("{from}:{to}"),
+            serde_json::json!({ "target": "compare", "from": from, "to": to }),
+        ),
         StatTarget::Commit { object_id } => (
             object_id.clone(),
             serde_json::json!({ "target": "commit", "objectId": object_id }),
@@ -394,6 +423,7 @@ fn file_menu(
     let source = match (primary, &commit) {
         (Primary::Commit { .. }, Some(id)) => Source::Commit(id),
         (Primary::Index(_), _) => Source::Index,
+        (Primary::Compare { .. }, _) => Source::Compare,
         _ => Source::Worktree,
     };
     let change = crate::diff_file_menu::Change {
@@ -917,6 +947,9 @@ fn diff_request(source: &StatTarget, entry: &Entry, context: u32) -> serde_json:
         StatTarget::Commit { object_id } => {
             serde_json::json!({ "kind": "commitFileDiff", "objectId": object_id, "path": entry.name, "contextLines": context })
         }
+        StatTarget::Compare { from, to } => {
+            serde_json::json!({ "kind": "diffBetween", "from": from, "to": to, "path": entry.name, "contextLines": context })
+        }
         // A file git does not track has nothing to compare with: its diff is the whole file.
         _ => serde_json::json!({
             "kind": "fileDiff",
@@ -938,6 +971,7 @@ fn diff_answer<'a>(
     let files = view.session::<FilesState>(session)?;
     let answer = match source {
         StatTarget::Commit { .. } => files.answer("commitFileDiff"),
+        StatTarget::Compare { .. } => files.answer("diffBetween"),
         _ => files.answer("fileDiff"),
     }?;
     let current = match (&answer.request, source) {
@@ -947,6 +981,15 @@ fn diff_answer<'a>(
             },
             StatTarget::Commit { object_id: id },
         ) => object_id == id && p == path,
+        (
+            Request::DiffBetween {
+                from: f,
+                to: t,
+                path: p,
+                ..
+            },
+            StatTarget::Compare { from, to },
+        ) => f == from && t == to && p == path,
         (Request::FileDiff { path: p, staged, .. }, _) => {
             *staged == (*source == StatTarget::Index) && p == path
         }

@@ -484,11 +484,21 @@ pub fn native_window(
     if shown.details {
         ui.painter().rect_filled(handle, 0.0, d.separator);
     }
-    // 7. The lower pane fills what is left under the handle, and follows the grid's first selected row.
+    // 7. The lower pane fills what is left under the handle, and follows the rows picked in the grid.
     let pane = Rect::from_min_max(egui::pos2(split.content.min.x, handle.max.y), split.content.max);
     let primary = state.grid.primary.clone();
+    let changes = state.grid.changes.clone();
     if shown.details {
-        lower_pane(ui, view, session, pane, primary.as_ref(), &mut state.lower, out);
+        lower_pane(
+            ui,
+            view,
+            session,
+            pane,
+            primary.as_ref(),
+            changes.as_ref(),
+            &mut state.lower,
+            out,
+        );
     }
     // A parent or a child chip of the commit's details: the grid goes there in the next frame.
     if state.lower.go_to.is_some() {
@@ -520,7 +530,7 @@ pub fn native_window(
             // Silent when it works; a tool that fails or is missing shows what git said.
             Pick::Difftool => {
                 use crate::diff_file_menu::{difftool_params, Source};
-                let source = match (&commit, primary.as_ref()) {
+                let source = match (&commit, changes.as_ref()) {
                     (Some(id), _) => Source::Commit(id),
                     (None, Some(crate::revision_grid::Primary::Index(_))) => Source::Index,
                     _ => Source::Worktree,

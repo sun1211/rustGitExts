@@ -1598,3 +1598,16 @@ and Children chips were no links, and a double click on a row did nothing. Spec:
 - Differences: hidden lanes fade by colour only (the original also blurs the edge); no scroll bar is drawn for the sideways scroll.
 - Checked: grid_columns 5, view_menu 3, commit_hover 2, browse_layout 9, diff_tab 4, notes 13, gx-screens 793, clippy 0, layers 0. The other grid suites and
   the layout suite run together with P8-04j.
+
+## P8-04j Picking rows in the grid (2026-12-25)
+
+The rows kept no order, so everything followed the topmost one. Spec: `browse-window.tsx` (`selectedRows`, `primaryRow`), `diff-tab.tsx` `getSource`,
+`revision-grid.tsx` `handleNavigate`.
+
+- The Commit and File tree tabs follow the last row picked, commands act on the first, and the Diff tab compares the first two when both are commits.
+- Bug found and fixed on the way (from P8-04i): the second click of a double click was not counted as a click, so a quick ⌘-click after another click on
+  the same row did nothing.
+- As in the original: two quick clicks open the Diff tab whatever keys are held; Shift+arrow starts from the last row picked, so Shift+Up reaches one row;
+  Difftool on a file of two commits shows the working tree's change (`buildDifftoolRequest` has no case for two commits). The last one looks like a fault of
+  the original: for the owner to decide.
+- Checked: 29 app suites, all that use the grid or the lower pane; 22 of them ran just before the double-click fix and run again in the end-of-P8 sweep.

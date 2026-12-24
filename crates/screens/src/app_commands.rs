@@ -219,8 +219,7 @@ pub fn run(
             revision: commit.unwrap_or_default(),
         }),
         Do::CompareSelected => {
-            let ids: Vec<String> = state.grid.selected.iter().cloned().collect();
-            let [first, second] = ids.as_slice() else {
+            let [first, second] = state.grid.commits.as_slice() else {
                 return false;
             };
             dialogs.open(Request::Compare {
@@ -279,8 +278,7 @@ pub fn run(
         Do::StashStaged => out.push(crate::left_panel::stash_staged_intent(session)),
         Do::UndoLastCommit => state.toolbar.confirm.ask(undo_question(session)),
         Do::GoToMergeBase => {
-            let ids: Vec<String> = state.grid.selected.iter().cloned().collect();
-            let [first, second] = ids.as_slice() else {
+            let [first, second] = state.grid.commits.as_slice() else {
                 return false;
             };
             out.push(Intent::Run {

@@ -264,18 +264,31 @@ pub enum Primary {
     Worktree(usize),
     /// The staged row with its changed-file count.
     Index(usize),
+    /// Two commits, for the Diff tab: what changed going from the first picked to the second.
+    Compare { from: String, to: String },
 }
 
-/// The first row in grid order whose id is selected (`primaryRow`).
-pub fn first_selected_slot(
-    slots: &[RowSlot],
+/// The selected ids in the order they were picked (`selectedIds`): what is still selected keeps its place, what is new comes after it in
+/// grid order. A range starts over in grid order: its caller empties `order` first.
+pub fn pick_order(
+    order: &[String],
     selected: &BTreeSet<String>,
-    id_of: impl Fn(RowSlot) -> String,
-) -> Option<RowSlot> {
-    slots
+    grid: impl Iterator<Item = String>,
+) -> Vec<String> {
+    let mut next: Vec<String> = order
         .iter()
-        .copied()
-        .find(|slot| selected.contains(&id_of(*slot)))
+        .filter(|id| selected.contains(*id))
+        .cloned()
+        .collect();
+    // The rows are looked through only while a picked one has no place yet.
+    let mut rest = grid.filter(|id| selected.contains(id));
+    while next.len() < selected.len() {
+        let Some(id) = rest.next() else { break };
+        if !next.contains(&id) {
+            next.push(id);
+        }
+    }
+    next
 }
 
 /// A Refresh waiting for its reload: what the selection was when it started and which page was on screen
@@ -330,6 +343,15 @@ pub struct GridState {
     pub primary: Option<Primary>,
     /// The selected rows, by row id (a commit's object id, or one of the two artificial ids).
     pub selected: BTreeSet<String>,
+    /// The selected ids in the order they were picked, and the commits among them.
+    order: Vec<String>,
+    pub commits: Vec<String>,
+    /// The first picked commit: what the menu bar's commands act on.
+    first_commit: Option<Box<GitRevision>>,
+    /// What the Diff tab shows.
+    pub changes: Option<Primary>,
+    /// The row an arrow key went to: it is scrolled into view, no further than needed.
+    follow_key: Option<usize>,
     /// The row of the last plain click, where a shift-click range starts.
     anchor: Option<usize>,
     /// The columns' widths and where the grid is scrolled to sideways.
@@ -536,9 +558,8 @@ fn row_id(data: &GridData<'_>, slot: RowSlot) -> String {
 }
 
 /// The first selected row as the lower pane needs it.
-fn primary_of(data: &GridData<'_>, selected: &BTreeSet<String>) -> Option<Primary> {
-    let slot = first_selected_slot(&data.slots, selected, |slot| row_id(data, slot))?;
-    Some(match slot {
+fn primary_of(data: &GridData<'_>, slot: RowSlot) -> Primary {
+    match slot {
         RowSlot::Commit(index) => {
             let revision = &data.page.revisions[index];
             Primary::Commit {
@@ -548,7 +569,50 @@ fn primary_of(data: &GridData<'_>, selected: &BTreeSet<String>) -> Option<Primar
         }
         RowSlot::Worktree(count) => Primary::Worktree(count),
         RowSlot::Index(count) => Primary::Index(count),
-    })
+    }
+}
+
+/// Works out what the window shows and acts on for the selected rows, from the order they were picked in: the Commit and File tree tabs
+/// follow the last one (`primaryRow`), commands take the first commit (`selectedRevisions[0]`), the Diff tab compares the first two when
+/// both are commits, else shows the first row (`getSource`).
+fn settle_selection(state: &mut GridState, data: &GridData<'_>) {
+    let grid = data.slots.iter().map(|slot| row_id(data, *slot));
+    state.order = pick_order(&state.order, &state.selected, grid);
+    // 1. The picked rows that are loaded, found in one pass that stops at the last of them.
+    let mut found: HashMap<String, RowSlot> = HashMap::new();
+    for slot in &data.slots {
+        if found.len() == state.order.len() {
+            break;
+        }
+        let id = row_id(data, *slot);
+        if state.selected.contains(&id) {
+            found.insert(id, *slot);
+        }
+    }
+    let slots: Vec<RowSlot> = state
+        .order
+        .iter()
+        .filter_map(|id| found.get(id).copied())
+        .collect();
+    // 2. The commits among them.
+    let commits: Vec<&GitRevision> = slots
+        .iter()
+        .filter_map(|slot| match slot {
+            RowSlot::Commit(i) => Some(&data.page.revisions[*i]),
+            _ => None,
+        })
+        .collect();
+    state.commits = commits.iter().map(|r| r.object_id.as_str().to_owned()).collect();
+    state.first_commit = commits.first().map(|r| Box::new((*r).clone()));
+    // 3. The rows the tabs follow.
+    state.primary = slots.last().map(|slot| primary_of(data, *slot));
+    state.changes = match slots.as_slice() {
+        [RowSlot::Commit(from), RowSlot::Commit(to), ..] => Some(Primary::Compare {
+            from: data.page.revisions[*from].object_id.as_str().to_owned(),
+            to: data.page.revisions[*to].object_id.as_str().to_owned(),
+        }),
+        _ => slots.first().map(|slot| primary_of(data, *slot)),
+    };
 }
 
 /// The highlight pass of the page: which rows are outside the active branch (cached while the page and HEAD stay the same).
@@ -761,12 +825,9 @@ pub enum KeyCommand {
     CheckoutRevision,
 }
 
-/// The id of the first selected commit, or `None` when the selection holds none (the uncommitted rows are no commit).
+/// The id of the first picked commit, or `None` when the selection holds none (the uncommitted rows are no commit).
 pub fn primary_commit(state: &GridState) -> Option<String> {
-    match &state.primary {
-        Some(Primary::Commit { revision, .. }) => Some(revision.object_id.as_str().to_owned()),
-        _ => None,
-    }
+    state.commits.first().cloned()
 }
 
 /// Runs a key's command: the same dialogs and moves as the grid's context menu rows (`browse-command-handlers.ts`: `primary()?.objectId`).
@@ -899,7 +960,7 @@ pub fn native_grid(
         .entry(session.0)
         .or_default()
         .leave_selection(&state.selected);
-    state.primary = primary_of(&data, &state.selected);
+    settle_selection(state, &data);
     // 3. The rows with their graphs, and the column widths they need.
     draw_rows(ui, &d, dark, grid, &data, state, out);
     // 3a. No row at all: say why, and offer to clear the filter when there is one.
@@ -1082,6 +1143,7 @@ fn draw_rows(
 ) {
     // 0. A row the grid was sent to is scrolled to once, this frame.
     let reveal = state.reveal.take();
+    let follow = state.follow_key.take();
     let mut sizing = std::mem::take(&mut state.sizing);
     // 1. The graph column's width follows the lanes in use (and the artificial rows' lane).
     let row_graphs = row_graphs(data, state);
@@ -1117,6 +1179,15 @@ fn draw_rows(
             ui.set_min_height(total);
             let origin = ui.min_rect().min;
             // A row the grid was sent to is brought to the middle of the view, whether or not it is drawn yet.
+            if let Some(index) = follow {
+                ui.scroll_to_rect(
+                    Rect::from_min_size(
+                        Pos2::new(grid.min.x, origin.y + index as f32 * ROW_HEIGHT),
+                        Vec2::new(grid.width(), ROW_HEIGHT),
+                    ),
+                    None,
+                );
+            }
             if let Some(index) = reveal {
                 ui.scroll_to_rect(
                     Rect::from_min_size(
@@ -1147,7 +1218,11 @@ fn draw_rows(
                 };
                 match draw_row(ui, &cell, index, rect) {
                     Some(RowClick::Primary(modifiers)) => clicked = Some((index, modifiers)),
-                    Some(RowClick::Double) => activated = Some(index),
+                    // It is a click like the first one too (the original gets `click` before `dblclick`): a quick ⌘-click still toggles.
+                    Some(RowClick::Double(modifiers)) => {
+                        clicked = Some((index, modifiers));
+                        activated = Some(index);
+                    }
                     Some(RowClick::Secondary) => {
                         context_clicked = Some(index);
                         menu_at = ui.ctx().input(|i| i.pointer.interact_pos());
@@ -1169,7 +1244,7 @@ fn draw_rows(
     if let Some((index, modifiers)) = clicked {
         apply_click(state, data, index, modifiers);
     }
-    // The first click of the two has selected the row.
+    // A double click opens what the row stands for.
     if let Some(index) = activated {
         state.activated = Some(match data.slots[index] {
             RowSlot::Commit(_) => Activated::Commit,
@@ -1188,16 +1263,13 @@ fn draw_rows(
     apply_keys(ui, state, data, body.height());
 }
 
-/// What the menu acts on: the commits among the selected rows (top first), the first one's refs.
+/// What the menu acts on: the commits among the selected rows (first picked first), the first one's refs.
 fn menu_target(data: &GridData<'_>, state: &GridState) -> Option<(crate::grid_menu::Target, String)> {
-    let commits: Vec<&GitRevision> = data
-        .slots
+    // A right click may have changed the selection in this very frame.
+    let grid = data.slots.iter().map(|slot| row_id(data, *slot));
+    let commits: Vec<&GitRevision> = pick_order(&state.order, &state.selected, grid)
         .iter()
-        .filter_map(|slot| match slot {
-            RowSlot::Commit(i) => Some(&data.page.revisions[*i]),
-            _ => None,
-        })
-        .filter(|r| state.selected.contains(r.object_id.as_str()))
+        .filter_map(|id| revision_of(data, id))
         .collect();
     let first = commits.first()?;
     let refs: &[&GitRef] = data
@@ -1257,7 +1329,7 @@ pub fn copy_from_menu(
     what: &str,
     out: &mut Vec<Intent>,
 ) -> bool {
-    let Some(Primary::Commit { revision, .. }) = &state.primary else {
+    let Some(revision) = &state.first_commit else {
         return false;
     };
     let texts = copy_texts(revision, &[]);
@@ -1561,8 +1633,8 @@ pub enum Activated {
 enum RowClick {
     /// The primary button, with the modifiers held.
     Primary(egui::Modifiers),
-    /// The second click of a double click on the same row.
-    Double,
+    /// The second click of a double click on the same row, with the modifiers held.
+    Double(egui::Modifiers),
     /// The secondary button (the context menu's).
     Secondary,
 }
@@ -1578,6 +1650,11 @@ fn draw_row(ui: &mut Ui, cx: &RowContext<'_>, index: usize, rect: Rect) -> Optio
         RowSlot::Commit(i) => Some(&cx.data.page.revisions[i]),
         _ => None,
     };
+    // A selected row says so (`aria-selected`).
+    if selected {
+        tag(ui.ctx(), &response, Some("grid-row-selected"));
+        name(ui.ctx(), &response, revision.map_or("", |r| r.subject.as_str()));
+    }
     let authored = revision.is_some_and(|r| is_authored(r.author_email.as_deref(), cx.data.user_email));
     let tint = row_tint(selected, authored, index, true);
     ui.painter()
@@ -1613,7 +1690,7 @@ fn draw_row(ui: &mut Ui, cx: &RowContext<'_>, index: usize, rect: Rect) -> Optio
         return Some(RowClick::Secondary);
     }
     if gx_ui_kit::widgets::click::double_clicked_here(&response) {
-        return Some(RowClick::Double);
+        return Some(RowClick::Double(ui.input(|i| i.modifiers)));
     }
     response
         .clicked()
@@ -2041,7 +2118,10 @@ fn selected_indexes(state: &GridState, data: &GridData<'_>) -> BTreeSet<usize> {
 fn apply_click(state: &mut GridState, data: &GridData<'_>, index: usize, modifiers: egui::Modifiers) {
     let current = selected_indexes(state, data);
     let next = click_selection(&current, state.anchor, index, modifiers.command, modifiers.shift);
-    if !modifiers.shift {
+    if modifiers.shift {
+        // A range is in grid order, whatever was picked before.
+        state.order.clear();
+    } else {
         state.anchor = Some(index);
     }
     state.selected = next.into_iter().map(|i| row_id(data, data.slots[i])).collect();
@@ -2075,13 +2155,35 @@ fn apply_keys(ui: &Ui, state: &mut GridState, data: &GridData<'_>, body_height: 
         egui::Key::PageDown,
         egui::Key::PageUp,
     ] {
-        if !ui.input(|i| i.key_pressed(key)) {
+        // The press says itself whether Shift was held.
+        let pressed = ui.input(|i| {
+            i.events.iter().find_map(|event| match event {
+                egui::Event::Key {
+                    key: k,
+                    pressed: true,
+                    modifiers,
+                    ..
+                } if *k == key => Some(modifiers.shift),
+                _ => None,
+            })
+        });
+        let Some(shift) = pressed else {
             continue;
-        }
-        let current = selected_indexes(state, data).iter().next_back().copied();
+        };
+        // From the last picked row (`activeIndex`).
+        let current = state
+            .order
+            .last()
+            .and_then(|id| data.slots.iter().position(|slot| row_id(data, *slot) == *id));
         if let Some(next) = navigate(current, data.slots.len(), key, page) {
-            state.anchor = Some(next);
-            state.selected = BTreeSet::from([row_id(data, data.slots[next])]);
+            // Shift extends from the last row that was picked alone (`handleNavigate`), in grid order.
+            let modifiers = egui::Modifiers {
+                shift,
+                ..Default::default()
+            };
+            apply_click(state, data, next, modifiers);
+            state.follow_key = Some(next);
+            ui.ctx().request_repaint();
         }
     }
 }
@@ -2286,27 +2388,23 @@ mod tests {
         assert_eq!(grid_height(300.0, DEFAULT_BOTTOM_HEIGHT), 120.0);
     }
 
-    // Spec `primaryRow`: the lower pane follows the first selected row in grid order; no selection, no row.
+    /// Spec (`toggleRow`: `[...selectedRows, row]`; `handleRowClick` with Shift: `rows.slice(from, to + 1)`).
     #[test]
-    fn the_primary_row_is_the_first_selected_one_in_grid_order() {
-        let slots = [
-            RowSlot::Commit(0),
-            RowSlot::Commit(1),
-            RowSlot::Worktree(2),
-            RowSlot::Commit(2),
-        ];
-        let id = |slot: RowSlot| match slot {
-            RowSlot::Commit(i) => format!("c{i}"),
-            RowSlot::Worktree(_) => WORK_TREE_ROW_ID.to_owned(),
-            RowSlot::Index(_) => INDEX_ROW_ID.to_owned(),
+    fn picked_rows_keep_the_order_they_were_picked_in() {
+        let ids = |list: &[&str]| -> Vec<String> { list.iter().map(|s| (*s).to_owned()).collect() };
+        let picked = |before: &[&str], now: &[&str]| {
+            let selected: BTreeSet<String> = ids(now).into_iter().collect();
+            pick_order(&ids(before), &selected, ids(&["a", "b", "c", "d"]).into_iter())
         };
-        let picked = |ids: &[&str]| {
-            let selected: BTreeSet<String> = ids.iter().map(|s| (*s).to_owned()).collect();
-            first_selected_slot(&slots, &selected, id)
-        };
-        assert_eq!(picked(&[]), None);
-        assert_eq!(picked(&["c2", "c1"]), Some(RowSlot::Commit(1)));
-        assert_eq!(picked(&["c2", WORK_TREE_ROW_ID]), Some(RowSlot::Worktree(2)));
+        assert_eq!(
+            picked(&["c"], &["a", "c"]),
+            ids(&["c", "a"]),
+            "a was added after c"
+        );
+        assert_eq!(picked(&["c", "a"], &["a"]), ids(&["a"]), "c was taken out");
+        assert_eq!(picked(&[], &["b", "c", "d"]), ids(&["b", "c", "d"]), "a range");
+        // A row that is not loaded has no place.
+        assert_eq!(picked(&[], &["a", "z"]), ids(&["a"]));
     }
 
     // Reference picture 002: pixel row y 472 is a 1 px rule (230,234,238) across x 261..1280, directly under the grid (which ends

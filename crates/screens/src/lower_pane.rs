@@ -127,13 +127,16 @@ pub fn info_pane(
     commit_info(ui, view, session, body, primary, state, out);
 }
 
-/// The pane: border, tab strip, and the selected tab's content.
+/// The pane: border, tab strip, and the selected tab's content. `primary` is the row the Commit and File tree tabs follow, `changes` what
+/// the Diff tab shows.
+#[allow(clippy::too_many_arguments)]
 pub fn lower_pane(
     ui: &mut Ui,
     view: &ReadView<'_>,
     session: SessionId,
     pane: Rect,
     primary: Option<&Primary>,
+    changes: Option<&Primary>,
     state: &mut LowerState,
     out: &mut Vec<Intent>,
 ) {
@@ -171,7 +174,7 @@ pub fn lower_pane(
     }
     match state.shown_tab() {
         LowerTab::Commit => commit_info(ui, view, session, body, primary, state, out),
-        LowerTab::Diff => crate::diff_tab::diff_tab(ui, view, session, body, primary, &mut state.diff, out),
+        LowerTab::Diff => crate::diff_tab::diff_tab(ui, view, session, body, changes, &mut state.diff, out),
         LowerTab::FileTree => {
             crate::file_tree_tab::file_tree_tab(ui, view, session, body, primary, &mut state.tree, out)
         }
@@ -289,7 +292,7 @@ fn commit_info_content(
     }
     match primary {
         // 2. Nothing selected.
-        None => {
+        None | Some(Primary::Compare { .. }) => {
             put_text(
                 ui,
                 x,

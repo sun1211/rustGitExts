@@ -10,6 +10,8 @@ pub enum Source<'a> {
     Commit(&'a str),
     Worktree,
     Index,
+    /// Between two commits.
+    Compare,
 }
 
 /// What a row does.
@@ -104,7 +106,8 @@ pub fn difftool_params(source: Source<'_>, path: &str) -> serde_json::Value {
     match source {
         Source::Commit(id) => serde_json::json!({ "revisions": [format!("{id}^!")], "path": path }),
         Source::Index => serde_json::json!({ "cached": true, "path": path }),
-        Source::Worktree => serde_json::json!({ "path": path }),
+        // Two commits have no request of their own in the original (`buildDifftoolRequest`): the tool shows the working tree's change.
+        Source::Worktree | Source::Compare => serde_json::json!({ "path": path }),
     }
 }
 
