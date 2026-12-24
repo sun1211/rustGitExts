@@ -14,7 +14,19 @@ find bar, and every enabled item of the native application menu (`native-menu-it
 and enabled state; each enabled non-destructive item was run and screenshotted). Classic set covers the same plus
 every Start/Dashboard/Repository/Commands/Navigate/View/Tools/Help entry.
 
+### Captured on macOS (2026-12-24, P8-01)
+
+`electron-native/mac-<light|dark>-<menu entry>.png` + `.layout.json`: 28 states in each theme, 1280 x 773, from the app at `89f2a32`
+on macOS arm64 with its own native skin (nothing spoofed). Made with `tools/capture-electron-mac-dialogs.mjs`, Node 22 (under Node 24
+Electron 33's installer stops half way without an error), `--use-mock-keychain`, a `HOME` of its own.
+
+- The left panel is see-through on macOS and the system draws what is behind it: in these pictures it is washed out or black. **Do
+  not compare the left panel** with them.
+- Avatars were downloaded by the old app; the Rust app shows initials (owner's decision).
+- The Command log, Settings, About, Changelog, Clone and New repository are only in the first set.
+
 ## Honest limits
+
 
 - The native skin only exists on macOS. These shots were made on Linux by letting only the app's own code see
   `process.platform === "darwin"` (`tools/spoof-mac.mjs`; Electron internals keep the real platform). Layout and

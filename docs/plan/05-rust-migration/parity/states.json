@@ -211,26 +211,26 @@
  },
  {
   "id": "036-menu-gitext-settings",
-  "name": "menu-GitExt-Settings\u2026",
-  "note": "native menu: GitExt > Settings\u2026",
+  "name": "menu-GitExt-Settings…",
+  "note": "native menu: GitExt > Settings…",
   "capture": false
  },
  {
   "id": "037-menu-file-new-repository",
-  "name": "menu-File-New Repository\u2026",
-  "note": "native menu: File > New Repository\u2026",
+  "name": "menu-File-New Repository…",
+  "note": "native menu: File > New Repository…",
   "capture": false
  },
  {
   "id": "038-menu-file-open-repository",
-  "name": "menu-File-Open Repository\u2026",
-  "note": "native menu: File > Open Repository\u2026",
+  "name": "menu-File-Open Repository…",
+  "note": "native menu: File > Open Repository…",
   "capture": false
  },
  {
   "id": "039-menu-file-clone-repository",
-  "name": "menu-File-Clone Repository\u2026",
-  "note": "native menu: File > Clone Repository\u2026",
+  "name": "menu-File-Clone Repository…",
+  "note": "native menu: File > Clone Repository…",
   "capture": false
  },
  {
@@ -241,8 +241,8 @@
  },
  {
   "id": "041-menu-help-keyboard-shortcuts",
-  "name": "menu-Help-Keyboard Shortcuts\u2026",
-  "note": "native menu: Help > Keyboard Shortcuts\u2026",
+  "name": "menu-Help-Keyboard Shortcuts…",
+  "note": "native menu: Help > Keyboard Shortcuts…",
   "capture": false
  },
  {
@@ -250,5 +250,341 @@
   "name": "menu-Help-Changelog",
   "note": "native menu: Help > Changelog",
   "capture": false
+ },
+ {
+  "id": "mac-light-browse",
+  "name": "light-browse",
+  "note": "captured on macOS, 2026-12-24 (P8-01)",
+  "capture": true
+ },
+ {
+  "id": "mac-light-changes-clean",
+  "name": "light-changes.clean",
+  "note": "captured on macOS, 2026-12-24 (P8-01)",
+  "capture": true
+ },
+ {
+  "id": "mac-light-repo-sparse",
+  "name": "light-repo.sparse",
+  "note": "captured on macOS, 2026-12-24 (P8-01)",
+  "capture": true
+ },
+ {
+  "id": "mac-light-bisect-dialog",
+  "name": "light-bisect.dialog",
+  "note": "captured on macOS, 2026-12-24 (P8-01)",
+  "capture": true
+ },
+ {
+  "id": "mac-light-patch-format",
+  "name": "light-patch.format",
+  "note": "captured on macOS, 2026-12-24 (P8-01)",
+  "capture": true
+ },
+ {
+  "id": "mac-light-patch-apply",
+  "name": "light-patch.apply",
+  "note": "captured on macOS, 2026-12-24 (P8-01)",
+  "capture": true
+ },
+ {
+  "id": "mac-light-patch-view",
+  "name": "light-patch.view",
+  "note": "captured on macOS, 2026-12-24 (P8-01)",
+  "capture": true
+ },
+ {
+  "id": "mac-light-repo-verify",
+  "name": "light-repo.verify",
+  "note": "captured on macOS, 2026-12-24 (P8-01)",
+  "capture": true
+ },
+ {
+  "id": "mac-light-changes-addfiles",
+  "name": "light-changes.addFiles",
+  "note": "captured on macOS, 2026-12-24 (P8-01)",
+  "capture": true
+ },
+ {
+  "id": "mac-light-repo-editfile-gitignore",
+  "name": "light-repo.editFile|.gitignore",
+  "note": "captured on macOS, 2026-12-24 (P8-01)",
+  "capture": true
+ },
+ {
+  "id": "mac-light-repo-editfile-config",
+  "name": "light-repo.editFile|config",
+  "note": "captured on macOS, 2026-12-24 (P8-01)",
+  "capture": true
+ },
+ {
+  "id": "mac-light-history-reflog",
+  "name": "light-history.reflog",
+  "note": "captured on macOS, 2026-12-24 (P8-01)",
+  "capture": true
+ },
+ {
+  "id": "mac-light-branch-archive",
+  "name": "light-branch.archive",
+  "note": "captured on macOS, 2026-12-24 (P8-01)",
+  "capture": true
+ },
+ {
+  "id": "mac-light-branch-create",
+  "name": "light-branch.create",
+  "note": "captured on macOS, 2026-12-24 (P8-01)",
+  "capture": true
+ },
+ {
+  "id": "mac-light-tag-create",
+  "name": "light-tag.create",
+  "note": "captured on macOS, 2026-12-24 (P8-01)",
+  "capture": true
+ },
+ {
+  "id": "mac-light-branch-merge",
+  "name": "light-branch.merge",
+  "note": "captured on macOS, 2026-12-24 (P8-01)",
+  "capture": true
+ },
+ {
+  "id": "mac-light-branch-rebase",
+  "name": "light-branch.rebase",
+  "note": "captured on macOS, 2026-12-24 (P8-01)",
+  "capture": true
+ },
+ {
+  "id": "mac-light-branch-cherrypick",
+  "name": "light-branch.cherryPick",
+  "note": "captured on macOS, 2026-12-24 (P8-01)",
+  "capture": true
+ },
+ {
+  "id": "mac-light-branch-revert",
+  "name": "light-branch.revert",
+  "note": "captured on macOS, 2026-12-24 (P8-01)",
+  "capture": true
+ },
+ {
+  "id": "mac-light-stash-manage",
+  "name": "light-stash.manage",
+  "note": "captured on macOS, 2026-12-24 (P8-01)",
+  "capture": true
+ },
+ {
+  "id": "mac-light-repo-submodules",
+  "name": "light-repo.submodules",
+  "note": "captured on macOS, 2026-12-24 (P8-01)",
+  "capture": true
+ },
+ {
+  "id": "mac-light-repo-worktrees",
+  "name": "light-repo.worktrees",
+  "note": "captured on macOS, 2026-12-24 (P8-01)",
+  "capture": true
+ },
+ {
+  "id": "mac-light-repo-remotes",
+  "name": "light-repo.remotes",
+  "note": "captured on macOS, 2026-12-24 (P8-01)",
+  "capture": true
+ },
+ {
+  "id": "mac-light-history-gocommit",
+  "name": "light-history.goCommit",
+  "note": "captured on macOS, 2026-12-24 (P8-01)",
+  "capture": true
+ },
+ {
+  "id": "mac-light-history-grep",
+  "name": "light-history.grep",
+  "note": "captured on macOS, 2026-12-24 (P8-01)",
+  "capture": true
+ },
+ {
+  "id": "mac-light-history-filterdialog",
+  "name": "light-history.filterDialog",
+  "note": "captured on macOS, 2026-12-24 (P8-01)",
+  "capture": true
+ },
+ {
+  "id": "mac-light-changes-reset",
+  "name": "light-changes.reset",
+  "note": "captured on macOS, 2026-12-24 (P8-01)",
+  "capture": true
+ },
+ {
+  "id": "mac-light-changes-commit",
+  "name": "light-changes.commit",
+  "note": "captured on macOS, 2026-12-24 (P8-01)",
+  "capture": true
+ },
+ {
+  "id": "mac-dark-browse",
+  "name": "dark-browse",
+  "note": "captured on macOS, 2026-12-24 (P8-01)",
+  "capture": true
+ },
+ {
+  "id": "mac-dark-changes-clean",
+  "name": "dark-changes.clean",
+  "note": "captured on macOS, 2026-12-24 (P8-01)",
+  "capture": true
+ },
+ {
+  "id": "mac-dark-repo-sparse",
+  "name": "dark-repo.sparse",
+  "note": "captured on macOS, 2026-12-24 (P8-01)",
+  "capture": true
+ },
+ {
+  "id": "mac-dark-bisect-dialog",
+  "name": "dark-bisect.dialog",
+  "note": "captured on macOS, 2026-12-24 (P8-01)",
+  "capture": true
+ },
+ {
+  "id": "mac-dark-patch-format",
+  "name": "dark-patch.format",
+  "note": "captured on macOS, 2026-12-24 (P8-01)",
+  "capture": true
+ },
+ {
+  "id": "mac-dark-patch-apply",
+  "name": "dark-patch.apply",
+  "note": "captured on macOS, 2026-12-24 (P8-01)",
+  "capture": true
+ },
+ {
+  "id": "mac-dark-patch-view",
+  "name": "dark-patch.view",
+  "note": "captured on macOS, 2026-12-24 (P8-01)",
+  "capture": true
+ },
+ {
+  "id": "mac-dark-repo-verify",
+  "name": "dark-repo.verify",
+  "note": "captured on macOS, 2026-12-24 (P8-01)",
+  "capture": true
+ },
+ {
+  "id": "mac-dark-changes-addfiles",
+  "name": "dark-changes.addFiles",
+  "note": "captured on macOS, 2026-12-24 (P8-01)",
+  "capture": true
+ },
+ {
+  "id": "mac-dark-repo-editfile-gitignore",
+  "name": "dark-repo.editFile|.gitignore",
+  "note": "captured on macOS, 2026-12-24 (P8-01)",
+  "capture": true
+ },
+ {
+  "id": "mac-dark-repo-editfile-config",
+  "name": "dark-repo.editFile|config",
+  "note": "captured on macOS, 2026-12-24 (P8-01)",
+  "capture": true
+ },
+ {
+  "id": "mac-dark-history-reflog",
+  "name": "dark-history.reflog",
+  "note": "captured on macOS, 2026-12-24 (P8-01)",
+  "capture": true
+ },
+ {
+  "id": "mac-dark-branch-archive",
+  "name": "dark-branch.archive",
+  "note": "captured on macOS, 2026-12-24 (P8-01)",
+  "capture": true
+ },
+ {
+  "id": "mac-dark-branch-create",
+  "name": "dark-branch.create",
+  "note": "captured on macOS, 2026-12-24 (P8-01)",
+  "capture": true
+ },
+ {
+  "id": "mac-dark-tag-create",
+  "name": "dark-tag.create",
+  "note": "captured on macOS, 2026-12-24 (P8-01)",
+  "capture": true
+ },
+ {
+  "id": "mac-dark-branch-merge",
+  "name": "dark-branch.merge",
+  "note": "captured on macOS, 2026-12-24 (P8-01)",
+  "capture": true
+ },
+ {
+  "id": "mac-dark-branch-rebase",
+  "name": "dark-branch.rebase",
+  "note": "captured on macOS, 2026-12-24 (P8-01)",
+  "capture": true
+ },
+ {
+  "id": "mac-dark-branch-cherrypick",
+  "name": "dark-branch.cherryPick",
+  "note": "captured on macOS, 2026-12-24 (P8-01)",
+  "capture": true
+ },
+ {
+  "id": "mac-dark-branch-revert",
+  "name": "dark-branch.revert",
+  "note": "captured on macOS, 2026-12-24 (P8-01)",
+  "capture": true
+ },
+ {
+  "id": "mac-dark-stash-manage",
+  "name": "dark-stash.manage",
+  "note": "captured on macOS, 2026-12-24 (P8-01)",
+  "capture": true
+ },
+ {
+  "id": "mac-dark-repo-submodules",
+  "name": "dark-repo.submodules",
+  "note": "captured on macOS, 2026-12-24 (P8-01)",
+  "capture": true
+ },
+ {
+  "id": "mac-dark-repo-worktrees",
+  "name": "dark-repo.worktrees",
+  "note": "captured on macOS, 2026-12-24 (P8-01)",
+  "capture": true
+ },
+ {
+  "id": "mac-dark-repo-remotes",
+  "name": "dark-repo.remotes",
+  "note": "captured on macOS, 2026-12-24 (P8-01)",
+  "capture": true
+ },
+ {
+  "id": "mac-dark-history-gocommit",
+  "name": "dark-history.goCommit",
+  "note": "captured on macOS, 2026-12-24 (P8-01)",
+  "capture": true
+ },
+ {
+  "id": "mac-dark-history-grep",
+  "name": "dark-history.grep",
+  "note": "captured on macOS, 2026-12-24 (P8-01)",
+  "capture": true
+ },
+ {
+  "id": "mac-dark-history-filterdialog",
+  "name": "dark-history.filterDialog",
+  "note": "captured on macOS, 2026-12-24 (P8-01)",
+  "capture": true
+ },
+ {
+  "id": "mac-dark-changes-reset",
+  "name": "dark-changes.reset",
+  "note": "captured on macOS, 2026-12-24 (P8-01)",
+  "capture": true
+ },
+ {
+  "id": "mac-dark-changes-commit",
+  "name": "dark-changes.commit",
+  "note": "captured on macOS, 2026-12-24 (P8-01)",
+  "capture": true
  }
 ]
