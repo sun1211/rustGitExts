@@ -2476,8 +2476,12 @@ fn ui_s12_03_init_dialog_form_and_modal() {
     );
     // 2. The scrim takes the press: Open Repository under it must not run (its folder picker would open the demo repository).
     app.fake_pick_folder(repo.path()).unwrap();
-    app.open_picked("dashboard-open").unwrap();
+    app.click_id("dashboard-open").unwrap();
     app.wait_idle().unwrap();
+    assert!(
+        !app.has_id("open-directory-dialog").unwrap(),
+        "the press went through to Open Repository"
+    );
     assert!(
         absent(&app.inspect().unwrap().0, "toolbar-push"),
         "a press on the page below reached it: a repository opened"
@@ -2848,8 +2852,12 @@ fn ui_s13_03_clone_dialog_form_and_modal() {
     );
     // 2. The scrim takes the press meant for Open Repository.
     app.fake_pick_folder(repo.path()).unwrap();
-    app.open_picked("dashboard-open").unwrap();
+    app.click_id("dashboard-open").unwrap();
     app.wait_idle().unwrap();
+    assert!(
+        !app.has_id("open-directory-dialog").unwrap(),
+        "the press went through to Open Repository"
+    );
     assert!(
         absent(&app.inspect().unwrap().0, "toolbar-push"),
         "a press on the page below reached it: a repository opened"
@@ -6042,9 +6050,13 @@ fn p6_01_01_a_refused_open_is_told_in_an_alert() {
     // through, the alert would now name it.
     let other = temp_dir("layout-alert-other").unwrap();
     app.fake_pick_folder(&other).unwrap();
-    app.open_picked("dashboard-open").unwrap();
+    app.click_id("dashboard-open").unwrap();
     std::thread::sleep(std::time::Duration::from_millis(500));
     app.wait_idle().unwrap();
+    assert!(
+        !app.has_id("open-directory-dialog").unwrap(),
+        "the press went through to Open Repository"
+    );
     assert_eq!(
         only_label(&mut app, "alert-message"),
         format!("\"{}\" is not a git repository.", plain.display()),

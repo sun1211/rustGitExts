@@ -855,6 +855,10 @@ Owner decision: follow the plan (the Electron app never runs them); rules taken 
 
 egui counts any two clicks within 0.3 s as a double click wherever they land. `gx_ui_kit::widgets::click::double_clicked_here` needs both on the same widget (both in one frame included) and is used by all seven double-click places (grid, list box, file tree, commit chooser, worktrees, left panel, Commit file list). The 350 ms and 700 ms waits in `e2e_worktrees` that worked around it are gone; `wt_15` is new. Checks: unit test, e2e `worktrees` 15/15 ×3, break-it red.
 
+## Sweep 19 (2026-12-24, at `c70e1a4`)
+
+fmt, clippy (with and without `gitext/e2e`), layers 54/0. E2E: 28 suites pass (most x3); `layout` 113/116, then 116/116 after correcting three tests (and `screens.rs`) that predated the Open dialog. Parity unchanged: 5 of 31 captured states. Unit tests failing, known from before: `a_graph_just_under_a_day_old_is_still_fresh`, `at_open_a_day_old_graph_gets_a_split_write_never_a_full_rewrite`, `clone_over_http_asks_for_the_password_and_a_wrong_one_fails`. Not run: compose and watcher tests (they hang on this Mac).
+
 ## Owner decisions (2026-12-24)
 
 1. Scripts run on Before/After events as the plan says (the original app does not run them). 2. The `rfd` crate may be added for the system open and save dialogs. 3. Open directory (P7-07) is to be built and the affected tests updated. 4. A double click must be two clicks on the same row (egui counts any two clicks within 0.3 s).

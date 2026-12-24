@@ -66,7 +66,7 @@ fn by_id<'a>(h: &'a Harness<'_, impl Sized>, id: &'a str) -> egui_kittest::kitte
 }
 
 #[test]
-fn empty_dashboard_shows_start_links_and_the_empty_state_and_asks_for_a_folder() {
+fn empty_dashboard_shows_start_links_and_the_empty_state_and_opens_the_folder_dialog() {
     let k = TestKernel::builder()
         .feature(gx_feature_recent_for_tests())
         .build()
@@ -92,9 +92,8 @@ fn empty_dashboard_shows_start_links_and_the_empty_state_and_asks_for_a_folder()
     harness.run();
     assert_eq!(
         intents.lock().unwrap().as_slice(),
-        &[Intent::PickFolder {
-            command: "workspace.open".into()
-        }]
+        // `native-dashboard.test.ts` "Open … open their dialogs": "Open local repository".
+        &[Intent::OpenDirectory { locate: false }]
     );
 }
 
