@@ -1028,6 +1028,8 @@ fn draw_tree(
         // A press on a row gives the tree the keyboard.
         tree.request_focus();
     }
+    // Enter means nothing in the tree, so it is not read as OK either (the original's tree is no form field).
+    gx_ui_kit::widgets::sheet::keep_enter(ui.ctx(), DIALOG_ID, tree.has_focus());
     // 3b. The keys, while the tree has the keyboard.
     let key_rows: Vec<KeyRow> = rows
         .iter()

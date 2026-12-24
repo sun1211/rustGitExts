@@ -413,8 +413,10 @@ fn ar_08_choose_puts_the_pick_in_the_box() {
     })
     .unwrap();
     let words = app.labels_of_all("choose-commit-row").unwrap();
-    let first_row = words.iter().find(|w| w.contains("First")).unwrap().clone();
-    app.click_id_with_label("choose-commit-row", &first_row).unwrap();
+    // The arrows walk the list from the row pressed (`ListBox`): down to "First", which OK then picks.
+    let second_row = words.iter().find(|w| w.contains("Second")).unwrap().clone();
+    app.click_id_with_label("choose-commit-row", &second_row).unwrap();
+    app.key("ArrowDown", false, false, false).unwrap();
     std::thread::sleep(std::time::Duration::from_millis(700));
     app.click_id("choose-commit-ok").unwrap();
     app.wait_for("the chooser closed", |n| absent(n, "choose-commit-dialog"))

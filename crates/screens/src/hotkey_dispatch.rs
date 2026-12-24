@@ -6,8 +6,8 @@
 //! field, because no default key of the menu has a text-editing meaning; the first key of a command that has a menu item is the menu's),
 //! `browse-command-handlers.ts` and `browse-window.tsx` `runHotkey` (what each command does), `hotkeys.test.ts` and `hotkeys-defaults.test.ts`.
 //!
-//! This window has no native menu (the owner decided it needs none), so the dispatcher plays both parts: the rule of the menu for the
-//! keys the menu would have owned, the rule of the page for the others.
+//! The dispatcher plays both parts: the rule of the menu for the keys the menu bar owns (on macOS the system takes those presses first; the
+//! test build has no real menu presses), the rule of the page for the others.
 //!
 //! Adaptations, each from what the window is made of and not from the original:
 //! - While a dialog is open only Refresh runs. The original lets every key through behind a dialog (its dialogs are plain elements of the
@@ -158,11 +158,11 @@ pub fn target(command: HotkeyCommand) -> Target {
         C::CheckoutRevision => Target::Grid(KeyCommand::CheckoutRevision),
         C::PopStash => Target::PopStash,
         C::OpenRepository => Target::OpenRepository,
-        C::NewRepository => Target::Absent(
-            "the browse window has no place for the New repository dialog, which the Dashboard hosts",
-        ),
+        C::NewRepository => {
+            Target::Absent("the menu bar's item owns the key and opens the dialog (apps/gitext main.rs)")
+        }
         C::CloneRepository => {
-            Target::Absent("the browse window has no place for the Clone dialog, which the Dashboard hosts")
+            Target::Absent("the menu bar's item owns the key and opens the dialog (apps/gitext main.rs)")
         }
         C::CommandLog => Target::CommandLog,
         C::FileExplorer => Target::FileExplorer,

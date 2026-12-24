@@ -517,6 +517,19 @@ fn st_12_enter_saves_and_closes() {
     assert!(app.quit().unwrap());
 }
 
+/// Owner, 2026-12-25: with the keyboard in the page list Enter does nothing, as in the original.
+#[test]
+fn st_12b_enter_in_the_page_list_does_nothing() {
+    let (repo, data) = fixture("settings-enter-tree");
+    let mut app = launch(&repo, &data);
+    open_settings(&mut app);
+    go_to(&mut app, "confirmations");
+    app.key("Enter", false, false, false).unwrap();
+    app.wait_idle().unwrap();
+    assert!(app.has_id("settings-dialog").unwrap());
+    assert!(app.quit().unwrap());
+}
+
 /// Whether `actual` is within `tolerance` of `expected`.
 fn near(actual: f32, expected: f32, tolerance: f32) -> bool {
     (actual - expected).abs() <= tolerance

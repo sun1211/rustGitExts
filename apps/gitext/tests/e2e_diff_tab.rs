@@ -339,8 +339,8 @@ fn dt_08_a_diff_that_cannot_be_read_offers_to_try_again() {
     let repo = TempRepo::in_folder("gitext-e2e-dt-retry").unwrap();
     repo.commit_file("a.txt", "one\n", "First").unwrap();
     repo.commit_file("a.txt", "two\n", "Second").unwrap();
-    // The new text is damaged on disk: git cannot make the diff, neither with the parent nor with the empty tree.
-    let blob = repo.git(&["rev-parse", "HEAD:a.txt"]).unwrap();
+    // The old text is damaged on disk: git cannot make the diff.
+    let blob = repo.git(&["rev-parse", "HEAD~1:a.txt"]).unwrap();
     let blob = blob.trim();
     let object = repo.path().join(".git/objects").join(&blob[..2]).join(&blob[2..]);
     let away = repo.path().join(".git/away");

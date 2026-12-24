@@ -27,7 +27,11 @@ and shares the method: measure first, tests first, real app, evidence, one commi
    numbers come from a plain release build only (§6). `RES-M1` adds `--release` to `xtask e2e` for the soak suites.
 3. **This Mac is shared.** While this plan was written another session's app (a different project) was running its own timing tests on
    it (load average 2.9-3.3) and the data volume is 97 % full with 12 GiB free [M, §12.1]. A measurement taken while another process
-   loads the machine is spoiled, and a release build plus variants may not fit. Both are pre-flight stops (STOP-0), not things to work around.
+   loads the machine is spoiled, and a release build plus variants may not fit. **Changed by the owner on 2026-12-25: measure while the Mac is in
+   normal use; no quiet hour.** Other work on the Mac no longer stops a card. Only a nearly full disk and a locked or sleeping Mac do (STOP-0).
+   How a number is taken now: old and new build in turn (old, new, old, new …), at least 5 runs each, the median and the spread of both, and
+   `uptime` beside them. A difference smaller than the spread is reported as "no difference shown", never as a gain. A miss of an absolute
+   time or CPU gate under load is reported with its load, and run again once before it counts.
 4. **There is no `[profile.release]` at all** [C: `Cargo.toml`, `.cargo/config.toml`]: today's release build is cargo's default (no strip,
    no LTO, 16 codegen units). Adding one (`RES-Z2`) changes every number measured after it, so `$BASE` (the binary of the plan's
    start commit) is frozen first (`RES-M5`) and every later "before" is taken at the start of its own row.
@@ -447,7 +451,7 @@ One build directory per task: measurement builds use `CARGO_TARGET_DIR=$TGT` on 
 | # | Risk | Detected by | Answer |
 |---|---|---|---|
 | R1 | The e2e numbers are mistaken for release numbers | §6 rule 1; the harness refuses a dev binary for `--check` | `resource` prints the profile of the binary it measured |
-| R2 | A measurement is spoiled by another session or a locked screen | STOP-0 checks before every run (load, other app's processes, awake display) | re-run, never count a spoiled run |
+| R2 | A measurement is spoiled by another session or a locked screen | old and new build measured in turn, median and spread, load written down (owner, 2026-12-25); STOP-0 for a locked screen | a difference inside the spread is no result |
 | R3 | A profile change (LTO, `opt-level = "s"`) slows git-heavy paths | T3b-T3d within 5 % in Z2 | drop the variant, numbers recorded |
 | R4 | Lazy pools drop a task at the last worker's exit | the 1,000-round race test | keep the fixed pool and record |
 | R5 | A repaint fix leaves a stale screen | per-site tests + parity sweep | restore the repaint with a deadline |
@@ -534,7 +538,7 @@ binary frozen at RES-M5; `$RR` a fresh run folder; TOOLS the five helpers of RES
 
 | ID | Where | Trigger | Ready | Owner answers |
 |---|---|---|---|---|
-| STOP-0 | RES-M0 and before every real run | a pre-flight line is red: less than 15 GiB free, load average above 1.5 over 1 min, another session's timing run or build active, the Mac locked or asleep | the failing command and output | fix the machine state, free space (RD7), or say how to go on |
+| STOP-0 | RES-M0 and before every real run | a pre-flight line is red: less than 15 GiB free, the Mac locked or asleep (load and other sessions' work no longer count: owner, 2026-12-25) | the failing command and output | fix the machine state, free space (RD7), or say how to go on |
 | STOP-1 | RES-M5 | RD1 is wanted and still open when wave 2 would report a result | the table of proposals against the baseline | confirm or change the gates |
 | STOP-2 | any row | a card's own premise check fails ("if already green, stop and report"), or a required tool fails | the output | how to proceed |
 | STOP-3 | any row | two attempts failed on the same error | both attempts with evidence | how to proceed (row is `BLOCKED: <reason>`) |
@@ -562,7 +566,7 @@ binary frozen at RES-M5; `$RR` a fresh run folder; TOOLS the five helpers of RES
 | PF-9 | Real window close | `TOOLS/axclose <pid>` | not run | – |
 | PF-10 | Child-process probe | `TOOLS/kidwatch 4 -- $BIN` | not run | – |
 | PF-11 | Own app not already running | `pgrep -x gitext` | nothing named `gitext` running | STOP-0 |
-| PF-12 | Machine quiet | `uptime`, `pgrep -fl` for other timing runs | **load averages 2.94 3.27 6.33; another session's `sharex-desktop` e2e timing run is active** | STOP-0 |
+| PF-12 | Load, written down only (owner, 2026-12-25: normal use is fine) | `uptime`, `pgrep -fl` for other timing runs | **load averages 2.94 3.27 6.33; another session's `sharex-desktop` e2e timing run is active** | – |
 | PF-13 | Start line | `cargo test --workspace --no-fail-fast` on HEAD | 2147 passed, 30 failed at `05cbc1f` (17 mac baselines, 2 watcher, 2 `compose`, 9 environment-slow) per `../parity/STATUS.md` | RD2 |
 
 ### 12.2 `NOT VERIFIED (owner)`: the closed list

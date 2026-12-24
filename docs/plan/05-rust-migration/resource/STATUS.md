@@ -42,6 +42,9 @@ with `diff -q`, and one commit with `Refs: RES-<id>`. Last update: 2026-12-24 (S
 | RES-X3 soak and idle-release suites | NOT STARTED | – |
 | RES-X4 docs upkeep | NOT STARTED | – |
 
+**Owner, 2026-12-25: measure while the Mac is in normal use; no quiet hour is needed.** The load part of STOP-0 is gone (`PLAN.md` §0.1 point 3 says
+how numbers are taken now). No card is on hold for load; they start after the P8 sign-off in the plan's order. The disk rule (15 GiB) is met: 70 GiB free on 2026-12-25.
+
 Closed by rule, not cards: **design B** (resident core, UI on demand) is not adopted (`PLAN.md` §0.4, RD3).
 
 ## STOP-0 re-checks and the owner's instruction (2026-12-22)

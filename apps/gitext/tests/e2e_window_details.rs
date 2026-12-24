@@ -156,3 +156,31 @@ fn wd_04_the_toolbars_buttons_explain_themselves() {
     }
     assert!(app.quit().unwrap());
 }
+
+/// `mac-design.test.ts` "shows only the title of a commit in its row, cut with an ellipsis when it is too long". That it is cut inside its
+/// column is seen in a picture; here: the row says the title alone, and stays one row high.
+#[test]
+fn wd_05_a_row_shows_only_the_title_of_a_long_message() {
+    let repo = three_commits();
+    let title = format!("Very long commit title {}end", "word ".repeat(60));
+    repo.commit_file(
+        "long.txt",
+        "x\n",
+        &format!("{title}\n\nBody first line\nBody second line"),
+    )
+    .unwrap();
+    let mut app = opened(&repo);
+    let (nodes, _, _) = app.inspect().unwrap();
+    let rows: Vec<&Node> = nodes.iter().filter(|n| n.id == "row-commit").collect();
+    let long = rows
+        .iter()
+        .find(|n| n.label.as_deref().is_some_and(|l| l.contains(&title)))
+        .unwrap();
+    assert!(!long.label.as_deref().unwrap().contains("Body"));
+    let height = |n: &Node| (n.rect[3] - n.rect[1]).round();
+    assert_eq!(height(long), height(rows[1]));
+    if let Ok(path) = std::env::var("GITEXT_LONG_TITLE_PICTURE") {
+        app.screenshot(std::path::Path::new(&path)).unwrap();
+    }
+    assert!(app.quit().unwrap());
+}

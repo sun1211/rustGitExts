@@ -407,11 +407,28 @@ fn patch_output(bytes: Vec<u8>) -> Output {
 }
 
 /// `from` -> `to` first against the commit's parent; a root commit has none, so the empty tree stands in.
+///
+/// The original falls back to the empty tree after any failure, which shows a file whose old text cannot be read as added; the owner chose
+/// the error (2026-12-25).
 fn with_parent<T>(
+    module: &GitModule,
     object_id: &str,
     mut read: impl FnMut(&str) -> Result<T, GitExtError>,
 ) -> Result<T, GitExtError> {
-    read(&format!("{object_id}^")).or_else(|_| read(EMPTY_TREE_OBJECT_ID))
+    let error = match read(&format!("{object_id}^")) {
+        Ok(answer) => return Ok(answer),
+        Err(error) => error,
+    };
+    // Git names no parent: this is a first commit.
+    let own = LogOptions {
+        extra_args: vec![object_id.to_owned()],
+        max_count: Some(1),
+        ..LogOptions::default()
+    };
+    match module.get_revisions(&own)?.first() {
+        Some(commit) if commit.parent_ids.as_ref().is_some_and(Vec::is_empty) => read(EMPTY_TREE_OBJECT_ID),
+        _ => Err(error),
+    }
 }
 
 fn range(from: &str, to: &str) -> DiffOptions {
@@ -436,7 +453,7 @@ pub fn history_options(path: &str, follow: bool) -> LogOptions {
 /// The git work of one request.
 fn read(module: &GitModule, request: &Request) -> Result<Output, GitExtError> {
     Ok(match request {
-        Request::CommitFiles { object_id } => Output::Files(with_parent(object_id, |from| {
+        Request::CommitFiles { object_id } => Output::Files(with_parent(module, object_id, |from| {
             module.get_diff_files(&range(from, object_id))
         })?),
         Request::FilesBetween { from, to } => Output::Files(module.get_diff_files(&range(from, to))?),
@@ -460,7 +477,7 @@ fn read(module: &GitModule, request: &Request) -> Result<Output, GitExtError> {
             object_id,
             path,
             text,
-        } => patch_output(with_parent(object_id, |from| {
+        } => patch_output(with_parent(module, object_id, |from| {
             let mut options = file_options(text);
             options.diff = DiffOptions {
                 whitespace: text.whitespace,
@@ -483,9 +500,9 @@ fn read(module: &GitModule, request: &Request) -> Result<Output, GitExtError> {
                 ..DiffOptions::default()
             })?,
             StatTarget::Compare { from, to } => module.get_diff_numstat(&range(from, to))?,
-            StatTarget::Commit { object_id } => {
-                with_parent(object_id, |from| module.get_diff_numstat(&range(from, object_id)))?
-            }
+            StatTarget::Commit { object_id } => with_parent(module, object_id, |from| {
+                module.get_diff_numstat(&range(from, object_id))
+            })?,
         }),
         Request::Tree { revision, path } => Output::Tree(module.get_tree(
             revision,

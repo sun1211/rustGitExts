@@ -1719,3 +1719,13 @@ Spec: `app/loading-ui.tsx`, `file-viewer.tsx`, `.diff-hunk-header`, `getGridEmpt
   with an empty tree, as if it were the first one. With a damaged old version of a file the Diff tab then shows the whole file as added, without
   a word. Owner to decide.
 - `hotkey_dispatch.rs` marks New and Clone repository as absent: on macOS their keys (⌘N, ⌥⌘N) belong to the menu bar, which runs them.
+
+## Full run at `dab7d13` and the owner's decisions of 2026-12-25
+
+- **Full run: 54 of 54 app suites, 576 passed, 0 failed** (once, macOS, normal use).
+- A commit diff whose old text git cannot read is an error with Retry; only a first commit is compared with the empty tree (unlike the original, owner).
+  Tests: `a_damaged_old_version_is_an_error_not_an_added_file`, `dt_08`, both red before.
+- Settings: Enter does nothing while the page list has the keyboard. Test `st_12b`, red before.
+- A long commit title is cut with "…" in its row, without the body. Test `wd_05`, and seen in a picture.
+- Choose a commit: the arrow keys. `ar_08` now picks with them.
+- The classic look (P8-03) is on hold. "Check for updates" stays hidden. `objc2` is not added.

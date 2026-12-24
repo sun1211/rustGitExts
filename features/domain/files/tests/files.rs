@@ -802,3 +802,24 @@ fn the_history_channels_refuse_a_revision_that_looks_like_an_option() {
     }
     assert_eq!(k.runner.calls().len(), before);
 }
+
+/// Owner, 2026-12-25: a commit whose old text cannot be read is an error, not a diff that shows the whole file as added. Only a first commit
+/// is compared with the empty tree.
+#[test]
+fn a_damaged_old_version_is_an_error_not_an_added_file() {
+    let repo = repo();
+    let head = repo.commit_file("a.txt", "changed\n", "third").unwrap();
+    let blob = repo.git(&["rev-parse", "HEAD~1:a.txt"]).unwrap();
+    let (folder, file) = blob.trim().split_at(2);
+    let object = repo.path().join(".git/objects").join(folder).join(file);
+    std::fs::remove_file(&object).unwrap();
+    std::fs::write(&object, "damaged").unwrap();
+    let mut k = kernel();
+    let id = open(&mut k, &repo);
+    let _ = read(
+        &mut k,
+        id,
+        json!({ "kind": "commitFileDiff", "objectId": head, "path": "a.txt" }),
+    );
+    assert!(answer(&k, id, "commitFileDiff").is_err());
+}
