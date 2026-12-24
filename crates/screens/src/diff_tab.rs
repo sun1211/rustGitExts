@@ -5,6 +5,7 @@ use std::collections::BTreeSet;
 
 use egui::{Color32, FontId, Pos2, Rect, ScrollArea, Sense, Ui, UiBuilder, Vec2};
 use gx_feature_files::{FilesState, Output, Request, StatTarget};
+use gx_feature_hotkeys::HotkeyState;
 use gx_feature_operations::{OperationsState, Outcome};
 use gx_feature_status::StatusState;
 use gx_feature_ui_prefs::UiPrefsState;
@@ -17,6 +18,7 @@ use gx_ui_kit::widgets::a11y::{name, tag};
 use gx_ui_kit::widgets::native::{
     button_auto_width, native_button_at, search_input_boxed, EditBox, NativeButton,
 };
+use gx_ui_kit::widgets::popover_menu;
 use gx_ui_kit::widgets::segmented_tabs::{segmented_group, SegTab};
 
 use crate::commit_dialog::asked_patch;
@@ -24,11 +26,11 @@ use crate::commit_model::{rows, shown, summary, Item, Row};
 use crate::commit_patch::Mode;
 use crate::diff_model::{
     context_label, filter_is_invalid, less_context, more_context, patch_lines, status_of, toggle_entire_file,
-    FileStatus, LineKind, Tone, DEFAULT_CONTEXT,
+    FileStatus, LineKind, Tone, DEFAULT_CONTEXT, ENTIRE_FILE_CONTEXT,
 };
 use crate::file_grouping::{dense_key, mode_key, pref_of, Grouping};
 use crate::file_rows::{
-    draw_empty, draw_summary, group_menu, paint_row, totals, Extra, GroupMenu, Stat, Stats, ROW,
+    check_menu, draw_empty, draw_summary, group_menu, paint_row, totals, Extra, GroupMenu, Stat, Stats, ROW,
     SUMMARY_HEIGHT,
 };
 use crate::file_viewer::{Shown, ViewerState};
@@ -64,8 +66,13 @@ pub struct DiffState {
     pub selected: Option<String>,
     /// Lines of context around each change.
     pub context: u32,
-    /// 0 = unified, 1 = split.
-    pub layout: usize,
+    /// How whitespace changes are treated: "none" shows them, else a `DiffWhitespaceMode`.
+    whitespace: &'static str,
+    /// The whitespace button while its menu is open.
+    whitespace_menu: Option<Rect>,
+    /// The remembered options as last read, and as last kept: a difference to what is on show is the person's own change.
+    options_read: Option<Option<serde_json::Value>>,
+    options_kept: serde_json::Value,
     /// Which source the file list was last requested for, and which file diff.
     files_for: Option<String>,
     diff_for: Option<String>,
@@ -102,7 +109,10 @@ impl Default for DiffState {
             filter: String::new(),
             selected: None,
             context: DEFAULT_CONTEXT,
-            layout: 0,
+            whitespace: "none",
+            whitespace_menu: None,
+            options_read: None,
+            options_kept: serde_json::Value::Null,
             files_for: None,
             diff_for: None,
             files_burst: Default::default(),
@@ -261,6 +271,7 @@ pub fn diff_tab(
         "Select a commit to see its changes."
     };
     prepare_list(ui.ctx(), view, state, &DIFF_LIST, out);
+    prepare_viewer(ui.ctx(), view, state, true, out);
     file_list(ui, &d, list, &entries, &stats, empty, state, &DIFF_LIST);
     file_menu(ui, view, session, primary, &entries, state, out);
     let source = primary.map(stat_target);
@@ -434,6 +445,131 @@ fn read_request(session: SessionId, request: serde_json::Value) -> Intent {
         id: "files.read".into(),
         params: serde_json::json!({ "request": request }),
         repo: Some(session.0),
+    }
+}
+
+/// Where the viewers' options are remembered (`usePersistedState("diff.options")`).
+const OPTIONS_PREF: &str = "diff.options";
+/// How many lines a gap's button adds.
+const GAP_STEP: u32 = 10;
+/// The rows of the whitespace menu: id, words, mode.
+const WHITESPACE: [(&str, &str, &str); 4] = [
+    ("ws-none", "Show whitespace changes", "none"),
+    ("ws-eol", "Ignore whitespace at end of line", "eol"),
+    ("ws-change", "Ignore changes in amount of whitespace", "change"),
+    ("ws-all", "Ignore all whitespace", "all"),
+];
+
+impl DiffState {
+    /// `DiffViewOptions`.
+    fn options(&self) -> serde_json::Value {
+        serde_json::json!({ "contextLines": self.context, "whitespace": self.whitespace, "wordWrap": self.shown.wrap })
+    }
+
+    /// Takes over remembered options; a value that is missing or makes no sense is the default.
+    fn take_options(&mut self, value: &serde_json::Value) {
+        self.context = value["contextLines"]
+            .as_u64()
+            .and_then(|n| u32::try_from(n).ok())
+            .unwrap_or(DEFAULT_CONTEXT);
+        self.whitespace = WHITESPACE
+            .iter()
+            .map(|(_, _, mode)| *mode)
+            .find(|mode| value["whitespace"].as_str() == Some(mode))
+            .unwrap_or("none");
+        self.shown.wrap = value["wordWrap"].as_bool().unwrap_or(false);
+    }
+
+    /// What of the options the read of a diff depends on, for the key it is asked once per.
+    pub(crate) fn read_options(&self) -> String {
+        format!("{}|{}", self.context, self.whitespace)
+    }
+
+    /// The read of a diff with the whitespace mode, which git is only told when one is chosen.
+    pub(crate) fn with_whitespace(&self, mut request: serde_json::Value) -> serde_json::Value {
+        if self.whitespace != "none" {
+            request["whitespace"] = self.whitespace.into();
+        }
+        request
+    }
+}
+
+/// Alt+Down and Alt+Up while the pointer is over this viewer's hunks. The window calls it before the commit list reads the arrows.
+pub(crate) fn take_hunk_keys(ctx: &egui::Context, view: &ReadView<'_>, state: &mut DiffState) {
+    if !state.shown.hovered || state.shown.jump.is_some() {
+        return;
+    }
+    let platform = crate::commit_keys::platform();
+    let keymap = view.slice::<HotkeyState>().map_or_else(
+        || gx_hotkeys_model::default_hotkeys_for(platform).to_vec(),
+        HotkeyState::keymap,
+    );
+    state.shown.jump = crate::commit_keys::take_hunk_key(ctx, &keymap, platform);
+}
+
+/// Before a viewer is drawn: its options (remembered ones are shared by all the viewers that remember), its whitespace menu, which takes
+/// Escape before the window under it does, and the hunk keys while the pointer is over its hunks.
+pub(crate) fn prepare_viewer(
+    ctx: &egui::Context,
+    view: &ReadView<'_>,
+    state: &mut DiffState,
+    remember: bool,
+    out: &mut Vec<Intent>,
+) {
+    // 1. The menu.
+    if let Some(anchor) = state.whitespace_menu {
+        let rows: Vec<popover_menu::Entry> = WHITESPACE
+            .iter()
+            .map(|(id, label, mode)| {
+                popover_menu::Entry::Row(popover_menu::Row {
+                    id: (*id).to_owned(),
+                    test_id: (*id).to_owned(),
+                    label: (*label).to_owned(),
+                    lead: popover_menu::Lead::Check(state.whitespace == *mode),
+                    shortcut: None,
+                    enabled: true,
+                    tooltip: None,
+                })
+            })
+            .collect();
+        match check_menu(ctx, "whitespace-menu", anchor, &rows) {
+            GroupMenu::Open => {}
+            GroupMenu::Closed => state.whitespace_menu = None,
+            GroupMenu::Chosen(id) => {
+                state.whitespace_menu = None;
+                if let Some((_, _, mode)) = WHITESPACE.iter().find(|(row, _, _)| *row == id) {
+                    state.whitespace = mode;
+                }
+            }
+        }
+    }
+    // 2. A gap's button.
+    if std::mem::take(&mut state.shown.expand) {
+        state.context += GAP_STEP;
+    }
+    // 3. The hunk keys.
+    take_hunk_keys(ctx, view, state);
+    // 4. The remembered options: a new value is taken over, otherwise what the person changed here is kept.
+    if !remember {
+        return;
+    }
+    let stored = view
+        .slice::<UiPrefsState>()
+        .and_then(|prefs| prefs.get(OPTIONS_PREF))
+        .cloned();
+    if state.options_read.as_ref() != Some(&stored) {
+        if let Some(value) = &stored {
+            state.take_options(value);
+        }
+        state.options_read = Some(stored);
+        state.options_kept = state.options();
+    } else if state.options() != state.options_kept {
+        state.options_kept = state.options();
+        out.push(Intent::Run {
+            id: "uiPrefs.set".to_owned(),
+            params: serde_json::json!({ "key": OPTIONS_PREF, "value": state.options_kept }),
+            repo: None,
+        });
     }
 }
 
@@ -870,7 +1006,7 @@ fn file_viewer(
         return;
     };
     // 3. Ask for the diff once per file and context setting.
-    let request = diff_request(source, entry, state.context);
+    let request = state.with_whitespace(diff_request(source, entry, state.context));
     let key = request.to_string();
     if state.diff_for.as_deref() != Some(&key) && state.diff_burst.pass(ui, &key) {
         state.diff_for = Some(key);
@@ -972,7 +1108,10 @@ pub(crate) fn viewer_toolbar(
     if native_button_at(
         ui,
         Rect::from_min_size(Pos2::new(x, top), Vec2::splat(32.0)),
-        &square("toolbar-entire-file", "show-entire-file"),
+        &NativeButton {
+            checked: state.context >= ENTIRE_FILE_CONTEXT,
+            ..square("toolbar-entire-file", "show-entire-file")
+        },
     )
     .clicked()
     {
@@ -999,25 +1138,38 @@ pub(crate) fn viewer_toolbar(
         right -= width + BUTTON_GAP;
     }
     right -= 32.0;
-    native_button_at(
+    if native_button_at(
         ui,
         Rect::from_min_size(Pos2::new(right, top), Vec2::splat(32.0)),
-        &square("toolbar-wrap", "wrap"),
-    );
+        &NativeButton {
+            checked: state.shown.wrap,
+            ..square("toolbar-wrap", "wrap")
+        },
+    )
+    .clicked()
+    {
+        state.shown.wrap = !state.shown.wrap;
+    }
     right -= BUTTON_GAP + 53.0;
-    native_button_at(
+    let whitespace_at = Rect::from_min_size(Pos2::new(right, top), Vec2::new(53.0, 32.0));
+    if native_button_at(
         ui,
-        Rect::from_min_size(Pos2::new(right, top), Vec2::new(53.0, 32.0)),
+        whitespace_at,
         &NativeButton {
             icon: Some("whitespace-ignore"),
             trailing_icon: Some("chevron-down"),
             width: Some(53.0),
             height: 32.0,
             icon_size: 14.0,
+            held: state.whitespace_menu.is_some(),
             test_id: Some("toolbar-whitespace"),
             ..NativeButton::default()
         },
-    );
+    )
+    .clicked()
+    {
+        state.whitespace_menu = Some(whitespace_at);
+    }
     // 3. The Unified / Split control: its track is 130 x 30, 10 px left of the whitespace button, 1 px below the buttons' top.
     let tabs = [
         SegTab {
@@ -1036,11 +1188,11 @@ pub(crate) fn viewer_toolbar(
         ui,
         Pos2::new(track_left, top + 1.0),
         &tabs,
-        state.layout,
+        usize::from(state.shown.split),
         label_dy,
     );
     if let Some(index) = clicked {
-        state.layout = index;
+        state.shown.split = index == 1;
     }
     let group = ui.interact(track, ui.id().with("diff-layout"), Sense::hover());
     tag(ui.ctx(), &group, Some("diff-layout"));

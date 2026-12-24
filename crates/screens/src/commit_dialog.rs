@@ -40,7 +40,7 @@ use crate::commit_options::{self, choice_of, Choice, CommitOptions};
 use crate::commit_patch;
 use crate::confirm_dialog::{self, Answer, Asking, ConfirmState, Confirmation};
 use crate::diff_model::FileStatus;
-use crate::diff_tab::{list_head, put, viewer_toolbar, DiffState, HINT_SIZE, TOOLBAR_HEIGHT};
+use crate::diff_tab::{list_head, prepare_viewer, put, viewer_toolbar, DiffState, HINT_SIZE, TOOLBAR_HEIGHT};
 use crate::file_grouping::{dense_key, menu_rows, mode_key, pref_of, Grouping};
 use crate::file_rows::{draw_empty, draw_summary, paint_row, row_dir, Extra, ROW, SUMMARY_HEIGHT};
 use crate::file_viewer;
@@ -351,6 +351,8 @@ pub fn show(
         view.slice::<UiPrefsState>()
             .and_then(|prefs| prefs.get(commit_options::PREF_KEY)),
     );
+    // 0a1. The viewer's options, its whitespace menu and the hunk keys.
+    prepare_viewer(ctx, view, &mut state.viewer, true, out);
     // 0a2. The earlier messages and the templates come from the remembered preferences too.
     {
         let prefs = view.slice::<UiPrefsState>();
@@ -1698,18 +1700,23 @@ fn draw_viewer(
         return;
     };
     // 2. The diff is asked for once per file, side and context setting.
-    let key = format!("{}|{}|{}", viewed.name, viewed.staged, state.viewer.context);
+    let key = format!(
+        "{}|{}|{}",
+        viewed.name,
+        viewed.staged,
+        state.viewer.read_options()
+    );
     if state.diff_asked.as_deref() != Some(&key) {
         state.diff_asked = Some(key);
         out.push(Intent::Run {
             id: "files.read".to_owned(),
-            params: serde_json::json!({ "request": {
+            params: serde_json::json!({ "request": state.viewer.with_whitespace(serde_json::json!({
                 "kind": "fileDiff",
                 "path": viewed.name,
                 "staged": viewed.staged,
                 "untracked": viewed.untracked,
                 "contextLines": state.viewer.context,
-            } }),
+            })) }),
             repo: Some(session.0),
         });
     }

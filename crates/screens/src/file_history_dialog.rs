@@ -5,9 +5,8 @@
 //! then) and Blame (the Blame view at that commit). "Detect and follow renames" (on) goes on through renames.
 //!
 //! The panel is the kit's modal one, fixed in size (the original's is a resizable window that does not block the app): the deviation every
-//! panel of this app has. The list's loading state is a few grey bars, not the original's shimmer; the diff viewer is the Diff tab's own
-//! (its whitespace and wrap buttons do nothing yet, as there); the Diff tab does not remember its options (`diff.options`), each tab
-//! starts at the default.
+//! panel of this app has. The list's loading state is a few grey bars, not the original's shimmer; the diff viewer is the Diff tab's
+//! own. The Commit tab's viewer options start at the defaults, the Diff tab's are the remembered ones.
 
 use egui::text::{LayoutJob, TextFormat};
 use egui::{
@@ -29,7 +28,9 @@ use gx_ui_kit::widgets::sidebar::ellipsize;
 use serde_json::json;
 
 use crate::blame_dialog::BlameState;
-use crate::diff_tab::{put, viewer_toolbar, DiffState, HINT_SIZE, TOOLBAR_HEIGHT, TOOLBAR_PAD};
+use crate::diff_tab::{
+    prepare_viewer, put, viewer_toolbar, DiffState, HINT_SIZE, TOOLBAR_HEIGHT, TOOLBAR_PAD,
+};
 use crate::grid_model::{relative_date, short_id};
 use crate::lower_model::{format_full_date, local_offset_seconds};
 use crate::operation_dialog::CHOICE_ROW;
@@ -434,6 +435,12 @@ pub fn show(
     };
     let current = list.get(st.selected);
     // 4. The reads of the tab that is showing: the file's change in the commit, or the file in it.
+    //    The Diff tab's options are the remembered ones, the Commit tab's its own (`history-dialogs.tsx`).
+    match st.tab {
+        Tab::Commit => prepare_viewer(ctx, view, &mut st.commit_view, false, out),
+        Tab::Diff => prepare_viewer(ctx, view, &mut st.diff_view, true, out),
+        _ => {}
+    }
     if let Some(revision) = current {
         ask_tab(&mut st, session, revision.object_id.as_str(), out);
     }
@@ -498,17 +505,17 @@ fn ask_tab(st: &mut FileHistoryState, session: SessionId, object_id: &str, out: 
     match st.tab {
         // 1. Commit and Diff show the file's change in the commit.
         Tab::Commit | Tab::Diff => {
-            let context = if st.tab == Tab::Commit {
-                st.commit_view.context
+            let options = if st.tab == Tab::Commit {
+                &st.commit_view
             } else {
-                st.diff_view.context
+                &st.diff_view
             };
-            let key = format!("{object_id}|{}|{context}", st.path);
+            let key = format!("{object_id}|{}|{}", st.path, options.read_options());
             if st.diff_asked.as_deref() != Some(&key) {
                 st.diff_asked = Some(key);
                 out.push(crate::file_tree_tab::read_request(
                     session,
-                    json!({ "kind": "historyDiff", "objectId": object_id, "path": st.path, "contextLines": context }),
+                    options.with_whitespace(json!({ "kind": "historyDiff", "objectId": object_id, "path": st.path, "contextLines": options.context })),
                 ));
             }
         }
@@ -1099,15 +1106,7 @@ fn viewer_area(
                 ui,
                 d,
                 body,
-                &crate::file_viewer::Shown {
-                    path,
-                    status: None,
-                    patch: &text.text,
-                    mode: crate::commit_patch::Mode::ReadOnly,
-                    file_box: false,
-                    discard: false,
-                    busy: false,
-                },
+                &crate::file_viewer::Shown::read_only(path, &text.text),
                 &mut options.shown,
             );
             // The patch is a node named by its text, so what the viewer shows can be read.

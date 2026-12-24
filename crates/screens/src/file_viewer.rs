@@ -2,14 +2,14 @@
 //! or the sentence for a diff without any. The Diff tab, the Commit window, the Stash, Compare and File history dialogs share it.
 
 use egui::{Color32, FontFamily, FontId, Pos2, Rect, Sense, Ui, Vec2};
-use gx_diff_model::{parse_unified_diff, ParsedDiff};
+use gx_diff_model::ParsedDiff;
 use gx_ui_kit::fonts::weight_family;
 use gx_ui_kit::theme::design::Design;
 use gx_ui_kit::widgets::a11y::{name, tag};
 use gx_ui_kit::widgets::form::{choice, CHOICE_SIZE};
 use gx_ui_kit::widgets::native::{native_button_at, paint_icon_at, NativeButton, Tone};
 
-use crate::commit_patch::{self, Drawn, Mode};
+use crate::commit_patch::{self, Drawn, Mode, Prepared};
 use crate::diff_model::FileStatus;
 use crate::diff_tab::{pill_colours, put, HINT_SIZE};
 use crate::patch_apply::Picked;
@@ -24,26 +24,36 @@ const COPY: f32 = 24.0;
 /// How long the glyph stays a check mark after a copy (`COPIED_FLASH_MS`).
 const COPIED_FLASH: f64 = 1.5;
 
-/// The parsed diff and its ticked lines.
+/// The diff on show, its ticked lines and how it is laid out.
 #[derive(Clone, Debug, Default)]
 pub struct ViewerState {
-    parsed: Option<(String, ParsedDiff)>,
+    parsed: Option<Prepared>,
     picked: Picked,
     /// When the path was copied.
     copied_at: Option<f64>,
+    /// Side by side; every viewer starts with one column (`useState<DiffLayout>("unified")`).
+    pub(crate) split: bool,
+    /// Long lines wrap (one of the remembered options).
+    pub(crate) wrap: bool,
+    /// Go to the next (1) or the previous (-1) hunk.
+    pub(crate) jump: Option<i32>,
+    /// The pointer was over the hunks in the last frame: the hunk keys are this viewer's.
+    pub(crate) hovered: bool,
+    /// A gap's button was pressed.
+    pub(crate) expand: bool,
 }
 
 impl ViewerState {
     /// The diff of `patch`, parsed once per text; another text starts with nothing ticked.
     fn parse(&mut self, patch: &str) {
-        if self.parsed.as_ref().map(|(text, _)| text.as_str()) != Some(patch) {
-            self.parsed = Some((patch.to_owned(), parse_unified_diff(patch)));
+        if self.parsed.as_ref().map(|p| p.text.as_str()) != Some(patch) {
+            self.parsed = Some(Prepared::new(patch));
             self.picked.clear();
         }
     }
 
     pub(crate) fn diff(&self) -> Option<&ParsedDiff> {
-        self.parsed.as_ref().map(|(_, diff)| diff)
+        self.parsed.as_ref().map(|p| &p.diff)
     }
 
     pub(crate) fn picked(&mut self) -> &mut Picked {
@@ -66,6 +76,21 @@ pub(crate) struct Shown<'a> {
     pub(crate) busy: bool,
 }
 
+impl<'a> Shown<'a> {
+    /// A diff that is only read.
+    pub(crate) fn read_only(path: &'a str, patch: &'a str) -> Self {
+        Shown {
+            path,
+            status: None,
+            patch,
+            mode: Mode::ReadOnly,
+            file_box: false,
+            discard: false,
+            busy: false,
+        }
+    }
+}
+
 /// Draws the header and the hunks in `body`; what was pressed. The tick of a line is kept here.
 pub(crate) fn draw(
     ui: &mut Ui,
@@ -81,7 +106,10 @@ pub(crate) fn draw(
     // 2. The hunks, or why there are none.
     state.parse(shown.patch);
     let mut drawn = Drawn::default();
-    if let Some((_, diff)) = &state.parsed {
+    state.hovered = ui.rect_contains_pointer(rest);
+    let jump = state.jump.take();
+    if let Some(prepared) = &state.parsed {
+        let diff = &prepared.diff;
         let sentence = if diff.is_binary {
             Some("Binary file — no text diff.")
         } else if diff.hunks.is_empty() {
@@ -96,13 +124,17 @@ pub(crate) fn draw(
                 mode: shown.mode,
                 discard: shown.discard,
                 busy: shown.busy,
+                split: state.split,
+                wrap: state.wrap,
+                jump,
             };
-            drawn = commit_patch::draw(ui, d, rest, diff, look, &state.picked);
+            drawn = commit_patch::draw(ui, d, rest, prepared, look, &state.picked);
         }
     }
     if let Some((hunk, line)) = drawn.toggled {
         state.picked.toggle(hunk, line);
     }
+    state.expand |= drawn.expand;
     (drawn, toggled)
 }
 

@@ -62,6 +62,31 @@ pub fn take_commit_key(
     })
 }
 
+/// Takes the key of the next (1) or the previous (-1) hunk out of this frame's input (scope `FileViewer`: Alt+Down, Alt+Up).
+pub fn take_hunk_key(ctx: &Context, keymap: &[HotkeyDefinition], platform: HotkeyPlatform) -> Option<i32> {
+    let way = |event: &Event| {
+        let Event::Key {
+            key,
+            pressed: true,
+            modifiers,
+            ..
+        } = event
+        else {
+            return None;
+        };
+        let input = key_input(*key, *modifiers, platform);
+        match resolve_hotkey(&input, HotkeyScope::FileViewer, platform, keymap)? {
+            HotkeyCommand::NextHunk => Some(1),
+            HotkeyCommand::PreviousHunk => Some(-1),
+            _ => None,
+        }
+    };
+    ctx.input_mut(|input| {
+        let at = input.events.iter().position(|event| way(event).is_some())?;
+        way(&input.events.remove(at))
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

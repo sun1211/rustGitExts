@@ -537,6 +537,8 @@ pub fn split_patch(text: &str) -> Vec<PatchPart> {
 pub struct ViewState {
     path: String,
     parts: Vec<PatchPart>,
+    /// The chosen part as the viewer shows it.
+    viewer: crate::file_viewer::ViewerState,
     selected: usize,
     loading: Option<Option<u64>>,
     /// Browse picked a file: it is loaded at once.
@@ -615,7 +617,8 @@ pub fn show_view(
         let hint = Vec2::new(12.0, 12.0);
         match st.parts.get(st.selected) {
             Some(part) => {
-                crate::diff_tab::patch_view(ui, &d, right, &part.text);
+                let shown = crate::file_viewer::Shown::read_only(&part.path, &part.text);
+                crate::file_viewer::draw(ui, &d, right, &shown, &mut st.viewer);
                 let node = ui.interact(right, ui.id().with("view-patch-text"), Sense::hover());
                 tag(ui.ctx(), &node, Some("view-patch-text"));
                 name(ui.ctx(), &node, &part.text);

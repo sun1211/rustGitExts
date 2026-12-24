@@ -226,6 +226,8 @@ pub struct NativeButton<'a> {
     pub label_dy: f32,
     /// The button's popover is open (`.toolbar-pill-pressed`): white with the strong border, whatever the pointer does.
     pub held: bool,
+    /// A toggle that is on (`.ui-toolstrip-button-checked`): the strong accent tint without a border, whatever the pointer does.
+    pub checked: bool,
     pub test_id: Option<&'a str>,
 }
 
@@ -250,6 +252,7 @@ impl Default for NativeButton<'_> {
             enabled: true,
             label_dy: 0.0,
             held: false,
+            checked: false,
             test_id: None,
         }
     }
@@ -382,7 +385,15 @@ fn paint_button(ui: &mut Ui, rect: Rect, response: &Response, spec: &NativeButto
     }
     let content = measure(ui, spec);
     // 1. An open popover holds its button in the pressed look; otherwise hover and press decide.
-    let colors = if spec.held {
+    let colors = if spec.checked {
+        ButtonColors {
+            // Opaque, over the white the original's tint lies on: the button's shadow would show through.
+            fill: token_rgba(ui.visuals().dark_mode, "accent-tint-strong")
+                .map_or(d.accent_tint_strong, |t| over(d.content, t)),
+            stroke: Color32::TRANSPARENT,
+            text: d.accent_strong,
+        }
+    } else if spec.held {
         held_colors(&d)
     } else {
         button_colors(

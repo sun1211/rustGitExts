@@ -395,6 +395,7 @@ pub fn native_window(
             .id_salt("browse-content")
             .max_rect(split.content),
     );
+    crate::diff_tab::take_hunk_keys(child.ctx(), view, &mut state.lower.diff);
     native_grid(&mut child, view, session, grid, &mut state.grid, out);
     if let Some(words) = state.grid.notice.take() {
         let now = ui.input(|i| i.time);

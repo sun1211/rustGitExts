@@ -1483,3 +1483,18 @@ any. The Diff tab, Commit window, Stash, Compare and File history use it; View p
   all green. Break-its, both red in `dt_02`: discard on any answer, discard without its question.
 - Not tested: pressing the copy-path button (it would replace the clipboard of the person at the Mac), the notice of an apply that fails.
 - Found in the picture: at 1080 px the main toolbar's icon buttons cover Push and Commit. Own card, P8-04b.
+
+## P5-04c the viewer's options (2026-12-25)
+
+`libs/diff-model/src/diff_layout.rs` holds the rules (changed words, side-by-side pairs, the 5,000-line cut, gaps), `commit_patch.rs` draws them. All
+diff views have them now, View patch too (without a toolbar, as in the original).
+
+- `diff.options` is shared by the Diff tab, Commit, Stash, Compare and File history's Diff tab. File history's Commit tab starts at the defaults, as in
+  the source. Split is not remembered, as in the source.
+- Differences: in Split both sides are as wide as the widest line, so no text is covered (the original lets a long left line run under the right side); the
+  "⋯" of a gap is drawn as three middle dots (no such glyph in the app's fonts).
+- Fixed: Alt+Down moved the commit list's selection, because the list reads arrow keys whatever modifiers are held. The hunk keys are taken first while the
+  pointer is over the hunks; elsewhere Alt with an arrow still moves the list (not compared with the original).
+- Checked: `diff_options` 5, `diff_tab` 4, `file_list` 4, menu_dialogs 8, perf_counts 1, `rv_2x` 10, layout `p6_05` 4, diff 2, `ui_s15` 26,
+  browse_layout 9, hotkeys_defaults 24, file_history_blame 28; units gx-screens 785, gx-ui-kit 97, gx-diff-model 24.
+- Not tested in the app: the sentence under a cut diff, the options in dark mode, whitespace and wrap inside the Stash, Compare and File history dialogs.

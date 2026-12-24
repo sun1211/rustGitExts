@@ -25,7 +25,8 @@ use crate::commit_model::patch_summary;
 use crate::confirm_dialog::{is_asked, Answer, Asking, ConfirmState, Confirmation};
 use crate::diff_tab::DiffState;
 use crate::diff_tab::{
-    file_list, prepare_list, put, viewer_toolbar, Entry, ListIds, HINT_SIZE, TOOLBAR_HEIGHT, TOOLBAR_PAD,
+    file_list, prepare_list, prepare_viewer, put, viewer_toolbar, Entry, ListIds, HINT_SIZE, TOOLBAR_HEIGHT,
+    TOOLBAR_PAD,
 };
 use crate::file_rows::Stats;
 use crate::operation_dialog::{error_box, error_height, Ended, Run, CHOICE_ROW};
@@ -475,14 +476,14 @@ pub fn show(
         let wanted = format!(
             "{}|{path}|{}",
             st.files_key.as_deref().unwrap_or(""),
-            st.files.context
+            st.files.read_options()
         );
         if st.patch_key.as_deref() != Some(&wanted) {
             st.patch_key = Some(wanted);
             out.push(on_repo(
                 session,
                 "files.read",
-                json!({ "request": diff_request(name, path, st.files.context) }),
+                json!({ "request": st.files.with_whitespace(diff_request(name, path, st.files.context)) }),
             ));
         }
     }
@@ -510,6 +511,7 @@ pub fn show(
         right: &right,
     };
     prepare_list(ctx, view, &mut st.files, &FILE_LIST, out);
+    prepare_viewer(ctx, view, &mut st.files, true, out);
     let mut actions = Vec::new();
     let outcome = show_tool(
         ctx,
@@ -797,15 +799,7 @@ fn draw_stashes(
                 ui,
                 d,
                 body,
-                &crate::file_viewer::Shown {
-                    path,
-                    status: None,
-                    patch,
-                    mode: crate::commit_patch::Mode::ReadOnly,
-                    file_box: false,
-                    discard: false,
-                    busy: false,
-                },
+                &crate::file_viewer::Shown::read_only(path, patch),
                 &mut st.files.shown,
             );
             // The patch is a node that names the file and counts its lines, so a test and a screen reader can tell which one is shown.

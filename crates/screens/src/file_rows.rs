@@ -263,10 +263,19 @@ pub(crate) enum GroupMenu {
 
 /// The "Group files" menu under its button (`anchor`), above any dialog.
 pub(crate) fn group_menu(ctx: &Context, id: &'static str, anchor: Rect, grouping: &Grouping) -> GroupMenu {
-    let entries = menu_rows(grouping);
-    let width = crate::commit_dialog::menu_width(ctx, &entries);
+    check_menu(ctx, id, anchor, &menu_rows(grouping))
+}
+
+/// A menu of rows with check marks under its button, above any dialog.
+pub(crate) fn check_menu(
+    ctx: &Context,
+    id: &'static str,
+    anchor: Rect,
+    entries: &[popover_menu::Entry],
+) -> GroupMenu {
+    let width = crate::commit_dialog::menu_width(ctx, entries);
     // 1. The popover's fill is translucent (the original blurs what is behind it, egui cannot): an opaque backing first, below it.
-    let size = popover_menu::popover_size(width, &entries);
+    let size = popover_menu::popover_size(width, entries);
     let origin = popover_menu::popover_origin(anchor, size, ctx.screen_rect().size());
     let backing = egui::LayerId::new(egui::Order::Debug, egui::Id::new(("popover-menu", id)));
     ctx.layer_painter(backing).rect_filled(
@@ -276,7 +285,7 @@ pub(crate) fn group_menu(ctx: &Context, id: &'static str, anchor: Rect, grouping
     );
     // 2. The rows.
     let order = egui::Order::Debug;
-    let menu = popover_menu::show_ordered(ctx, id, anchor, width, &entries, &mut [], false, order);
+    let menu = popover_menu::show_ordered(ctx, id, anchor, width, entries, &mut [], false, order);
     match menu.chosen {
         Some(id) => GroupMenu::Chosen(id),
         None if menu.close => GroupMenu::Closed,

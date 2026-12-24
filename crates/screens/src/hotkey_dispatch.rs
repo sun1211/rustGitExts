@@ -167,7 +167,7 @@ pub fn target(command: HotkeyCommand) -> Target {
         C::ToggleDetails => Target::Absent("the lower pane cannot be hidden yet"),
         // The Commit scope's two live in the Commit dialog (`commit_keys`), the FileViewer's two in the diff tab.
         C::CommitCurrent | C::AmendCommit => Target::Absent("a key of the Commit dialog (commit_keys)"),
-        C::NextHunk | C::PreviousHunk => Target::Absent("the diff tab has no hunk navigation yet"),
+        C::NextHunk | C::PreviousHunk => Target::Absent("a key of the diff viewers (commit_keys)"),
     }
 }
 

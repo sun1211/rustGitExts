@@ -35,8 +35,8 @@ use crate::branch_dialogs::{card_metrics, draw_card_as, lookup_answer_in, CardId
 use crate::choose_commit_dialog::{self, Chooser};
 use crate::commit_model::patch_summary;
 use crate::diff_tab::{
-    file_list, prepare_list, put, viewer_toolbar, DiffState, Entry, ListIds, HINT_SIZE, TOOLBAR_HEIGHT,
-    TOOLBAR_PAD,
+    file_list, prepare_list, prepare_viewer, put, viewer_toolbar, DiffState, Entry, ListIds, HINT_SIZE,
+    TOOLBAR_HEIGHT, TOOLBAR_PAD,
 };
 use crate::file_rows::Stats;
 use crate::splits::{clamp_first, column_splitter};
@@ -372,10 +372,14 @@ pub fn show(
         st.files.selected = None;
     }
     if let (Some((b, t)), Some(path)) = (range, st.files.selected.clone()) {
-        let wanted = format!("{b}|{t}|{path}|{}", st.files.context);
+        let wanted = format!("{b}|{t}|{path}|{}", st.files.read_options());
         if st.patch_key.as_deref() != Some(&wanted) {
             st.patch_key = Some(wanted);
-            out.push(read(session, diff_request(b, t, &path, st.files.context)));
+            out.push(read(
+                session,
+                st.files
+                    .with_whitespace(diff_request(b, t, &path, st.files.context)),
+            ));
         }
     }
     let facts = Facts {
@@ -407,6 +411,7 @@ pub fn show(
         covered: false,
     };
     prepare_list(ctx, view, &mut st.files, &FILE_LIST, out);
+    prepare_viewer(ctx, view, &mut st.files, true, out);
     let ticked = st.merge_base;
     let mut toggled = false;
     let outcome = show_panel_with_footer(
@@ -626,15 +631,7 @@ fn draw_viewer(ui: &mut Ui, d: &Design, st: &mut CompareState, viewer: Rect, fac
                 ui,
                 d,
                 body,
-                &crate::file_viewer::Shown {
-                    path,
-                    status: None,
-                    patch,
-                    mode: crate::commit_patch::Mode::ReadOnly,
-                    file_box: false,
-                    discard: false,
-                    busy: false,
-                },
+                &crate::file_viewer::Shown::read_only(path, patch),
                 &mut st.files.shown,
             );
             // The diff is a node that names the file and counts its lines, so a test and a screen reader can tell which one is shown.
