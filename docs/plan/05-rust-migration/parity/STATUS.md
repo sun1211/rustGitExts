@@ -1470,3 +1470,16 @@ the Stash, Compare and Commit lists have none, as in the original.
 - Checked: `file_list` 4, the list's other users (perf_counts, external_tools, repo_tools, browse_layout, `rv_2x`, the Stash and Diff cases of
   layout) green; `ui_s15` 25 of 26 on the first run: `ui_s15_09` typed after the old text instead of over it once with the machine at load 40, then
   passed 5 of 5 (the helper presses "select all" and types at once). Recorded as flaky once, not changed.
+
+## P5-04b uncommitted changes in the Diff tab (2026-12-25)
+
+One body for the diff views (`crates/screens/src/file_viewer.rs`): the file header, then the hunks or the original's sentence for a diff without
+any. The Diff tab, Commit window, Stash, Compare and File history use it; View patch and Apply patch still draw plain lines.
+
+- The Diff tab reads `fileDiff` for the two uncommitted rows. Staging goes through `commit.lines`, `commit.stageFiles` and `commit.unstageFiles`; the
+  core runs `git apply --check` before a hunk is discarded.
+- As in the source, the chosen file is cleared when the files' states change, so after staging the first hunk of a file it is chosen again.
+- Checked: `diff_tab` 4, `file_list` 4, `file_history_blame` 28, perf_counts 1, `rv_2x` 10, layout `p6_05` 4, `ui_s15` 26, diff 2, browse_layout 9,
+  all green. Break-its, both red in `dt_02`: discard on any answer, discard without its question.
+- Not tested: pressing the copy-path button (it would replace the clipboard of the person at the Mac), the notice of an apply that fails.
+- Found in the picture: at 1080 px the main toolbar's icon buttons cover Push and Commit. Own card, P8-04b.

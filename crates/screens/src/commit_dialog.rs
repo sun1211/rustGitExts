@@ -40,18 +40,18 @@ use crate::commit_options::{self, choice_of, Choice, CommitOptions};
 use crate::commit_patch;
 use crate::confirm_dialog::{self, Answer, Asking, ConfirmState, Confirmation};
 use crate::diff_model::FileStatus;
-use crate::diff_tab::{list_head, patch_view, put, viewer_toolbar, DiffState, HINT_SIZE, TOOLBAR_HEIGHT};
+use crate::diff_tab::{list_head, put, viewer_toolbar, DiffState, HINT_SIZE, TOOLBAR_HEIGHT};
 use crate::file_grouping::{dense_key, menu_rows, mode_key, pref_of, Grouping};
 use crate::file_rows::{draw_empty, draw_summary, paint_row, row_dir, Extra, ROW, SUMMARY_HEIGHT};
+use crate::file_viewer;
 use crate::operation_dialog::{failure_text_or, newest_operation, operation_number};
-use crate::patch_apply::{self, Picked};
+use crate::patch_apply;
 use crate::process_sheet::{self, SheetState};
 use crate::prompt_dialog::{Prompt, PromptState};
 use crate::push_dialog::{PushForm, PushInputs};
 use crate::splits::{splitter, Bar, Resize, Split, Splits};
 use crate::templates_dialog::TemplatesState;
 use crate::Intent;
-use gx_diff_model::{parse_unified_diff, ParsedDiff};
 
 /// The panel's size.
 const WIDTH: f32 = 1080.0;
@@ -174,10 +174,6 @@ pub struct CommitDialogState {
     splits: Splits,
     /// A splitter being dragged, or just let go of and not yet remembered: its size shows meanwhile.
     resize: Option<Resize>,
-    /// The patch the viewer shows, parsed (kept while the text is the same), and the lines of it that are ticked. A different text
-    /// starts with nothing ticked (`useEffect(() => setSelected(new Set()), [props.diffText])`).
-    parsed: Option<(String, ParsedDiff)>,
-    picked: Picked,
     /// Lines or a hunk were sent (`commit.lines`): the newest operation that existed then. Its own is a later one; the diff is read
     /// again when it ends (`applyLines`: `isApplying`, then `loadDiff()`).
     applying: Option<u64>,
@@ -967,7 +963,7 @@ fn start_apply(
         repo: Some(session.0),
     });
     state.applying = Some(newest_operation);
-    state.picked.clear();
+    state.viewer.shown.picked().clear();
 }
 
 /// Follows an apply: the first ended "Stage lines" or "Unstage lines" operation newer than the ones that existed when it was sent is its
@@ -1679,7 +1675,15 @@ fn draw_viewer(
 ) {
     let node = ui.interact(viewer, ui.id().with("file-viewer"), Sense::hover());
     tag(ui.ctx(), &node, Some("file-viewer"));
-    viewer_toolbar(ui, d, viewer, DIALOG_TOOLBAR_PAD, TEXT_NUDGE_Y, &mut state.viewer);
+    viewer_toolbar(
+        ui,
+        d,
+        viewer,
+        DIALOG_TOOLBAR_PAD,
+        TEXT_NUDGE_Y,
+        &mut state.viewer,
+        None,
+    );
     let body = Rect::from_min_max(Pos2::new(viewer.min.x, viewer.min.y + TOOLBAR_HEIGHT), viewer.max);
     // 1. Without a file there is only the hint.
     let Some(viewed) = state.viewed.clone() else {
@@ -1739,34 +1743,42 @@ fn draw_patch(
     viewed: &Viewed,
     patch: &str,
 ) -> commit_patch::Drawn {
-    // 1. The patch is parsed once per text; another text starts with nothing ticked.
-    if state.parsed.as_ref().map(|(text, _)| text.as_str()) != Some(patch) {
-        state.parsed = Some((patch.to_owned(), parse_unified_diff(patch)));
-        state.picked.clear();
-    }
-    // 2. Hunks with their controls; a patch without a hunk (a binary file, a mode change) is shown as the plain text it is.
-    let mut drawn = commit_patch::Drawn::default();
-    match &state.parsed {
-        Some((_, diff)) if !diff.hunks.is_empty() => {
-            drawn = commit_patch::draw(
-                ui,
-                d,
-                body,
-                diff,
-                viewed.staged,
-                &state.picked,
-                state.applying.is_some(),
-            );
-        }
-        _ => patch_view(ui, d, body, patch),
-    }
+    let shown = file_viewer::Shown {
+        path: &viewed.name,
+        status: None,
+        patch,
+        mode: if viewed.staged {
+            commit_patch::Mode::Unstage
+        } else {
+            commit_patch::Mode::Stage
+        },
+        file_box: false,
+        discard: false,
+        busy: state.applying.is_some(),
+    };
+    let (drawn, _) = file_viewer::draw(ui, d, body, &shown, &mut state.viewer.shown);
     let node = ui.interact(body, ui.id().with("commit-patch"), Sense::hover());
     tag(ui.ctx(), &node, Some("commit-patch"));
     gx_ui_kit::widgets::a11y::name(ui.ctx(), &node, &patch_summary(&viewed.name, patch));
     drawn
 }
 
-/// What the hunks' controls asked for: a tick is kept, a hunk's button or the bar's sends its patch.
+/// The patch a hunk's button or the bar's button asks for.
+pub(crate) fn asked_patch(
+    shown: &mut file_viewer::ViewerState,
+    path: &str,
+    drawn: &commit_patch::Drawn,
+) -> Option<String> {
+    let picked = shown.picked().clone();
+    let diff = shown.diff()?;
+    match drawn.hunk {
+        Some(hunk) => patch_apply::hunk_patch(diff, path, hunk),
+        None if drawn.apply => patch_apply::picked_patch(diff, path, &picked),
+        None => None,
+    }
+}
+
+/// What the hunks' controls asked for: a hunk's button or the bar's sends its patch.
 fn take_drawn(
     state: &mut CommitDialogState,
     session: SessionId,
@@ -1774,17 +1786,10 @@ fn take_drawn(
     drawn: commit_patch::Drawn,
     out: &mut Vec<Intent>,
 ) {
-    if let Some((hunk, line)) = drawn.toggled {
-        state.picked.toggle(hunk, line);
-    }
-    let (Some(viewed), Some((_, diff))) = (state.viewed.as_ref(), state.parsed.as_ref()) else {
+    let Some(viewed) = state.viewed.as_ref() else {
         return;
     };
-    let patch = match drawn.hunk {
-        Some(hunk) => patch_apply::hunk_patch(diff, &viewed.name, hunk),
-        None if drawn.apply => patch_apply::picked_patch(diff, &viewed.name, &state.picked),
-        None => None,
-    };
+    let patch = asked_patch(&mut state.viewer.shown, &viewed.name, &drawn);
     if let Some(patch) = patch {
         start_apply(state, session, newest_operation, &patch, out);
     }
@@ -3284,11 +3289,11 @@ mod tests {
                 }),
                 ..CommitDialogState::default()
             };
-            state.picked.toggle(0, 1);
+            state.viewer.shown.picked().toggle(0, 1);
             let mut out = Vec::new();
             start_apply(&mut state, session, 7, "PATCH", &mut out);
             assert_eq!(state.applying, Some(7), "its own operation is a later one than 7");
-            assert_eq!(state.picked, Picked::default());
+            assert_eq!(state.viewer.shown.picked().count(), 0);
             out
         };
         let intent = |action: &str| {
@@ -3327,10 +3332,18 @@ mod tests {
             ticks
         };
         shown(&mut state, patch);
-        state.picked.toggle(0, 1);
+        state.viewer.shown.picked().toggle(0, 1);
         shown(&mut state, patch);
-        assert_eq!(state.picked.count(), 1, "the same text keeps the tick");
+        assert_eq!(
+            state.viewer.shown.picked().count(),
+            1,
+            "the same text keeps the tick"
+        );
         shown(&mut state, &patch.replace("+b", "+B"));
-        assert_eq!(state.picked.count(), 0, "another text starts with nothing ticked");
+        assert_eq!(
+            state.viewer.shown.picked().count(),
+            0,
+            "another text starts with nothing ticked"
+        );
     }
 }

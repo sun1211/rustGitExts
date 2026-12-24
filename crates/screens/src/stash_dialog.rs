@@ -25,8 +25,7 @@ use crate::commit_model::patch_summary;
 use crate::confirm_dialog::{is_asked, Answer, Asking, ConfirmState, Confirmation};
 use crate::diff_tab::DiffState;
 use crate::diff_tab::{
-    file_list, patch_view, prepare_list, put, viewer_toolbar, Entry, ListIds, HINT_SIZE, TOOLBAR_HEIGHT,
-    TOOLBAR_PAD,
+    file_list, prepare_list, put, viewer_toolbar, Entry, ListIds, HINT_SIZE, TOOLBAR_HEIGHT, TOOLBAR_PAD,
 };
 use crate::file_rows::Stats;
 use crate::operation_dialog::{error_box, error_height, Ended, Run, CHOICE_ROW};
@@ -778,7 +777,7 @@ fn draw_stashes(
     let node = ui.interact(viewer, ui.id().with("stash-viewer"), Sense::hover());
     tag(ui.ctx(), &node, Some("stash-viewer"));
     ui.painter().rect_filled(viewer, 0.0, d.content);
-    viewer_toolbar(ui, d, viewer, TOOLBAR_PAD, 0.0, &mut st.files);
+    viewer_toolbar(ui, d, viewer, TOOLBAR_PAD, 0.0, &mut st.files, None);
     let body = Rect::from_min_max(Pos2::new(viewer.min.x, viewer.min.y + TOOLBAR_HEIGHT), viewer.max);
     let hint = |ui: &Ui, text: &str| {
         put(
@@ -794,7 +793,21 @@ fn draw_stashes(
         (None, _) => hint(ui, "Select a stash file to preview."),
         (Some(_), None) => hint(ui, "Loading…"),
         (Some(path), Some(patch)) => {
-            patch_view(ui, d, body, patch);
+            crate::file_viewer::draw(
+                ui,
+                d,
+                body,
+                &crate::file_viewer::Shown {
+                    path,
+                    status: None,
+                    patch,
+                    mode: crate::commit_patch::Mode::ReadOnly,
+                    file_box: false,
+                    discard: false,
+                    busy: false,
+                },
+                &mut st.files.shown,
+            );
             // The patch is a node that names the file and counts its lines, so a test and a screen reader can tell which one is shown.
             let node = ui.interact(body, ui.id().with("stash-patch"), Sense::hover());
             tag(ui.ctx(), &node, Some("stash-patch"));

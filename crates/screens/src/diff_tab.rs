@@ -5,6 +5,7 @@ use std::collections::BTreeSet;
 
 use egui::{Color32, FontId, Pos2, Rect, ScrollArea, Sense, Ui, UiBuilder, Vec2};
 use gx_feature_files::{FilesState, Output, Request, StatTarget};
+use gx_feature_operations::{OperationsState, Outcome};
 use gx_feature_status::StatusState;
 use gx_feature_ui_prefs::UiPrefsState;
 use gx_git_model::models::status::StagedStatus;
@@ -13,10 +14,14 @@ use gx_kernel::{ReadView, SessionId};
 use gx_ui_kit::fonts::{designed_width, weight_family};
 use gx_ui_kit::theme::design::{css_color, token_rgba, Design};
 use gx_ui_kit::widgets::a11y::{name, tag};
-use gx_ui_kit::widgets::native::{native_button_at, search_input_boxed, EditBox, NativeButton};
+use gx_ui_kit::widgets::native::{
+    button_auto_width, native_button_at, search_input_boxed, EditBox, NativeButton,
+};
 use gx_ui_kit::widgets::segmented_tabs::{segmented_group, SegTab};
 
+use crate::commit_dialog::asked_patch;
 use crate::commit_model::{rows, shown, summary, Item, Row};
+use crate::commit_patch::Mode;
 use crate::diff_model::{
     context_label, filter_is_invalid, less_context, more_context, patch_lines, status_of, toggle_entire_file,
     FileStatus, LineKind, Tone, DEFAULT_CONTEXT,
@@ -26,6 +31,9 @@ use crate::file_rows::{
     draw_empty, draw_summary, group_menu, paint_row, totals, Extra, GroupMenu, Stat, Stats, ROW,
     SUMMARY_HEIGHT,
 };
+use crate::file_viewer::{Shown, ViewerState};
+use crate::operation_dialog::{failure_text_or, newest_operation, operation_number};
+use crate::patch_apply::{apply_params, hunk_patch};
 use crate::revision_grid::Primary;
 use crate::Intent;
 
@@ -71,6 +79,16 @@ pub struct DiffState {
     collapsed: BTreeSet<String>,
     /// The "Group files" button while its menu is open.
     group_menu: Option<Rect>,
+    /// The parsed diff on show and its ticked lines.
+    pub(crate) shown: ViewerState,
+    /// The newest operation when an apply was sent: it runs until a later one of its kind ended.
+    applying: Option<u64>,
+    /// The hunk "Discard hunk" was pressed on: its file and its patch. The window asks, then [`DiffState::discard`] runs it.
+    pub(crate) discard_asked: Option<(String, String)>,
+    /// Git's words when an apply failed, for the window's notice.
+    pub(crate) notice: Option<String>,
+    /// The repository's file states the chosen file belongs to (`statusSignature`).
+    signature: Option<String>,
     /// What the line counts were last asked for.
     stats_for: Option<String>,
     stats_burst: crate::load_burst::LoadBurst,
@@ -93,6 +111,11 @@ impl Default for DiffState {
             grouping: Grouping::default(),
             collapsed: BTreeSet::new(),
             group_menu: None,
+            shown: ViewerState::default(),
+            applying: None,
+            discard_asked: None,
+            notice: None,
+            signature: None,
             stats_for: None,
             stats_burst: Default::default(),
             asked: None,
@@ -106,6 +129,8 @@ pub(crate) struct Entry {
     pub(crate) status: FileStatus,
     /// The path a renamed file had.
     pub(crate) old: Option<String>,
+    /// Git does not know the file.
+    pub(crate) untracked: bool,
 }
 
 impl Entry {
@@ -114,6 +139,7 @@ impl Entry {
             name: item.name.clone(),
             status: status_of(item),
             old: item.old_name.clone().filter(|_| item.is_renamed),
+            untracked: !item.is_tracked,
         }
     }
 }
@@ -152,8 +178,8 @@ const DIFF_LIST: ListIds = ListIds {
     pref: "diff.files",
 };
 
-/// The changed files of the selection and the commit (or `None`) their diffs are read from.
-fn changed_files(view: &ReadView<'_>, session: SessionId, primary: &Primary) -> (Vec<Entry>, Option<String>) {
+/// The changed files of the selection.
+fn changed_files(view: &ReadView<'_>, session: SessionId, primary: &Primary) -> Vec<Entry> {
     match primary {
         // 1. A commit: the answer of its `commitFiles` read, when it is the one for this commit.
         Primary::Commit { revision, .. } => {
@@ -169,20 +195,19 @@ fn changed_files(view: &ReadView<'_>, session: SessionId, primary: &Primary) -> 
                         _ => None,
                     }
                 });
-            (files.unwrap_or_default(), Some(id.to_owned()))
+            files.unwrap_or_default()
         }
         // 2. The working tree and the index: the status snapshot's unstaged or staged files.
         Primary::Worktree(_) | Primary::Index(_) => {
             let staged = matches!(primary, Primary::Index(_));
             let snapshot = view.session::<StatusState>(session).and_then(|s| s.snapshot());
-            let files = snapshot.map_or_else(Vec::new, |snap| {
+            snapshot.map_or_else(Vec::new, |snap| {
                 snap.files
                     .iter()
                     .filter(|f| (f.staged == StagedStatus::Index) == staged)
                     .map(Entry::of)
                     .collect()
-            });
-            (files, None)
+            })
         }
     }
 }
@@ -203,16 +228,27 @@ pub fn diff_tab(
     let viewer = Rect::from_min_max(divider.right_top(), body.max);
     ui.painter().rect_filled(divider, 0.0, d.separator);
     // 1. The source's files, and a request for them when the source changed.
-    let (entries, commit) = primary.map_or((Vec::new(), None), |p| changed_files(view, session, p));
+    settle_apply(view, session, state);
+    let entries = primary.map_or_else(Vec::new, |p| changed_files(view, session, p));
     if let Some(Primary::Commit { revision, .. }) = primary {
         let key = revision.object_id.as_str().to_owned();
         if state.files_for.as_deref() != Some(&key) && state.files_burst.pass(ui, &key) {
             state.files_for = Some(key.clone());
+            state.signature = None;
             state.selected = None;
             out.push(read_request(
                 session,
                 serde_json::json!({ "kind": "commitFiles", "objectId": key }),
             ));
+        }
+    }
+    // 1b. The files' states changed (something was staged, a file came or went): the list starts over with no file chosen.
+    if !matches!(primary, Some(Primary::Commit { .. }) | None) {
+        let signature = status_signature(view, session, primary);
+        if state.signature.as_ref() != Some(&signature) {
+            state.signature = Some(signature);
+            state.files_for = None;
+            state.selected = None;
         }
     }
     // 2. The list on the left, the viewer on the right.
@@ -227,7 +263,23 @@ pub fn diff_tab(
     prepare_list(ui.ctx(), view, state, &DIFF_LIST, out);
     file_list(ui, &d, list, &entries, &stats, empty, state, &DIFF_LIST);
     file_menu(ui, view, session, primary, &entries, state, out);
-    file_viewer(ui, view, session, &d, viewer, commit.as_deref(), state, out);
+    let source = primary.map(stat_target);
+    let entry = state
+        .selected
+        .as_ref()
+        .and_then(|path| entries.iter().find(|e| e.name == *path));
+    file_viewer(
+        ui,
+        view,
+        session,
+        &d,
+        viewer,
+        source.as_ref(),
+        entry,
+        &entries,
+        state,
+        out,
+    );
 }
 
 /// What the counts of a source are asked for (`toStatRequest`).
@@ -615,15 +667,7 @@ fn file_row(
 
 /// The M / A / D pill (`.file-badge`): 16 px high, 10 px bold, tinted by the status' tone; right edge at `right_centre`.
 pub(crate) fn pill_letter(ui: &Ui, d: &Design, right_centre: Pos2, status: FileStatus) {
-    let dark = ui.visuals().dark_mode;
-    let tint =
-        |token: &str| token_rgba(dark, token).map_or(Color32::TRANSPARENT, |c| css_color(c.r, c.g, c.b, c.a));
-    let (ink, fill) = match status.tone() {
-        Tone::Modified => (d.warning, tint("warning-tint")),
-        Tone::Added => (d.success, tint("success-tint")),
-        Tone::Removed => (d.danger, tint("danger-tint")),
-        Tone::Neutral => (d.label_2, d.label_4),
-    };
+    let (ink, fill) = pill_colours(ui, d, status);
     let rect = Rect::from_min_max(
         Pos2::new(right_centre.x - 16.0, right_centre.y - 8.0),
         Pos2::new(right_centre.x, right_centre.y + 8.0),
@@ -638,6 +682,19 @@ pub(crate) fn pill_letter(ui: &Ui, d: &Design, right_centre: Pos2, status: FileS
     );
 }
 
+/// A status' ink and tint (`.file-badge-*`, `.file-status-badge-*`).
+pub(crate) fn pill_colours(ui: &Ui, d: &Design, status: FileStatus) -> (Color32, Color32) {
+    let dark = ui.visuals().dark_mode;
+    let tint =
+        |token: &str| token_rgba(dark, token).map_or(Color32::TRANSPARENT, |c| css_color(c.r, c.g, c.b, c.a));
+    match status.tone() {
+        Tone::Modified => (d.warning, tint("warning-tint")),
+        Tone::Added => (d.success, tint("success-tint")),
+        Tone::Removed => (d.danger, tint("danger-tint")),
+        Tone::Neutral => (d.label_2, d.label_4),
+    }
+}
+
 /// Draws `text` with its left edge at `x`, centred on `cy`; returns the width the design gives it.
 pub(crate) fn put(ui: &Ui, x: f32, cy: f32, text: &str, font: FontId, color: Color32) -> f32 {
     let galley = ui.painter().layout_no_wrap(text.to_owned(), font.clone(), color);
@@ -647,7 +704,122 @@ pub(crate) fn put(ui: &Ui, x: f32, cy: f32, text: &str, font: FontId, color: Col
     width
 }
 
-/// The viewer: its toolbar, then the selected file's patch or the empty hint.
+/// `${file.staged}:${file.name}` of every changed file, and which of the two rows is chosen.
+fn status_signature(view: &ReadView<'_>, session: SessionId, primary: Option<&Primary>) -> String {
+    let row = if matches!(primary, Some(Primary::Index(_))) {
+        "index"
+    } else {
+        "worktree"
+    };
+    let snapshot = view.session::<StatusState>(session).and_then(|s| s.snapshot());
+    let files = snapshot.map_or_else(Vec::new, |snap| {
+        snap.files
+            .iter()
+            .map(|f| format!("{:?}:{}", f.staged, f.name))
+            .collect()
+    });
+    format!("{row}|{}", files.join("|"))
+}
+
+impl DiffState {
+    /// The person said yes to "Discard this hunk?": the core checks the patch still fits before it takes it out of the file.
+    pub(crate) fn discard(
+        &mut self,
+        view: &ReadView<'_>,
+        session: SessionId,
+        patch: &str,
+        out: &mut Vec<Intent>,
+    ) {
+        let params = serde_json::json!({ "action": "discard", "patch": patch, "confirmed": true });
+        self.apply(view, session, params, out);
+    }
+
+    /// Sends `commit.lines` and waits for its end (one apply at a time).
+    fn apply(
+        &mut self,
+        view: &ReadView<'_>,
+        session: SessionId,
+        params: serde_json::Value,
+        out: &mut Vec<Intent>,
+    ) {
+        if self.applying.is_some() {
+            return;
+        }
+        self.applying = Some(newest_operation(view, session));
+        self.shown.picked().clear();
+        out.push(Intent::Run {
+            id: "commit.lines".to_owned(),
+            params,
+            repo: Some(session.0),
+        });
+    }
+}
+
+/// An apply ended: the diff is read again whatever happened, and a failure's words go to the window's notice.
+fn settle_apply(view: &ReadView<'_>, session: SessionId, state: &mut DiffState) {
+    let Some(after) = state.applying else {
+        return;
+    };
+    let ended = view.session::<OperationsState>(session).and_then(|operations| {
+        operations.finished().iter().find(|f| {
+            ["Stage lines", "Unstage lines", "Discard lines"].contains(&f.label.as_str())
+                && operation_number(&f.id).is_some_and(|n| n > after)
+        })
+    });
+    if let Some(ended) = ended {
+        state.applying = None;
+        state.diff_for = None;
+        if ended.outcome != Outcome::Succeeded {
+            state.notice = Some(failure_text_or(ended, "The lines were not applied."));
+        }
+    }
+}
+
+/// The read of one file's diff in a source (`fetchDiff`).
+fn diff_request(source: &StatTarget, entry: &Entry, context: u32) -> serde_json::Value {
+    match source {
+        StatTarget::Commit { object_id } => {
+            serde_json::json!({ "kind": "commitFileDiff", "objectId": object_id, "path": entry.name, "contextLines": context })
+        }
+        // A file git does not track has nothing to compare with: its diff is the whole file.
+        _ => serde_json::json!({
+            "kind": "fileDiff",
+            "path": entry.name,
+            "staged": *source == StatTarget::Index,
+            "untracked": *source != StatTarget::Index && entry.untracked,
+            "contextLines": context,
+        }),
+    }
+}
+
+/// The newest diff read, when it is the one for this file of this source.
+fn diff_answer<'a>(
+    view: &'a ReadView<'_>,
+    session: SessionId,
+    source: &StatTarget,
+    path: &str,
+) -> Option<&'a Result<Output, String>> {
+    let files = view.session::<FilesState>(session)?;
+    let answer = match source {
+        StatTarget::Commit { .. } => files.answer("commitFileDiff"),
+        _ => files.answer("fileDiff"),
+    }?;
+    let current = match (&answer.request, source) {
+        (
+            Request::CommitFileDiff {
+                object_id, path: p, ..
+            },
+            StatTarget::Commit { object_id: id },
+        ) => object_id == id && p == path,
+        (Request::FileDiff { path: p, staged, .. }, _) => {
+            *staged == (*source == StatTarget::Index) && p == path
+        }
+        _ => false,
+    };
+    current.then_some(&answer.result)
+}
+
+/// The viewer: its toolbar, then the selected file's diff with the controls its row has, or the empty hint.
 #[allow(clippy::too_many_arguments)]
 fn file_viewer(
     ui: &mut Ui,
@@ -655,59 +827,95 @@ fn file_viewer(
     session: SessionId,
     d: &Design,
     viewer: Rect,
-    commit: Option<&str>,
+    source: Option<&StatTarget>,
+    entry: Option<&Entry>,
+    entries: &[Entry],
     state: &mut DiffState,
     out: &mut Vec<Intent>,
 ) {
     let node = ui.interact(viewer, ui.id().with("file-viewer"), Sense::hover());
     tag(ui.ctx(), &node, Some("file-viewer"));
-    viewer_toolbar(ui, d, viewer, TOOLBAR_PAD, 0.0, state);
+    // 1. What the row can do (`getViewerMode`); "Stage all" and "Unstage all" act on every file of the list.
+    let mode = match source {
+        Some(StatTarget::Worktree) => Mode::Stage,
+        Some(StatTarget::Index) => Mode::Unstage,
+        _ => Mode::ReadOnly,
+    };
+    let command = if mode == Mode::Unstage {
+        "commit.unstageFiles"
+    } else {
+        "commit.stageFiles"
+    };
+    let whole = |paths: Vec<&str>| Intent::Run {
+        id: command.to_owned(),
+        params: serde_json::json!({ "paths": paths }),
+        repo: Some(session.0),
+    };
+    let bulk = match mode {
+        Mode::Stage if !entries.is_empty() => Some("Stage all"),
+        Mode::Unstage if !entries.is_empty() => Some("Unstage all"),
+        _ => None,
+    };
+    if viewer_toolbar(ui, d, viewer, TOOLBAR_PAD, 0.0, state, bulk) {
+        out.push(whole(entries.iter().map(|e| e.name.as_str()).collect()));
+    }
     let body = Rect::from_min_max(Pos2::new(viewer.min.x, viewer.min.y + TOOLBAR_HEIGHT), viewer.max);
-    // 1. Without a selected file there is only the hint.
-    let (Some(path), Some(commit)) = (state.selected.clone(), commit) else {
-        put(
-            ui,
-            body.min.x + 12.0,
-            body.min.y + 20.0,
-            "Select a file to see its diff.",
-            FontId::new(HINT_SIZE, weight_family(400)),
-            d.label_2,
-        );
+    let hint = |ui: &Ui, text: &str| {
+        let font = FontId::new(HINT_SIZE, weight_family(400));
+        put(ui, body.min.x + 12.0, body.min.y + 20.0, text, font, d.label_2);
+    };
+    // 2. Without a selected file there is only the hint.
+    let (Some(source), Some(entry)) = (source, entry) else {
+        hint(ui, "Select a file to see its diff.");
         return;
     };
-    // 2. Ask for the diff once per file and context setting.
-    let key = format!("{commit}|{path}|{}", state.context);
+    // 3. Ask for the diff once per file and context setting.
+    let request = diff_request(source, entry, state.context);
+    let key = request.to_string();
     if state.diff_for.as_deref() != Some(&key) && state.diff_burst.pass(ui, &key) {
         state.diff_for = Some(key);
-        out.push(read_request(
-            session,
-            serde_json::json!({ "kind": "commitFileDiff", "objectId": commit, "path": path, "contextLines": state.context }),
-        ));
+        out.push(read_request(session, request));
     }
-    // 3. Its answer, when it is the one for this file.
-    let patch = view.session::<FilesState>(session).and_then(|s| s.answer("commitFileDiff")).and_then(|answer| {
-        let current = matches!(&answer.request, Request::CommitFileDiff { object_id, path: p, .. } if object_id == commit && *p == path);
-        match (&answer.result, current) {
-            (Ok(Output::Patch(text)), true) => Some(text.text.clone()),
-            _ => None,
+    // 4. Its answer: the diff, or why there is none.
+    let patch = match diff_answer(view, session, source, &entry.name) {
+        Some(Ok(Output::Patch(text))) => &text.text,
+        Some(Ok(Output::TooLarge { .. })) => {
+            hint(ui, "The change is too large to show.");
+            return;
         }
-    });
-    match patch {
-        Some(text) => patch_view(ui, d, body, &text),
-        None => {
-            put(
-                ui,
-                body.min.x + 12.0,
-                body.min.y + 20.0,
-                "Loading…",
-                FontId::new(HINT_SIZE, weight_family(400)),
-                d.label_2,
-            );
+        Some(Err(error)) => {
+            hint(ui, error);
+            return;
         }
+        _ => {
+            hint(ui, "Loading…");
+            return;
+        }
+    };
+    let shown = Shown {
+        path: &entry.name,
+        status: Some(entry.status),
+        patch,
+        mode,
+        file_box: true,
+        discard: true,
+        busy: state.applying.is_some(),
+    };
+    let (drawn, toggled) = crate::file_viewer::draw(ui, d, body, &shown, &mut state.shown);
+    // 5. The header's box moves the whole file; a hunk's button or the bar's its lines; Discard waits for the window's question.
+    if toggled {
+        out.push(whole(vec![entry.name.as_str()]));
+    }
+    if let Some(patch) = asked_patch(&mut state.shown, &entry.name, &drawn) {
+        state.apply(view, session, apply_params(mode == Mode::Unstage, &patch), out);
+    }
+    if let (Some(hunk), Some(diff)) = (drawn.discard, state.shown.diff()) {
+        state.discard_asked = hunk_patch(diff, &entry.name, hunk).map(|patch| (entry.name.clone(), patch));
     }
 }
 
-/// The toolbar: context buttons and count on the left; layout, whitespace and wrap on the right; a rule under it.
+/// The toolbar: context buttons and count on the left; layout, whitespace, wrap and, where given, the whole list's button ("Stage all") on
+/// the right; a rule under it. Whether that last button was pressed.
 pub(crate) fn viewer_toolbar(
     ui: &mut Ui,
     d: &Design,
@@ -715,7 +923,8 @@ pub(crate) fn viewer_toolbar(
     pad: f32,
     label_dy: f32,
     state: &mut DiffState,
-) {
+    bulk: Option<&str>,
+) -> bool {
     let rule = Rect::from_min_size(
         Pos2::new(viewer.min.x, viewer.min.y + TOOLBAR_HEIGHT - 1.0),
         Vec2::new(viewer.width(), 1.0),
@@ -771,6 +980,24 @@ pub(crate) fn viewer_toolbar(
     }
     // 2. Right group, laid out from the right edge (16 px in): wrap, whitespace (53 wide), then the layout control.
     let mut right = viewer.max.x - 16.0;
+    let mut pressed = false;
+    if let Some(label) = bulk {
+        let spec = NativeButton {
+            icon: Some("circle-plus"),
+            label: Some(label),
+            height: 32.0,
+            font_size: 12.0,
+            // `[data-testid="toolbar-bulk-action"]`: 9 px of padding and the border.
+            padding_x: 10.0,
+            icon_size: 15.0,
+            test_id: Some("toolbar-bulk-action"),
+            ..NativeButton::default()
+        };
+        let width = button_auto_width(ui, &spec);
+        let rect = Rect::from_min_size(Pos2::new(right - width, top), Vec2::new(width, 32.0));
+        pressed = native_button_at(ui, rect, &spec).clicked();
+        right -= width + BUTTON_GAP;
+    }
     right -= 32.0;
     native_button_at(
         ui,
@@ -817,6 +1044,7 @@ pub(crate) fn viewer_toolbar(
     }
     let group = ui.interact(track, ui.id().with("diff-layout"), Sense::hover());
     tag(ui.ctx(), &group, Some("diff-layout"));
+    pressed
 }
 
 /// Centres `text` (the toolbar's 12 px caption) in `rect`.

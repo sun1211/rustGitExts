@@ -417,6 +417,12 @@ pub fn native_window(
     let pane = Rect::from_min_max(egui::pos2(split.content.min.x, handle.max.y), split.content.max);
     let primary = state.grid.primary.clone();
     lower_pane(ui, view, session, pane, primary.as_ref(), &mut state.lower, out);
+    // What an apply from the Diff tab could not do.
+    if let Some(words) = state.lower.diff.notice.take() {
+        let now = ui.input(|i| i.time);
+        state.toolbar.toasts.notify(words, crate::toast::Tone::Error, now);
+    }
+    ask_discard(view, session, state, out);
     // A row of the Diff tab's file menu that opens a dialog of the window.
     if let Some((pick, path, commit)) = state.lower.diff.asked.take() {
         use crate::diff_file_menu::Pick;
@@ -487,6 +493,40 @@ pub fn native_window(
         let remembered = state.layout.remembered(bar.split);
         splitter(ui, &d, state.layout.resize_mut(), remembered, out, &bar);
     }
+}
+
+/// Names the "Discard this hunk?" question for its answer.
+const DISCARD_HUNK: &str = "discard-hunk";
+
+/// "Discard hunk" of the Diff tab: always asks (the change cannot be recovered), then takes the hunk out of the working tree.
+fn ask_discard(view: &ReadView<'_>, session: SessionId, state: &mut BrowseState, out: &mut Vec<Intent>) {
+    // 1. The question that ended: only a yes runs, and the patch is forgotten either way.
+    if let Some(answer) = state.toolbar.confirm.take_answer(DISCARD_HUNK) {
+        let asked = state.lower.diff.discard_asked.take();
+        if let (crate::confirm_dialog::Answer::Yes, Some((_, patch))) = (answer, asked) {
+            state.lower.diff.discard(view, session, &patch, out);
+        }
+        return;
+    }
+    // 2. A new one.
+    if state.toolbar.confirm.is_open() {
+        return;
+    }
+    let Some((path, _)) = &state.lower.diff.discard_asked else {
+        return;
+    };
+    state.toolbar.confirm.ask(crate::confirm_dialog::Confirmation {
+        question: "Discard this hunk?".to_owned(),
+        message: format!(
+            "The changes in this hunk of {path} are removed from your working tree. This cannot be undone."
+        ),
+        ok_label: "Discard Hunk".to_owned(),
+        cancel_label: "Cancel".to_owned(),
+        danger: true,
+        asking: crate::confirm_dialog::Asking::Always,
+        on_ok: Vec::new(),
+        token: Some(DISCARD_HUNK),
+    });
 }
 
 #[cfg(test)]

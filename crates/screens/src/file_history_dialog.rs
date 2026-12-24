@@ -29,7 +29,7 @@ use gx_ui_kit::widgets::sidebar::ellipsize;
 use serde_json::json;
 
 use crate::blame_dialog::BlameState;
-use crate::diff_tab::{patch_view, put, viewer_toolbar, DiffState, HINT_SIZE, TOOLBAR_HEIGHT, TOOLBAR_PAD};
+use crate::diff_tab::{put, viewer_toolbar, DiffState, HINT_SIZE, TOOLBAR_HEIGHT, TOOLBAR_PAD};
 use crate::grid_model::{relative_date, short_id};
 use crate::lower_model::{format_full_date, local_offset_seconds};
 use crate::operation_dialog::CHOICE_ROW;
@@ -1080,7 +1080,7 @@ fn viewer_area(
 ) {
     let node = ui.interact(viewer, ui.id().with("history-file-viewer"), Sense::hover());
     tag(ui.ctx(), &node, Some("history-file-viewer"));
-    viewer_toolbar(ui, d, viewer, TOOLBAR_PAD, 0.0, options);
+    viewer_toolbar(ui, d, viewer, TOOLBAR_PAD, 0.0, options, None);
     let body = Rect::from_min_max(Pos2::new(viewer.min.x, viewer.min.y + TOOLBAR_HEIGHT), viewer.max);
     let answer = diff_of(view, session, revision.object_id.as_str(), path, options.context);
     let hint = |ui: &Ui, text: &str| {
@@ -1095,7 +1095,21 @@ fn viewer_area(
     };
     match answer {
         Some(Ok(Output::Patch(text))) => {
-            patch_view(ui, d, body, &text.text);
+            crate::file_viewer::draw(
+                ui,
+                d,
+                body,
+                &crate::file_viewer::Shown {
+                    path,
+                    status: None,
+                    patch: &text.text,
+                    mode: crate::commit_patch::Mode::ReadOnly,
+                    file_box: false,
+                    discard: false,
+                    busy: false,
+                },
+                &mut options.shown,
+            );
             // The patch is a node named by its text, so what the viewer shows can be read.
             let node = ui.interact(body, ui.id().with("history-patch"), Sense::hover());
             tag(ui.ctx(), &node, Some("history-patch"));

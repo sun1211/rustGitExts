@@ -44,6 +44,7 @@ pub mod file_history_dialog;
 pub mod file_rows;
 pub mod file_tree_model;
 pub mod file_tree_tab;
+pub mod file_viewer;
 pub mod focus_check;
 pub mod go_to_commit_dialog;
 pub mod graph_paint;

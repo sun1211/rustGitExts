@@ -8,7 +8,7 @@ use gx_ui_kit::fonts::weight_family;
 use gx_ui_kit::theme::design::Design;
 use gx_ui_kit::widgets::a11y::{name, tag};
 use gx_ui_kit::widgets::form::choice;
-use gx_ui_kit::widgets::native::{button_auto_width, native_button_at, NativeButton, Tone};
+use gx_ui_kit::widgets::native::{button_auto_width, native_button_at, paint_icon_at, NativeButton, Tone};
 
 use crate::patch_apply::{apply_label, bar_text, hunk_label, is_change, Picked};
 
@@ -32,6 +32,28 @@ const CONTENT_PAD: f32 = 8.0;
 const BAR_HEIGHT: f32 = 38.0;
 const BAR_ROW: f32 = BAR_HEIGHT + 10.0;
 
+/// What the lines on show can do (`FileViewerMode`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Mode {
+    /// Only read.
+    #[default]
+    ReadOnly,
+    /// Working-tree changes go to the index.
+    Stage,
+    /// Staged changes go back.
+    Unstage,
+}
+
+/// How the hunks are drawn.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Look {
+    pub mode: Mode,
+    /// "Discard hunk" beside "Stage hunk" (working-tree changes only).
+    pub discard: bool,
+    /// An apply is running: the hunk buttons go, the bar's button is off.
+    pub busy: bool,
+}
+
 /// What a frame of the body asks for.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Drawn {
@@ -39,6 +61,8 @@ pub struct Drawn {
     pub toggled: Option<(usize, usize)>,
     /// A hunk's button was pressed.
     pub hunk: Option<usize>,
+    /// A hunk's "Discard hunk" was pressed.
+    pub discard: Option<usize>,
     /// The bar's button was pressed.
     pub apply: bool,
 }
@@ -118,17 +142,8 @@ fn row_height(row: Row) -> f32 {
     }
 }
 
-/// Draws the hunks in `body`, with the bar under them while something is ticked. `staged` says which side the file is on (the labels),
-/// `busy` that an apply is running (the hunk buttons go, the bar's button is off).
-pub fn draw(
-    ui: &mut Ui,
-    d: &Design,
-    body: Rect,
-    diff: &ParsedDiff,
-    staged: bool,
-    picked: &Picked,
-    busy: bool,
-) -> Drawn {
+/// Draws the hunks in `body`, with the bar under them while something is ticked.
+pub fn draw(ui: &mut Ui, d: &Design, body: Rect, diff: &ParsedDiff, look: Look, picked: &Picked) -> Drawn {
     let mut out = Drawn::default();
     // 1. The bar takes its row from the bottom of the viewer while a line is ticked (`.file-viewer-apply` is a row of the column).
     let bar_row = picked.count() > 0;
@@ -137,23 +152,21 @@ pub fn draw(
     } else {
         body
     };
-    draw_hunks(ui, d, hunks_area, diff, staged, picked, busy, &mut out);
+    draw_hunks(ui, d, hunks_area, diff, look, picked, &mut out);
     if bar_row {
         let row = Rect::from_min_max(Pos2::new(body.min.x, body.max.y - BAR_ROW), body.max);
-        out.apply = draw_bar(ui, d, row, staged, picked.count(), busy);
+        out.apply = draw_bar(ui, d, row, look, picked.count());
     }
     out
 }
 
-#[allow(clippy::too_many_arguments)]
 fn draw_hunks(
     ui: &mut Ui,
     d: &Design,
     area: Rect,
     diff: &ParsedDiff,
-    staged: bool,
+    look: Look,
     picked: &Picked,
-    busy: bool,
     out: &mut Drawn,
 ) {
     let colours = Colours::of(ui.visuals().dark_mode);
@@ -188,8 +201,10 @@ fn draw_hunks(
                         Vec2::new(width, height),
                     );
                     match *row {
-                        Row::Header(h) => draw_header(ui, &colours, rect, diff, h, staged, busy, out),
-                        Row::Line(h, l) => draw_line(ui, d, &colours, rect, diff, (h, l), picked, out),
+                        Row::Header(h) => draw_header(ui, d, &colours, rect, diff, h, look, out),
+                        Row::Line(h, l) => {
+                            draw_line(ui, d, &colours, rect, diff, (h, l), look.mode, picked, out)
+                        }
                     }
                 }
                 y += height;
@@ -200,12 +215,12 @@ fn draw_hunks(
 #[allow(clippy::too_many_arguments)]
 fn draw_header(
     ui: &mut Ui,
+    d: &Design,
     c: &Colours,
     rect: Rect,
     diff: &ParsedDiff,
     hunk: usize,
-    staged: bool,
-    busy: bool,
+    look: Look,
     out: &mut Drawn,
 ) {
     ui.painter().rect_filled(rect, 0.0, c.hunk);
@@ -216,14 +231,46 @@ fn draw_header(
         FontId::new(11.5, FontFamily::Monospace),
         c.hunk_fg,
     );
-    // The button is not there while another apply runs (`getHunkApplier`).
-    if busy {
+    // 1. The header is a node, so the hunks of a diff can be counted.
+    let node = ui.interact(rect, ui.id().with(("diff-hunk", hunk)), Sense::hover());
+    name(ui.ctx(), &node, &diff.hunks[hunk].header);
+    tag(ui.ctx(), &node, Some(&format!("diff-hunk-{hunk}")));
+    // 2. The buttons are not there on a diff that is only read, nor while another apply runs (`getHunkApplier`, `getHunkDiscarder`).
+    if look.busy || look.mode == Mode::ReadOnly {
         return;
     }
-    // Each hunk's button has its own id (two of them with one label would be one widget to egui).
+    // The window shows the first screenful of a wide diff: the buttons stay inside the visible part when the rows are wider.
+    let mut right = rect.max.x.min(ui.clip_rect().max.x) - 12.0;
+    let top = rect.center().y - 9.0;
+    // 3. "Discard hunk", the last one: an 18 px red bin.
+    if look.discard && look.mode == Mode::Stage {
+        let id = format!("diff-hunk-discard-{hunk}");
+        let spot = Rect::from_min_size(Pos2::new(right - 18.0, top), Vec2::splat(18.0));
+        let spec = NativeButton {
+            tone: Tone::Ghost,
+            width: Some(18.0),
+            height: 18.0,
+            test_id: Some(&id),
+            ..NativeButton::default()
+        };
+        let response = native_button_at(ui, spot, &spec);
+        name(ui.ctx(), &response, "Discard hunk");
+        paint_icon_at(
+            ui,
+            "delete-file",
+            Pos2::new(spot.center().x - 7.0, spot.center().y),
+            14.0,
+            d.danger,
+        );
+        if response.clicked() {
+            out.discard = Some(hunk);
+        }
+        right -= 18.0 + 2.0;
+    }
+    // 4. "Stage hunk": each hunk's button has its own id (two of them with one label would be one widget to egui).
     let id = format!("diff-hunk-apply-{hunk}");
     let spec = NativeButton {
-        label: Some(hunk_label(staged)),
+        label: Some(hunk_label(look.mode == Mode::Unstage)),
         tone: Tone::Ghost,
         height: 18.0,
         font_size: 11.0,
@@ -232,15 +279,7 @@ fn draw_header(
         ..NativeButton::default()
     };
     let width = button_auto_width(ui, &spec);
-    let button = Rect::from_min_size(
-        Pos2::new(rect.max.x - 12.0 - width, rect.center().y - 9.0),
-        Vec2::new(width, 18.0),
-    );
-    // The window shows the first screenful of a wide diff: keep the button inside the visible part when the rows are wider.
-    let button = button.translate(Vec2::new(
-        (ui.clip_rect().max.x - 12.0 - button.max.x).min(0.0),
-        0.0,
-    ));
+    let button = Rect::from_min_size(Pos2::new(right - width, top), Vec2::new(width, 18.0));
     if native_button_at(ui, button, &spec).clicked() {
         out.hunk = Some(hunk);
     }
@@ -254,6 +293,7 @@ fn draw_line(
     rect: Rect,
     diff: &ParsedDiff,
     at: (usize, usize),
+    mode: Mode,
     picked: &Picked,
     out: &mut Drawn,
 ) {
@@ -274,8 +314,8 @@ fn draw_line(
         Vec2::new(2.0 * NUMBER, LINE_HEIGHT),
     );
     ui.painter().rect_filled(numbers, 0.0, gutter);
-    // 2. The checkbox on a changed line.
-    if is_change(line.kind) {
+    // 2. The checkbox on a changed line, where lines can be staged; its column stays on a diff that is only read.
+    if mode != Mode::ReadOnly && is_change(line.kind) {
         let top_left = Pos2::new(rect.min.x + BOX_MARGIN, rect.min.y + BOX_TOP);
         let id = format!("diff-line-checkbox-{h}-{l}");
         if choice(ui, top_left, "", picked.contains(h, l), false, &id).clicked() {
@@ -326,7 +366,7 @@ fn draw_line(
 }
 
 /// The accent bar, centred in its row; its button returns true when pressed.
-fn draw_bar(ui: &mut Ui, d: &Design, row: Rect, staged: bool, count: usize, busy: bool) -> bool {
+fn draw_bar(ui: &mut Ui, d: &Design, row: Rect, look: Look, count: usize) -> bool {
     let text = bar_text(count);
     let font = FontId::new(12.0, weight_family(600));
     let text_width = ui
@@ -335,12 +375,12 @@ fn draw_bar(ui: &mut Ui, d: &Design, row: Rect, staged: bool, count: usize, busy
         .size()
         .x;
     let button = NativeButton {
-        label: Some(apply_label(staged)),
+        label: Some(apply_label(look.mode == Mode::Unstage)),
         tone: Tone::Default,
         height: 22.0,
         font_size: 12.0,
         padding_x: 12.0,
-        enabled: !busy,
+        enabled: !look.busy,
         test_id: Some("diff-apply-lines"),
         ..NativeButton::default()
     };
