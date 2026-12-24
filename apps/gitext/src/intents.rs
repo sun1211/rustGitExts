@@ -31,6 +31,11 @@ pub fn apply_intents(
     pick: &mut dyn FnMut(Option<BrowseField>) -> Option<String>,
 ) -> Vec<Applied> {
     let mut results = Vec::new();
+    // Anything the window asks marks the current tab as in use, so it is not released as idle (`main/index.ts` `onWindowRequest`).
+    // A kernel without the workspace feature has no tabs to release: the refusal is of no consequence.
+    if !intents.is_empty() {
+        let _ = kernel.dispatch(CommandRequest::new("workspace.activity", Origin::Ui));
+    }
     for intent in intents {
         // 1. A folder picker first asks the user, then runs the command with the chosen path.
         let (id, params, repo) = match intent {
@@ -104,4 +109,42 @@ fn with_scripts(
         }
     }
     params
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use gx_feature_workspace::{WorkspaceFeature, WorkspaceState, IDLE_RELEASE_MS};
+    use gx_test_support::{TempRepo, TestKernel};
+
+    // Spec (`$SRC` `main/index.ts`: "Every request the window sends marks the current tab as in use").
+    #[test]
+    fn a_request_of_the_window_keeps_the_current_tab_from_going_idle() {
+        let repo = TempRepo::new().unwrap();
+        repo.commit_file("a.txt", "one\n", "First").unwrap();
+        let mut k = TestKernel::builder().feature(WorkspaceFeature).build().unwrap();
+        k.run("workspace.open", json!({ "path": repo.path().to_string_lossy() }))
+            .unwrap();
+        let id = k.kernel.view().active_session().unwrap();
+        let released = |k: &TestKernel| k.kernel.view().slice::<WorkspaceState>().unwrap().is_released(id);
+        let mut no_picker = |_: Option<BrowseField>| None;
+        // Each request starts the five minutes again; a frame with nothing to ask does not.
+        for _ in 0..3 {
+            k.clock.advance(IDLE_RELEASE_MS - 1_000);
+            k.settle();
+            apply_intents(
+                &mut k.kernel,
+                vec![Intent::run("status.checkNow", serde_json::Value::Null)],
+                &mut no_picker,
+            );
+            k.settle();
+        }
+        assert!(!released(&k));
+        for _ in 0..3 {
+            k.clock.advance(IDLE_RELEASE_MS / 2);
+            apply_intents(&mut k.kernel, Vec::new(), &mut no_picker);
+            k.settle();
+        }
+        assert!(released(&k));
+    }
 }

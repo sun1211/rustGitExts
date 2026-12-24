@@ -1563,6 +1563,7 @@ dependencies = [
  "gx-feature-scripts",
  "gx-feature-settings",
  "gx-feature-status",
+ "gx-feature-workspace",
  "gx-git-model",
  "gx-kernel",
  "gx-platform",

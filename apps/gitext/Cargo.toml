@@ -38,6 +38,7 @@ image = { version = "0.25", default-features = false, features = ["png"], option
 gx-test-support = { path = "../../crates/test-support" }
 gx-e2e-client = { path = "../../crates/e2e-client" }
 gx-feature-revisions = { path = "../../features/domain/revisions" }
+gx-feature-workspace = { path = "../../features/domain/workspace" }
 
 # The e2e window can be kept behind every other window without taking the focus (`GITEXT_E2E_BEHIND=1`): that needs winit's macOS
 # extension, which eframe does not re-export. The version is the one eframe already uses (Cargo.lock gets no new package).
