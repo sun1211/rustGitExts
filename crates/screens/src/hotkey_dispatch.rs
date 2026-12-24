@@ -119,6 +119,8 @@ pub enum Target {
     Dashboard,
     /// The toolbar's sidebar toggle.
     ToggleSidebar,
+    /// The lower pane shows or hides.
+    ToggleDetails,
     /// The toolbar's filter field takes the keyboard.
     FilterCommits,
     /// The Close repository question the repository tab asks.
@@ -166,7 +168,7 @@ pub fn target(command: HotkeyCommand) -> Target {
         C::FileExplorer => Target::FileExplorer,
         C::OpenTerminal => Target::OpenTerminal,
         C::FindInList => Target::Absent("the find bar of the revision grid is not built"),
-        C::ToggleDetails => Target::Absent("the lower pane cannot be hidden yet"),
+        C::ToggleDetails => Target::ToggleDetails,
         // The Commit scope's two live in the Commit dialog (`commit_keys`), the FileViewer's two in the diff tab.
         C::CommitCurrent | C::AmendCommit => Target::Absent("a key of the Commit dialog (commit_keys)"),
         C::NextHunk | C::PreviousHunk => Target::Absent("a key of the diff viewers (commit_keys)"),
@@ -317,6 +319,7 @@ pub fn run(
         // Every tab stays open behind the Dashboard.
         Target::Dashboard => out.push(Intent::run("workspace.clearCurrent", serde_json::Value::Null)),
         Target::ToggleSidebar => crate::native_toolbar::toggle_left_panel(&mut state.toolbar, out),
+        Target::ToggleDetails => out.push(state.layout.shown.toggle_details()),
         Target::FilterCommits => state.toolbar.focus_filter = true,
         Target::CloseRepository => {
             state
@@ -606,6 +609,7 @@ mod tests {
             C::FileExplorer,
             C::OpenTerminal,
             C::PopStash,
+            C::ToggleDetails,
         ];
         for command in runs {
             assert!(!matches!(target(command), Target::Absent(_)), "{command:?}");
@@ -614,7 +618,6 @@ mod tests {
             C::NewRepository,
             C::CloneRepository,
             C::FindInList,
-            C::ToggleDetails,
             C::CommitCurrent,
             C::AmendCommit,
             C::NextHunk,

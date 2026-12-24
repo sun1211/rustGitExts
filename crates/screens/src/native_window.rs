@@ -4,6 +4,7 @@
 
 use egui::{Rect, Sense, Stroke, Ui, Vec2};
 use gx_kernel::{ReadView, SessionId};
+use gx_menu_model::InfoPosition;
 use gx_ui_kit::theme::design::Design;
 use gx_ui_kit::widgets::a11y::tag;
 
@@ -58,6 +59,27 @@ pub fn body_rect_below(window: Rect, banner: f32) -> Rect {
         egui::pos2(window.min.x, window.min.y + BAR_HEIGHT + banner),
         window.max,
     )
+}
+
+/// The grid's area divided for the details beside it.
+#[derive(Clone, Copy)]
+struct InfoSplit {
+    grid: Rect,
+    line: Rect,
+    pane: Rect,
+}
+
+/// The details `size` px wide at the left or the right of `area`, a 1 px line, and the grid in what is left.
+fn info_beside(area: Rect, left: bool, size: f32) -> InfoSplit {
+    if left {
+        let (pane, rest) = area.split_left_right_at_x(area.min.x + size);
+        let (line, grid) = rest.split_left_right_at_x(rest.min.x + 1.0);
+        InfoSplit { grid, line, pane }
+    } else {
+        let (rest, pane) = area.split_left_right_at_x(area.max.x - size);
+        let (grid, line) = rest.split_left_right_at_x(rest.max.x - 1.0);
+        InfoSplit { grid, line, pane }
+    }
 }
 
 /// What the left panel's and the grid's menus asked of the window: dialogs open in the toolbar's host, the filter is the toolbar's.
@@ -393,16 +415,38 @@ pub fn native_window(
     if picked.is_some() {
         state.grid.go_to = picked;
     }
-    let grid_room = grid_height(split.content.height(), bottom);
-    let grid = Rect::from_min_size(
+    // Hidden, the lower pane leaves its room to the grid (`collapsed`).
+    let shown = state.layout.shown;
+    let grid_room = if shown.details {
+        grid_height(split.content.height(), bottom)
+    } else {
+        split.content.height()
+    };
+    let area = Rect::from_min_size(
         split.content.min + Vec2::new(0.0, panel),
         Vec2::new(split.content.width(), (grid_room - panel).max(0.0)),
     );
+    // 5a. The commit's details beside the grid (`commitInfoPosition`): a pane of their own instead of the lower pane's first tab.
+    let beside = match shown.position {
+        InfoPosition::Below => None,
+        InfoPosition::Left => Some(Split::BrowseInfoLeft),
+        InfoPosition::Right => Some(Split::BrowseInfoRight),
+    };
+    let info = beside.map(|side| {
+        let size = state.layout.size(side, area.width());
+        info_beside(area, side == Split::BrowseInfoLeft, size)
+    });
+    let grid = info.map_or(area, |i| i.grid);
+    state.lower.info_beside = info.is_some();
+    state.lower.hidden = !shown.details;
+    state.grid.columns = shown.columns;
     let mut child = ui.new_child(
         egui::UiBuilder::new()
             .id_salt("browse-content")
             .max_rect(split.content),
     );
+    // The columns can be wider than the grid beside the details: they end at its edge.
+    child.set_clip_rect(child.clip_rect().intersect(grid));
     crate::diff_tab::take_hunk_keys(child.ctx(), view, &mut state.lower.diff);
     state.grid.filter_in_use = state.toolbar.in_use();
     native_grid(&mut child, view, session, grid, &mut state.grid, out);
@@ -422,11 +466,28 @@ pub fn native_window(
     }
     // 6. The split's 1 px handle under the grid, in the same rule colour as the panel's divider.
     let handle = splitter_rect(split.content, bottom);
-    ui.painter().rect_filled(handle, 0.0, d.separator);
+    if shown.details {
+        ui.painter().rect_filled(handle, 0.0, d.separator);
+    }
     // 7. The lower pane fills what is left under the handle, and follows the grid's first selected row.
     let pane = Rect::from_min_max(egui::pos2(split.content.min.x, handle.max.y), split.content.max);
     let primary = state.grid.primary.clone();
-    lower_pane(ui, view, session, pane, primary.as_ref(), &mut state.lower, out);
+    if shown.details {
+        lower_pane(ui, view, session, pane, primary.as_ref(), &mut state.lower, out);
+    }
+    crate::lower_pane::dialogs(ui, view, session, &mut state.lower, out);
+    if let Some(info) = &info {
+        ui.painter().rect_filled(info.line, 0.0, d.separator);
+        crate::lower_pane::info_pane(
+            ui,
+            view,
+            session,
+            info.pane,
+            primary.as_ref(),
+            &mut state.lower,
+            out,
+        );
+    }
     // What an apply from the Diff tab could not do.
     if let Some(words) = state.lower.diff.notice.take() {
         let now = ui.input(|i| i.time);
@@ -492,11 +553,17 @@ pub fn native_window(
             start: body.min.x,
             total: body.width(),
         }),
-        Some(Bar {
+        shown.details.then_some(Bar {
             split: Split::BrowseBottom,
             line: handle,
             start: split.content.min.y,
             total: split.content.height(),
+        }),
+        beside.zip(info).map(|(split, info)| Bar {
+            split,
+            line: info.line,
+            start: area.min.x,
+            total: area.width(),
         }),
     ];
     for bar in bars.into_iter().flatten() {

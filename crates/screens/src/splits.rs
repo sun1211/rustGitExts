@@ -27,6 +27,10 @@ pub enum Split {
     BrowseLeft,
     /// The browse window's lower pane under the revision grid (the second pane is the fixed one).
     BrowseBottom,
+    /// The commit's details left of the revision grid (the first pane is the fixed one).
+    BrowseInfoLeft,
+    /// The commit's details right of the revision grid (the second pane is the fixed one).
+    BrowseInfoRight,
 }
 
 impl Split {
@@ -40,6 +44,7 @@ impl Split {
             Split::Message => "commit.messageHeight",
             Split::BrowseLeft => "layout.leftWidth",
             Split::BrowseBottom => "layout.bottomHeight",
+            Split::BrowseInfoLeft | Split::BrowseInfoRight => "layout.infoWidth",
         }
     }
 
@@ -51,6 +56,7 @@ impl Split {
             Split::Message => 210.0,
             Split::BrowseLeft => 260.0,
             Split::BrowseBottom => 300.0,
+            Split::BrowseInfoLeft | Split::BrowseInfoRight => 420.0,
         }
     }
 
@@ -67,16 +73,24 @@ impl Split {
             Split::BrowseLeft => (190.0, 300.0),
             // minFirst 120, minSecond 100; second is fixed.
             Split::BrowseBottom => (100.0, 120.0),
+            // minFirst 200, minSecond 200 on either side.
+            Split::BrowseInfoLeft | Split::BrowseInfoRight => (200.0, 200.0),
         }
     }
 
     fn fixed_is_first(self) -> bool {
-        !matches!(self, Split::Message | Split::BrowseBottom)
+        !matches!(
+            self,
+            Split::Message | Split::BrowseBottom | Split::BrowseInfoRight
+        )
     }
 
     /// Whether the splitter is a vertical line (the panes side by side), so it resizes sideways.
     pub fn sideways(self) -> bool {
-        matches!(self, Split::Left | Split::BrowseLeft)
+        matches!(
+            self,
+            Split::Left | Split::BrowseLeft | Split::BrowseInfoLeft | Split::BrowseInfoRight
+        )
     }
 
     /// The splitter's test id.
@@ -87,6 +101,7 @@ impl Split {
             Split::Message => "commit-split-message",
             Split::BrowseLeft => "browse-splitter-left",
             Split::BrowseBottom => "browse-splitter-bottom",
+            Split::BrowseInfoLeft | Split::BrowseInfoRight => "browse-splitter-info",
         }
     }
 
@@ -437,7 +452,7 @@ impl Splits {
             Split::Unstaged => self.unstaged,
             Split::Message => self.message,
             // Not the Commit dialog's: its own sizes are `BrowseSplits`.
-            Split::BrowseLeft | Split::BrowseBottom => split.default_size(),
+            _ => split.default_size(),
         }
     }
 }

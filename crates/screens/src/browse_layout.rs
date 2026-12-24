@@ -6,6 +6,7 @@ use std::collections::BTreeSet;
 
 use gx_feature_ui_prefs::UiPrefsState;
 use gx_kernel::ReadView;
+use gx_menu_model::{InfoPosition, MenuColumns};
 use serde_json::Value;
 
 use crate::lower_model::LowerTab;
@@ -15,6 +16,12 @@ use crate::Intent;
 
 /// `layout.showLeftPanel`.
 pub const SHOW_LEFT_KEY: &str = "layout.showLeftPanel";
+/// `layout.showSplitView`: whether the lower pane shows.
+pub const DETAILS_KEY: &str = "layout.showSplitView";
+/// `layout.commitInfoPosition`.
+pub const POSITION_KEY: &str = "layout.commitInfoPosition";
+/// `layout.columns`.
+pub const COLUMNS_KEY: &str = "layout.columns";
 /// `layout.selectedTab`.
 pub const TAB_KEY: &str = "layout.selectedTab";
 /// `leftpanel.visible`.
@@ -29,11 +36,73 @@ pub fn remember(key: &str, value: Value) -> Intent {
     }
 }
 
+/// What the View menu shows and hides. The preferences own it: it is read again every frame and only ever changed through them.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Shown {
+    /// The lower pane.
+    pub details: bool,
+    /// Where the commit's details are: a tab of the lower pane, or a pane beside the grid.
+    pub position: InfoPosition,
+    /// The grid's columns; the message always shows.
+    pub columns: MenuColumns,
+}
+
+impl Default for Shown {
+    fn default() -> Self {
+        Self::from_prefs(|_| None)
+    }
+}
+
+impl Shown {
+    /// Everything shows and the details are below until something else was stored; a column the stored record lacks shows.
+    pub fn from_prefs<'a>(get: impl Fn(&str) -> Option<&'a Value>) -> Self {
+        let record = get(COLUMNS_KEY);
+        let column = |name: &str| {
+            record
+                .and_then(|r| r.get(name))
+                .and_then(Value::as_bool)
+                .unwrap_or(true)
+        };
+        Self {
+            details: get(DETAILS_KEY).and_then(Value::as_bool).unwrap_or(true),
+            position: match get(POSITION_KEY).and_then(Value::as_str) {
+                Some("left") => InfoPosition::Left,
+                Some("right") => InfoPosition::Right,
+                _ => InfoPosition::Below,
+            },
+            columns: MenuColumns {
+                graph: column("graph"),
+                author: column("author"),
+                date: column("date"),
+                id: column("id"),
+            },
+        }
+    }
+
+    /// "Hide Details" and "Show Details".
+    pub fn toggle_details(&self) -> Intent {
+        remember(DETAILS_KEY, Value::Bool(!self.details))
+    }
+
+    /// Shows the column `name` (`graph`, `author`, `date` or `id`) or hides it; the whole record is stored, as the original does.
+    pub fn toggle_column(&self, name: &str) -> Intent {
+        let c = &self.columns;
+        let mut record =
+            serde_json::json!({ "graph": c.graph, "author": c.author, "date": c.date, "id": c.id });
+        if let Some(on) = record.get(name).and_then(Value::as_bool) {
+            record[name] = Value::Bool(!on);
+        }
+        remember(COLUMNS_KEY, record)
+    }
+}
+
 /// The window's layout as it is drawn: the remembered sizes (read again every frame), a size that is being dragged, and whether the
 /// other remembered values were read yet (they are read once, when the window first draws; the controls own them after that).
 #[derive(Clone, Copy, Debug, Default)]
 pub struct LayoutState {
     loaded: bool,
+    /// What the View menu shows.
+    pub shown: Shown,
     splits: BrowseSplits,
     resize: Option<Resize>,
 }
@@ -45,6 +114,7 @@ impl LayoutState {
         let prefs = view.slice::<UiPrefsState>();
         let get = |key: &str| prefs.and_then(|p| p.get(key));
         // 1. The two sizes; a size the pointer let go of is drawn as dragged until the preferences hold the same.
+        self.shown = Shown::from_prefs(get);
         self.splits = BrowseSplits::from_prefs(get);
         if let Some(resize) = self.resize {
             self.resize = settled(Some(resize), self.splits.of(resize.split));
@@ -92,6 +162,8 @@ pub struct Remembered {
 pub struct BrowseSplits {
     pub left: f32,
     pub bottom: f32,
+    /// The details beside the grid.
+    pub info: f32,
 }
 
 impl Default for BrowseSplits {
@@ -99,6 +171,7 @@ impl Default for BrowseSplits {
         BrowseSplits {
             left: Split::BrowseLeft.default_size(),
             bottom: Split::BrowseBottom.default_size(),
+            info: Split::BrowseInfoRight.default_size(),
         }
     }
 }
@@ -116,6 +189,7 @@ impl BrowseSplits {
         BrowseSplits {
             left: read(Split::BrowseLeft),
             bottom: read(Split::BrowseBottom),
+            info: read(Split::BrowseInfoRight),
         }
     }
 
@@ -123,6 +197,7 @@ impl BrowseSplits {
         match split {
             Split::BrowseLeft => self.left,
             Split::BrowseBottom => self.bottom,
+            Split::BrowseInfoLeft | Split::BrowseInfoRight => self.info,
             // Not the browse window's.
             _ => split.default_size(),
         }
@@ -184,6 +259,24 @@ mod tests {
     use super::*;
     use serde_json::json;
 
+    /// Spec (`layout-state.ts`): everything shows by default, the details are below, and a column a stored record lacks shows.
+    #[test]
+    fn the_view_menu_starts_with_everything_and_keeps_what_was_stored() {
+        let all = Shown::default();
+        assert!(all.details && all.columns.graph && all.columns.id);
+        assert_eq!(all.position, InfoPosition::Below);
+        let (columns, position) = (json!({ "author": false }), json!("left"));
+        let shown = Shown::from_prefs(|key| match key {
+            COLUMNS_KEY => Some(&columns),
+            POSITION_KEY => Some(&position),
+            _ => None,
+        });
+        assert!(!shown.columns.author && shown.columns.graph);
+        assert_eq!(shown.position, InfoPosition::Left);
+        let stored = json!({ "graph": true, "author": true, "date": true, "id": true });
+        assert_eq!(shown.toggle_column("author"), remember(COLUMNS_KEY, stored));
+    }
+
     // ---- the two splits (`browse-window.tsx`, `layout-state.ts`)
     /// Spec: `usePersistedState("layout.leftWidth", 260)`, `("layout.bottomHeight", 300)`.
     #[test]
@@ -194,7 +287,8 @@ mod tests {
             BrowseSplits::default(),
             BrowseSplits {
                 left: 260.0,
-                bottom: 300.0
+                bottom: 300.0,
+                info: 420.0,
             }
         );
     }
@@ -254,7 +348,8 @@ mod tests {
             BrowseSplits::from_prefs(|k| stored.get(k)),
             BrowseSplits {
                 left: 312.0,
-                bottom: 300.0
+                bottom: 300.0,
+                info: 420.0,
             }
         );
         let negative = json!({ "layout.leftWidth": -5, "layout.bottomHeight": 0 });

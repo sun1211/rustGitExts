@@ -1571,3 +1571,19 @@ and Prune All, Pull (Merge), Pull (Rebase), Go to Merge Base, File History, Blam
 - Checked: menu_bar 9, hotkeys 5, settings 43, settings_effects 12, dashboard 16, bisect 10, file_history_blame 28, toolbar_widths 3, repo_tabs 4,
   browse_layout 9, gx-screens 790, gitext lib 26, clippy 0, layers 0. Not chosen in a test: Fetch and Prune All, Pull (Rebase), Apply Stash, two commits
   without a common ancestor.
+
+## P8-04h View menu: columns, details, details position (2026-12-25)
+
+Spec: `layout-state.ts` (keys and defaults), `browse-window.tsx` (`renderRightSide`, `renderRevisionArea`, `LowerTabs`), `mac.css` (`.commit-info-pane`,
+`.cim-line`, `.cim-message`), `native-menu.test.ts`.
+
+- Built: View ▸ Columns (Graph, Author, Date, Commit ID); Show/Hide Details with ⌥⌘J; Details Position (below, left, right) with its own splitter. The
+  preference keys are the original's.
+- With the details beside the grid there is no Commit tab; the Diff tab stands in and the chosen tab comes back with "Below".
+- Found by looking at the picture: at 420 px the header ran over the branch pills and past the pane, and a long message ran out of its card. Both wrap now.
+- Found by `hc_01`: the first commit card after each launch closed and waited again (a new egui area covers 600 x 400 px for one frame). Fixed.
+- Open: the grid does not scroll sideways, so Author, Date and ID can be out of reach beside the details; the Parents and Children chips are not links yet.
+  Both are P8-04i. Dark mode not seen.
+- Checked: view_menu 3, menu_bar 9, browse_layout 9, hotkeys 5, hotkeys_defaults 24, notes 13, file_history_blame 28, external_tools 4, commit_hover 2,
+  diff_tab 4, menu_toolbar 1, history_operations 9, toolbar_widths 3, window_details 4, repo_tabs 4, session_restore 6, layout 116, gx-screens 791,
+  gitext lib 26, clippy 0, layers 0.

@@ -46,7 +46,12 @@ const CARD_RADIUS: f32 = 8.0;
 /// UI-only state of the lower pane.
 #[derive(Clone, Debug, Default)]
 pub struct LowerState {
+    /// The tab that was chosen; [`LowerState::shown_tab`] is the one on show.
     pub tab: LowerTab,
+    /// The commit's details are a pane beside the grid, so the lower pane has no Commit tab (the window keeps it up to date).
+    pub info_beside: bool,
+    /// The lower pane is hidden (the window keeps it up to date).
+    pub hidden: bool,
     /// The Diff tab's filter, selected file and view options.
     pub diff: crate::diff_tab::DiffState,
     /// The File tree tab's listings, expanded folders and selection.
@@ -72,13 +77,41 @@ impl LowerState {
         self.diff
             .selected
             .as_deref()
-            .filter(|_| self.tab == LowerTab::Diff)
+            .filter(|_| !self.hidden && self.shown_tab() == LowerTab::Diff)
+    }
+
+    /// The tab on show: without a Commit tab the Diff tab stands in for it, and the choice is kept for when it is back.
+    pub fn shown_tab(&self) -> LowerTab {
+        match self.tab {
+            LowerTab::Commit if self.info_beside => LowerTab::Diff,
+            tab => tab,
+        }
     }
 }
 
 /// The tab content's rectangle under the pane's top edge.
 pub fn body_rect(pane: Rect) -> Rect {
     Rect::from_min_max(Pos2::new(pane.min.x, pane.min.y + BODY_OFFSET), pane.max)
+}
+
+/// The commit's details as a pane beside the grid (`.commit-info-pane`): the content colour and a 1 px line at its left.
+pub fn info_pane(
+    ui: &mut Ui,
+    view: &ReadView<'_>,
+    session: SessionId,
+    pane: Rect,
+    primary: Option<&Primary>,
+    state: &mut LowerState,
+    out: &mut Vec<Intent>,
+) {
+    let d = Design::of(ui.visuals().dark_mode);
+    ui.painter().rect_filled(pane, 0.0, d.content);
+    let border = Rect::from_min_size(pane.min, Vec2::new(1.0, pane.height()));
+    ui.painter().rect_filled(border, 0.0, d.separator);
+    let node = ui.interact(pane, ui.id().with("commit-info-pane"), Sense::hover());
+    tag(ui.ctx(), &node, Some("commit-info-pane"));
+    let body = Rect::from_min_max(Pos2::new(border.max.x, pane.min.y), pane.max);
+    commit_info(ui, view, session, body, primary, state, out);
 }
 
 /// The pane: border, tab strip, and the selected tab's content.
@@ -99,7 +132,12 @@ pub fn lower_pane(
     let node = ui.interact(pane, ui.id().with("lower-tabs"), Sense::hover());
     tag(ui.ctx(), &node, Some("lower-tabs"));
     // 2. The strip; a click changes the tab.
-    let tabs: Vec<SegTab<'_>> = LowerTab::ALL
+    let offered: Vec<LowerTab> = LowerTab::ALL
+        .into_iter()
+        .filter(|t| !(state.info_beside && *t == LowerTab::Commit))
+        .collect();
+    let shown = state.shown_tab();
+    let tabs: Vec<SegTab<'_>> = offered
         .iter()
         .map(|t| SegTab {
             id: t.test_id(),
@@ -107,10 +145,10 @@ pub fn lower_pane(
             icon: t.icon(),
         })
         .collect();
-    let selected = LowerTab::ALL.iter().position(|t| *t == state.tab).unwrap_or(0);
+    let selected = offered.iter().position(|t| *t == shown).unwrap_or(0);
     let (clicked, _) = segmented_tabs(ui, Pos2::new(pane.min.x, pane.min.y + 1.0), &tabs, selected);
     if let Some(index) = clicked {
-        state.tab = LowerTab::ALL[index];
+        state.tab = offered[index];
         // The Commit tab's menu belongs to the Commit tab.
         state.menu = None;
         // The selected tab is remembered (`layout.selectedTab`).
@@ -121,19 +159,30 @@ pub fn lower_pane(
     }
     // 3. The tab's content.
     let body = body_rect(pane);
-    if state.tab != LowerTab::Commit {
+    // The pane beside the grid has the menu when the details are there.
+    if state.tab != LowerTab::Commit && !state.info_beside {
         state.menu = None;
     }
-    match state.tab {
+    match state.shown_tab() {
         LowerTab::Commit => commit_info(ui, view, session, body, primary, state, out),
         LowerTab::Diff => crate::diff_tab::diff_tab(ui, view, session, body, primary, &mut state.diff, out),
         LowerTab::FileTree => {
             crate::file_tree_tab::file_tree_tab(ui, view, session, body, primary, &mut state.tree, out)
         }
     }
-    // 4. The Blame dialog opened from the File tree's header lies over the window, whatever the pane shows now.
+}
+
+/// The dialogs the pane's tabs opened. They lie over the window whether or not the pane shows, so the window draws them itself.
+pub fn dialogs(
+    ui: &Ui,
+    view: &ReadView<'_>,
+    session: SessionId,
+    state: &mut LowerState,
+    out: &mut Vec<Intent>,
+) {
+    // 1. The Blame dialog opened from the File tree's header, the Diff tab's file menu or the menu bar.
     crate::blame_dialog::show(ui.ctx(), view, session, &mut state.tree.blame, out);
-    // 5. The Edit notes dialog opened from the Commit tab's menu: once the note is saved the tab reads the details again, so the note
+    // 2. The Edit notes dialog opened from the Commit tab's menu: once the note is saved the tab reads the details again, so the note
     //    shows under the message.
     if crate::notes_dialog::show(ui.ctx(), view, session, &mut state.notes, out)
         == crate::notes_dialog::After::Saved
@@ -458,6 +507,65 @@ fn uncommitted(ui: &Ui, d: &Design, body: Rect, (title, sentence): (String, Stri
     );
 }
 
+/// `text` cut into the lines it takes in `width`, at word ends (an empty text is one empty line).
+fn wrapped(ui: &Ui, text: &str, font: &FontId, width: f32) -> Vec<String> {
+    let galley = ui.painter().layout(
+        text.to_owned(),
+        font.clone(),
+        Color32::PLACEHOLDER,
+        width.max(1.0),
+    );
+    galley.rows.iter().map(|row| row.text()).collect()
+}
+
+/// A wrapping line of the header (`.cim-line { flex-wrap: wrap; gap: 4px 14px }`): where the next item goes.
+struct Flow {
+    left: f32,
+    right: f32,
+    x: f32,
+    /// The middle of the line being filled.
+    cy: f32,
+}
+
+impl Flow {
+    /// A wrapped line's 18 px and the gap above it.
+    const STEP: f32 = 18.0 + 4.0;
+
+    /// Goes to a new line when `width` does not fit in this one (an item that starts a line stays there).
+    fn make_room(&mut self, width: f32) {
+        if self.x > self.left && self.x + width > self.right {
+            self.x = self.left;
+            self.cy += Self::STEP;
+        }
+    }
+
+    /// Draws `text` as the next item; one wider than the whole line is itself cut into lines. Returns where it is.
+    fn text(&mut self, ui: &Ui, text: &str, font: &FontId, color: Color32) -> Rect {
+        self.make_room(text_width(ui, text, font));
+        let start = Pos2::new(self.x, self.cy - 9.0);
+        let mut width: f32 = 0.0;
+        for (i, line) in wrapped(ui, text, font, self.right - self.x + 1.0)
+            .iter()
+            .enumerate()
+        {
+            if i > 0 {
+                self.cy += 18.0;
+            }
+            width = width.max(put_text(ui, self.x, self.cy, line, font.clone(), color));
+        }
+        self.x += width + LINE_GAP;
+        Rect::from_min_max(start, Pos2::new(start.x + width, self.cy + 9.0))
+    }
+}
+
+/// The width of a hash chip.
+fn chip_width(ui: &Ui, text: &str) -> f32 {
+    let galley = ui
+        .painter()
+        .layout_no_wrap(text.to_owned(), FontId::monospace(13.0), Color32::PLACEHOLDER);
+    galley.size().x + 2.0 * CHIP_PAD_X
+}
+
 /// The header (avatar, author, times, chips) and the message card; returns the card's bottom edge.
 fn commit_header_and_message(
     ui: &Ui,
@@ -478,84 +586,74 @@ fn commit_header_and_message(
         &author,
         d.lane[avatar_lane(&author)],
     );
-    let meta_x = left + INFO_AVATAR + INFO_AVATAR_GAP;
-    let line1 = top + 10.0;
-    let mut x = meta_x;
-    x += put_text(
-        ui,
-        x,
-        line1,
-        &head.author,
-        FontId::new(14.0, weight_family(600)),
-        d.accent,
-    ) + LINE_GAP;
+    // The branch pills keep their width at the right (`flex: none`); the lines wrap in what is left (`flex-wrap: wrap`).
+    let pills = header_branches(ui, d, body, top, details);
+    let mut line = Flow {
+        left: left + INFO_AVATAR + INFO_AVATAR_GAP,
+        right: pills - INFO_AVATAR_GAP,
+        x: left + INFO_AVATAR + INFO_AVATAR_GAP,
+        cy: top + 10.0,
+    };
+    let caption = FontId::new(13.0, weight_family(400));
+    line.text(ui, &head.author, &FontId::new(14.0, weight_family(600)), d.accent);
     if let Some(email) = &head.email {
         let text = format!("<{email}>");
-        let width = put_text(
-            ui,
-            x,
-            line1,
-            &text,
-            FontId::new(13.0, weight_family(400)),
-            d.label_2,
-        );
-        node(
-            ui,
-            Rect::from_min_size(Pos2::new(x, line1 - 9.0), Vec2::new(width, 18.0)),
-            "commit-info-email",
-            &text,
-        );
-        x += width + LINE_GAP;
+        let rect = line.text(ui, &text, &caption, d.label_2);
+        node(ui, rect, "commit-info-email", &text);
     }
-    let when = format!("{} {}", head.caption, head.when);
-    x += put_text(
+    line.text(
         ui,
-        x,
-        line1,
-        &when,
-        FontId::new(13.0, weight_family(400)),
+        &format!("{} {}", head.caption, head.when),
+        &caption,
         d.label_2,
-    ) + LINE_GAP;
+    );
     if let Some(committer) = &head.committer {
         let text = format!("· committed by {committer} {}", head.committer_when);
-        put_text(
-            ui,
-            x,
-            line1,
-            &text,
-            FontId::new(13.0, weight_family(400)),
-            d.label_2,
-        );
+        line.text(ui, &text, &caption, d.label_2);
     }
-    // 2. The second line: Hash, Parents and Children chips.
-    let line2 = line1 + 9.0 + LINE_SPACING + 8.5;
-    let caption = FontId::new(13.0, weight_family(400));
-    let mut x = meta_x;
-    x += put_text(ui, x, line2, "Hash ", caption.clone(), d.label_2);
-    let hash = chip(ui, d, Pos2::new(x, line2 - CHIP_HEIGHT / 2.0), &head.hash);
-    node(ui, hash, "commit-info-hash", &head.hash);
-    x = hash.max.x + LINE_GAP;
-    for (label, ids) in [("Parents", &head.parents), ("Children", &head.children)] {
+    // 2. The second line: Hash, Parents and Children chips. A label and its chips stay together.
+    line.x = line.left;
+    line.cy += 9.0 + LINE_SPACING + 8.5;
+    let one = std::slice::from_ref(&head.hash);
+    for (label, ids) in [
+        ("Hash ", one),
+        ("Parents ", head.parents.as_slice()),
+        ("Children ", head.children.as_slice()),
+    ] {
         if ids.is_empty() {
             continue;
         }
-        x += put_text(ui, x, line2, &format!("{label} "), caption.clone(), d.label_2);
+        let chips: f32 = ids.iter().map(|id| chip_width(ui, id) + 4.0).sum();
+        line.make_room(text_width(ui, label, &caption) + chips - 4.0);
+        line.x += put_text(ui, line.x, line.cy, label, caption.clone(), d.label_2);
         for id in ids {
-            x = chip(ui, d, Pos2::new(x, line2 - CHIP_HEIGHT / 2.0), id).max.x + 4.0;
+            // More chips than one line holds go on in the next.
+            line.make_room(chip_width(ui, id));
+            let rect = chip(ui, d, Pos2::new(line.x, line.cy - CHIP_HEIGHT / 2.0), id);
+            if label == "Hash " {
+                node(ui, rect, "commit-info-hash", id);
+            }
+            line.x = rect.max.x + 4.0;
         }
-        x += LINE_GAP - 4.0;
+        line.x += LINE_GAP - 4.0;
     }
-    // 3. The branches the commit is the tip of, right-aligned in the header.
-    header_branches(ui, d, body, top, details);
-    // 4. The message card under the header.
+    let line2 = line.cy;
+    // 3. The message card under the header; its lines wrap at the card's edge (`white-space: pre-wrap`).
     let card_top = top + INFO_AVATAR.max(line2 + 9.0 - top) + INFO_GAP;
     let (subject, rest) = message_parts(message);
-    let body_lines = rest.lines().count().max(usize::from(!rest.is_empty())) as f32;
-    let subject_h = 14.0 * 1.45;
+    let subject_font = FontId::new(14.0, weight_family(600));
+    let room = body.width() - 2.0 * (INFO_PAD_X + 1.0 + CARD_PAD_X);
+    let subject = wrapped(ui, &subject, &subject_font, room);
+    let rest: Vec<String> = rest
+        .lines()
+        .flat_map(|line| wrapped(ui, line, &caption, room))
+        .collect();
+    let subject_line = 14.0 * 1.45;
+    let subject_h = subject.len() as f32 * subject_line;
     let rest_h = if rest.is_empty() {
         0.0
     } else {
-        4.0 + body_lines * 13.0 * 1.45
+        4.0 + rest.len() as f32 * 13.0 * 1.45
     };
     let card = Rect::from_min_size(
         Pos2::new(left, card_top),
@@ -572,16 +670,11 @@ fn commit_header_and_message(
         StrokeKind::Inside,
     );
     let text_x = card.min.x + 1.0 + CARD_PAD_X;
-    let subject_y = card.min.y + 1.0 + CARD_PAD_Y + subject_h / 2.0;
-    put_text(
-        ui,
-        text_x,
-        subject_y,
-        &subject,
-        FontId::new(14.0, weight_family(600)),
-        d.label,
-    );
-    for (i, line) in rest.lines().enumerate() {
+    for (i, line) in subject.iter().enumerate() {
+        let y = card.min.y + 1.0 + CARD_PAD_Y + (i as f32 + 0.5) * subject_line;
+        put_text(ui, text_x, y, line, subject_font.clone(), d.label);
+    }
+    for (i, line) in rest.iter().enumerate() {
         let y = card.min.y + 1.0 + CARD_PAD_Y + subject_h + 4.0 + (i as f32 + 0.5) * 13.0 * 1.45;
         put_text(
             ui,
@@ -596,14 +689,16 @@ fn commit_header_and_message(
     card.max.y
 }
 
-/// The local branches the commit is the tip of, as pills on the header's right edge (up to three).
-fn header_branches(ui: &Ui, d: &Design, body: Rect, top: f32, details: Option<&CommitDetails>) {
-    let Some(details) = details else {
-        return;
-    };
-    let dark = ui.visuals().dark_mode;
+/// The local branches the commit is the tip of, as pills on the header's right edge (up to three). Returns where they
+/// start: the edge itself, and the gap, without any.
+fn header_branches(ui: &Ui, d: &Design, body: Rect, top: f32, details: Option<&CommitDetails>) -> f32 {
     let mut right = body.max.x - INFO_PAD_X;
-    for branch in details.local_branches.iter().take(3).rev() {
+    let branches = details.map_or(&[][..], |d| d.local_branches.as_slice());
+    if branches.is_empty() {
+        return right + INFO_AVATAR_GAP;
+    }
+    let dark = ui.visuals().dark_mode;
+    for branch in branches.iter().take(3).rev() {
         let pill = Pill {
             kind: PillKind::Branch,
             text: branch.clone(),
@@ -621,6 +716,8 @@ fn header_branches(ui: &Ui, d: &Design, body: Rect, top: f32, details: Option<&C
         );
         right -= 6.0;
     }
+    // The gap is between pills only.
+    right + 6.0
 }
 
 /// One line of the notes block: 13 px text on the page's 1.35 line height.

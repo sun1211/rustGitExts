@@ -44,6 +44,10 @@ pub enum Do {
         blame: bool,
     },
     Shortcuts,
+    /// Shows or hides a column of the grid.
+    Column(&'static str),
+    /// Where the commit's details are.
+    InfoPosition(&'static str),
     /// A button of the banner over the history (continue, skip, abort, resolve).
     Banner(crate::repo_banner::Kind),
     CopyCommit(&'static str),
@@ -62,7 +66,7 @@ pub enum Do {
 }
 
 /// The keys whose command runs in this window.
-const KEYS: [HotkeyCommand; 25] = {
+const KEYS: [HotkeyCommand; 26] = {
     use HotkeyCommand as C;
     [
         C::Refresh,
@@ -84,6 +88,7 @@ const KEYS: [HotkeyCommand; 25] = {
         C::ShowDashboard,
         C::FilterCommits,
         C::ToggleSidebar,
+        C::ToggleDetails,
         C::NewBranch,
         C::MergeBranch,
         C::GoToParent,
@@ -150,6 +155,14 @@ pub fn action_of(id: &str, arg: Option<&str>) -> Option<Do> {
             Some("filtered") => Some(Do::Popover(Action::Scope(Branches::Filtered))),
             _ => None,
         },
+        "view.column" => ["graph", "author", "date", "id"]
+            .into_iter()
+            .find(|name| Some(*name) == arg)
+            .map(Do::Column),
+        "view.infoPosition" => ["below", "left", "right"]
+            .into_iter()
+            .find(|name| Some(*name) == arg)
+            .map(Do::InfoPosition),
         "view.toggleReflog" => Some(Do::Popover(Action::ToggleReflog)),
         "view.toggleFirstParent" => Some(Do::Popover(Action::ToggleFirstParent)),
         "history.filterDialog" => Some(Do::Filter(FilterChoice::Advanced)),
@@ -285,6 +298,11 @@ pub fn run(
             let pick = if blame { Pick::Blame } else { Pick::History };
             state.lower.diff.asked = Some((pick, path.to_owned(), commit));
         }
+        Do::Column(name) => out.push(state.layout.shown.toggle_column(name)),
+        Do::InfoPosition(name) => out.push(crate::browse_layout::remember(
+            crate::browse_layout::POSITION_KEY,
+            serde_json::json!(name),
+        )),
         Do::Shortcuts => {
             let path = gx_feature_workspace::current_path(view);
             crate::settings_dialog::open_shortcuts(&mut state.toolbar.settings, view, path.as_deref(), out);

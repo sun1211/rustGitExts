@@ -69,6 +69,18 @@ pub struct MenuColumns {
     pub id: bool,
 }
 
+impl Default for MenuColumns {
+    /// Every column shows until the person hides one (`DEFAULT_COLUMNS`).
+    fn default() -> Self {
+        Self {
+            graph: true,
+            author: true,
+            date: true,
+            id: true,
+        }
+    }
+}
+
 /// The snapshot a menu is built from.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]

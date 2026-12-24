@@ -113,6 +113,20 @@ pub fn column_rects(grid: Rect, graph_width: f32, widths: &ColumnWidths) -> Colu
     }
 }
 
+impl GridState {
+    /// [`column_rects`] without the hidden columns, which are 0 px wide: nothing is drawn for them.
+    fn column_rects(&self, grid: Rect, graph_width: f32) -> ColumnRects {
+        let shown = |on: bool, width: f32| if on { width } else { 0.0 };
+        let widths = ColumnWidths {
+            message: self.widths.message,
+            author: shown(self.columns.author, self.widths.author),
+            date: shown(self.columns.date, self.widths.date),
+            id: shown(self.columns.id, self.widths.id),
+        };
+        column_rects(grid, shown(self.columns.graph, graph_width), &widths)
+    }
+}
+
 /// The 1 px column cues in the header, one at the right edge of each column (`.ui-grid-resize::after`: 8 px from the top and
 /// bottom of the 29 px header, 1 px wide, inside the last pixel of the column).
 pub fn header_cues(columns: &ColumnRects, grid: Rect) -> Vec<Rect> {
@@ -124,6 +138,7 @@ pub fn header_cues(columns: &ColumnRects, grid: Rect) -> Vec<Rect> {
         columns.id,
     ]
     .iter()
+    .filter(|column| column.width() > 0.0)
     .map(|column| {
         Rect::from_min_max(
             egui::pos2(column.max.x - 1.0, grid.min.y + 8.0),
@@ -330,6 +345,8 @@ pub struct GridState {
     anchor: Option<usize>,
     /// The resizable columns' widths.
     pub widths: ColumnWidths,
+    /// The columns the View menu shows (the window keeps it up to date).
+    pub columns: gx_menu_model::MenuColumns,
     decorations: Option<Decorations>,
     /// Sessions whose HEAD row was selected when their history first arrived.
     head_selected: BTreeSet<u64>,
@@ -851,14 +868,14 @@ pub fn native_grid(
         .session::<RevisionsState>(session)
         .and_then(RevisionsState::error);
     if let Some(message) = error {
-        draw_header(ui, &d, grid, &column_rects(grid, column_width(1), &state.widths));
+        draw_header(ui, &d, grid, &state.column_rects(grid, column_width(1)));
         let title = error_title(&state.filter_in_use);
         state.clear_filter_asked = draw_empty_state(ui, &d, grid, title, message, "grid-filter-error");
         return;
     }
     // 2. Without a page there is only the header.
     let Some(data) = read_data(view, session) else {
-        draw_header(ui, &d, grid, &column_rects(grid, column_width(1), &state.widths));
+        draw_header(ui, &d, grid, &state.column_rects(grid, column_width(1)));
         return;
     };
     refresh_decorations(state, &data);
@@ -1005,6 +1022,9 @@ fn draw_header(ui: &Ui, d: &Design, grid: Rect, columns: &ColumnRects) {
         (columns.date, "DATE"),
         (columns.id, "ID"),
     ] {
+        if rect.width() <= 0.0 {
+            continue;
+        }
         let mut job = LayoutJob::default();
         job.append(
             title,
@@ -1022,6 +1042,11 @@ fn draw_header(ui: &Ui, d: &Design, grid: Rect, columns: &ColumnRects) {
             grid.min.y + HEADER_HEIGHT / 2.0 - galley.size().y / 2.0,
         );
         painter.galley(origin, galley, d.label_3);
+        // Each title is a node, so a screen reader and a test can tell which columns show.
+        let head = Rect::from_min_size(rect.min, Vec2::new(rect.width(), HEADER_HEIGHT));
+        let node = ui.interact(head, ui.id().with(("grid-column", title)), Sense::hover());
+        tag(ui.ctx(), &node, Some("grid-column"));
+        name(ui.ctx(), &node, title);
     }
     // 2. The cues between the columns, then the border under the header.
     for cue in header_cues(columns, grid) {
@@ -1048,7 +1073,7 @@ fn draw_rows(ui: &mut Ui, d: &Design, dark: bool, grid: Rect, data: &GridData<'_
     let has_pseudo = data.slots.iter().any(|s| !matches!(s, RowSlot::Commit(_)));
     let layout_lanes = state.decorations.as_ref().map_or(1, |x| x.lanes);
     let lanes = lanes_needed(layout_lanes, has_pseudo, &head);
-    let columns = column_rects(grid, column_width(lanes), &state.widths);
+    let columns = state.column_rects(grid, column_width(lanes));
     draw_header(ui, d, grid, &columns);
     // 2. The rows scroll under the header.
     let body = Rect::from_min_max(Pos2::new(grid.min.x, body_top(grid)), grid.max);
@@ -1512,7 +1537,9 @@ fn draw_row(ui: &mut Ui, cx: &RowContext<'_>, index: usize, rect: Rect) -> Optio
         ui.painter().rect_filled(rect, 0.0, cx.d.control_hover);
     }
     // 2. The graph column, then the text cells.
-    draw_graph_cell(ui, cx, index, rect);
+    if cx.columns.graph.width() > 0.0 {
+        draw_graph_cell(ui, cx, index, rect);
+    }
     let dimmed = match slot {
         RowSlot::Commit(i) => is_dimmed(cx.state.decorations.as_ref().map(|x| x.highlights.as_slice()), i),
         _ => false,
@@ -1844,31 +1871,35 @@ fn draw_text_cells(ui: &mut Ui, cx: &RowContext<'_>, slot: RowSlot, rect: Rect, 
     let revision = &cx.data.page.revisions[index];
     let painter = ui.painter();
     // 1. Author: an 18 px initials avatar, then the name.
-    let (avatar_x, name_x) = author_layout(cx.columns.author);
-    let author = revision.author.clone().unwrap_or_default();
-    let centre = Pos2::new(avatar_x + AVATAR_SIZE / 2.0, rect.center().y);
-    let fill = cx.d.lane[avatar_lane(&author)].gamma_multiply(alpha);
-    paint_avatar(painter, centre, AVATAR_SIZE, &author, fill);
-    let limit = cx.columns.author.max.x - CELL_PAD - name_x;
-    draw_clipped_text(
-        ui,
-        &author,
-        Pos2::new(name_x, rect.center().y),
-        limit,
-        FontId::proportional(12.0),
-        cx.d.label_2.gamma_multiply(alpha),
-    );
+    if cx.columns.author.width() > 0.0 {
+        let (avatar_x, name_x) = author_layout(cx.columns.author);
+        let author = revision.author.clone().unwrap_or_default();
+        let centre = Pos2::new(avatar_x + AVATAR_SIZE / 2.0, rect.center().y);
+        let fill = cx.d.lane[avatar_lane(&author)].gamma_multiply(alpha);
+        paint_avatar(painter, centre, AVATAR_SIZE, &author, fill);
+        let limit = cx.columns.author.max.x - CELL_PAD - name_x;
+        draw_clipped_text(
+            ui,
+            &author,
+            Pos2::new(name_x, rect.center().y),
+            limit,
+            FontId::proportional(12.0),
+            cx.d.label_2.gamma_multiply(alpha),
+        );
+    }
     // 2. Date and id.
-    let date = relative_date(revision.author_unix_time, cx.data.now);
-    let date_x = cx.columns.date.min.x + CELL_PAD;
-    draw_clipped_text(
-        ui,
-        &date,
-        Pos2::new(date_x, rect.center().y),
-        cx.columns.date.width() - 2.0 * CELL_PAD,
-        FontId::proportional(12.0),
-        cx.d.label_2.gamma_multiply(alpha),
-    );
+    if cx.columns.date.width() > 0.0 {
+        let date = relative_date(revision.author_unix_time, cx.data.now);
+        let date_x = cx.columns.date.min.x + CELL_PAD;
+        draw_clipped_text(
+            ui,
+            &date,
+            Pos2::new(date_x, rect.center().y),
+            cx.columns.date.width() - 2.0 * CELL_PAD,
+            FontId::proportional(12.0),
+            cx.d.label_2.gamma_multiply(alpha),
+        );
+    }
     // The id is not ellipsized: its 8 characters are wider than the cell's content box and the cell's edge cuts them (reference picture).
     let id_x = cx.columns.id.min.x + CELL_PAD;
     let id = short_id(revision.object_id.as_str(), 8);
@@ -1900,7 +1931,8 @@ fn draw_clipped_text(ui: &Ui, text: &str, at: Pos2, limit: f32, font: FontId, co
 
 /// The dash the artificial rows show where a commit has author, date and id.
 fn draw_no_value(ui: &Ui, cx: &RowContext<'_>, rect: Rect) {
-    for column in [cx.columns.author, cx.columns.date, cx.columns.id] {
+    let cells = [cx.columns.author, cx.columns.date, cx.columns.id];
+    for column in cells.into_iter().filter(|c| c.width() > 0.0) {
         draw_clipped_text(
             ui,
             "—",

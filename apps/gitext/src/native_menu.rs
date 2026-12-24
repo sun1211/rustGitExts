@@ -10,9 +10,9 @@ use gx_feature_recent::RecentState;
 use gx_feature_status::StatusState;
 use gx_kernel::ReadView;
 use gx_menu_model::{
-    build_menu_model, derive_menu_context, mac_menu_spec, tidy_separators, BranchesMode, InfoPosition,
-    MenuColumns, MenuContext, MenuContextInput, MenuFilterInput, MenuLayoutInput, MenuModelMenu,
-    MenuModelNode, MenuRole, NodeKind, RecentSource,
+    build_menu_model, derive_menu_context, mac_menu_spec, tidy_separators, BranchesMode, MenuContext,
+    MenuContextInput, MenuFilterInput, MenuLayoutInput, MenuModelMenu, MenuModelNode, MenuRole, NodeKind,
+    RecentSource,
 };
 use gx_screens::browse::BrowseState;
 use gx_screens::browse_filter::Branches;
@@ -41,14 +41,9 @@ pub fn context(view: &ReadView<'_>, browse: &BrowseState) -> MenuContext {
         },
         layout: MenuLayoutInput {
             show_left_panel: !browse.toolbar.left_hidden,
-            show_split_view: true,
-            commit_info_position: InfoPosition::Below,
-            columns: MenuColumns {
-                graph: true,
-                author: true,
-                date: true,
-                id: true,
-            },
+            show_split_view: browse.layout.shown.details,
+            commit_info_position: browse.layout.shown.position,
+            columns: browse.layout.shown.columns,
         },
         recents: view
             .slice::<RecentState>()
