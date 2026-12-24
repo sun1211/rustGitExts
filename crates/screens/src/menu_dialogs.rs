@@ -2,7 +2,7 @@
 //! "Bisect" (`BisectDialog`) and "Reflog" (`ReflogDialog`).
 //!
 //! Not built: the dialogs' resize corner, the Reflog's suggestions under the reference box, and working in the window behind the Reflog
-//! while it is open (every sheet here is modal).
+//! while it is open (every dialog here is modal).
 
 use egui::{Context, FontId, Pos2, Rect, Ui, Vec2};
 use gx_feature_files::{FilesState, Output, Request as FileRequest};
@@ -14,14 +14,17 @@ use gx_kernel::{ReadView, SessionId};
 use gx_ui_kit::fonts::weight_family;
 use gx_ui_kit::theme::design::Design;
 use gx_ui_kit::widgets::a11y::{name, tag};
-use gx_ui_kit::widgets::form::{choice, choice_enabled, text_area, text_area_mono, text_box, FIELD_HEIGHT};
-use gx_ui_kit::widgets::native::{native_button_at, NativeButton};
+use gx_ui_kit::widgets::form::{choice, choice_enabled, text_area, text_area_mono, CHOICE_SIZE};
+use gx_ui_kit::widgets::native::{native_button_at, NativeButton, Tone};
 use gx_ui_kit::widgets::popover_menu::{self, menu_origin, popover_size, Entry, Lead, Row};
-use gx_ui_kit::widgets::sheet::{show_sheet, FooterButton, SheetOutcome, SheetSpec, Tint};
+use gx_ui_kit::widgets::sheet::{keep_enter, show_sheet, FooterButton, SheetOutcome, SheetSpec, Tint};
 use serde_json::{json, Value};
 
 use crate::confirm_dialog::{Answer, Asking, ConfirmState, Confirmation};
-use crate::operation_dialog::{caption, error_box, fixed_body, radio, Ended, Run, BODY_GAP, CHOICE_ROW};
+use crate::operation_dialog::{error_box, Ended, Run};
+use crate::tool_panel::{
+    act_width, content_box, draw_act, form_row, grid_head, show_tool, Act, Tool, FORM_ROW,
+};
 use crate::Intent;
 
 /// The sheet's borders and 20 px sides.
@@ -105,8 +108,12 @@ fn words(ui: &mut Ui, at: Pos2, width: f32, text: &str, mono: bool, id: Option<&
 // Cleanup
 // ---------------------------------------------------------------------------------------------------------------
 
-const CLEAN_WIDTH: f32 = 620.0;
-const CLEAN_HEIGHT: f32 = 700.0;
+const CLEAN_SIZE: Vec2 = Vec2::new(620.0, 700.0);
+/// Between the middles of two rows of the switches (picture `mac-light-changes-clean`).
+const CLEAN_STEP: f32 = 21.55;
+/// A path list: three lines. The original's style sheet squeezes every multi-line box to one 24 px line although its source asks for
+/// rows; the rows are kept here.
+const PATHS_HEIGHT: f32 = 62.0;
 const CLEAN_TOKEN: &str = "cleanup";
 /// The modes: core's name, the label and the node.
 const MODES: [(&str, &str, &str); 3] = [
@@ -209,33 +216,35 @@ pub fn show_cleanup(
         clean(view, session, st, out);
     }
     let busy = st.previewing.is_some() || st.cleaning.is_busy();
-    let buttons = [
-        button("Close", "dialog-cancel", false, true),
-        button("Preview", "cleanup-preview", false, !busy),
-        button("Cleanup", "dialog-ok", true, !busy),
+    let left = [Act::new("Close", "dialog-cancel", Tone::Default, true)];
+    let right = [
+        Act::new("Preview", "cleanup-preview", Tone::Default, !busy).icon("eye"),
+        Act::new("Cleanup", "dialog-ok", Tone::Danger, !busy),
     ];
-    let mut spec = sheet(
-        "cleanup-dialog",
-        "Cleanup repository",
-        "eraser",
-        CLEAN_WIDTH,
-        &buttons,
+    let tool = Tool {
+        test_id: "cleanup-dialog",
+        title: "Cleanup repository",
+        icon: "eraser",
+        size: CLEAN_SIZE,
+        left: &left,
+        right: &right,
+    };
+    let mut typing = false;
+    let outcome = show_tool(
+        ctx,
+        &tool,
+        |ui, area| typing = draw_cleanup(ui, area, st),
+        |_, _| {},
     );
-    spec.danger_ok = true;
-    let outcome = show_sheet(ctx, &spec, |ui| {
-        fixed_body(ui, CLEAN_HEIGHT, CLEAN_WIDTH - SIDES, "cleanup", |ui| {
-            draw_cleanup(ui, st)
-        });
-    });
-    if closed(&outcome) {
+    keep_enter(ctx, "cleanup-dialog", typing);
+    if outcome.dismissed {
         return false;
     }
     // 3. Preview lists; Cleanup asks first unless the person switched that question off (settings unread: it asks).
-    let pressed = outcome.pressed.as_deref();
-    if !busy && pressed == Some("cleanup-preview") {
+    if !busy && outcome.is("cleanup-preview") {
         st.previewing = Some(held.map_or(0, ResetCleanState::answers));
         out.push(run_on(session, "resetClean.cleanPreview", st.params(false)));
-    } else if !busy && (pressed == Some("dialog-ok") || outcome.enter) {
+    } else if !busy && (outcome.is("dialog-ok") || outcome.enter) {
         if crate::confirm_dialog::is_asked(view, Asking::CleanUntracked) {
             confirm.ask(Confirmation {
                 question: "Delete the untracked files?".to_owned(),
@@ -263,42 +272,47 @@ fn clean(view: &ReadView<'_>, session: SessionId, st: &mut CleanupState, out: &m
     st.cleaning.start(view, session);
 }
 
-fn draw_cleanup(ui: &mut Ui, st: &mut CleanupState) -> f32 {
-    let o = ui.cursor().min;
-    let width = CLEAN_WIDTH - SIDES;
-    let mut y = 0.0;
-    // 1. Which files.
-    words(
-        ui,
-        o,
-        width,
-        "Remove untracked files from working directory",
-        false,
-        None,
+/// Draws the body; whether one of its multi-line boxes has the keyboard.
+fn draw_cleanup(ui: &mut Ui, area: Rect, st: &mut CleanupState) -> bool {
+    let d = Design::of(ui.visuals().dark_mode);
+    let width = area.width();
+    // Places are the middles of the rows, from the top of the content.
+    let spot = |middle: f32| Pos2::new(area.min.x, area.min.y + middle - CHOICE_SIZE / 2.0);
+    // 1. The group: its rule, its name, which files.
+    ui.painter().hline(
+        area.x_range(),
+        area.min.y + 10.5,
+        egui::Stroke::new(1.0_f32, d.separator),
     );
-    y += LINE + 8.0;
+    ui.painter().text(
+        Pos2::new(area.min.x, area.min.y + 27.5),
+        egui::Align2::LEFT_CENTER,
+        "Remove untracked files from working directory",
+        FontId::new(13.0, weight_family(600)),
+        d.label,
+    );
+    let mut middle = 50.5;
     for (index, (_, label, id)) in MODES.into_iter().enumerate() {
-        let (clicked, _) = radio(ui, Pos2::new(o.x, o.y + y), label, st.mode == index, id);
-        if clicked {
+        if choice(ui, spot(middle), label, st.mode == index, true, id).clicked() {
             st.mode = index;
         }
-        y += CHOICE_ROW + 6.0;
+        middle += CLEAN_STEP;
     }
-    y += 6.0;
     // 2. The switches; a path list is off until its box is ticked.
-    let tick = |ui: &mut Ui, y: f32, label: &str, on: &mut bool, id: &str| {
-        if choice(ui, Pos2::new(o.x, o.y + y), label, *on, false, id).clicked() {
+    let tick = |ui: &mut Ui, middle: f32, label: &str, on: &mut bool, id: &str| {
+        if choice(ui, spot(middle), label, *on, false, id).clicked() {
             *on = !*on;
         }
     };
     tick(
         ui,
-        y,
+        middle,
         "Remove untracked directories",
         &mut st.directories,
         "cleanup-directories",
     );
-    y += LINE + BODY_GAP;
+    middle += 21.0;
+    let mut typing = false;
     for (label, on, text, id, box_id) in [
         (
             "Affect the following directory path(s) only:",
@@ -315,34 +329,39 @@ fn draw_cleanup(ui: &mut Ui, st: &mut CleanupState) -> f32 {
             "cleanup-exclude",
         ),
     ] {
-        tick(ui, y, label, on, id);
-        y += LINE + 6.0;
-        let rect = Rect::from_min_size(Pos2::new(o.x, o.y + y), Vec2::new(width, 62.0));
-        text_area(ui, rect, text, *on, Some(box_id));
-        y += 62.0 + BODY_GAP;
+        tick(ui, middle, label, on, id);
+        let top = area.min.y + middle + 12.0;
+        let rect = Rect::from_min_size(Pos2::new(area.min.x, top), Vec2::new(width, PATHS_HEIGHT));
+        typing |= text_area(ui, rect, text, *on, Some(box_id)).has_focus();
+        middle += 12.0 + PATHS_HEIGHT + 16.0;
     }
-    // 3. The log.
-    words(ui, Pos2::new(o.x, o.y + y), width, "Log:", false, None);
-    y += LINE + 6.0;
-    if !st.output.is_empty() {
-        y += words(
-            ui,
-            Pos2::new(o.x, o.y + y),
-            width,
-            &st.output,
-            true,
-            Some("cleanup-output"),
-        );
-    }
-    y
+    // 3. The log: a box down to the footer whose text scrolls.
+    let label = Pos2::new(area.min.x, area.min.y + middle - LINE / 2.0);
+    words(ui, label, width, "Log:", false, None);
+    let log = Rect::from_min_max(Pos2::new(area.min.x, area.min.y + middle + 14.0), area.max);
+    content_box(ui, log, 0);
+    let mut inside = ui.new_child(egui::UiBuilder::new().max_rect(log.shrink(8.0)));
+    egui::ScrollArea::vertical()
+        .id_salt("cleanup-log")
+        .auto_shrink([false, false])
+        .show(&mut inside, |ui| {
+            if st.output.is_empty() {
+                return;
+            }
+            let (from, wide) = (ui.cursor().min, ui.available_width());
+            let used = words(ui, from, wide, &st.output, true, Some("cleanup-output"));
+            ui.allocate_space(Vec2::new(wide, used));
+        });
+    typing
 }
 
 // ---------------------------------------------------------------------------------------------------------------
 // Sparse checkout
 // ---------------------------------------------------------------------------------------------------------------
 
-const SPARSE_WIDTH: f32 = 720.0;
-const SPARSE_HEIGHT: f32 = 520.0;
+const SPARSE_SIZE: Vec2 = Vec2::new(720.0, 520.0);
+/// The rules' box: twelve lines.
+const RULES_HEIGHT: f32 = 228.0;
 
 /// What the dialog is waiting for: git runs one sparse-checkout command at a time.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -450,31 +469,35 @@ pub fn show_sparse(
     }
     let busy = st.run.is_busy();
     let can = st.loaded && !busy;
-    let buttons = [
-        button("Cancel", "dialog-cancel", false, true),
-        button("Save", "dialog-ok", true, can),
+    let right = [
+        Act::new("Cancel", "dialog-cancel", Tone::Default, true),
+        Act::new("Save", "dialog-ok", Tone::Primary, can),
     ];
-    let spec = sheet(
-        "sparse-dialog",
-        "Sparse working copy",
-        "list-tree",
-        SPARSE_WIDTH,
-        &buttons,
+    // The original's title bar has no icon here.
+    let tool = Tool {
+        test_id: "sparse-dialog",
+        title: "Sparse working copy",
+        icon: "",
+        size: SPARSE_SIZE,
+        left: &[],
+        right: &right,
+    };
+    let (mut disable, mut typing) = (false, false);
+    let outcome = show_tool(
+        ctx,
+        &tool,
+        |ui, area| typing = draw_sparse(ui, area, st, busy, &mut disable),
+        |_, _| {},
     );
-    let mut disable = false;
-    let outcome = show_sheet(ctx, &spec, |ui| {
-        fixed_body(ui, SPARSE_HEIGHT, SPARSE_WIDTH - SIDES, "sparse", |ui| {
-            draw_sparse(ui, st, busy, &mut disable)
-        });
-    });
-    if closed(&outcome) {
+    keep_enter(ctx, "sparse-dialog", typing);
+    if outcome.dismissed {
         return false;
     }
     // 3. Save: on sets the rules (init first), off gives every file back.
     if disable && !busy {
         st.error = None;
         send(st, SparseStep::Disable, json!({ "action": "sparseDisable" }), out);
-    } else if can && outcome.pressed.as_deref() == Some("dialog-ok") {
+    } else if can && outcome.is("dialog-ok") {
         st.error = None;
         if st.enabled {
             let init = json!({ "action": "sparseInit", "cone": st.cone });
@@ -489,84 +512,69 @@ pub fn show_sparse(
     true
 }
 
-fn draw_sparse(ui: &mut Ui, st: &mut SparseState, busy: bool, disable: &mut bool) -> f32 {
-    let o = ui.cursor().min;
-    let width = SPARSE_WIDTH - SIDES;
-    let at = |y: f32| Pos2::new(o.x, o.y + y);
+/// Draws the body; whether the rules' box has the keyboard.
+fn draw_sparse(ui: &mut Ui, area: Rect, st: &mut SparseState, busy: bool, disable: &mut bool) -> bool {
+    let width = area.width();
+    let at = |y: f32| Pos2::new(area.min.x, area.min.y + y);
     let intro = "Need only a small part of a large repository? Sparse checkout limits the working copy to the paths you list.";
-    let mut y = words(ui, o, width, intro, false, None) + BODY_GAP;
+    let mut y = 4.0;
+    y += words(ui, at(y), width, intro, false, None) + 3.0;
     if !st.loaded && st.error.is_none() {
-        y += words(
-            ui,
-            at(y),
-            width,
-            "Reading sparse checkout rules…",
-            false,
-            Some("sparse-loading"),
-        ) + BODY_GAP;
+        let reading = "Reading sparse checkout rules…";
+        y += words(ui, at(y), width, reading, false, Some("sparse-loading")) + 6.0;
     }
-    // 1. Whether it is on, and the button that changes it.
-    let (state, label, id, wide) = if st.enabled {
+    // 1. Whether it is on, and right after it the button that changes it.
+    let (state, label, id) = if st.enabled {
         (
             "Git sparse checkout is currently enabled.",
             "Disable for this repository",
             "sparse-disable",
-            200.0,
         )
     } else {
         (
             "Git sparse checkout has not been enabled for this repository.",
             "Enable",
             "sparse-enable",
-            80.0,
         )
     };
-    words(ui, at(y + 6.0), width, state, false, None);
-    let pressed = native_button_at(
+    let d = Design::of(ui.visuals().dark_mode);
+    let shown = ui.painter().text(
+        at(y + 16.0),
+        egui::Align2::LEFT_CENTER,
+        state,
+        FontId::new(13.0, weight_family(400)),
+        d.label,
+    );
+    let act = Act::new(label, id, Tone::Default, !busy);
+    let wide = act_width(ui, &act);
+    let mut pressed = None;
+    draw_act(
         ui,
-        Rect::from_min_size(Pos2::new(o.x + width - wide, o.y + y), Vec2::new(wide, 30.0)),
-        &NativeButton {
-            label: Some(label),
-            height: 30.0,
-            enabled: !busy,
-            test_id: Some(id),
-            ..NativeButton::default()
-        },
-    )
-    .clicked();
-    if pressed && st.enabled {
+        Pos2::new(shown.max.x + 4.0, area.min.y + y),
+        wide,
+        &act,
+        &mut pressed,
+    );
+    if pressed.is_some() && st.enabled {
         *disable = true;
-    } else if pressed {
+    } else if pressed.is_some() {
         st.enabled = true;
     }
-    y += 30.0 + BODY_GAP;
+    y += 32.0 + 5.0;
     // 2. Cone mode can be chosen only before it is on, as in the original.
-    if choice_enabled(
-        ui,
-        at(y),
-        "Cone mode (list directories, not patterns)",
-        st.cone,
-        "sparse-cone",
-        !st.enabled,
-    )
-    .clicked()
-    {
+    let cone = "Cone mode (list directories, not patterns)";
+    if choice_enabled(ui, at(y), cone, st.cone, "sparse-cone", !st.enabled).clicked() {
         st.cone = !st.cone;
     }
-    y += LINE + BODY_GAP;
+    y += CHOICE_SIZE + 5.0;
     // 3. The rules.
-    let rect = Rect::from_min_size(at(y), Vec2::new(width, 190.0));
-    text_area_mono(ui, rect, &mut st.rules, st.enabled, Some("sparse-rules"));
-    y += 190.0 + 8.0;
-    y += words(
-        ui,
-        at(y),
-        width,
-        "One directory (cone mode) or pattern per line.",
-        false,
-        None,
-    ) + BODY_GAP;
-    y + error_box(ui, at(y), width, st.error.as_deref())
+    let rect = Rect::from_min_size(at(y), Vec2::new(width, RULES_HEIGHT));
+    let typing = text_area_mono(ui, rect, &mut st.rules, st.enabled, Some("sparse-rules")).has_focus();
+    y += RULES_HEIGHT + 7.0;
+    let hint = "One directory (cone mode) or pattern per line.";
+    y += crate::patch_dialogs::line(ui, at(y), width, hint, true, None);
+    error_box(ui, at(y), width, st.error.as_deref());
+    typing
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -612,7 +620,7 @@ pub fn show_bisect(
         let o = ui.cursor().min;
         let width = 320.0 - SIDES;
         for (index, step) in STEPS.into_iter().enumerate() {
-            let rect = Rect::from_min_size(Pos2::new(o.x, o.y + index as f32 * 38.0), Vec2::new(width, 32.0));
+            let rect = Rect::from_min_size(Pos2::new(o.x, o.y + index as f32 * 40.0), Vec2::new(width, 32.0));
             let spec = NativeButton {
                 label: Some(step.1),
                 enabled: step_enabled(step.0, bisecting, running),
@@ -623,7 +631,7 @@ pub fn show_bisect(
                 chosen = Some(step);
             }
         }
-        ui.allocate_space(Vec2::new(width, 5.0 * 38.0 - 6.0));
+        ui.allocate_space(Vec2::new(width, 5.0 * 40.0 - 8.0));
     });
     if let Some((action, _, _, title)) = chosen {
         crate::process_sheet::begin_quiet_above_dialogs(process, view, session, title);
@@ -638,12 +646,12 @@ pub fn show_bisect(
 // Reflog
 // ---------------------------------------------------------------------------------------------------------------
 
-const REFLOG_WIDTH: f32 = 780.0;
-const REFLOG_HEIGHT: f32 = 520.0;
+const REFLOG_SIZE: Vec2 = Vec2::new(780.0, 520.0);
 const REFLOG_ROW: f32 = 22.0;
-/// Where the Ref and Action columns start.
-const REF_X: f32 = 100.0;
-const ACTION_X: f32 = 210.0;
+/// Where the text of the three columns starts.
+const SHA_X: f32 = 10.0;
+const REF_X: f32 = 110.0;
+const ACTION_X: f32 = 220.0;
 
 /// The Reflog dialog.
 #[derive(Clone, Debug)]
@@ -711,36 +719,42 @@ pub fn show_reflog(
         Some(Ok(_)) => (&[][..], "No reflog entries."),
     };
     let menu_open = st.menu.is_some();
-    let buttons = [button("Close", "dialog-ok", true, true)];
-    let spec = sheet("reflog-dialog", "Reflog", "book-open", REFLOG_WIDTH, &buttons);
-    let outcome = show_sheet(ctx, &spec, |ui| {
-        let o = ui.cursor().min;
+    let right = [Act::new("Close", "dialog-ok", Tone::Primary, true)];
+    let tool = Tool {
+        test_id: "reflog-dialog",
+        title: "Reflog",
+        icon: "book-open",
+        size: REFLOG_SIZE,
+        left: &[],
+        right: &right,
+    };
+    let draw = |ui: &mut Ui, area: Rect| {
         let d = Design::of(ui.visuals().dark_mode);
-        let width = REFLOG_WIDTH - SIDES;
-        let room = REFLOG_HEIGHT - gx_ui_kit::widgets::sheet::sheet_height(0.0);
-        // 3. The reference box.
-        caption(ui, o, width, "Reference");
-        let field = Rect::from_min_size(Pos2::new(o.x, o.y + 22.0), Vec2::new(260.0, FIELD_HEIGHT));
-        text_box(ui, field, &mut st.reference, true, Some("reflog-ref"));
-        let top = 22.0 + FIELD_HEIGHT + BODY_GAP;
-        ui.allocate_space(Vec2::new(width, top));
+        let width = area.width();
+        // 3. The reference box, then the grid's heads.
+        form_row(ui, area.min, width, "Reference", &mut st.reference, "reflog-ref");
+        let grid = Rect::from_min_max(Pos2::new(area.min.x, area.min.y + FORM_ROW), area.max);
+        let head = Rect::from_min_size(grid.min, Vec2::new(width, REFLOG_ROW));
+        grid_head(
+            ui,
+            head,
+            &[(SHA_X, "SHA-1"), (REF_X, "Ref"), (ACTION_X, "Action")],
+        );
+        let rows = Rect::from_min_max(head.left_bottom(), grid.max);
         if entries.is_empty() {
-            words(
-                ui,
-                Pos2::new(o.x, o.y + top),
-                width,
-                note,
-                false,
-                Some("reflog-empty"),
-            );
-            ui.allocate_space(Vec2::new(width, room - top));
+            let at = rows.min + Vec2::new(SHA_X, 8.0);
+            words(ui, at, width - 2.0 * SHA_X, note, false, Some("reflog-empty"));
             return;
         }
+        let filled = (entries.len() as f32 * REFLOG_ROW).min(rows.height());
+        let paper = Rect::from_min_size(rows.min, Vec2::new(width, filled));
+        ui.painter().rect_filled(paper, 0.0, d.content);
+        let ui = &mut ui.new_child(egui::UiBuilder::new().max_rect(rows));
         // 4. The rows; only those in sight are drawn.
         let font = FontId::new(12.0, weight_family(400));
         egui::ScrollArea::vertical()
             .id_salt("reflog-grid")
-            .max_height(room - top)
+            .max_height(rows.height())
             .auto_shrink([false, false])
             .show_rows(ui, REFLOG_ROW, entries.len(), |ui, range| {
                 ui.spacing_mut().item_spacing.y = 0.0;
@@ -754,7 +768,7 @@ pub fn show_reflog(
                     }
                     let clip = ui.painter().with_clip_rect(rect.intersect(ui.clip_rect()));
                     for (x, text) in [
-                        (4.0, sha.as_str()),
+                        (SHA_X, sha.as_str()),
                         (REF_X, &entry.selector),
                         (ACTION_X, &entry.message),
                     ] {
@@ -775,7 +789,8 @@ pub fn show_reflog(
                     }
                 }
             });
-    });
+    };
+    let outcome = show_tool(ctx, &tool, draw, |_, _| {});
     // 5. The row's menu; its keys are its own, so the sheet's Escape does not count while it is open.
     if let (Some(at), Some(entry)) = (st.menu, st.selected.and_then(|i| entries.get(i))) {
         let id = entry.object_id.to_string();
@@ -790,7 +805,7 @@ pub fn show_reflog(
         // The other dialog takes this one's place.
         return asks.is_empty();
     }
-    menu_open || !(closed(&outcome) || outcome.enter || outcome.pressed.is_some())
+    menu_open || !(outcome.dismissed || outcome.enter || outcome.pressed.is_some())
 }
 
 /// Draws the menu: the row chosen, an empty text when it was closed, nothing while it is open.

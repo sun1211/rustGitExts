@@ -103,6 +103,7 @@ pub mod submodules_dialog;
 pub mod tag_dialog;
 pub mod templates_dialog;
 pub mod toast;
+pub mod tool_panel;
 pub mod toolbar;
 pub mod worktrees_dialog;
 

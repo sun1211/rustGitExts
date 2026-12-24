@@ -1438,3 +1438,22 @@ Evidence: e2e `menu_dialogs` 8/8, workspace lint and layers clean, 2026-12-24. N
 - Every dialog of the macOS menu bar now opens. Defect found by the suite and fixed: Escape on the process window closed the dialog under it.
 - Different: an empty folder in Apply patch says "There are no patch files in this folder." (the original reports success); the four buttons of Recover lost objects stand in the body, not the footer; recovering shows no notice.
 - NOT BUILT: View patch's movable divider and the use of the main window while it is open; the dialogs' resize corner.
+
+## P8-04 dialog frames (2026-12-25)
+
+The original has two kinds of dialog: a sheet (large title on the left) and a panel (small centred title in a 38 px bar, rules, a resize
+grip). Nine Rust dialogs were drawn as sheets where the original has a panel: Cleanup, Sparse checkout, Reflog, Format, Apply and View patch,
+Recover lost objects, the repository text files, Stash. They share `crates/screens/src/tool_panel.rs` now.
+
+- Check: 27 dialogs opened from the menu bar in both themes; each box is the original's within 2 px (it was red for 5 on the first run).
+- Break-its after the move, all red, source restored: Cleanup without its question (`md_01`), prune on any answer (`md_08`), an apply that sends no
+  file (`md_06`).
+- Expected values changed, with their source: the Stash buttons are 8 px apart (`mac.css` `.inline-row { gap: 8px }`; 10 was the classic style's), and
+  the Stash body is 934 px wide (960 less borders and 12 px of padding; 918 was the sheet's).
+- Different on purpose, for the owner's sign-off: the original's style sheet squeezes every multi-line box to 24 px although its source asks for rows
+  (Create tag's message, Cleanup's paths, Sparse checkout's rules). Ours keep the rows.
+- Not built: resizing a dialog by its grip (the grip is drawn), the divider of View patch.
+
+End of P7, three runs each, all green at `cc5df9f`: app_dialogs, menu_dialogs, menu_bar, repo_tools, cli_and_instance, command_log,
+external_tools, external_refs, perf_counts, smart_search, scripts, revision_dialogs. Break-its there, all red: clean on any answer and clean without its
+question (`ad_04`), prune on any answer (`md_08`), a mail applied as a plain diff (`md_06`), core prune without the confirmed flag (repo_tools).

@@ -291,8 +291,9 @@ fn draw(ui: &mut Ui, st: &mut GoToState, _tags: &[String], _branches: &[String])
     let mut y = field_top + FIELD_HEIGHT + BODY_GAP;
     // 2. The Help group.
     group_head(ui, at(y), BODY_WIDTH, "Help", "go-to-help");
-    y +=
-        GROUP_HEAD + wrapped_muted(ui, at(y + GROUP_HEAD), BODY_WIDTH, HELP) + GROUP_MARGIN_BOTTOM + BODY_GAP;
+    // The sentence starts 2 px into the head's space and ends 2 px before the group's (picture `mac-light-history-gocommit`).
+    let sentence = wrapped_muted(ui, at(y + GROUP_HEAD - 2.0), BODY_WIDTH, HELP);
+    y += GROUP_HEAD + sentence + GROUP_MARGIN_BOTTOM + BODY_GAP - 4.0;
     // 3. The two selects; they show nothing (`value=""`), a pick goes at once.
     for (slot, label, id, which) in [
         (0, "Go to tag", "go-to-tag", Listing::Tags),
@@ -323,9 +324,10 @@ fn draw(ui: &mut Ui, st: &mut GoToState, _tags: &[String], _branches: &[String])
         let node = ui.interact(line, ui.id().with("go-to-error"), egui::Sense::hover());
         tag(ui.ctx(), &node, Some("go-to-error"));
         name(ui.ctx(), &node, words);
-        y += ERROR_TOP + ERROR_LINE;
+        y += ERROR_LINE;
     }
-    ui.allocate_space(Vec2::new(BODY_WIDTH, y - BODY_GAP));
+    // The refusal's place is there without one too: its margin and the gap before it.
+    ui.allocate_space(Vec2::new(BODY_WIDTH, y + ERROR_TOP));
 }
 
 #[cfg(test)]

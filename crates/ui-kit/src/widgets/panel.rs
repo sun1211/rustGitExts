@@ -9,7 +9,8 @@ use super::native::{
     button_auto_width, native_button_at, paint_icon_at, NativeButton, Tone, DIALOG_LABEL_DY, TEXT_NUDGE_Y,
 };
 use super::sheet::{
-    keys_held, paint_box, show_scrim, FooterButton, BORDER, BUTTON_HEIGHT, CLOSE_RIGHT, CLOSE_SIZE,
+    enter_kept, keys_held, paint_box, show_scrim, FooterButton, BORDER, BUTTON_HEIGHT, CLOSE_RIGHT,
+    CLOSE_SIZE,
 };
 use crate::fonts::{designed_width, weight_family};
 use crate::theme::design::Design;
@@ -176,7 +177,10 @@ pub fn show_panel_with_footer(
     // 1. Keys: Escape and Enter belong to the panel while it is open.
     if spec.keys && !keys_held(ctx, spec.test_id) {
         outcome.escape = ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape));
-        outcome.enter = ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Enter));
+        // Enter stays with a multi-line edit that has the keyboard.
+        if !enter_kept(ctx, spec.test_id) {
+            outcome.enter = ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Enter));
+        }
     }
     // 2. The scrim, then the box above it.
     let scrim_id = Id::new(("panel-scrim", spec.test_id));
@@ -239,13 +243,21 @@ fn paint_title_bar(
     // The width is the title as the reference's font sets it, so the group lands where the reference's does (egui's wider glyph
     // step would push it left).
     let title_width = designed_width(galley.size().x, TITLE_FONT, ui.ctx().pixels_per_point());
-    let group = TITLE_ICON + TITLE_GAP + title_width;
+    // A title without an icon (Sparse working copy) is centred alone.
+    let lead = if spec.icon.is_empty() {
+        0.0
+    } else {
+        TITLE_ICON + TITLE_GAP
+    };
+    let group = lead + title_width;
     let left = title_group_left(at.panel, group);
     let middle = at.close.center().y;
-    paint_icon_at(ui, spec.icon, Pos2::new(left, middle), TITLE_ICON, d.label_2);
+    if !spec.icon.is_empty() {
+        paint_icon_at(ui, spec.icon, Pos2::new(left, middle), TITLE_ICON, d.label_2);
+    }
     ui.painter().galley(
         Pos2::new(
-            left + TITLE_ICON + TITLE_GAP,
+            left + lead,
             middle - galley.size().y / 2.0 + TEXT_NUDGE_Y + TITLE_TEXT_DY,
         ),
         galley,

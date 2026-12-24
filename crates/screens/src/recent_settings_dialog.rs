@@ -8,16 +8,15 @@ use gx_feature_recent::RecentState;
 use gx_feature_ui_prefs::UiPrefsState;
 use gx_kernel::ReadView;
 use gx_ui_kit::widgets::form::{choice, text_box, FIELD_HEIGHT};
-use gx_ui_kit::widgets::native::{native_button_at, NativeButton};
-use gx_ui_kit::widgets::sheet::{sheet_height, show_sheet};
+use gx_ui_kit::widgets::native::{native_button_at, NativeButton, Tone};
 use serde_json::{json, Value};
 
 use crate::operation_dialog::{caption, CHOICE_ROW};
-use crate::patch_dialogs::{button, closed, line, list, list_row, sheet, CAPTION, LINE, SIDES};
+use crate::patch_dialogs::{line, list, list_row, CAPTION, LINE};
+use crate::tool_panel::{show_tool, Act, Tool};
 use crate::Intent;
 
-const WIDTH: f32 = 800.0;
-const HEIGHT: f32 = 520.0;
+const SIZE: Vec2 = Vec2::new(800.0, 520.0);
 /// The options' column, and the space before the lists.
 const LEFT: f32 = 360.0;
 const GAP: f32 = 16.0;
@@ -72,25 +71,26 @@ pub fn show(ctx: &Context, view: &ReadView<'_>, st: &mut RecentSettings, out: &m
     // A repository that left both lists is no longer selected.
     st.selected
         .take_if(|path| !top.contains(path) && !recent.contains(path));
-    let buttons = [button("OK", "dialog-ok", true, true)];
-    let spec = sheet(
-        "recent-settings-dialog",
-        "Recent repositories settings",
-        "settings",
-        WIDTH,
-        &buttons,
+    let right_side = [Act::new("OK", "dialog-ok", Tone::Primary, true)];
+    // The original's title bar has no icon here.
+    let tool = Tool {
+        test_id: "recent-settings-dialog",
+        title: "Recent repositories settings",
+        icon: "",
+        size: SIZE,
+        left: &[],
+        right: &right_side,
+    };
+    let outcome = show_tool(
+        ctx,
+        &tool,
+        |ui, area| {
+            draw_options(ui, area.min, &mut prefs, &mut st.numbers);
+            let lists = Rect::from_min_max(Pos2::new(area.min.x + LEFT + GAP, area.min.y), area.max);
+            draw_lists(ui, lists, &top, &recent, &mut st.selected, out);
+        },
+        |_, _| {},
     );
-    let outcome = show_sheet(ctx, &spec, |ui| {
-        let o = ui.cursor().min;
-        let room = HEIGHT - sheet_height(0.0);
-        draw_options(ui, o, &mut prefs, &mut st.numbers);
-        let right = Rect::from_min_size(
-            Pos2::new(o.x + LEFT + GAP, o.y),
-            Vec2::new(WIDTH - SIDES - LEFT - GAP, room),
-        );
-        draw_lists(ui, right, &top, &recent, &mut st.selected, out);
-        ui.allocate_space(Vec2::new(WIDTH - SIDES, room));
-    });
     // 2. Every change is kept at once, as in the original.
     if prefs != before {
         out.push(Intent::run(
@@ -99,7 +99,7 @@ pub fn show(ctx: &Context, view: &ReadView<'_>, st: &mut RecentSettings, out: &m
         ));
     }
     st.prefs = Some(prefs);
-    !(closed(&outcome) || outcome.enter || outcome.pressed.is_some())
+    !(outcome.dismissed || outcome.enter || outcome.pressed.is_some())
 }
 
 fn draw_options(ui: &mut Ui, o: Pos2, prefs: &mut Value, numbers: &mut [String; 2]) {

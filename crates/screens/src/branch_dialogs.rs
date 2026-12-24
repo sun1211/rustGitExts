@@ -44,8 +44,8 @@ const SUBJECT_FONT: f32 = 12.5;
 const SUBJECT_LINE: f32 = 16.875;
 const META_FONT: f32 = 11.0;
 const META_LINE: f32 = 14.85;
-/// The "Checkout after create" row: the 12 px label on the page's 1.35 line height.
-const CHECK_ROW: f32 = 16.2;
+/// The "Checkout after create" row: the 13 px label on the page's 1.35 line height.
+const CHECK_ROW: f32 = 17.55;
 /// The summary waits this long after the last keystroke before it asks (`window.setTimeout(.., 150)`).
 const RESOLVE_AFTER: f64 = 0.15;
 /// The id shows its first eight characters (`shortId`).

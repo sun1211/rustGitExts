@@ -7671,11 +7671,12 @@ fn p6_05_03_the_split_and_the_two_boxes_are_remembered() {
     // 2. The pointer: the line is 260.5 px in; +100 puts the middle of the 5 px splitter at 360.5, the width is 358.
     app.drag_id("stash-split", 100.0, 0.0).unwrap();
     assert_eq!(list_width(&mut app), 358.0 - 8.0);
-    // 3. The limits: the list keeps 180 px, the viewer 260 px and the splitter 5.
+    // 3. The limits: the list keeps 180 px, the viewer 260 px and the splitter 5, in a body of 934 px (the original's panel on macOS:
+    //    960 less its two borders and 12 px of padding on each side; the rule under the tabs is that wide in its picture).
     app.drag_id("stash-split", -1000.0, 0.0).unwrap();
     assert_eq!(list_width(&mut app), 180.0 - 8.0);
     app.drag_id("stash-split", 3000.0, 0.0).unwrap();
-    assert_eq!(list_width(&mut app), (918.0 - 260.0 - 5.0) - 8.0);
+    assert_eq!(list_width(&mut app), (934.0 - 260.0 - 5.0) - 8.0);
     app.drag_id("stash-split", -295.0, 0.0).unwrap();
     let dragged = list_width(&mut app);
     // 4. The keyboard: Tab reaches the splitter, each arrow key moves it 16 px (Right grows the list).

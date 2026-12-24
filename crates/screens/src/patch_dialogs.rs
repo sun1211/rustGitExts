@@ -1,11 +1,11 @@
 //! "Format patch", "Apply patch", "View patch file" (`dialogs/stash-patch-dialogs.tsx`) and "Recover lost objects" (`VerifyDialog`).
 //!
 //! Not built: the dialogs' resize corner, View patch's movable divider, and working in the window behind View patch while it is open
-//! (every sheet here is modal).
+//! (every dialog here is modal).
 
 use std::collections::BTreeSet;
 
-use egui::{Context, FontId, Pos2, Rect, Sense, Ui, Vec2};
+use egui::{Context, FontId, Id, Pos2, Rect, Sense, Ui, Vec2};
 use gx_feature_files::{FilesState, Output, Request as FileRequest};
 use gx_feature_repo_tools::RepoToolsState;
 use gx_feature_revisions::{RecentEntry, RevisionsState};
@@ -16,23 +16,22 @@ use gx_kernel::{ReadView, SessionId};
 use gx_ui_kit::fonts::weight_family;
 use gx_ui_kit::theme::design::Design;
 use gx_ui_kit::widgets::a11y::{name, tag};
-use gx_ui_kit::widgets::form::{choice, choice_enabled, text_box, FIELD_HEIGHT};
-use gx_ui_kit::widgets::native::{native_button_at, NativeButton, Tone};
-use gx_ui_kit::widgets::sheet::{sheet_height, show_sheet, FooterButton, SheetOutcome, SheetSpec, Tint};
+use gx_ui_kit::widgets::form::{choice, choice_enabled, choice_width, CHOICE_SIZE};
+use gx_ui_kit::widgets::native::Tone;
 use serde_json::{json, Value};
 
 use crate::confirm_dialog::{Answer, Asking, ConfirmState, Confirmation};
-use crate::operation_dialog::{caption, error_box, Ended, Run, BODY_GAP, CHOICE_ROW};
+use crate::operation_dialog::{error_box, Ended, Run, BODY_GAP};
 use crate::process_sheet::SheetState;
+use crate::tool_panel::{
+    act_width, content_box, draw_act, path_row, show_tool, table_head, Act, Tool, PATH_ROW,
+};
 use crate::{BrowseField, Intent};
 
-/// The sheet's borders and 20 px sides.
-pub(crate) const SIDES: f32 = 42.0;
 pub(crate) const LINE: f32 = 18.0;
-const ROW: f32 = 26.0;
+const ROW: f32 = 30.0;
 /// A form row's caption above its box.
 pub(crate) const CAPTION: f32 = 22.0;
-const BROWSE: f32 = 80.0;
 /// A busy dialog looks for its answer this often.
 const POLL: std::time::Duration = std::time::Duration::from_millis(50);
 /// How many commits Format patch lists (`maxCount: 500`).
@@ -54,41 +53,6 @@ fn read(session: SessionId, request: Value) -> Intent {
 
 fn short(id: &str) -> String {
     id.chars().take(8).collect()
-}
-
-pub(crate) fn button<'a>(label: &'a str, test_id: &'a str, primary: bool, enabled: bool) -> FooterButton<'a> {
-    FooterButton {
-        label,
-        test_id,
-        primary,
-        enabled,
-    }
-}
-
-pub(crate) fn sheet<'a>(
-    test_id: &'a str,
-    title: &'a str,
-    icon: &'a str,
-    width: f32,
-    buttons: &'a [FooterButton<'a>],
-) -> SheetSpec<'a> {
-    SheetSpec {
-        test_id,
-        title,
-        icon,
-        tint: Tint::Accent,
-        width,
-        leading: None,
-        buttons,
-        footer_label_dy: 0.0,
-        titleless: false,
-        danger_ok: false,
-        above_dialogs: false,
-    }
-}
-
-pub(crate) fn closed(outcome: &SheetOutcome) -> bool {
-    outcome.escape || outcome.close || outcome.pressed.as_deref() == Some("dialog-cancel")
 }
 
 /// The number of the last answer of `kind`.
@@ -133,27 +97,27 @@ pub(crate) fn line(ui: &mut Ui, at: Pos2, width: f32, text: &str, faint: bool, i
     height
 }
 
-/// A caption, its box and Browse; whether Browse was pressed.
-fn path_row(ui: &mut Ui, at: Pos2, width: f32, label: &str, text: &mut String, on: bool, id: &str) -> bool {
-    caption(ui, at, width, label);
-    let top = at.y + CAPTION;
-    let field = Rect::from_min_size(
-        Pos2::new(at.x, top),
-        Vec2::new(width - BROWSE - 8.0, FIELD_HEIGHT),
+/// A selectable row with a commit's short id in the fixed-width font before its subject.
+fn coded_row(ui: &mut Ui, width: f32, code: &str, subject: &str, selected: bool, id: &str) -> egui::Response {
+    let d = Design::of(ui.visuals().dark_mode);
+    let (rect, response) = ui.allocate_exact_size(Vec2::new(width, ROW), Sense::click());
+    if selected {
+        ui.painter().rect_filled(rect, 4.0, d.selection);
+    }
+    let clip = ui.painter().with_clip_rect(rect.intersect(ui.clip_rect()));
+    let left = Pos2::new(rect.min.x + 10.0, rect.center().y);
+    let middle = egui::Align2::LEFT_CENTER;
+    let after = clip.text(left, middle, code, FontId::monospace(12.0), d.label);
+    clip.text(
+        Pos2::new(after.max.x + 4.0, left.y),
+        middle,
+        subject,
+        FontId::new(13.0, weight_family(400)),
+        d.label,
     );
-    text_box(ui, field, text, on, Some(id));
-    let browse = Rect::from_min_size(
-        Pos2::new(at.x + width - BROWSE, top),
-        Vec2::new(BROWSE, FIELD_HEIGHT),
-    );
-    let spec = NativeButton {
-        label: Some("Browse"),
-        height: FIELD_HEIGHT,
-        enabled: on,
-        test_id: Some("patch-browse"),
-        ..NativeButton::default()
-    };
-    native_button_at(ui, browse, &spec).clicked()
+    tag(ui.ctx(), &response, Some(id));
+    name(ui.ctx(), &response, &format!("{code} {subject}"));
+    response
 }
 
 /// A selectable row that fills the width of a list.
@@ -191,8 +155,7 @@ pub(crate) fn list(ui: &mut Ui, salt: &str, size: Vec2, count: usize, mut row: i
 // Format patch
 // ---------------------------------------------------------------------------------------------------------------
 
-const FORMAT_WIDTH: f32 = 780.0;
-const FORMAT_HEIGHT: f32 = 560.0;
+const FORMAT_SIZE: Vec2 = Vec2::new(780.0, 560.0);
 
 /// The Format patch dialog.
 #[derive(Clone, Debug, Default)]
@@ -251,37 +214,51 @@ pub fn show_format(
         .flat_map(|a| a.entries.iter())
         .take(LISTED)
         .collect();
-    let buttons = [
-        button("Cancel", "dialog-cancel", false, true),
-        button("Create patch(es)", "dialog-ok", true, answer.is_some()),
+    let right = [
+        Act::new("Cancel", "dialog-cancel", Tone::Default, true),
+        Act::new("Create patch(es)", "dialog-ok", Tone::Primary, answer.is_some()),
     ];
-    let spec = sheet(
-        "format-patch-dialog",
-        "Format patch",
-        "file-output",
-        FORMAT_WIDTH,
-        &buttons,
-    );
+    let tool = Tool {
+        test_id: "format-patch-dialog",
+        title: "Format patch",
+        icon: "file-output",
+        size: FORMAT_SIZE,
+        left: &[],
+        right: &right,
+    };
     let mut browse = false;
-    let outcome = show_sheet(ctx, &spec, |ui| {
-        let o = ui.cursor().min;
-        let width = FORMAT_WIDTH - SIDES;
-        let room = FORMAT_HEIGHT - sheet_height(0.0);
-        browse = path_row(ui, o, width, "Patch", &mut st.output, true, "format-patch-dir");
-        let mut y = CAPTION + FIELD_HEIGHT + BODY_GAP;
-        y += error_box(ui, Pos2::new(o.x, o.y + y), width, st.error.as_deref());
-        ui.allocate_space(Vec2::new(width, y));
+    let draw = |ui: &mut Ui, area: Rect| {
+        let width = area.width();
+        browse = path_row(
+            ui,
+            area.min,
+            width,
+            "Patch",
+            &mut st.output,
+            true,
+            "format-patch-dir",
+        );
+        let mut top = area.min.y + PATH_ROW;
+        top += error_box(ui, Pos2::new(area.min.x, top), width, st.error.as_deref());
+        // The box is as high as its rows, at most down to the footer.
+        let natural = entries.len() as f32 * ROW + 2.0;
+        let size = Vec2::new(width, natural.min(area.max.y - top));
+        let frame = Rect::from_min_size(Pos2::new(area.min.x, top), size);
+        content_box(ui, frame, 8);
+        let inner = frame.shrink(1.0);
+        let ui = &mut ui.new_child(egui::UiBuilder::new().max_rect(inner));
         // 2. The commits: a click picks one, ⌘ adds or takes away, Shift extends.
         list(
             ui,
             "format-patch-list",
-            Vec2::new(width, room - y),
+            inner.size(),
             entries.len(),
             |ui, index| {
                 let entry = entries[index];
-                let text = format!("{} {}", short(&entry.object_id), entry.subject);
+                let code = short(&entry.object_id);
                 let on = st.selected.contains(&entry.object_id);
-                if !list_row(ui, width, &text, on, "format-patch-row").clicked() {
+                let row = coded_row(ui, inner.width(), &code, &entry.subject, on, "format-patch-row");
+                if !row.clicked() {
                     return;
                 }
                 let keys = ui.input(|i| i.modifiers);
@@ -302,8 +279,9 @@ pub fn show_format(
                 }
             },
         );
-    });
-    if closed(&outcome) {
+    };
+    let outcome = show_tool(ctx, &tool, draw, |_, _| {});
+    if outcome.dismissed {
         return false;
     }
     if browse {
@@ -312,7 +290,7 @@ pub fn show_format(
         });
     }
     // 3. Create: the folder is remembered and git's work shows in the process window.
-    if answer.is_some() && (outcome.pressed.as_deref() == Some("dialog-ok") || outcome.enter) {
+    if answer.is_some() && (outcome.is("dialog-ok") || outcome.enter) {
         let chosen: Vec<&str> = entries
             .iter()
             .map(|e| e.object_id.as_str())
@@ -339,6 +317,8 @@ pub fn show_format(
 // ---------------------------------------------------------------------------------------------------------------
 
 const APPLY_WIDTH: f32 = 700.0;
+/// The box without a message under the path (picture `mac-light-patch-apply`).
+const APPLY_HEIGHT: f32 = 198.0;
 
 /// The Apply patch dialog.
 #[derive(Clone, Debug, Default)]
@@ -396,53 +376,56 @@ pub fn show_apply(
     let conflicted = state.is_some_and(has_unresolved_conflicts);
     let busy = st.planning.is_some() || st.run.is_busy();
     let can = !busy && !half_way;
-    let buttons = [
-        button("Close", "dialog-cancel", false, true),
-        button("Apply patch", "dialog-ok", true, can),
+    let right = [
+        Act::new("Close", "dialog-cancel", Tone::Default, true),
+        Act::new("Apply patch", "dialog-ok", Tone::Primary, can),
     ];
-    let spec = sheet(
-        "apply-patch-dialog",
-        "Apply patch",
-        "file-check",
-        APPLY_WIDTH,
-        &buttons,
-    );
     // The process window lies above: Escape and Enter are its own.
     gx_ui_kit::widgets::sheet::hold_keys(ctx, "apply-patch-dialog", process.is_open());
     let mut browse = false;
-    let outcome = show_sheet(ctx, &spec, |ui| {
-        let o = ui.cursor().min;
-        let width = APPLY_WIDTH - SIDES;
-        let at = |y: f32| Pos2::new(o.x, o.y + y);
-        let mut y = 0.0;
-        for (label, id, directory) in [
-            ("Patch file", "patch-mode-file", false),
-            ("Patch directory", "patch-mode-directory", true),
-        ] {
-            let pressed = choice(ui, at(y), label, st.directory == directory, true, id).clicked();
-            if pressed && !half_way {
-                st.directory = directory;
-            }
-            y += CHOICE_ROW + 6.0;
-        }
-        y += 6.0;
-        let label = if st.directory {
+    // The original's box is as high as what it says: the last frame's lines under the path give the height.
+    let below = Id::new("apply-patch-below");
+    let room = ctx.data(|data| data.get_temp::<f32>(below)).unwrap_or_default();
+    let tool = Tool {
+        test_id: "apply-patch-dialog",
+        title: "Apply patch",
+        icon: "file-check",
+        size: Vec2::new(APPLY_WIDTH, APPLY_HEIGHT + room),
+        left: &[],
+        right: &right,
+    };
+    let (path, flags) = (
+        &mut st.paths[usize::from(st.directory)],
+        [
+            ("Ignore whitespace", &mut st.ignore_whitespace, "patch-ignore-ws"),
+            ("Sign-off", &mut st.sign_off, "patch-signoff"),
+        ],
+    );
+    let directory = &mut st.directory;
+    let error = st.error.as_deref();
+    let draw = |ui: &mut Ui, area: Rect| {
+        let width = area.width();
+        let at = |y: f32| Pos2::new(area.min.x, area.min.y + y);
+        let label = if *directory {
             "Patch directory"
         } else {
             "Patch file"
         };
-        let text = &mut st.paths[usize::from(st.directory)];
-        browse = path_row(ui, at(y), width, label, text, !half_way, "patch-path");
-        y += CAPTION + FIELD_HEIGHT + BODY_GAP;
-        for (label, on, id) in [
-            ("Ignore whitespace", &mut st.ignore_whitespace, "patch-ignore-ws"),
-            ("Sign-off", &mut st.sign_off, "patch-signoff"),
+        let mut y = 1.5;
+        for (label, id, is) in [
+            ("Patch file", "patch-mode-file", false),
+            ("Patch directory", "patch-mode-directory", true),
         ] {
-            if choice_enabled(ui, at(y), label, *on, id, true).clicked() {
-                *on = !*on;
+            let pressed = choice(ui, at(y), label, *directory == is, true, id).clicked();
+            if pressed && !half_way {
+                *directory = is;
             }
-            y += CHOICE_ROW + 6.0;
+            y += 21.55;
         }
+        y = 40.0;
+        browse = path_row(ui, at(y), width, label, path, !half_way, "patch-path");
+        y += PATH_ROW;
+        let fixed = y;
         if half_way {
             let next = if conflicted {
                 "There are unresolved conflicts — resolve them, then continue from the banner in the main window."
@@ -452,10 +435,24 @@ pub fn show_apply(
             let words = format!("A patch is being applied. {next}");
             y += line(ui, at(y), width, &words, true, Some("patch-in-progress")) + BODY_GAP;
         }
-        y += error_box(ui, at(y), width, st.error.as_deref());
-        ui.allocate_space(Vec2::new(width, y));
+        y += error_box(ui, at(y), width, error);
+        // Drawn at the old height this frame; one more frame has the right one.
+        if (y - fixed - room).abs() > 0.5 {
+            ui.ctx().data_mut(|data| data.insert_temp(below, y - fixed));
+            ui.ctx().request_repaint();
+        }
+    };
+    let outcome = show_tool(ctx, &tool, draw, |ui, strip| {
+        let mut x = strip.min.x;
+        for (label, on, id) in flags {
+            let spot = Pos2::new(x, strip.center().y - CHOICE_SIZE / 2.0);
+            if choice_enabled(ui, spot, label, *on, id, true).clicked() {
+                *on = !*on;
+            }
+            x += choice_width(ui, label) + 8.0;
+        }
     });
-    if closed(&outcome) {
+    if outcome.dismissed {
         return false;
     }
     if browse {
@@ -467,7 +464,7 @@ pub fn show_apply(
             },
         });
     }
-    if can && (outcome.pressed.as_deref() == Some("dialog-ok") || outcome.enter) {
+    if can && (outcome.is("dialog-ok") || outcome.enter) {
         let path = st.paths[usize::from(st.directory)].trim().to_owned();
         st.error = path
             .is_empty()
@@ -487,8 +484,7 @@ pub fn show_apply(
 // View patch
 // ---------------------------------------------------------------------------------------------------------------
 
-const VIEW_WIDTH: f32 = 860.0;
-const VIEW_HEIGHT: f32 = 560.0;
+const VIEW_SIZE: Vec2 = Vec2::new(860.0, 560.0);
 const VIEW_LIST: f32 = 280.0;
 
 /// One file of a patch.
@@ -575,32 +571,48 @@ pub fn show_view(
         None => {}
     }
     let busy = st.loading.is_some();
-    let buttons = [
-        button("Close", "dialog-cancel", false, true),
-        button("Load", "dialog-ok", true, !busy),
+    let right_side = [
+        Act::new("Close", "dialog-cancel", Tone::Default, true),
+        Act::new("Load", "dialog-ok", Tone::Primary, !busy),
     ];
-    let spec = sheet(
-        "view-patch-dialog",
-        "View patch file",
-        "file-search",
-        VIEW_WIDTH,
-        &buttons,
-    );
+    let tool = Tool {
+        test_id: "view-patch-dialog",
+        title: "View patch file",
+        icon: "file-search",
+        size: VIEW_SIZE,
+        left: &[],
+        right: &right_side,
+    };
     let mut browse = false;
-    let outcome = show_sheet(ctx, &spec, |ui| {
-        let o = ui.cursor().min;
+    let draw = |ui: &mut Ui, area: Rect| {
         let d = Design::of(ui.visuals().dark_mode);
-        let width = VIEW_WIDTH - SIDES;
-        let room = VIEW_HEIGHT - sheet_height(0.0);
-        browse = path_row(ui, o, width, "Patch", &mut st.path, true, "view-patch-path");
-        let mut y = CAPTION + FIELD_HEIGHT + BODY_GAP;
-        y += error_box(ui, Pos2::new(o.x, o.y + y), width, st.error.as_deref());
-        let top = o.y + y;
-        // The files at the left, the chosen one's patch at the right.
-        let right = Rect::from_min_max(
-            Pos2::new(o.x + VIEW_LIST + 8.0, top),
-            Pos2::new(o.x + width, o.y + room),
+        let width = area.width();
+        browse = path_row(
+            ui,
+            area.min,
+            width,
+            "Patch",
+            &mut st.path,
+            true,
+            "view-patch-path",
         );
+        let mut top = area.min.y + PATH_ROW;
+        top += error_box(ui, Pos2::new(area.min.x, top), width, st.error.as_deref());
+        // The files at the left, the chosen one's patch at the right, a rule between them.
+        let files = Rect::from_min_max(
+            Pos2::new(area.min.x, top),
+            Pos2::new(area.min.x + VIEW_LIST, area.max.y),
+        );
+        let right = Rect::from_min_max(Pos2::new(files.max.x + 1.0, top), area.max);
+        for side in [files, right] {
+            ui.painter().rect_filled(side, 0.0, d.content);
+        }
+        ui.painter().vline(
+            files.max.x + 0.5,
+            files.y_range(),
+            egui::Stroke::new(1.0_f32, d.separator),
+        );
+        let hint = Vec2::new(12.0, 12.0);
         match st.parts.get(st.selected) {
             Some(part) => {
                 crate::diff_tab::patch_view(ui, &d, right, &part.text);
@@ -611,28 +623,27 @@ pub fn show_view(
             None => {
                 line(
                     ui,
-                    right.min,
-                    right.width(),
+                    right.min + hint,
+                    right.width() - 2.0 * hint.x,
                     "Select a file of the patch.",
                     true,
                     None,
                 );
-                let at = Pos2::new(o.x, top);
                 line(
                     ui,
-                    at,
-                    VIEW_LIST,
+                    files.min + hint,
+                    VIEW_LIST - 2.0 * hint.x,
                     "No patch loaded.",
                     true,
                     Some("view-patch-empty"),
                 );
             }
         }
-        ui.allocate_space(Vec2::new(width, y));
+        let ui = &mut ui.new_child(egui::UiBuilder::new().max_rect(files));
         list(
             ui,
             "view-patch-files",
-            Vec2::new(VIEW_LIST, room - y),
+            files.size(),
             st.parts.len(),
             |ui, index| {
                 let part = &st.parts[index];
@@ -643,8 +654,9 @@ pub fn show_view(
                 }
             },
         );
-    });
-    if closed(&outcome) {
+    };
+    let outcome = show_tool(ctx, &tool, draw, |_, _| {});
+    if outcome.dismissed {
         return false;
     }
     if browse {
@@ -652,7 +664,7 @@ pub fn show_view(
             field: BrowseField::PatchFile,
         });
     }
-    let load = outcome.pressed.as_deref() == Some("dialog-ok") || outcome.enter;
+    let load = outcome.is("dialog-ok") || outcome.enter;
     if !busy && (load || std::mem::take(&mut st.load_now)) {
         st.error = None;
         st.loading = Some(answered(view, session, "patchText"));
@@ -668,8 +680,9 @@ pub fn show_view(
 // Recover lost objects
 // ---------------------------------------------------------------------------------------------------------------
 
-const VERIFY_WIDTH: f32 = 900.0;
-const VERIFY_HEIGHT: f32 = 640.0;
+const VERIFY_SIZE: Vec2 = Vec2::new(900.0, 640.0);
+/// The row of the column heads.
+const HEAD_HEIGHT: f32 = 25.0;
 const PRUNE_TOKEN: &str = "prune";
 /// Where the columns after the check box start: Type, Subject, Author, Hash.
 const COLUMNS: [f32; 4] = [30.0, 100.0, 560.0, 760.0];
@@ -783,24 +796,49 @@ pub fn show_verify(
     let scanning = st.scanning.is_some();
     let busy = scanning || st.recovering.is_busy() || st.pruning.is_busy();
     let picked = !busy && !st.checked.is_empty();
-    let buttons = [button("Close", "dialog-ok", true, true)];
-    let spec = sheet(
-        "verify-dialog",
-        "Recover lost objects",
-        "life-buoy",
-        VERIFY_WIDTH,
-        &buttons,
-    );
+    let left = [
+        Act::new(
+            "Recover selected as branches",
+            "verify-recover-branch",
+            Tone::Default,
+            picked,
+        ),
+        Act::new(
+            "Recover selected as tags",
+            "verify-recover-tag",
+            Tone::Default,
+            picked,
+        ),
+        Act::new(
+            "Remove all dangling objects",
+            "verify-remove",
+            Tone::Danger,
+            !busy,
+        ),
+    ];
+    let right = [Act::new("Close", "dialog-ok", Tone::Primary, true)];
+    let tool = Tool {
+        test_id: "verify-dialog",
+        title: "Recover lost objects",
+        icon: "life-buoy",
+        size: VERIFY_SIZE,
+        left: &left,
+        right: &right,
+    };
     let shown = st
         .preview
         .as_deref()
         .and_then(|id| object_text(view, session, id));
     let mut pressed = None;
-    let outcome = show_sheet(ctx, &spec, |ui| {
-        pressed = draw_verify(ui, st, shown, scanning, busy, picked);
-    });
+    let outcome = show_tool(
+        ctx,
+        &tool,
+        |ui, area| pressed = draw_verify(ui, area, st, shown, scanning, busy),
+        |_, _| {},
+    );
     // 2. The buttons.
-    match pressed {
+    let pressed = pressed.map(str::to_owned).or(outcome.pressed);
+    match pressed.as_deref() {
         Some("verify-refresh") => scan(view, session, st, out),
         Some(kind @ ("verify-recover-branch" | "verify-recover-tag")) => {
             st.error = None;
@@ -837,7 +875,7 @@ pub fn show_verify(
     if busy {
         ctx.request_repaint_after(POLL);
     }
-    !(closed(&outcome) || outcome.enter || outcome.pressed.is_some())
+    !(outcome.dismissed || outcome.enter || pressed.as_deref() == Some("dialog-ok"))
 }
 
 /// The text of the object being looked at, once it was read (an object that cannot be read shows nothing).
@@ -852,19 +890,16 @@ fn object_text<'a>(view: &ReadView<'a>, session: SessionId, id: &str) -> Option<
 /// The body; the button that was pressed, or `preview` for a double-clicked row.
 fn draw_verify(
     ui: &mut Ui,
+    area: Rect,
     st: &mut VerifyState,
     shown: Option<&str>,
     scanning: bool,
     busy: bool,
-    picked: bool,
 ) -> Option<&'static str> {
     let d = Design::of(ui.visuals().dark_mode);
-    let o = ui.cursor().min;
-    let width = VERIFY_WIDTH - SIDES;
-    let room = VERIFY_HEIGHT - sheet_height(0.0);
+    let width = area.width();
     let mut pressed = None;
-    let mut y = 0.0;
-    // 1. What to look for.
+    // 1. What to look for: two rows of switches, and Refresh after the last one.
     let boxes = [
         ("Show commits and annotated tags", "verify-show-commits"),
         ("Show blobs and trees", "verify-show-other"),
@@ -875,84 +910,65 @@ fn draw_verify(
         ("Print unreachable objects", "verify-unreachable"),
         ("Full check", "verify-full"),
     ];
-    for (on, (label, id)) in st.options.iter_mut().zip(boxes) {
-        if choice(ui, Pos2::new(o.x, o.y + y), label, *on, false, id).clicked() {
+    let mut x = area.min.x;
+    for (index, (on, (label, id))) in st.options.iter_mut().zip(boxes).enumerate() {
+        let middle = if index < 2 { 8.5 } else { 37.0 };
+        if index == 2 {
+            x = area.min.x;
+        }
+        let spot = Pos2::new(x, area.min.y + middle - CHOICE_SIZE / 2.0);
+        if choice(ui, spot, label, *on, false, id).clicked() {
             *on = !*on;
         }
-        y += CHOICE_ROW + 5.0;
+        x += choice_width(ui, label) + 12.0;
     }
-    // 2. What to do with it.
-    let mut x = o.x;
-    for (label, id, wide, enabled, tone) in [
-        ("Refresh", "verify-refresh", 90.0, !busy, Tone::Default),
-        (
-            "Recover selected as branches",
-            "verify-recover-branch",
-            220.0,
-            picked,
-            Tone::Default,
-        ),
-        (
-            "Recover selected as tags",
-            "verify-recover-tag",
-            195.0,
-            picked,
-            Tone::Default,
-        ),
-        (
-            "Remove all dangling objects",
-            "verify-remove",
-            215.0,
-            !busy,
-            Tone::Danger,
-        ),
-    ] {
-        let rect = Rect::from_min_size(Pos2::new(x, o.y + y + 4.0), Vec2::new(wide, 30.0));
-        let spec = NativeButton {
-            label: Some(label),
-            height: 30.0,
-            enabled,
-            tone,
-            test_id: Some(id),
-            ..NativeButton::default()
-        };
-        if native_button_at(ui, rect, &spec).clicked() {
-            pressed = Some(id);
-        }
-        x += wide + 8.0;
+    let refresh = Act::new("Refresh", "verify-refresh", Tone::Default, !busy);
+    let wide = act_width(ui, &refresh);
+    // Letters are a little wider here than in the original: the button never leaves the panel.
+    let x = x.min(area.max.x - wide);
+    let mut hit = None;
+    draw_act(ui, Pos2::new(x, area.min.y + 21.0), wide, &refresh, &mut hit);
+    if hit.is_some() {
+        pressed = Some("verify-refresh");
     }
-    y += 34.0 + BODY_GAP;
-    // 3. How many, git's refusal, and the heads of the columns.
+    // 2. The heads of the columns, the objects, then how many there are and git's refusal.
+    let head = Rect::from_min_size(
+        Pos2::new(area.min.x, area.min.y + 59.0),
+        Vec2::new(width, HEAD_HEIGHT),
+    );
+    let [kind, subject, author, hash] = COLUMNS;
+    table_head(
+        ui,
+        head,
+        &[
+            (kind, "Type"),
+            (subject, "Subject"),
+            (author, "Author"),
+            (hash, "Hash"),
+        ],
+    );
+    // The table takes what its rows need, at most half of what is left; the quick view takes the rest.
+    let rest = area.max.y - head.max.y;
+    let rows = (st.objects.len() as f32 * ROW).min(rest / 2.0);
     let words = if scanning {
         "Scanning…".to_owned()
     } else {
         let count = st.objects.len();
         format!("{count} object(s). Double-click a row for a quick view.")
     };
-    y += line(
-        ui,
-        Pos2::new(o.x, o.y + y),
-        width,
-        &words,
-        true,
-        Some("verify-status"),
-    ) + 6.0;
-    y += error_box(ui, Pos2::new(o.x, o.y + y), width, st.error.as_deref());
-    for (head, x) in ["Type", "Subject", "Author", "Hash"].into_iter().zip(COLUMNS) {
-        line(ui, Pos2::new(o.x + x, o.y + y), 200.0, head, true, None);
-    }
-    y += LINE + 4.0;
-    ui.allocate_space(Vec2::new(width, y));
-    // 4. The objects; with one opened its text takes the lower half.
-    let preview = if st.preview.is_some() {
-        (room - y) / 2.0
-    } else {
-        0.0
-    };
-    let table = Vec2::new(width, room - y - preview);
+    let mut y = head.max.y + rows + 5.0;
+    let status = Pos2::new(area.min.x, y);
+    y += line(ui, status, width, &words, true, Some("verify-status")) + 3.0;
+    y += error_box(ui, Pos2::new(area.min.x, y), width, st.error.as_deref());
+    let view = Rect::from_min_max(Pos2::new(area.min.x, y), area.max);
+    content_box(ui, view, 0);
+    let table = Vec2::new(width, rows);
+    let paper = Rect::from_min_size(head.left_bottom(), table);
+    ui.painter().rect_filled(paper, 0.0, d.content);
+    let under = &mut ui.new_child(egui::UiBuilder::new().max_rect(paper));
     let objects = &st.objects;
     let (checked, looked_at) = (&mut st.checked, &mut st.preview);
-    list(ui, "verify-grid", table, objects.len(), |ui, index| {
+    list(under, "verify-grid", table, objects.len(), |ui, index| {
         let object = &objects[index];
         let (rect, response) = ui.allocate_exact_size(Vec2::new(width, ROW), Sense::click());
         let hash = short(&object.id);
@@ -994,10 +1010,7 @@ fn draw_verify(
         }
     });
     if st.preview.is_some() {
-        let rect = Rect::from_min_size(
-            Pos2::new(o.x, o.y + room - preview + 6.0),
-            Vec2::new(width, preview - 6.0),
-        );
+        let rect = view.shrink(1.0);
         let text = shown.unwrap_or_default();
         crate::diff_tab::patch_view(ui, &d, rect, text);
         let node = ui.interact(rect, ui.id().with("verify-preview"), Sense::hover());

@@ -12,12 +12,12 @@ use gx_ui_kit::fonts::weight_family;
 use gx_ui_kit::theme::design::Design;
 use gx_ui_kit::widgets::a11y::{name, tag};
 use gx_ui_kit::widgets::form::{choice, text_area_mono, text_box, FIELD_HEIGHT};
-use gx_ui_kit::widgets::sheet::{
-    keep_enter, sheet_height, show_sheet, FooterButton, SheetOutcome, SheetSpec, Tint,
-};
+use gx_ui_kit::widgets::native::Tone;
+use gx_ui_kit::widgets::sheet::{keep_enter, show_sheet, FooterButton, SheetOutcome, SheetSpec, Tint};
 use serde_json::{json, Value};
 
 use crate::operation_dialog::{error_box, Ended, Run, BODY_GAP, CAPTION_FONT, CAPTION_GAP, CAPTION_LINE};
+use crate::tool_panel::{show_tool, Act, Tool};
 use crate::Intent;
 
 /// The sheet's borders and 20 px sides.
@@ -306,8 +306,10 @@ fn draw_add_files(ui: &mut Ui, st: &mut AddFilesState) {
             &st.output,
             true,
             Some("add-files-output"),
-        ) + BODY_GAP;
+        );
     }
+    // The output's box has its padding even when it is empty (`add-files-output`, 12 px in `mac-light-changes-addfiles`).
+    y += BODY_GAP;
     y += error_box(ui, Pos2::new(o.x, o.y + y), width, st.error.as_deref());
     ui.allocate_space(Vec2::new(width, y));
 }
@@ -316,11 +318,10 @@ fn draw_add_files(ui: &mut Ui, st: &mut AddFilesState) {
 // Edit a repository file
 // ---------------------------------------------------------------------------------------------------------------
 
-const EDIT_WIDTH: f32 = 860.0;
-const EDIT_HEIGHT: f32 = 560.0;
+const EDIT_SIZE: Vec2 = Vec2::new(860.0, 560.0);
 /// The help column's default width and the splitter before it.
 const HELP_WIDTH: f32 = 260.0;
-const HELP_GAP: f32 = 12.0;
+const HELP_PAD: f32 = 6.0;
 
 /// Git's own text files the editor opens.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -475,23 +476,35 @@ pub fn show_edit_file(
         }
     }
     let can = st.can_save();
-    let extra = st.file.takes_ignores().then_some((
-        "Add default ignores",
-        "repo-file-defaults",
-        st.original.is_some(),
-    ));
-    let buttons = footer(extra, "Save", can);
-    let spec = sheet(
-        "edit-repo-file-dialog",
-        st.file.meta().0,
-        "file-pen",
-        EDIT_WIDTH,
-        &buttons,
-    );
+    let mut right = Vec::with_capacity(3);
+    if st.file.takes_ignores() {
+        let label = "Add default ignores";
+        right.push(Act::new(
+            label,
+            "repo-file-defaults",
+            Tone::Default,
+            st.original.is_some(),
+        ));
+    }
+    right.push(Act::new("Cancel", "dialog-cancel", Tone::Default, true));
+    right.push(Act::new("Save", "dialog-ok", Tone::Primary, can));
+    let tool = Tool {
+        test_id: "edit-repo-file-dialog",
+        title: st.file.meta().0,
+        icon: "file-pen",
+        size: EDIT_SIZE,
+        left: &[],
+        right: &right,
+    };
     let mut typing = false;
-    let outcome = show_sheet(ctx, &spec, |ui| draw_edit_file(ui, st, &mut typing));
+    let outcome = show_tool(
+        ctx,
+        &tool,
+        |ui, area| draw_edit_file(ui, area, st, &mut typing),
+        |_, _| {},
+    );
     keep_enter(ctx, "edit-repo-file-dialog", typing);
-    if closed(&outcome) {
+    if outcome.dismissed {
         return false;
     }
     let pressed = outcome.pressed.as_deref();
@@ -507,12 +520,9 @@ pub fn show_edit_file(
     true
 }
 
-fn draw_edit_file(ui: &mut Ui, st: &mut EditFileState, typing: &mut bool) {
-    let width = EDIT_WIDTH - SIDES;
-    let height = EDIT_HEIGHT - sheet_height(0.0);
-    let o = ui.cursor().min;
+fn draw_edit_file(ui: &mut Ui, area: Rect, st: &mut EditFileState, typing: &mut bool) {
     // 1. The text, or what is being waited for.
-    let editor = Rect::from_min_size(o, Vec2::new(width - HELP_WIDTH - HELP_GAP, height));
+    let editor = Rect::from_min_max(area.min, Pos2::new(area.max.x - HELP_WIDTH - 1.0, area.max.y));
     if st.original.is_some() {
         *typing = text_area_mono(ui, editor, &mut st.text, true, Some("repo-file-text")).has_focus();
     } else if st.error.is_none() {
@@ -526,22 +536,11 @@ fn draw_edit_file(ui: &mut Ui, st: &mut EditFileState, typing: &mut bool) {
         );
     }
     // 2. The help beside it, and what went wrong under the help.
-    let help = Pos2::new(editor.right() + HELP_GAP, o.y);
-    let used = paragraph(
-        ui,
-        help,
-        HELP_WIDTH,
-        st.file.meta().1,
-        false,
-        Some("repo-file-help"),
-    );
-    error_box(
-        ui,
-        Pos2::new(help.x, help.y + used + BODY_GAP),
-        HELP_WIDTH,
-        st.error.as_deref(),
-    );
-    ui.allocate_space(Vec2::new(width, height));
+    let help = Pos2::new(editor.right() + 1.0 + HELP_PAD, area.min.y + 10.0);
+    let wide = HELP_WIDTH - 2.0 * HELP_PAD;
+    let used = paragraph(ui, help, wide, st.file.meta().1, false, Some("repo-file-help"));
+    let error = Pos2::new(help.x, help.y + used + BODY_GAP);
+    error_box(ui, error, wide, st.error.as_deref());
 }
 
 // ---------------------------------------------------------------------------------------------------------------

@@ -240,6 +240,11 @@ fn keep_enter_id(id: &str) -> Id {
     Id::new(("sheet-keep-enter", id))
 }
 
+/// Whether [`keep_enter`] said Enter is a multi-line edit's.
+pub(crate) fn enter_kept(ctx: &Context, test_id: &str) -> bool {
+    ctx.data(|data| data.get_temp::<bool>(keep_enter_id(test_id))) == Some(true)
+}
+
 /// The body of the sheet `test_id` says, once per frame, whether a multi-line edit has the keyboard: the sheet then leaves Enter to
 /// it from the next frame on instead of reading it as OK.
 pub fn keep_enter(ctx: &Context, test_id: &str, keep: bool) {
@@ -280,7 +285,7 @@ pub fn show_sheet(ctx: &Context, spec: &SheetSpec<'_>, body: impl FnOnce(&mut Ui
     if !held {
         outcome.escape = ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape));
     }
-    let keeps_enter = ctx.data(|data| data.get_temp::<bool>(keep_enter_id(spec.test_id))) == Some(true);
+    let keeps_enter = enter_kept(ctx, spec.test_id);
     if !keeps_enter && !held {
         outcome.enter = ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Enter));
     }

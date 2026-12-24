@@ -17,9 +17,8 @@ use gx_kernel::{ReadView, SessionId};
 use gx_ui_kit::fonts::weight_family;
 use gx_ui_kit::theme::design::Design;
 use gx_ui_kit::widgets::a11y::{name, tag};
-use gx_ui_kit::widgets::form::{choice, text_box, underline_tabs, TabSpec, CHOICE_SIZE, FIELD_HEIGHT};
+use gx_ui_kit::widgets::form::{choice, underline_tabs, TabSpec, CHOICE_SIZE};
 use gx_ui_kit::widgets::native::{button_auto_width, native_button_at, NativeButton, Tone, TEXT_NUDGE_Y};
-use gx_ui_kit::widgets::sheet::{sheet_height, show_sheet, FooterButton, SheetSpec, Tint};
 use serde_json::{json, Value};
 
 use crate::commit_model::patch_summary;
@@ -29,17 +28,16 @@ use crate::diff_tab::DiffState;
 use crate::diff_tab::{
     file_list, patch_view, put, viewer_toolbar, Entry, ListIds, HINT_SIZE, TOOLBAR_HEIGHT, TOOLBAR_PAD,
 };
-use crate::operation_dialog::{
-    caption, error_box, error_height, Ended, Run, CAPTION_GAP, CAPTION_LINE, CHOICE_ROW,
-};
+use crate::operation_dialog::{error_box, error_height, Ended, Run, CHOICE_ROW};
 use crate::splits::{clamp_first, column_splitter, first_after_key, first_from_pointer};
+use crate::tool_panel::{form_row, show_tool, Act, Tool, FORM_ROW};
 use crate::Intent;
 
-/// The sheet's size (`width={960} height={620}`).
+/// The panel's size (`width={960} height={620}`).
 pub const WIDTH: f32 = 960.0;
 pub const HEIGHT: f32 = 620.0;
-/// The body is the sheet less the borders and the 20 px sides.
-const BODY_WIDTH: f32 = WIDTH - 42.0;
+/// The body is the panel less the borders and the 12 px sides.
+const BODY_WIDTH: f32 = WIDTH - 26.0;
 /// The tab strip: 32 px of tabs and the 1 px rule under them.
 const TABS_HEIGHT: f32 = 33.0;
 /// `.ui-list-item { height: 30px }` and `.stash-list { max-height: 140px }`.
@@ -48,11 +46,12 @@ const LIST_MAX_HEIGHT: f32 = 140.0;
 /// `.stash-left { gap: 8px; padding: 4px }`.
 const LEFT_GAP: f32 = 8.0;
 const LEFT_PAD: f32 = 4.0;
-/// `.inline-row { gap: 6px 10px; margin: 4px 0 }`, with 32 px buttons.
+/// `.inline-row` on the mac skin: 4 px of margin, a rule, 8 px, then 32 px buttons 8 px apart; 4 px of margin under them.
 const BUTTON_HEIGHT: f32 = 32.0;
-const BUTTON_GAP_X: f32 = 10.0;
-const BUTTON_GAP_Y: f32 = 6.0;
+const BUTTON_GAP_X: f32 = 8.0;
+const BUTTON_GAP_Y: f32 = 8.0;
 const ROW_MARGIN: f32 = 4.0;
+const ROW_TOP: f32 = ROW_MARGIN + 1.0 + 8.0;
 /// `.stash-new { gap: 10px; padding: 4px 2px }`.
 const NEW_GAP: f32 = 10.0;
 const NEW_PAD_Y: f32 = 4.0;
@@ -503,28 +502,23 @@ pub fn show(
         changes: changed_names(view, session),
     };
     // 6. The sheet: only a Close button, which Enter and Escape press too (the original's `onSubmit` closes).
-    let buttons = [FooterButton {
-        label: "Close",
-        test_id: "dialog-ok",
-        primary: true,
-        enabled: true,
-    }];
-    let spec = SheetSpec {
+    let right = [Act::new("Close", "dialog-ok", Tone::Primary, true)];
+    let tool = Tool {
         test_id: "stash-dialog",
         title: "Stash",
         icon: "stash",
-        tint: Tint::Accent,
-        width: WIDTH,
-        leading: None,
-        buttons: &buttons,
-        footer_label_dy: 0.0,
-        titleless: false,
-        danger_ok: false,
-        above_dialogs: false,
+        size: Vec2::new(WIDTH, HEIGHT),
+        left: &[],
+        right: &right,
     };
     let mut actions = Vec::new();
-    let outcome = show_sheet(ctx, &spec, |ui| draw(ui, &mut st, &facts, out, &mut actions));
-    if outcome.pressed.as_deref() == Some("dialog-ok") || outcome.escape || outcome.enter || outcome.close {
+    let outcome = show_tool(
+        ctx,
+        &tool,
+        |ui, area| draw(ui, area, &mut st, &facts, out, &mut actions),
+        |_, _| {},
+    );
+    if outcome.is("dialog-ok") || outcome.dismissed || outcome.enter {
         return;
     }
     for action in actions {
@@ -616,14 +610,14 @@ fn start(
 /// The sheet's body: the tabs, the page of the chosen one, and git's words under them.
 fn draw(
     ui: &mut Ui,
+    area: Rect,
     st: &mut StashDialogState,
     facts: &Facts,
     out: &mut Vec<Intent>,
     actions: &mut Vec<Action>,
 ) {
     let d = Design::of(ui.ctx().style().visuals.dark_mode);
-    let origin = ui.cursor().min;
-    let body_height = HEIGHT - sheet_height(0.0);
+    let (origin, body_height) = (area.min, area.height());
     // 1. The tabs; the red box under the page keeps its own room, so the page is what is left.
     let tabs = [
         TabSpec {
@@ -657,7 +651,6 @@ fn draw(
         BODY_WIDTH,
         st.error.as_deref(),
     );
-    ui.allocate_space(Vec2::new(BODY_WIDTH, body_height));
 }
 
 /// Text at `x`, vertically centred on `cy`, in the dialog's way of placing it; returns the width.
@@ -679,6 +672,15 @@ fn text_at(ui: &Ui, x: f32, cy: f32, text: &str, size: f32, weight: u16, color: 
 /// A text button (32 px high) at `rect`; `enabled` false keeps its look and takes no press.
 fn button(ui: &mut Ui, rect: Rect, spec: &NativeButton<'_>) -> bool {
     native_button_at(ui, rect, spec).clicked()
+}
+
+/// The rule over a row of controls that starts at `top`.
+fn row_rule(ui: &Ui, d: &Design, across: Rect, top: f32) {
+    ui.painter().hline(
+        across.x_range(),
+        (top + ROW_MARGIN).round() + 0.5,
+        Stroke::new(1.0_f32, d.separator),
+    );
 }
 
 /// The "Stashes" tab: the list column on the left, the splitter, the viewer on the right.
@@ -721,6 +723,9 @@ fn draw_stashes(
             height: BUTTON_HEIGHT,
             enabled: can,
             test_id: Some(test_id),
+            // `.ui-button`: 14 px label, 14 px of padding and the border.
+            font_size: 14.0,
+            padding_x: 15.0,
             ..NativeButton::default()
         })
         .collect();
@@ -730,10 +735,10 @@ fn draw_stashes(
     let row_height = if lines == 0 {
         0.0
     } else {
-        lines as f32 * BUTTON_HEIGHT + (lines - 1) as f32 * BUTTON_GAP_Y + 2.0 * ROW_MARGIN
+        lines as f32 * BUTTON_HEIGHT + (lines - 1) as f32 * BUTTON_GAP_Y + ROW_TOP + ROW_MARGIN
     };
     let list_height =
-        (facts.stashes.len() as f32 * ITEM_HEIGHT + 2.0).clamp(ITEM_HEIGHT + 8.0, LIST_MAX_HEIGHT);
+        (facts.stashes.len() as f32 * ITEM_HEIGHT + 2.0).clamp(ITEM_HEIGHT + 2.0, LIST_MAX_HEIGHT);
     let list = Rect::from_min_size(inner.min, Vec2::new(inner.width(), list_height));
     draw_stash_list(ui, d, st, list, &facts.stashes);
     let files_top = list.max.y + LEFT_GAP;
@@ -754,9 +759,10 @@ fn draw_stashes(
         &mut st.files,
         &FILE_LIST,
     );
+    row_rule(ui, d, inner, buttons_top);
     for (index, spec) in specs.iter().enumerate() {
         let (line_no, x) = places[index];
-        let top = buttons_top + ROW_MARGIN + line_no as f32 * (BUTTON_HEIGHT + BUTTON_GAP_Y);
+        let top = buttons_top + ROW_TOP + line_no as f32 * (BUTTON_HEIGHT + BUTTON_GAP_Y);
         let rect = Rect::from_min_size(
             Pos2::new(inner.min.x + x, top),
             Vec2::new(widths[index], BUTTON_HEIGHT),
@@ -769,6 +775,7 @@ fn draw_stashes(
     // 3. The viewer: its toolbar, then the chosen file's patch or the hint.
     let node = ui.interact(viewer, ui.id().with("stash-viewer"), Sense::hover());
     tag(ui.ctx(), &node, Some("stash-viewer"));
+    ui.painter().rect_filled(viewer, 0.0, d.content);
     viewer_toolbar(ui, d, viewer, TOOLBAR_PAD, 0.0, &mut st.files);
     let body = Rect::from_min_max(Pos2::new(viewer.min.x, viewer.min.y + TOOLBAR_HEIGHT), viewer.max);
     let hint = |ui: &Ui, text: &str| {
@@ -898,16 +905,20 @@ fn draw_new(
     let width = page.width() - 2.0 * NEW_PAD_X;
     let mut y = page.min.y + NEW_PAD_Y;
     let busy = st.run.is_busy() || st.asking;
-    // 1. "Message": the caption over a 24 px box.
-    caption(ui, Pos2::new(x, y), width, "Message");
-    let field = Rect::from_min_size(
-        Pos2::new(x, y + CAPTION_LINE + CAPTION_GAP),
-        Vec2::new(width, FIELD_HEIGHT),
+    // 1. "Message": its label before a 24 px box.
+    form_row(
+        ui,
+        Pos2::new(x, y),
+        width,
+        "Message",
+        &mut st.message,
+        "stash-new-message",
     );
-    text_box(ui, field, &mut st.message, true, Some("stash-new-message"));
-    y = field.max.y + NEW_GAP;
-    // 2. The two boxes side by side (`.inline-row`, 4 px above and below).
-    y += ROW_MARGIN;
+    y += FORM_ROW + NEW_GAP;
+    // 2. The two boxes side by side under a rule (`.inline-row`).
+    let across = Rect::from_min_size(Pos2::new(x, y), Vec2::new(width, 0.0));
+    row_rule(ui, d, across, y);
+    y += ROW_TOP;
     let mut at = x;
     for (label, test_id, key, on) in [
         ("Keep index", "stash-keep-index", "stash.keepIndex", st.keep_index),
@@ -958,7 +969,8 @@ fn draw_new(
     draw_changed(ui, d, st, list, &facts.changes);
     y = list.max.y + NEW_GAP;
     // 5. The two buttons (`.inline-row`).
-    y += ROW_MARGIN;
+    row_rule(ui, d, across, y);
+    y += ROW_TOP;
     let buttons = [
         ("stash-all", "Stash all changes", Tone::Primary, Action::SaveAll),
         (
@@ -976,6 +988,8 @@ fn draw_new(
             height: BUTTON_HEIGHT,
             enabled: !busy,
             test_id: Some(test_id),
+            font_size: 14.0,
+            padding_x: 15.0,
             ..NativeButton::default()
         };
         let width = button_auto_width(ui, &spec);
@@ -1160,14 +1174,14 @@ mod tests {
         assert_eq!(list_width_after_key(true, 653.0, 918.0), 653.0);
     }
 
-    /// `.inline-row`: the buttons sit side by side and wrap onto the next line when the next one does not fit.
+    /// `mac.css` `.inline-row { gap: 8px }`: the buttons sit side by side, 8 px apart, and wrap onto the next line when the next one does not fit.
     #[test]
     fn buttons_wrap_when_the_next_one_does_not_fit() {
         assert_eq!(
             flow(&[100.0, 50.0, 100.0], 260.0),
-            vec![(0, 0.0), (0, 110.0), (1, 0.0)]
+            vec![(0, 0.0), (0, 108.0), (1, 0.0)]
         );
-        assert_eq!(flow(&[100.0, 50.0], 400.0), vec![(0, 0.0), (0, 110.0)]);
+        assert_eq!(flow(&[100.0, 50.0], 400.0), vec![(0, 0.0), (0, 108.0)]);
         assert_eq!(
             flow(&[300.0, 50.0], 260.0),
             vec![(0, 0.0), (1, 0.0)],

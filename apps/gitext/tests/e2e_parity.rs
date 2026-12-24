@@ -255,3 +255,238 @@ fn photograph_the_reference_states() {
     }
     assert!(app.quit().unwrap());
 }
+
+/// The menu bar items whose dialogs were photographed in the Electron app on macOS (P8-01): the item, the picture's name after
+/// `mac-<theme>-`, the dialog's test id and its box (x, y, width, height) in the picture's `*.layout.json`.
+const DIALOGS: [(&str, &str, &str, [f64; 4]); 27] = [
+    (
+        "clean",
+        "changes-clean",
+        "cleanup-dialog",
+        [330.0, 37.0, 620.0, 700.0],
+    ),
+    (
+        "sparse",
+        "repo-sparse",
+        "sparse-dialog",
+        [280.0, 127.0, 720.0, 520.0],
+    ),
+    (
+        "bisect-dialog",
+        "bisect-dialog",
+        "bisect-dialog",
+        [480.0, 225.0, 320.0, 324.0],
+    ),
+    (
+        "patch-format",
+        "patch-format",
+        "format-patch-dialog",
+        [250.0, 107.0, 780.0, 560.0],
+    ),
+    (
+        "patch-apply",
+        "patch-apply",
+        "apply-patch-dialog",
+        [290.0, 287.0, 700.0, 198.0],
+    ),
+    (
+        "patch-view",
+        "patch-view",
+        "view-patch-dialog",
+        [210.0, 107.0, 860.0, 560.0],
+    ),
+    (
+        "verify",
+        "repo-verify",
+        "verify-dialog",
+        [190.0, 67.0, 900.0, 640.0],
+    ),
+    (
+        "add-files",
+        "changes-addfiles",
+        "add-files-dialog",
+        [360.0, 272.0, 560.0, 228.0],
+    ),
+    (
+        "gitignore",
+        "repo-editfile-gitignore",
+        "edit-repo-file-dialog",
+        [210.0, 107.0, 860.0, 560.0],
+    ),
+    (
+        "config",
+        "repo-editfile-config",
+        "edit-repo-file-dialog",
+        [210.0, 107.0, 860.0, 560.0],
+    ),
+    (
+        "history.reflog",
+        "history-reflog",
+        "reflog-dialog",
+        [250.0, 127.0, 780.0, 520.0],
+    ),
+    (
+        "archive",
+        "branch-archive",
+        "archive-dialog",
+        [320.0, 87.0, 640.0, 600.0],
+    ),
+    (
+        "new-branch",
+        "branch-create",
+        "create-branch-dialog",
+        [360.0, 226.0, 560.0, 322.0],
+    ),
+    (
+        "new-tag",
+        "tag-create",
+        "create-tag-dialog",
+        [380.0, 153.0, 520.0, 468.0],
+    ),
+    (
+        "merge",
+        "branch-merge",
+        "merge-dialog",
+        [360.0, 203.0, 560.0, 367.0],
+    ),
+    (
+        "rebase",
+        "branch-rebase",
+        "rebase-dialog",
+        [210.0, 77.0, 860.0, 620.0],
+    ),
+    (
+        "cherry-pick",
+        "branch-cherrypick",
+        "cherry-pick-dialog",
+        [320.0, 229.0, 640.0, 315.0],
+    ),
+    (
+        "revert",
+        "branch-revert",
+        "revert-dialog",
+        [320.0, 262.0, 640.0, 250.0],
+    ),
+    (
+        "stash-manage",
+        "stash-manage",
+        "stash-dialog",
+        [160.0, 77.0, 960.0, 620.0],
+    ),
+    (
+        "sub-manage",
+        "repo-submodules",
+        "submodules-dialog",
+        [210.0, 147.0, 860.0, 480.0],
+    ),
+    (
+        "worktrees",
+        "repo-worktrees",
+        "worktrees-dialog",
+        [260.0, 177.0, 760.0, 420.0],
+    ),
+    (
+        "remotes",
+        "repo-remotes",
+        "remotes-dialog",
+        [230.0, 147.0, 820.0, 480.0],
+    ),
+    (
+        "go-commit",
+        "history-gocommit",
+        "go-to-commit-dialog",
+        [360.0, 188.0, 560.0, 397.0],
+    ),
+    (
+        "grep",
+        "history-grep",
+        "grep-dialog",
+        [260.0, 127.0, 760.0, 520.0],
+    ),
+    (
+        "filter-dialog",
+        "history-filterdialog",
+        "revision-filter-dialog",
+        [410.0, 21.0, 460.0, 732.0],
+    ),
+    (
+        "reset",
+        "changes-reset",
+        "reset-changes-dialog",
+        [400.0, 304.0, 480.0, 165.0],
+    ),
+    (
+        "commit",
+        "changes-commit",
+        "commit-dialog",
+        [100.0, 27.0, 1080.0, 720.0],
+    ),
+];
+
+/// Photographs every dialog of [`DIALOGS`] in one theme, over the demo repository with its second row selected.
+fn photograph_dialogs(theme: &str) {
+    let data = temp_dir(&format!("parity-{theme}")).unwrap();
+    // 1. The theme is a stored setting, there before the start.
+    let settings = data.join("config").join("GitExt").join("settings.json");
+    std::fs::create_dir_all(settings.parent().unwrap()).unwrap();
+    let inner = json!({ "appearance": { "theme": theme } }).to_string();
+    std::fs::write(&settings, json!({ "gitext.settings": inner }).to_string()).unwrap();
+    // 2. The state every picture starts from.
+    let (repo, _remote) = TempRepo::demo().unwrap();
+    let mut app = launch(&data);
+    app.wait_for_id("dashboard").unwrap();
+    app.fake_pick_folder(repo.path()).unwrap();
+    app.open_picked("dashboard-open").unwrap();
+    app.wait_for_id("row-commit").unwrap();
+    let labels = app.labels_of_all("row-commit").unwrap();
+    app.click_id_with_label("row-commit", &labels[1]).unwrap();
+    capture(&mut app, &format!("mac-{theme}-browse"));
+    // 3. Each dialog: choose it in the menu bar, photograph it, close it.
+    let mut wrong = Vec::new();
+    for (item, state, dialog, want) in DIALOGS {
+        let name = format!("mac-{theme}-{state}");
+        app.call("app.menuChoose", json!({ "id": item })).unwrap();
+        app.wait_settled().unwrap();
+        // An item whose dialog is not on screen leaves no picture: the window alone is another state.
+        let nodes = app.inspect().unwrap().0;
+        let Some(node) = nodes.iter().find(|n| n.id == dialog) else {
+            forget(&name);
+            wrong.push(format!("{state}: no {dialog}"));
+            continue;
+        };
+        // The box is the original's within 2 px (the plan's tolerance for places and sizes).
+        // The app reports left, top, right, bottom.
+        let [left, top, right, bottom] = node.rect;
+        let got = [left, top, right - left, bottom - top];
+        // The one exception: New tag's message box keeps the 85 px its source asks for (`rows={4}`), where the original's style sheet
+        // squeezes it to 24, so the box is 61 px higher (for the owner's sign-off, P8-06).
+        let extra = if state == "tag-create" { 61.0 } else { 0.0 };
+        let want = [want[0], want[1] - extra / 2.0, want[2], want[3] + extra];
+        if got.iter().zip(want).any(|(g, w)| (g - w).abs() > 2.0) {
+            wrong.push(format!("{state}: {got:?}, the original {want:?}"));
+        }
+        // A dialog fades in; its picture is taken when it is all there.
+        std::thread::sleep(std::time::Duration::from_millis(250));
+        capture(&mut app, &name);
+        // Escape closes it; more than one when the first only closes a list inside the dialog.
+        for _ in 0..3 {
+            if !app.has_id(dialog).unwrap() {
+                break;
+            }
+            app.key("Escape", false, false, false).unwrap();
+            app.wait_settled().unwrap();
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    assert!(app.quit().unwrap());
+}
+
+#[test]
+fn photograph_the_menu_dialogs_in_the_light_theme() {
+    photograph_dialogs("light");
+}
+
+#[test]
+fn photograph_the_menu_dialogs_in_the_dark_theme() {
+    photograph_dialogs("dark");
+}
