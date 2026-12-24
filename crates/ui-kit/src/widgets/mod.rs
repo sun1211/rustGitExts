@@ -2,6 +2,7 @@
 //! its AccessKit node and reports user intent through its return value.
 
 pub mod a11y;
+pub mod click;
 pub mod controls;
 pub mod dialog;
 pub mod form;

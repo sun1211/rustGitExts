@@ -314,7 +314,7 @@ fn tree_row(
             *picked = Some(row.path.clone());
         }
     }
-    if response.double_clicked() && row.is_dir {
+    if gx_ui_kit::widgets::click::double_clicked_here(&response) && row.is_dir {
         *toggled = Some(row.path.clone());
     }
 }

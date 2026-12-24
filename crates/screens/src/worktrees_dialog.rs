@@ -629,7 +629,7 @@ fn draw_table(
         if response.clicked() {
             actions.push(Action::Pick(path.clone()));
         }
-        if response.double_clicked() {
+        if gx_ui_kit::widgets::click::double_clicked_here(&response) {
             actions.push(Action::OpenPath(path.clone()));
         }
     }

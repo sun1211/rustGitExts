@@ -86,7 +86,7 @@ pub fn list_box(
                 let modifier = ui.input(|i| i.modifiers.command);
                 events.selected = click_selection(selected, item, multi, modifier);
             }
-            if response.double_clicked() {
+            if crate::widgets::click::double_clicked_here(&response) {
                 events.activated = Some(item.id.clone());
             }
             if response.secondary_clicked() {

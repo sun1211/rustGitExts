@@ -144,9 +144,6 @@ fn row_label(app: &mut App, path: &str) -> String {
 
 /// Chooses the row of `path` and waits until "Open selected" is enabled.
 fn choose(app: &mut App, path: &str) {
-    // egui counts two clicks within 0.3 s as a double click wherever they land, and a double click on a row opens it (and closes the
-    // dialog): a second `choose` straight after the first would open the second row 1 run in 4. Wait out the double-click time first.
-    std::thread::sleep(std::time::Duration::from_millis(350));
     app.click_id(&format!("worktree-row:{path}")).unwrap();
     app.wait_for("Open selected is enabled", |n| enabled(n, "worktree-open"))
         .unwrap();
@@ -276,9 +273,6 @@ fn wt_04_a_double_click_opens_the_worktree() {
     let mut app = launch("wt04", &repo);
     wait_for_row_source(&mut app, &linked);
     open_dialog(&mut app);
-    // egui reads a click within 0.6 s of an earlier one as a triple click (`double_clicked()` is false): the menu row that opened the dialog
-    // was just clicked, so the double click waits.
-    std::thread::sleep(std::time::Duration::from_millis(700));
     app.dbl_click_id(&format!("worktree-row:{}", linked.to_string_lossy()))
         .unwrap();
     app.wait_for("a tab for the worktree", |n| {
@@ -739,4 +733,38 @@ fn wt_14_the_dialog_and_the_sheet_are_laid_out_as_the_originals_markup_is() {
         "OK y {}",
         ok.rect[1] - sheet[1]
     );
+}
+
+/// Two quick presses on two different rows are two single presses (the original's `dblclick` needs one row): nothing opens.
+#[test]
+fn wt_15_two_quick_presses_on_different_rows_open_nothing() {
+    let (repo, _parent, linked) = with_linked("wt15");
+    let mut app = launch("wt15", &repo);
+    wait_for_row_source(&mut app, &linked);
+    open_dialog(&mut app);
+    let main = std::fs::canonicalize(repo.path())
+        .unwrap()
+        .to_string_lossy()
+        .into_owned();
+    let other = linked.to_string_lossy().into_owned();
+    // Away from the menu row that was just pressed (egui would count a third press), then both presses back to back, without the
+    // client's wait for the window to settle between them.
+    std::thread::sleep(std::time::Duration::from_millis(700));
+    for row in [main, other] {
+        app.call(
+            "ui.clickId",
+            serde_json::json!({ "id": format!("worktree-row:{row}") }),
+        )
+        .unwrap();
+    }
+    app.wait_idle().unwrap();
+    std::thread::sleep(std::time::Duration::from_millis(500));
+    let (nodes, _, _) = app.inspect().unwrap();
+    assert!(
+        !absent(&nodes, "worktrees-dialog"),
+        "a press on a second row opened it"
+    );
+    assert!(nodes
+        .iter()
+        .all(|n| !(n.id == "repo-tab" && n.label.as_deref() == Some("early-wt"))));
 }

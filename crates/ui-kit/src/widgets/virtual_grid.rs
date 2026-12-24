@@ -168,7 +168,7 @@ pub fn virtual_grid(
                         extend,
                     ));
                 }
-                if response.double_clicked() {
+                if crate::widgets::click::double_clicked_here(&response) {
                     events.activated = Some(index);
                 }
                 if response.secondary_clicked() {

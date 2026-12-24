@@ -1617,7 +1617,7 @@ fn on_row_pressed(
                 }
                 actions.push(Action::OpenContext(which, Rect::from_min_size(at, Vec2::ZERO)));
             }
-            if response.double_clicked() {
+            if gx_ui_kit::widgets::click::double_clicked_here(response) {
                 actions.push(move_action(which, name));
             }
         }

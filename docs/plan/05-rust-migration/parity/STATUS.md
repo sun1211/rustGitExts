@@ -851,6 +851,10 @@ Owner decision: follow the plan (the Electron app never runs them); rules taken 
 
 `crates/screens/src/open_directory_dialog.rs` (`OpenDirectoryDialog`): Dashboard "Open Repository…", "Locate…", "Open another repo…". ⌘O is the system folder picker (the original's `repo.open` on macOS); the classic menu's Open keeps the picker. **Adaptation:** the datalist popup is a list of rows under the box. **NOT BUILT:** the rest of P7-07 (add files, gitignore, edit repo file, gc, index.lock). Checks: e2e `open_directory` 4/4, `dashboard` 16/16, `hotkeys_defaults` 24/24, `open_parent_folder` 6/6, `session_restore` 5/5; 5 break-its red; real screenshot.
 
+## Double click on one row (owner decision 2026-12-24)
+
+egui counts any two clicks within 0.3 s as a double click wherever they land. `gx_ui_kit::widgets::click::double_clicked_here` needs both on the same widget (both in one frame included) and is used by all seven double-click places (grid, list box, file tree, commit chooser, worktrees, left panel, Commit file list). The 350 ms and 700 ms waits in `e2e_worktrees` that worked around it are gone; `wt_15` is new. Checks: unit test, e2e `worktrees` 15/15 ×3, break-it red.
+
 ## Owner decisions (2026-12-24)
 
 1. Scripts run on Before/After events as the plan says (the original app does not run them). 2. The `rfd` crate may be added for the system open and save dialogs. 3. Open directory (P7-07) is to be built and the affected tests updated. 4. A double click must be two clicks on the same row (egui counts any two clicks within 0.3 s).

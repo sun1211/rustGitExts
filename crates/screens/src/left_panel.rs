@@ -623,7 +623,7 @@ fn draw_row(ui: &mut Ui, row: &Row, band: Rect, state: &LeftPanelState, report: 
     ) {
         **menu = Some((row.id.clone(), Rect::from_min_size(at, Vec2::ZERO)));
     }
-    if response.row.double_clicked() {
+    if gx_ui_kit::widgets::click::double_clicked_here(&response.row) {
         // A double click opens or closes a node with children, then activates it.
         if row.expandable {
             toggled.push(row.id.clone());

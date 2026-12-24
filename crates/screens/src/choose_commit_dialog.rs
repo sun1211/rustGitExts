@@ -357,7 +357,7 @@ fn draw_row(ui: &mut Ui, st: &mut Chooser, entry: &RecentEntry, width: f32) -> O
     tag(ui.ctx(), &response, Some("choose-commit-row"));
     name(ui.ctx(), &response, &row_text(entry));
     // 3. A double click picks (checked first: a double click is also a click); a click selects and gives the list the keyboard.
-    if response.double_clicked() {
+    if gx_ui_kit::widgets::click::double_clicked_here(&response) {
         return Some(entry.object_id.clone());
     }
     if response.clicked() {
