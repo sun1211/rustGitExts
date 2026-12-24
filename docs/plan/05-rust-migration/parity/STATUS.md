@@ -1425,3 +1425,9 @@ Evidence: e2e `repo_tools` 5/5 (twice), `menu_bar` 4/4, `external_tools` 4/4, 20
 - Different on purpose: a text file that cannot be read shows why and cannot be saved (the original shows it empty and lets Save replace it).
 - NOT BUILT: the editor's movable divider and resize corner; the app picture in About; Quick Look and Open working directory file in the file menu.
 - Check for updates is reachable only in a build with an update feed. No build has one: the release page's address is open (P10).
+
+## Cleanup, Sparse checkout, Bisect, Reflog (P7-02, P7-06, P7-05, P7-04)
+
+Evidence: e2e `menu_dialogs` 4/4, `menu_bar` 4/4, workspace lint and layers clean, 2026-12-24. No break-its and no picture comparison yet.
+- Defects found by the suite and fixed: "Show Reflog" of the History menu ran the View menu's item (one id in two menus); a repository that is not sparse was an error; the Reflog's row menu was drawn behind the dialog.
+- NOT BUILT: suggestions in the Reflog's reference box; working in the main window while the Reflog is open; the dialogs' resize corner.

@@ -41,6 +41,7 @@ gx-feature-ui-prefs = { path = "../../features/core/ui-prefs" }
 gx-feature-operations = { path = "../../features/domain/operations" }
 gx-feature-remote = { path = "../../features/domain/remote" }
 gx-feature-workspace = { path = "../../features/domain/workspace" }
+gx-feature-reset-clean = { path = "../../features/domain/reset-clean" }
 gx-feature-updates = { path = "../../features/domain/updates" }
 gx-feature-settings = { path = "../../features/core/settings" }
 gx-settings-model = { path = "../../libs/settings-model" }

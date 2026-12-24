@@ -172,6 +172,14 @@ pub enum Request {
     Grep { revision: String },
     /// The Archive revision dialog with `revision` typed (empty: `HEAD`).
     Archive { revision: String },
+    /// "Cleanup repository".
+    Cleanup,
+    /// "Sparse working copy".
+    Sparse,
+    /// "Bisect".
+    Bisect,
+    /// "Reflog".
+    Reflog,
     /// "Add files".
     AddFiles,
     /// The editor of one of git's own text files.
@@ -307,6 +315,10 @@ pub struct BranchDialogs {
     compare_branch: Option<crate::compare_branch_dialog::CompareBranchState>,
     grep: Option<crate::grep_dialog::GrepState>,
     archive: Option<crate::archive_dialog::ArchiveState>,
+    cleanup: Option<crate::menu_dialogs::CleanupState>,
+    sparse: Option<crate::menu_dialogs::SparseState>,
+    bisect: bool,
+    reflog: Option<crate::menu_dialogs::ReflogState>,
     add_files: Option<crate::repo_tools_dialogs::AddFilesState>,
     edit_file: Option<crate::repo_tools_dialogs::EditFileState>,
     ignore: Option<crate::repo_tools_dialogs::IgnoreState>,
@@ -363,6 +375,10 @@ impl BranchDialogs {
             Request::Archive { revision } => {
                 self.archive = Some(crate::archive_dialog::ArchiveState::new(revision, None));
             }
+            Request::Cleanup => self.cleanup = Some(Default::default()),
+            Request::Sparse => self.sparse = Some(Default::default()),
+            Request::Bisect => self.bisect = true,
+            Request::Reflog => self.reflog = Some(Default::default()),
             Request::AddFiles => self.add_files = Some(Default::default()),
             Request::EditRepoFile(file) => {
                 self.edit_file = Some(crate::repo_tools_dialogs::EditFileState::new(file));
@@ -441,6 +457,10 @@ impl BranchDialogs {
             || self.compare_branch.is_some()
             || self.grep.is_some()
             || self.archive.is_some()
+            || self.cleanup.is_some()
+            || self.sparse.is_some()
+            || self.bisect
+            || self.reflog.is_some()
             || self.add_files.is_some()
             || self.edit_file.is_some()
             || self.ignore.is_some()
@@ -509,6 +529,27 @@ pub fn show(
     crate::delete_branch_dialog::show(ctx, view, session, &mut state.delete, confirm, out);
     crate::delete_remote_dialog::show(ctx, view, session, &mut state.delete_remote, out);
     crate::stash_dialog::show(ctx, view, session, &mut state.stash, confirm, out);
+    // The menu's dialogs; a row of the Reflog hands its commit to another dialog.
+    {
+        use crate::menu_dialogs::{show_bisect, show_cleanup, show_reflog, show_sparse, ReflogAsk};
+        state
+            .cleanup
+            .take_if(|dialog| !show_cleanup(ctx, view, session, dialog, confirm, out));
+        state
+            .sparse
+            .take_if(|dialog| !show_sparse(ctx, view, session, dialog, out));
+        state.bisect = state.bisect && show_bisect(ctx, view, session, sheet, out);
+        let mut asks = Vec::new();
+        state
+            .reflog
+            .take_if(|dialog| !show_reflog(ctx, view, session, dialog, &mut asks, out));
+        for ask in asks {
+            state.open(match ask {
+                ReflogAsk::CreateBranch(start) => Request::Create { start },
+                ReflogAsk::ResetTo(revision) => Request::ResetCurrent { revision },
+            });
+        }
+    }
     // The repository tools' dialogs say when they are done.
     {
         use crate::repo_tools_dialogs::{show_add_files, show_edit_file, show_ignore};

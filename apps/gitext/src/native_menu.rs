@@ -126,13 +126,32 @@ fn restrict(nodes: Vec<MenuModelNode>, has_repo: bool) -> Vec<MenuModelNode> {
     tidy_separators(kept)
 }
 
+/// The system reports a chosen item by its id alone, and the original's specification uses `reflog` in two menus: an id that an earlier
+/// menu already has gets its menu's name in front.
+fn with_own_ids(mut menus: Vec<MenuModelMenu>) -> Vec<MenuModelMenu> {
+    fn walk(menu: &str, nodes: &mut [MenuModelNode], seen: &mut std::collections::HashSet<String>) {
+        for node in nodes {
+            if node.kind == NodeKind::Item && !seen.insert(node.id.clone()) {
+                node.id = format!("{menu}.{}", node.id);
+            }
+            walk(menu, node.children.as_deref_mut().unwrap_or_default(), seen);
+        }
+    }
+    let mut seen = std::collections::HashSet::new();
+    for menu in &mut menus {
+        let id = menu.id.clone();
+        walk(&id, &mut menu.items, &mut seen);
+    }
+    menus
+}
+
 /// The menu bar for `context` with the person's own shortcuts.
 pub fn model(view: &ReadView<'_>, context: &MenuContext) -> Vec<MenuModelMenu> {
     let keymap = view
         .slice::<HotkeyState>()
         .map(HotkeyState::keymap)
         .unwrap_or_default();
-    build_menu_model(mac_menu_spec(), context, &keymap)
+    with_own_ids(build_menu_model(mac_menu_spec(), context, &keymap))
         .into_iter()
         .filter_map(|mut menu| {
             menu.items = restrict(menu.items, context.has_repo);
@@ -339,6 +358,25 @@ mod tests {
             .collect()
     }
 
+    // Two items with one id would both run the first one's command.
+    #[test]
+    fn every_item_has_an_id_of_its_own() {
+        let mut context = empty_menu_context(gx_git_model::PlatformName::Mac);
+        context.has_repo = true;
+        let menus = with_own_ids(build_menu_model(mac_menu_spec(), &context, &[]));
+        let command = |id: &str| {
+            let node = menus.iter().find_map(|m| find(&m.items, id)).unwrap();
+            node.command.as_ref().unwrap().id.clone()
+        };
+        assert_eq!(command("reflog"), "view.toggleReflog");
+        let other = menus.iter().map(|m| format!("{}.reflog", m.id));
+        let found: Vec<String> = other
+            .filter(|id| menus.iter().any(|m| find(&m.items, id).is_some()))
+            .collect();
+        assert_eq!(found.len(), 1);
+        assert_eq!(command(&found[0]), "history.reflog");
+    }
+
     // Spec: repository items are greyed out with none open; an item with nothing behind it is greyed out; the Edit roles are left out.
     #[test]
     fn only_what_can_run_is_enabled() {
@@ -354,7 +392,7 @@ mod tests {
         // The original puts no condition on Clone and New: they are on over a repository too.
         assert_eq!(enabled(&open, "clone"), Some(true));
         assert_eq!(enabled(&open, "about"), Some(true));
-        assert_eq!(enabled(&open, "clean"), Some(false));
+        assert_eq!(enabled(&open, "patch-apply"), Some(false));
         assert_eq!(enabled(&open, "copy"), None);
         assert_eq!(enabled(&open, "quit"), Some(true));
     }

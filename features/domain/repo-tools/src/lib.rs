@@ -651,9 +651,10 @@ fn read(env: &gx_kernel::JobEnv<'_>, cwd: &Path, request: &Read) -> Result<Value
     let module = GitModule::new(Arc::clone(env.git), cwd);
     match request {
         Read::SparseList => {
-            let out = module
-                .execute(&sparse_checkout_list(), &ExecuteOptions::default())
-                .map_err(|e| e.to_string())?;
+            // Git refuses to list in a repository that is not sparse: that is no rules (`SparseCheckoutService.list`).
+            let Ok(out) = module.execute(&sparse_checkout_list(), &ExecuteOptions::default()) else {
+                return Ok(json!([]));
+            };
             // One pattern per line; blank lines are noise.
             Ok(json!(out
                 .stdout_text()

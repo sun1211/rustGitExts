@@ -2380,6 +2380,7 @@ dependencies = [
  "gx-feature-refs",
  "gx-feature-remote",
  "gx-feature-repo-tools",
+ "gx-feature-reset-clean",
  "gx-feature-revisions",
  "gx-feature-scripts",
  "gx-feature-search",

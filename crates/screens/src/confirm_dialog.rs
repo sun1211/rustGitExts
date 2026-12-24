@@ -51,6 +51,8 @@ pub enum Asking {
     Push,
     /// "Force-push to …?" before a push that overwrites (`confirmations.forcePush`).
     ForcePush,
+    /// "Cleanup repository" (`confirmations.cleanUntracked`).
+    CleanUntracked,
     /// A question no setting turns off ("Undo the last commit?").
     Always,
 }
@@ -65,6 +67,7 @@ impl Asking {
             Self::DropStash => confirmations.drop_stash,
             Self::Push => confirmations.push,
             Self::ForcePush => confirmations.force_push,
+            Self::CleanUntracked => confirmations.clean_untracked,
             Self::Always => true,
         }
     }

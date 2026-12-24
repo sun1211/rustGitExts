@@ -37,6 +37,10 @@ pub enum Do {
     /// A button of the banner over the history (continue, skip, abort, resolve).
     Banner(crate::repo_banner::Kind),
     CopyCommit(&'static str),
+    Cleanup,
+    Sparse,
+    BisectDialog,
+    Reflog,
     AddFiles,
     EditRepoFile(crate::repo_tools_dialogs::RepoFile),
     CompressDatabase,
@@ -89,6 +93,10 @@ pub fn action_of(id: &str, arg: Option<&str>) -> Option<Do> {
         "stash.manage" => Some(Do::Stashes),
         "history.grep" => Some(Do::Grep),
         "branch.archive" => Some(Do::Archive),
+        "changes.clean" => Some(Do::Cleanup),
+        "repo.sparse" => Some(Do::Sparse),
+        "bisect.dialog" => Some(Do::BisectDialog),
+        "history.reflog" => Some(Do::Reflog),
         "changes.addFiles" => Some(Do::AddFiles),
         "repo.editFile" => arg
             .and_then(crate::repo_tools_dialogs::RepoFile::of)
@@ -180,6 +188,10 @@ pub fn run(
             second: "HEAD".to_owned(),
         }),
         Do::CompareToBranch => dialogs.open(Request::CompareToBranch { commit: or_head() }),
+        Do::Cleanup => dialogs.open(Request::Cleanup),
+        Do::Sparse => dialogs.open(Request::Sparse),
+        Do::BisectDialog => dialogs.open(Request::Bisect),
+        Do::Reflog => dialogs.open(Request::Reflog),
         Do::AddFiles => dialogs.open(Request::AddFiles),
         Do::EditRepoFile(file) => dialogs.open(Request::EditRepoFile(file)),
         Do::CompressDatabase => state.left.asks.push(crate::left_panel::LeftAsk::Tool {
@@ -256,10 +268,10 @@ mod tests {
             Some(Do::Key(HotkeyCommand::Refresh))
         );
         for id in [
-            "changes.clean",
             "repo.verify",
             "patch.apply",
-            "repo.sparse",
+            "patch.format",
+            "patch.view",
             "app.about",
             "nothing",
         ] {

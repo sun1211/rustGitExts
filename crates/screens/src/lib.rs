@@ -58,6 +58,7 @@ pub mod load_burst;
 pub mod lower_model;
 pub mod lower_pane;
 pub mod menu;
+pub mod menu_dialogs;
 pub mod merge_dialog;
 pub mod native_toolbar;
 pub mod native_window;

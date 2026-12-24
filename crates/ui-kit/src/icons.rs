@@ -263,6 +263,9 @@ const ICONS: &[(&str, &str)] = &[
         "cloud-download",
         include_str!("../../../assets/icons/cloud-download.svg"),
     ),
+    ("book-open", include_str!("../../../assets/icons/book-open.svg")),
+    ("eraser", include_str!("../../../assets/icons/eraser.svg")),
+    ("split", include_str!("../../../assets/icons/split.svg")),
     ("pencil", include_str!("../../../assets/icons/pencil.svg")),
     (
         "clipboard-list",

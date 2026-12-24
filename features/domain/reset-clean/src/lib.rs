@@ -37,6 +37,7 @@ pub struct ResetCleanState {
     seq: u64,
     preview: Option<Vec<String>>,
     error: Option<String>,
+    answers: u64,
 }
 
 impl Slice for ResetCleanState {}
@@ -45,6 +46,11 @@ impl ResetCleanState {
     /// What the last preview said clean would remove, as git prints the paths; `None` before any preview.
     pub fn preview(&self) -> Option<&[String]> {
         self.preview.as_deref()
+    }
+
+    /// How many previews have been answered, to tell a new answer from an equal old one.
+    pub fn answers(&self) -> u64 {
+        self.answers
     }
 
     /// Why the last preview failed.
@@ -303,6 +309,7 @@ impl Command for PreviewLoaded {
         if p.seq != state.seq {
             return Ok(());
         }
+        state.answers += 1;
         match p.result {
             Ok(list) => {
                 state.preview = Some(list);
