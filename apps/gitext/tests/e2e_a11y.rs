@@ -413,3 +413,32 @@ fn keyboard_paths_the_trees_are_walked_with_the_arrows() {
     );
     assert!(app.quit().unwrap());
 }
+
+/// Spec `dialog.tsx` (`previouslyFocused.focus()`): a dialog that closes gives the keyboard back to the widget that had it.
+#[test]
+fn keyboard_paths_a_closed_dialog_gives_the_keyboard_back() {
+    let data = temp_dir("a11y-back").unwrap();
+    let (repo, _remote) = TempRepo::demo().unwrap();
+    let mut app = launch(&repo, &data);
+    app.wait_for_id("dashboard").unwrap();
+    app.fake_pick_folder(repo.path()).unwrap();
+    app.open_picked("dashboard-open").unwrap();
+    app.wait_for_id("toolbar-settings").unwrap();
+    app.wait_idle().unwrap();
+    // 1. Settings, opened from its button and closed with Escape; then the same with the next one.
+    for (button, dialog) in [
+        ("toolbar-settings", "settings-dialog"),
+        ("toolbar-commit", "commit-dialog"),
+    ] {
+        tab_to(&mut app, button);
+        app.key("Enter", false, false, false).unwrap();
+        app.wait_for_id(dialog).unwrap();
+        app.wait_idle().unwrap();
+        app.key("Escape", false, false, false).unwrap();
+        app.wait_for("the dialog is gone", |n| n.iter().all(|x| x.id != dialog))
+            .unwrap();
+        app.wait_idle().unwrap();
+        assert_eq!(focused(&mut app), [button], "after {dialog}");
+    }
+    assert!(app.quit().unwrap());
+}

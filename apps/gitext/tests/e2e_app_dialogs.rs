@@ -179,3 +179,26 @@ fn ad_04_escape_closes_the_top_dialog_and_enter_never_confirms_a_destructive_que
     assert!(app.has_id("row-commit").unwrap());
     assert!(app.quit().unwrap());
 }
+
+/// `misc-components.test.ts` "Checkout after create": without the tick the branch is made and the current one stays, with it the new one is
+/// current.
+#[test]
+fn ad_05_checkout_after_create_decides_whether_the_branch_becomes_current() {
+    let repo = repo("checkoutafter");
+    let mut app = over_repository(&repo);
+    let start = repo.git(&["branch", "--show-current"]).unwrap();
+    for (name, tick, current) in [("stay-here", false, start.trim()), ("go-there", true, "go-there")] {
+        choose(&mut app, "new-branch", "create-branch-dialog");
+        fill(&mut app, "branch-name", name);
+        // The box is ticked when the dialog opens.
+        if !tick {
+            app.click_id("branch-checkout").unwrap();
+        }
+        app.click_id("dialog-ok").unwrap();
+        gone(&mut app, "create-branch-dialog");
+        app.wait_idle().unwrap();
+        assert!(repo.git(&["branch", "--list", name]).unwrap().contains(name));
+        assert_eq!(repo.git(&["branch", "--show-current"]).unwrap().trim(), current);
+    }
+    assert!(app.quit().unwrap());
+}

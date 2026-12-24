@@ -527,14 +527,18 @@ fn uncommitted(ui: &Ui, d: &Design, body: Rect, (title, sentence): (String, Stri
         FontId::new(14.0, weight_family(600)),
         d.label,
     );
-    put_text(
+    let y = body.min.y + INFO_PAD_Y + 38.0;
+    let width = put_text(
         ui,
         x,
-        body.min.y + INFO_PAD_Y + 38.0,
+        y,
         &sentence,
         FontId::new(13.0, weight_family(400)),
         d.label_2,
     );
+    // The sentence is a node of its own, so that it can be read.
+    let rect = Rect::from_min_max(Pos2::new(x, y - 9.0), Pos2::new(x + width, y + 9.0));
+    node(ui, rect, "commit-info-uncommitted", &sentence);
 }
 
 /// `text` cut into the lines it takes in `width`, at word ends (an empty text is one empty line).

@@ -108,6 +108,57 @@ pub fn button_has_keyboard(ctx: &Context) -> bool {
     noted.is_some_and(|button| ctx.memory(|m| m.focused()) == Some(button.0))
 }
 
+/// An open dialog, the widget that had the keyboard before it opened, and the pass it was drawn in last.
+#[derive(Clone, Copy)]
+struct OpenDialog {
+    id: Id,
+    before: Option<Id>,
+    pass: u64,
+}
+
+/// The open dialogs, the oldest first.
+#[derive(Clone, Default)]
+struct OpenDialogs(Vec<OpenDialog>);
+
+/// Notes that the dialog `id` is drawn in this pass; a new one remembers who has the keyboard (`previouslyFocused` of `dialog.tsx`).
+pub(crate) fn dialog_drawn(ctx: &Context, id: Id) {
+    let pass = ctx.cumulative_pass_nr();
+    let focused = ctx.memory(|m| m.focused());
+    ctx.data_mut(|d| {
+        let open = d.get_temp_mut_or_default::<OpenDialogs>(Id::NULL);
+        match open.0.iter_mut().find(|dialog| dialog.id == id) {
+            Some(dialog) => dialog.pass = pass,
+            None => open.0.push(OpenDialog {
+                id,
+                before: focused,
+                pass,
+            }),
+        }
+    });
+}
+
+/// At the end of a pass: a dialog that was not drawn any more is closed, and the keyboard goes back to where it was before it.
+fn give_focus_back(ctx: &Context) {
+    let pass = ctx.cumulative_pass_nr();
+    // 1. The closed ones leave the list. When two closed at once, the older one's widget is the one that is still there.
+    let back = ctx.data_mut(|d| {
+        let open = d.get_temp_mut_or_default::<OpenDialogs>(Id::NULL);
+        let closed = open.0.iter().find(|dialog| dialog.pass != pass).copied();
+        open.0.retain(|dialog| dialog.pass == pass);
+        // 2. A dialog that opened in its place keeps the keyboard, and gives it back later to the same widget.
+        match (closed, open.0.last_mut()) {
+            (Some(closed), Some(new)) if new.before.is_none() => {
+                new.before = closed.before;
+                None
+            }
+            (closed, _) => closed.and_then(|dialog| dialog.before),
+        }
+    });
+    if let Some(id) = back {
+        ctx.memory_mut(|m| m.request_focus(id));
+    }
+}
+
 /// Whether the keyboard was moved by a key (`:focus-visible`): a press of the pointer hides where it is, Tab or an arrow shows it.
 #[derive(Clone, Copy, Default)]
 struct ByKey(bool);
@@ -148,6 +199,8 @@ pub fn install_focus_ring(ctx: &Context) {
             }
         }),
     );
+    // 1b. A closed dialog gives the keyboard back, before the ring is drawn.
+    ctx.on_end_pass("focus-back", std::sync::Arc::new(give_focus_back));
     // 2. Once everything is drawn, the ring goes round the widget that has the keyboard, cut where the widget itself is cut.
     ctx.on_end_pass(
         "focus-ring",

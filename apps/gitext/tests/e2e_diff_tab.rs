@@ -237,3 +237,61 @@ fn dt_04_a_commits_diff_has_no_staging_controls() {
     }
     assert!(app.quit().unwrap());
 }
+
+/// Spec `buildFileMenu` (`lower-pane.test.ts`): Assume unchanged and Skip worktree set git's flags, Stop tracking takes the file out of the
+/// index and leaves it on disk.
+#[test]
+fn dt_05_the_file_menu_sets_gits_flags_and_stops_tracking() {
+    let repo = repo_with_two_hunks("fileflags");
+    let mut app = launch(&repo);
+    let edited = on_disk(&repo);
+    let flag = || repo.git(&["ls-files", "-v", "src/a.txt"]).unwrap();
+    let pick = |app: &mut App, row: &str| {
+        app.wait_for_id("row-worktree").unwrap();
+        app.click_id("row-worktree").unwrap();
+        app.click_id("tab-diff").unwrap();
+        app.right_click_id_with_label("diff-file-row", "src/a.txt")
+            .unwrap();
+        app.click_id(row).unwrap();
+    };
+    for (row, letter, undo) in [
+        ("diff-file-menu-assume", "h ", "--no-assume-unchanged"),
+        ("diff-file-menu-skip", "S ", "--no-skip-worktree"),
+    ] {
+        // 1. The flag is set and the change leaves the window.
+        pick(&mut app, row);
+        until(&mut app, row, || flag().starts_with(letter));
+        gone(&mut app, "row-worktree");
+        // 2. Without the flag it is back.
+        repo.git(&["update-index", undo, "src/a.txt"]).unwrap();
+        app.key("F5", false, false, false).unwrap();
+    }
+    pick(&mut app, "diff-file-menu-stop-tracking");
+    until(&mut app, "the file left the index", || flag().is_empty());
+    assert_eq!(on_disk(&repo), edited, "the file and its change stay on disk");
+    assert!(app.quit().unwrap());
+}
+
+/// `lower-pane.test.ts` "the artificial rows summarise their file count": the Commit tab on the uncommitted and the staged row.
+#[test]
+fn dt_06_the_uncommitted_rows_say_how_many_files_changed() {
+    let repo = repo_with_two_hunks("filecount");
+    repo.write("wip.txt", "1\n").unwrap();
+    repo.write("staged.txt", "2\n").unwrap();
+    repo.git(&["add", "staged.txt"]).unwrap();
+    let mut app = launch(&repo);
+    for (row, words) in [
+        ("row-worktree", "2 changed files."),
+        ("row-index", "1 changed file."),
+    ] {
+        app.wait_for_id(row).unwrap();
+        app.click_id(row).unwrap();
+        app.wait_for(words, |n| {
+            n.iter().any(|x| {
+                x.id == "commit-info-uncommitted" && x.label.as_deref().is_some_and(|l| l.starts_with(words))
+            })
+        })
+        .unwrap();
+    }
+    assert!(app.quit().unwrap());
+}

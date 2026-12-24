@@ -1623,7 +1623,7 @@ original's `aria-*` attributes, `tree-view.tsx` `handleTreeKey`, `dialog.tsx`.
   arrows, Home, End and Enter work inside it.
 - Findings / deviations: (1) with the Settings page tree focused, the original's tree swallows Enter (read from its source, not run); here Enter still presses
   OK, as before this card. (2) A folder in a file list is not a stop; the keys go on to the next file, where the original stays stuck above a first folder.
-  (3) Focus is not given back to the earlier widget when a dialog closes (the original does). (4) VoiceOver, the ring in dark mode, "reduce motion" and
+  (3) Focus was not given back when a dialog closes: built in the next section. (4) VoiceOver, the ring in dark mode, "reduce motion" and
   "increase contrast" are not checked. (5) `keyboard_paths_the_main_window…` failed once with "Tab never reached toolbar-refresh"; not explained, not seen again.
 - Checked: all 53 app suites once (one failure, Enter in Settings: fixed; its case, settings 43, revision_dialogs 32, file_list 4 and the keyboard cases run
   again), a11y 3 times, gx-ui-kit 100, gx-screens 793, clippy 0, layers 0.
@@ -1641,3 +1641,11 @@ Found by going through the original's `lower-pane` cases. Spec: `diff-tab.tsx`, 
   overwrite the clipboard; the committer's address is only unit-tested.
 - Checked: browse_layout 11, external_tools 5, file_history_blame 28, a11y 5, diff_tab 4, file_list 4, diff_options 5, window_details 4, grid_columns 5, layout
   `ui_s1`, `ui_s3`, `ui_s4`, `ui_s7` 12, gx-screens 794, gx-feature-external 9, clippy 0, layers 0. The other suites run at the end of P8.
+
+## P8-05 / P8-04 The keyboard goes back, and four missing cases (2026-12-25)
+
+- A dialog that closes gives the keyboard back to the widget that had it (`dialog.tsx` `previouslyFocused.focus()`). The test failed before the change
+  (nothing had the keyboard) and passes after it.
+- Cases of the original that had no app test: Assume unchanged, Skip worktree and Stop tracking (`dt_05`, against git's own answer), the changed-files
+  sentence (`dt_06`; it is now a node a screen reader can reach), "Checkout after create" (`ad_05`).
+- Checked: all 53 app suites once, all green; gx-screens 794, gx-ui-kit 100, clippy 0, layers 0.

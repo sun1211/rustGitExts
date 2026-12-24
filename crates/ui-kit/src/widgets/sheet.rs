@@ -410,6 +410,7 @@ pub(crate) fn show_scrim(ctx: &Context, id: Id, window: Rect, overlay: Color32, 
             ui.painter().rect_filled(window, 0.0, overlay);
         });
     crate::widgets::a11y::silent(ctx, &area.response);
+    crate::widgets::a11y::dialog_drawn(ctx, id);
     // While a dialog is open only it and what lies above it take the keyboard: Tab goes round inside (a modal `<dialog>`).
     ctx.memory_mut(|m| m.set_modal_layer(egui::LayerId::new(order, id)));
 }
