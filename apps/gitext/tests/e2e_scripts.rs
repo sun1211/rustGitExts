@@ -670,3 +670,235 @@ fn sc_13_the_strip_holds_only_enabled_menu_bar_scripts_and_the_banner_is_under_i
     assert_eq!(rect_of(&mut app, "browse-split-left")[1].round(), 137.0);
     assert!(app.quit().unwrap());
 }
+
+/// Starts the app on `data` with `repo` open and the window idle.
+fn launch_on_repo(repo: &TempRepo, data: &Path) -> App {
+    let mut app = launch_app(&LaunchOptions {
+        binary: env!("CARGO_BIN_EXE_gitext").into(),
+        env: repo.env(),
+        args: vec![],
+        data_dir: Some(data.to_path_buf()),
+    })
+    .unwrap();
+    app.call("ui.resize", json!({ "width": WINDOW.0, "height": WINDOW.1 }))
+        .unwrap();
+    app.wait_for_id("dashboard").unwrap();
+    app.fake_pick_folder(repo.path()).unwrap();
+    app.click_id("dashboard-open").unwrap();
+    app.wait_for_id("toolbar-commit").unwrap();
+    app.wait_idle().unwrap();
+    app
+}
+
+/// An enabled script bound to `event` that runs `sh -c <line>`. `line` must hold no double quote.
+fn shell_script(name: &str, event: &str, line: &str, ask: bool) -> Value {
+    json!({ "id": name, "name": name, "command": "sh", "arguments": format!("-c \"{line}\""), "enabled": true,
+        "askConfirmation": ask, "runInBackground": false, "event": event })
+}
+
+/// Stages `b.txt`, opens the Commit dialog, writes `message` and presses Commit.
+fn commit(app: &mut App, repo: &TempRepo, message: &str) {
+    repo.write("b.txt", "two\n").unwrap();
+    repo.git(&["add", "b.txt"]).unwrap();
+    app.click_id("toolbar-commit").unwrap();
+    app.wait_for_id("commit-dialog").unwrap();
+    app.wait_for("the staged file is counted", |n| {
+        n.iter().any(|n| {
+            n.id == "commit-status-strip" && n.label.as_deref().is_some_and(|l| l.contains("Staged: 1"))
+        })
+    })
+    .unwrap();
+    app.wait_idle().unwrap();
+    app.type_into("commit-message", message).unwrap();
+    app.wait_settled().unwrap();
+    app.click_id("commit-button").unwrap();
+}
+
+/// The subject of the newest commit of `rev`.
+fn subject(repo: &TempRepo, rev: &str) -> String {
+    repo.git(&["log", "-1", "--format=%s", rev])
+        .unwrap()
+        .trim()
+        .to_owned()
+}
+
+/// Waits until `check` holds (git and the files are the witnesses).
+fn until(what: &str, check: impl Fn() -> bool) {
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while !check() {
+        assert!(Instant::now() < deadline, "timed out waiting for {what}");
+        std::thread::sleep(Duration::from_millis(100));
+    }
+}
+
+fn read(path: &Path) -> String {
+    std::fs::read_to_string(path).unwrap_or_default()
+}
+
+/// Plan P7-10 "before-commit script blocks the commit": a `BeforeCommit` script that exits non-zero stops the commit, and the window
+/// says which script did.
+#[test]
+fn sc_14_a_failing_before_commit_script_blocks_the_commit() {
+    let (repo, data) = fixture("sc14");
+    preload(
+        &data,
+        json!([shell_script("Gate", "BeforeCommit", "exit 3", false)]),
+    );
+    let mut app = launch_on_repo(&repo, &data);
+    commit(&mut app, &repo, "Second");
+    app.wait_for("the window names the script", |n| {
+        n.iter().any(|n| {
+            n.label
+                .as_deref()
+                .is_some_and(|l| l.contains("The script 'Gate' stopped the operation."))
+        })
+    })
+    .unwrap();
+    assert_eq!(subject(&repo, "HEAD"), "First");
+    assert!(app.quit().unwrap());
+}
+
+/// The Before script runs ahead of git and the After one behind it, both in the repository: each notes the newest subject it sees.
+#[test]
+fn sc_15_before_and_after_scripts_run_around_the_commit() {
+    let (repo, data) = fixture("sc15");
+    let file = marker("sc15-log");
+    let note = |tag: &str| format!("echo {tag} $(git log -1 --format=%s) >> {}", file.display());
+    preload(
+        &data,
+        json!([
+            shell_script("after", "AfterCommit", &note("after"), false),
+            shell_script("before", "BeforeCommit", &note("before"), false),
+        ]),
+    );
+    let mut app = launch_on_repo(&repo, &data);
+    commit(&mut app, &repo, "Second");
+    until("both scripts", || read(&file).lines().count() == 2);
+    assert_eq!(read(&file), "before First\nafter Second\n");
+    assert!(app.quit().unwrap());
+}
+
+/// "Ask for confirmation": the question names the script; No runs neither the script nor the commit; Yes runs both.
+#[test]
+fn sc_16_a_script_that_asks_runs_only_after_yes() {
+    let (repo, data) = fixture("sc16");
+    let file = marker("sc16-log");
+    let line = format!("echo ran >> {}", file.display());
+    preload(
+        &data,
+        json!([shell_script("Careful", "BeforeCommit", &line, true)]),
+    );
+    let mut app = launch_on_repo(&repo, &data);
+    commit(&mut app, &repo, "Second");
+    app.wait_for("the question", |n| {
+        says(n, "script-question", "Do you want to execute 'Careful'?")
+    })
+    .unwrap();
+    assert!(!file.exists(), "the script ran before the answer");
+    app.click_id_with_label("dialog-cancel", "No").unwrap();
+    app.wait_for("the question is gone", |n| absent(n, "script-question-dialog"))
+        .unwrap();
+    app.wait_idle().unwrap();
+    assert_eq!(subject(&repo, "HEAD"), "First");
+    assert!(!file.exists());
+    // Again, and yes this time: the same question is asked anew.
+    app.click_id("commit-button").unwrap();
+    app.wait_for_id("script-question-dialog").unwrap();
+    app.click_id_with_label("dialog-ok", "Yes").unwrap();
+    until("the commit", || subject(&repo, "HEAD") == "Second");
+    assert_eq!(read(&file), "ran\n");
+    assert!(app.quit().unwrap());
+}
+
+/// `BeforeFetch` belongs to the person's Fetch, not to the window's Refresh (which fetches too).
+#[test]
+fn sc_17_fetch_scripts_run_for_fetch_and_not_for_refresh() {
+    let (repo, data) = fixture("sc17");
+    let file = marker("sc17-log");
+    let line = format!("echo ran >> {}", file.display());
+    preload(&data, json!([shell_script("note", "BeforeFetch", &line, false)]));
+    let mut app = launch_on_repo(&repo, &data);
+    app.click_id("toolbar-refresh").unwrap();
+    app.wait_idle().unwrap();
+    std::thread::sleep(Duration::from_secs(2));
+    assert!(!file.exists(), "Refresh ran the fetch script");
+    app.click_id("toolbar-pull").unwrap();
+    until("the fetch script", || file.exists());
+    app.wait_idle().unwrap();
+    assert_eq!(read(&file), "ran\n");
+    assert!(app.quit().unwrap());
+}
+
+/// A failing `BeforePush` leaves the remote as it was; a failing `BeforeCheckout` leaves the branch; `AfterMerge` runs after a merge.
+#[test]
+fn sc_18_push_checkout_and_merge_have_their_scripts() {
+    let (repo, data) = fixture("sc18");
+    let remote = temp_dir("sc18-remote").unwrap();
+    let remote_path = remote.to_str().unwrap().to_owned();
+    repo.git(&["init", "--bare", &remote_path]).unwrap();
+    repo.git(&["remote", "add", "origin", &remote_path]).unwrap();
+    repo.git(&["push", "-u", "origin", "main"]).unwrap();
+    repo.git(&["checkout", "-b", "side"]).unwrap();
+    repo.commit_file("s.txt", "s\n", "Side").unwrap();
+    repo.git(&["checkout", "main"]).unwrap();
+    repo.commit_file("m.txt", "m\n", "Ahead").unwrap();
+    let file = marker("sc18-log");
+    let line = format!(
+        "echo merged $(git log -1 --format=%P | wc -w) >> {}",
+        file.display()
+    );
+    preload(
+        &data,
+        json!([
+            shell_script("no-push", "BeforePush", "exit 1", false),
+            shell_script("no-checkout", "BeforeCheckout", "exit 1", false),
+            shell_script("merged", "AfterMerge", &line, false),
+        ]),
+    );
+    let mut app = launch_on_repo(&repo, &data);
+    let blocked = |app: &mut App, name: &str| {
+        let text = format!("The script '{name}' stopped the operation.");
+        app.wait_for(&text, |n| {
+            n.iter()
+                .any(|n| n.label.as_deref().is_some_and(|l| l.contains(&text)))
+        })
+        .unwrap();
+        app.key("Escape", false, false, false).unwrap();
+        app.wait_idle().unwrap();
+    };
+    // 1. Push.
+    app.click_id("toolbar-push").unwrap();
+    app.wait_for_id("push-dialog").unwrap();
+    app.wait_idle().unwrap();
+    app.click_id("dialog-ok").unwrap();
+    blocked(&mut app, "no-push");
+    let pushed = repo.git(&["ls-remote", &remote_path, "main"]).unwrap();
+    let first = repo.git(&["rev-parse", "main~1"]).unwrap();
+    assert!(pushed.starts_with(first.trim()), "the remote moved: {pushed}");
+    app.key("Escape", false, false, false).unwrap();
+    app.wait_for("no dialog", |n| {
+        absent(n, "push-dialog") && absent(n, "process-status")
+    })
+    .unwrap();
+    // 2. Checkout.
+    app.wait_for_id("branch:side").unwrap();
+    app.right_click_id("branch:side").unwrap();
+    app.click_id("left-menu-checkout").unwrap();
+    blocked(&mut app, "no-checkout");
+    assert_eq!(repo.git(&["branch", "--show-current"]).unwrap().trim(), "main");
+    app.key("Escape", false, false, false).unwrap();
+    app.wait_for("no dialog", |n| absent(n, "process-status"))
+        .unwrap();
+    // 3. Merge.
+    app.right_click_id("branch:side").unwrap();
+    app.click_id("left-menu-merge").unwrap();
+    app.wait_for_id("merge-dialog").unwrap();
+    app.wait_idle().unwrap();
+    app.click_id("dialog-ok").unwrap();
+    until("the after-merge script", || file.exists());
+    assert_eq!(
+        read(&file).split_whitespace().collect::<Vec<_>>(),
+        ["merged", "2"]
+    );
+    assert!(app.quit().unwrap());
+}

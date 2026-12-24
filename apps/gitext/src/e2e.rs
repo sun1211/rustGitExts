@@ -540,7 +540,9 @@ impl Pump {
 /// Whether jobs still run that the app can finish by itself. A job that waits for the person's answer (git asked for a password)
 /// does not count: nothing moves until the window is used, so a test must be able to look at the window and answer.
 fn jobs_running(shell: &ShellApp) -> bool {
-    shell.kernel.pending_jobs() > 0 && gx_screens::credential_dialog::pending(&shell.kernel.view()).is_none()
+    shell.kernel.pending_jobs() > 0
+        && gx_screens::credential_dialog::pending(&shell.kernel.view()).is_none()
+        && gx_screens::script_question::pending(&shell.kernel.view()).is_none()
 }
 
 /// Saves a screenshot; the reply carries the display scale (physical pixels per logical point) so a picture is never

@@ -48,7 +48,8 @@ fn an_answer_reaches_the_waiting_prompt_and_the_app_was_told_who_asks() {
         PromptNotice {
             scope: 7,
             operation: "op-1".into(),
-            prompt: "Password for 'https://h': ".into()
+            prompt: "Password for 'https://h': ".into(),
+            kind: "credential",
         }
     );
     assert!(broker.answer(7, "op-1", Some("s3cret".into()), false));

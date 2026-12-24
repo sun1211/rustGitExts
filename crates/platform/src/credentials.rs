@@ -25,8 +25,10 @@ pub struct PromptNotice {
     pub scope: u64,
     /// The operation that is blocked.
     pub operation: String,
-    /// The text git printed ("Password for 'https://host': ").
+    /// The text git printed ("Password for 'https://host': "), or the question asked.
     pub prompt: String,
+    /// `credential` (git wants a text) or `script` (a yes or no before a script runs).
+    pub kind: &'static str,
 }
 
 /// What the app does when a prompt must be shown.
@@ -84,11 +86,32 @@ impl CredentialBroker {
         if let Some(saved) = self.store.get(prompt) {
             return Some(saved);
         }
-        let key = (scope, operation.to_owned());
         // 1b. The same question again in the same operation gets the same answer.
         if let Some(again) = lock(&self.given).get(&(scope, operation.to_owned(), prompt.to_owned())) {
             return Some(again.clone());
         }
+        self.wait(scope, operation, prompt, "credential", stopped)
+    }
+
+    /// Asks a yes or no on behalf of an operation. Never answered from the store or from an earlier answer; a cancel, a stop or
+    /// nobody to ask is a no.
+    pub fn confirm(&self, scope: u64, operation: &str, question: &str, stopped: &dyn Fn() -> bool) -> bool {
+        let answer = self.wait(scope, operation, question, "script", stopped);
+        // The answer is for this one question only.
+        lock(&self.given).remove(&(scope, operation.to_owned(), question.to_owned()));
+        answer.is_some()
+    }
+
+    /// Announces one question and waits for its answer.
+    fn wait(
+        &self,
+        scope: u64,
+        operation: &str,
+        prompt: &str,
+        kind: &'static str,
+        stopped: &dyn Fn() -> bool,
+    ) -> Option<String> {
+        let key = (scope, operation.to_owned());
         // 2. Register before telling anyone, so an instant answer finds the entry.
         lock(&self.pending).insert(
             key.clone(),
@@ -103,6 +126,7 @@ impl CredentialBroker {
                 scope,
                 operation: operation.to_owned(),
                 prompt: prompt.to_owned(),
+                kind,
             }),
             // 3. Nobody to ask: behave as cancelled instead of hanging.
             None => {

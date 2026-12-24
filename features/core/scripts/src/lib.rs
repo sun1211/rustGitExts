@@ -6,8 +6,9 @@
 //! Decisions (recorded for review): ids are `script-<time base36>-<counter>` (a command must be deterministic, so no
 //! random part; the id is checked for uniqueness); `update` of an unknown id answers `null` and writes nothing (`$SRC`
 //! rewrote the file anyway); the before/after-hook *running* belongs to the operations feature (P3-06), this feature
-//! only answers which scripts are bound to an event.
+//! answers which scripts are bound to an event and turns them into its hooks ([`hooks_for`]).
 
+mod hooks;
 mod run;
 mod state;
 
@@ -23,6 +24,7 @@ use gx_scripts_model::{
 };
 use serde_json::{Map, Value};
 
+pub use hooks::{events_of, hooks_for};
 pub use run::LastRun;
 pub use state::ScriptsState;
 

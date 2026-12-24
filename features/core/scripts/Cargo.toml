@@ -10,6 +10,7 @@ workspace = true
 
 [dependencies]
 gx-contracts = { path = "../../../crates/contracts" }
+gx-git-commands = { path = "../../../libs/git-commands" }
 gx-kernel = { path = "../../../crates/kernel" }
 gx-platform = { path = "../../../crates/platform" }
 gx-scripts-model = { path = "../../../libs/scripts-model" }

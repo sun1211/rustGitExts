@@ -864,3 +864,46 @@ fn a_step_can_feed_text_to_git_stdin_without_a_file() {
         "ce013625030ba8dba906f756967f9e9ca394464a"
     );
 }
+
+// Spec (Windows original `RunEventScripts`): the first After script that fails ends the rest; git's result stands.
+#[test]
+fn a_failing_after_hook_ends_the_after_hooks_and_not_the_result() {
+    let repo = repo();
+    let launcher = launcher(&repo, Some(1), true);
+    let mut k = kernel_with(Some(&launcher));
+    let id = open(&mut k, &repo);
+    let mut params = tag("Tag", "done");
+    params["after"] = json!([{ "command": "first.sh" }, { "command": "second.sh" }]);
+    start(&mut k, id, params).unwrap();
+    assert_eq!(last_finished(&k, id).outcome, Outcome::Succeeded);
+    assert_eq!(*launcher.log.lock().unwrap(), ["first.sh:git_ran=true"]);
+}
+
+// Spec ("ask for confirmation"): with nobody to ask a script that asks does not run, and a before one ends the operation as
+// cancelled, before git.
+#[test]
+fn a_hook_that_asks_with_nobody_to_ask_does_not_run() {
+    let repo = repo();
+    let launcher = launcher(&repo, Some(0), true);
+    let mut k = kernel_with(Some(&launcher));
+    let id = open(&mut k, &repo);
+    let mut params = tag("Tag", "done");
+    params["before"] = json!([{ "command": "asks.sh", "ask": true }]);
+    start(&mut k, id, params).unwrap();
+    assert_eq!(last_finished(&k, id).outcome, Outcome::Cancelled);
+    assert!(launcher.log.lock().unwrap().is_empty());
+    assert_eq!(repo.git(&["tag", "--list", "done"]).unwrap().trim(), "");
+}
+
+// Spec ("run in background"): the script is started and not waited for, and its failure stops nothing.
+#[test]
+fn a_background_hook_cannot_stop_the_operation() {
+    let repo = repo();
+    let launcher = launcher(&repo, Some(1), true);
+    let mut k = kernel_with(Some(&launcher));
+    let id = open(&mut k, &repo);
+    let mut params = tag("Tag", "done");
+    params["before"] = json!([{ "command": "back.sh", "cancels": true, "background": true }]);
+    start(&mut k, id, params).unwrap();
+    assert_eq!(last_finished(&k, id).outcome, Outcome::Succeeded);
+}

@@ -22,7 +22,7 @@ use gx_git_commands::commands::remote::{
     push_tag, remove_remote, rename_remote, set_remote_url, CloneOptions, FetchOptions, ForcePushMode,
     PullOptions, PullStrategy, PushAllOptions, PushOptions, PushRef, PushTagOptions,
 };
-use gx_git_commands::operation::{Guard, OperationSpec};
+use gx_git_commands::operation::{Guard, Hooks, OperationSpec};
 use gx_git_commands::GitCommand;
 use gx_git_engine::{ExecuteOptions, GitModule};
 use gx_git_parsers::find_latest_progress;
@@ -148,7 +148,7 @@ pub fn credential_notifier(inbox: InboxHandle) -> Notifier {
                 .on_repo(SessionId(notice.scope))
                 .with_params(json!({
                     "operation": notice.operation,
-                    "kind": "credential",
+                    "kind": notice.kind,
                     "detail": notice.prompt,
                 }))
         };
@@ -217,13 +217,22 @@ fn one(label: &str, command: GitCommand) -> OperationSpec {
     OperationSpec::single(label, command)
 }
 
+/// A command's own params and the scripts to run around its operation.
+#[derive(Debug, Deserialize)]
+struct Hooked<P> {
+    #[serde(flatten)]
+    params: P,
+    #[serde(default)]
+    hooks: Hooks,
+}
+
 /// Declares a repository-scoped command that runs one operation. `$build` gets the params and returns the spec.
 macro_rules! operation_command {
     ($name:ident, $id:literal, $params:ty, $changes:expr, |$p:ident| $build:expr) => {
         struct $name;
         impl Command for $name {
             const ID: &'static str = $id;
-            type Params = $params;
+            type Params = Hooked<$params>;
             type Output = ();
             fn metadata() -> CommandMeta {
                 CommandMeta {
@@ -233,8 +242,10 @@ macro_rules! operation_command {
                     ..CommandMeta::basic($id)
                 }
             }
-            fn run(ctx: &mut Ctx<'_>, $p: $params) -> Result<(), CommandError> {
-                let spec: OperationSpec = $build?;
+            fn run(ctx: &mut Ctx<'_>, hooked: Hooked<$params>) -> Result<(), CommandError> {
+                let $p = hooked.params;
+                let mut spec: OperationSpec = $build?;
+                spec.hooks = hooked.hooks;
                 start(ctx, spec)
             }
         }

@@ -185,7 +185,8 @@ fn start_refresh(
     // 3. `git fetch --all`: remote-tracking refs only, nothing is merged and the branch does not move.
     out.push(Intent::Run {
         id: "remote.fetch".to_owned(),
-        params: serde_json::json!({ "all": true }),
+        // The Refresh button's own fetch is not the person's: no fetch scripts around it.
+        params: serde_json::json!({ "all": true, "scripts": false }),
         repo: Some(session.0),
     });
     crate::revision_grid::request_head_jump(&mut state.grid, view, session);

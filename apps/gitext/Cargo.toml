@@ -28,6 +28,8 @@ gx-feature-status = { path = "../../features/domain/status" }
 gx-feature-recent = { path = "../../features/core/recent" }
 gx-feature-settings = { path = "../../features/core/settings" }
 gx-feature-remote = { path = "../../features/domain/remote" }
+gx-feature-scripts = { path = "../../features/core/scripts" }
+gx-scripts-model = { path = "../../libs/scripts-model" }
 serde_json = "1"
 gx-screens = { path = "../../crates/screens" }
 image = { version = "0.25", default-features = false, features = ["png"], optional = true }

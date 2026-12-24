@@ -21,6 +21,15 @@ pub struct Hook {
     /// A `Before*` script that may stop the operation: a non-zero exit (or a start failure) does.
     #[serde(default)]
     pub cancels: bool,
+    /// The script's name, for the question and for what a stop says.
+    #[serde(default)]
+    pub name: String,
+    /// Ask the person before it runs ("ask for confirmation"); a "no" stops a `Before*` script's operation.
+    #[serde(default)]
+    pub ask: bool,
+    /// Start it and do not wait ("run in background"): it can stop nothing.
+    #[serde(default)]
+    pub background: bool,
 }
 
 /// The scripts bound to an operation.
@@ -165,6 +174,9 @@ mod tests {
             args: vec![],
             cwd: None,
             cancels: true,
+            name: "x".into(),
+            ask: false,
+            background: false,
         });
         spec.guard = Some(Guard::CanCommit);
         let params = spec.to_params();

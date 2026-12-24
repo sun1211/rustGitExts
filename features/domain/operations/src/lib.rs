@@ -308,20 +308,39 @@ impl Pipeline {
         lock(&self.live).phase = phase;
     }
 
-    /// Runs one hook; `true` when it let the operation go on. Only a `cancels` hook can say no.
-    fn hook_allows(&self, hook: &Hook, launcher: Option<&Arc<dyn Launcher>>) -> bool {
-        // 1. No launcher that runs scripts: the script cannot run, which only matters to a cancelling one.
-        let exit = launcher.filter(|l| l.supports(LaunchKind::Script)).and_then(|l| {
-            l.launch(&LaunchRequest {
-                kind: LaunchKind::Script,
-                command: hook.command.clone(),
-                args: hook.args.clone(),
-                cwd: Some(hook.cwd.as_ref().map_or_else(|| self.cwd.clone(), PathBuf::from)),
+    /// Runs one hook; `true` when it succeeded (a background one only has to start).
+    fn hook_ok(&self, hook: &Hook, launcher: Option<&Arc<dyn Launcher>>) -> bool {
+        // 1. No launcher that runs scripts: the script cannot run.
+        let Some(launcher) = launcher.filter(|l| l.supports(LaunchKind::Script)) else {
+            return false;
+        };
+        let request = LaunchRequest {
+            kind: LaunchKind::Script,
+            command: hook.command.clone(),
+            args: hook.args.clone(),
+            cwd: Some(hook.cwd.as_ref().map_or_else(|| self.cwd.clone(), PathBuf::from)),
+        };
+        // 2. "Run in background": started on its own thread and not waited for.
+        if hook.background {
+            let launcher = Arc::clone(launcher);
+            std::thread::spawn(move || launcher.launch(&request));
+            return true;
+        }
+        // 3. Exit 0 is success; anything else (or no exit code) is not.
+        launcher.launch(&request).exit_code == Some(0)
+    }
+
+    /// Whether the person lets this hook run: always, unless it asks. Nobody to ask is a no.
+    fn hook_confirmed(&self, hook: &Hook, askpass: Option<&AskpassSetup>) -> bool {
+        if !hook.ask {
+            return true;
+        }
+        let question = format!("Do you want to execute '{}'?", hook.name);
+        askpass.is_some_and(|setup| {
+            setup.broker.confirm(self.session.0, &self.id, &question, &|| {
+                self.cancel.is_cancelled()
             })
-            .exit_code
-        });
-        // 2. Exit 0 lets it go on; anything else (or no exit code) stops it only when the hook may cancel.
-        exit == Some(0) || !hook.cancels
+        })
     }
 
     fn run(
@@ -346,11 +365,16 @@ impl Pipeline {
                     false,
                 );
             }
-            if !self.hook_allows(hook, launcher.as_ref()) {
+            // A "no" to the question ends the operation quietly; a script that may stop it and fails blocks it, in words.
+            if !self.hook_confirmed(hook, askpass.as_ref()) {
                 return self.done(
-                    finished(Outcome::Blocked, -1, String::new(), String::new()),
+                    finished(Outcome::Cancelled, -1, String::new(), String::new()),
                     false,
                 );
+            }
+            if !self.hook_ok(hook, launcher.as_ref()) && hook.cancels {
+                let why = format!("The script '{}' stopped the operation.", hook.name);
+                return self.done(finished(Outcome::Blocked, -1, String::new(), why), false);
             }
         }
         if self.cancel.is_cancelled() {
@@ -456,8 +480,11 @@ impl Pipeline {
         // 4. After-hooks run only when every step succeeded; their answer cannot undo it.
         if outcome == Outcome::Succeeded {
             self.set_phase("after");
+            // The first that is declined or fails ends the rest, as the original does; git's result stands.
             for hook in &self.after {
-                self.hook_allows(hook, launcher.as_ref());
+                if !self.hook_confirmed(hook, askpass.as_ref()) || !self.hook_ok(hook, launcher.as_ref()) {
+                    break;
+                }
             }
         }
         // 5. `RepoChanged` goes out when something changed (a step that changes the repository succeeded), or when

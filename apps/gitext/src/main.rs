@@ -119,6 +119,7 @@ impl eframe::App for GitExtApp {
         // A credential question comes first: git waits for it, and it sits above the process sheet that is open under it.
         let credential_keys =
             gx_screens::credential_dialog::take_keys(ctx, &self.shell.kernel.view(), &mut self.credential);
+        let script_keys = gx_screens::script_question::take_keys(ctx, &self.shell.kernel.view());
         let alert_keys = gx_screens::alert_dialog::take_keys(ctx, &mut self.alert);
         // 3. The central area shows the browse window of the current repository, or the dashboard.
         // The native layout draws edge to edge; the classic one keeps egui's panel margin.
@@ -170,6 +171,7 @@ impl eframe::App for GitExtApp {
         gx_screens::pick_dialog::show(ctx, &mut self.pick);
         gx_screens::credential_dialog::show(ctx, &mut self.credential, credential_keys, &mut intents);
         gx_screens::alert_dialog::show(ctx, &mut self.alert, alert_keys);
+        gx_screens::script_question::show(ctx, &self.shell.kernel.view(), script_keys, &mut intents);
         // The sheet of a clone is the window's too: the new repository opens behind it and it stays until the person closes it.
         gx_screens::clone_dialog::show_progress(
             ctx,

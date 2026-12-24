@@ -833,6 +833,16 @@ Spec: `custom-pages.tsx` `ScriptsPage`, `scripts-service.ts`, `service-map.ts` `
 
 `browse/toolbars.tsx` `ScriptsToolbar` → `crates/screens/src/scripts_strip.rs`: one button per enabled `ShowInUserMenuBar` script, 37 px strip, wraps; banner and body start under it; a press runs the script in the open folder (no confirmation, as the original). **NOT BUILT:** the "Script finished" / "exited with code N" message (no toasts), the toolbar's right-click menu that hides the strip (`toolbars.test.ts` "can be hidden from the toolbar context menu" not ported), the script's icon. **Checks (2026-12-24):** e2e `scripts` 13/13, 6 break-its red and restored, real screenshot.
 
+## P7-10c detail: scripts on Before/After events
+
+Owner decision: follow the plan (the Electron app never runs them); rules taken from the Windows original. Core: `gx-feature-scripts` `hooks.rs` maps each command to its events, `apps/gitext/src/intents.rs` attaches the hooks, the `operations` job asks (`CredentialBroker::confirm`, sheet `script_question.rs`) and runs them.
+
+- commit and fixup: Commit events; fetch: Fetch; pull: Pull around Fetch (fetch-only pull: Fetch); push, push all/refs/tags, delete remote branches: Push; checkout branch/revision: Checkout; merge: Merge. Refresh's own fetch has none.
+- A failing Before script stops the operation and an alert names it. "No" to the question stops it quietly. A failing or declined After script ends the remaining ones; git's result stands. "Run in background" is not waited for and stops nothing.
+- **NOT BUILT:** revision tokens (`{sHash}`, `{cBranch}`, ...) in event scripts; cancelling a running script (Stop takes effect only between scripts); "run from menu" (no menu host); the script's output is not shown; scripts for actions that do not use these commands (rebase, cherry-pick, stash...).
+- **Plan's three `$SRC` cases:** "before-commit blocks the commit" is `sc_14`; "run from menu with {sHash}" and "cancel a running script" NOT BUILT.
+- **Found:** `clone_over_http_asks_for_the_password_and_a_wrong_one_fails` (`features/domain/remote/tests`) fails on this Mac with and without these changes ("timed out waiting for the clone prompt").
+
 ## Owner decisions (2026-12-24)
 
 1. Scripts run on Before/After events as the plan says (the original app does not run them). 2. The `rfd` crate may be added for the system open and save dialogs. 3. Open directory (P7-07) is to be built and the affected tests updated. 4. A double click must be two clicks on the same row (egui counts any two clicks within 0.3 s).

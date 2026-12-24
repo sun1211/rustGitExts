@@ -7,6 +7,7 @@
 //! those numbers, not against a photograph.
 
 use egui::{Context, FontId, Pos2, Sense, Ui, Vec2};
+use gx_feature_operations::{Finished, OperationsState, Outcome};
 use gx_feature_workspace::WorkspaceState;
 use gx_kernel::ReadView;
 use gx_ui_kit::fonts::weight_family;
@@ -70,6 +71,8 @@ pub struct AlertState {
     asked: Option<Asked>,
     /// How many refused opens were told already.
     seen: u64,
+    /// The operations a script stopped that were told already (session, operation id).
+    told: std::collections::BTreeSet<(u64, String)>,
 }
 
 #[derive(Clone, Debug)]
@@ -102,6 +105,7 @@ pub fn watch(view: &ReadView<'_>, state: &mut AlertState) {
 /// [`watch`] where a new refusal may be taken over: `taken(folder, key)` answers true when something else deals with it (the search of a
 /// folder that holds repositories), and then no alert is asked for.
 pub fn watch_with(view: &ReadView<'_>, state: &mut AlertState, mut taken: impl FnMut(&str, &str) -> bool) {
+    watch_scripts(view, state);
     let Some(workspace) = view.slice::<WorkspaceState>() else {
         return;
     };
@@ -116,6 +120,32 @@ pub fn watch_with(view: &ReadView<'_>, state: &mut AlertState, mut taken: impl F
         }
     }
     state.seen = refused;
+}
+
+/// The alert for an operation a `Before*` script stopped; `None` for every other end. The job's words start with "The script '".
+pub fn for_stopped_script(finished: &Finished) -> Option<Alert> {
+    (finished.outcome == Outcome::Blocked && finished.stderr.starts_with("The script '")).then(|| Alert {
+        title: "Script".to_owned(),
+        message: finished.stderr.clone(),
+    })
+}
+
+/// Tells once that a script stopped an operation, wherever it was started from: without it a checkout from a row would just do
+/// nothing.
+fn watch_scripts(view: &ReadView<'_>, state: &mut AlertState) {
+    let Some(session) = view.active_session() else {
+        return;
+    };
+    let Some(operations) = view.session::<OperationsState>(session) else {
+        return;
+    };
+    for finished in operations.finished() {
+        if let Some(alert) = for_stopped_script(finished) {
+            if state.told.insert((session.0, finished.id.clone())) {
+                state.ask(alert);
+            }
+        }
+    }
 }
 
 /// Takes Escape and Enter while an alert is open, before anything else is drawn, and makes whatever had the keyboard let go of it (once).
