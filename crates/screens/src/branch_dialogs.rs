@@ -131,47 +131,90 @@ pub fn card_for(expression: &str, answer: Option<(&str, Option<&str>, Option<&Co
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Request {
     /// The Create branch sheet, its "Create from" box holding `start` (`HEAD`, or the revision it was opened at).
-    Create { start: String },
+    Create {
+        start: String,
+    },
     /// The Checkout branch sheet.
     Checkout(crate::checkout_dialog::Opening),
     /// The Rename branch sheet for this branch.
-    Rename { branch: String },
+    Rename {
+        branch: String,
+    },
     /// The Delete branch sheet with these branches ticked.
-    Delete { selected: Vec<String> },
+    Delete {
+        selected: Vec<String>,
+    },
     /// The Delete remote branch sheet with these remote branches ticked.
-    DeleteRemote { selected: Vec<String> },
+    DeleteRemote {
+        selected: Vec<String>,
+    },
     /// The Stash dialog (`more` popover's "Stash…").
     Stash,
     /// The Create tag sheet, its "Create from" box holding `revision`.
-    CreateTag { revision: String },
+    CreateTag {
+        revision: String,
+    },
     /// The Delete tag sheet with `tag` typed.
-    DeleteTag { tag: String },
+    DeleteTag {
+        tag: String,
+    },
     /// The Merge branches sheet with `branch` typed.
-    Merge { branch: String },
+    Merge {
+        branch: String,
+    },
     /// The Cherry pick sheet with `revision` typed.
-    CherryPick { revision: String },
+    CherryPick {
+        revision: String,
+    },
     /// The Revert commit sheet for `revision`.
-    Revert { revision: String },
+    Revert {
+        revision: String,
+    },
     /// The Rebase panel with `onto` typed (empty: nothing typed).
-    Rebase { onto: String },
+    Rebase {
+        onto: String,
+    },
     /// The Reset current branch sheet for `revision` (a commit id or a branch name).
-    ResetCurrent { revision: String },
+    ResetCurrent {
+        revision: String,
+    },
     /// The Reset another branch sheet with the branch to reset still to be chosen; it will point at `revision`.
-    ResetAnother { revision: String },
+    ResetAnother {
+        revision: String,
+    },
     /// The Reset changes sheet for these files (`None`: every change in the working tree).
-    ResetChanges { paths: Option<Vec<String>> },
+    ResetChanges {
+        paths: Option<Vec<String>>,
+    },
     /// The Checkout revision sheet with `revision` typed (a commit id, or a tag's name).
-    CheckoutRevision { revision: String },
+    CheckoutRevision {
+        revision: String,
+    },
     /// The Go to commit sheet.
     GoToCommit,
     /// The Compare dialog, BASE `first` against `second`.
-    Compare { first: String, second: String },
+    Compare {
+        first: String,
+        second: String,
+    },
     /// The Compare to branch sheet for `commit`; Compare opens the Compare dialog for it and the branch.
-    CompareToBranch { commit: String },
+    CompareToBranch {
+        commit: String,
+    },
     /// The Grep dialog over the files of `revision`.
-    Grep { revision: String },
+    Grep {
+        revision: String,
+    },
     /// The Archive revision dialog with `revision` typed (empty: `HEAD`).
-    Archive { revision: String },
+    Archive {
+        revision: String,
+    },
+    /// "Format patch", "Apply patch" and "View patch file".
+    FormatPatch,
+    ApplyPatch,
+    ViewPatch,
+    /// "Recover lost objects".
+    Verify,
     /// "Cleanup repository".
     Cleanup,
     /// "Sparse working copy".
@@ -185,7 +228,9 @@ pub enum Request {
     /// The editor of one of git's own text files.
     EditRepoFile(crate::repo_tools_dialogs::RepoFile),
     /// "Add file(s) to .gitignore" for these files.
-    Ignore { paths: Vec<String> },
+    Ignore {
+        paths: Vec<String>,
+    },
     /// The Submodules dialog ("Manage submodules…").
     Submodules,
     /// The Add submodule sheet ("Add Submodule…").
@@ -315,6 +360,10 @@ pub struct BranchDialogs {
     compare_branch: Option<crate::compare_branch_dialog::CompareBranchState>,
     grep: Option<crate::grep_dialog::GrepState>,
     archive: Option<crate::archive_dialog::ArchiveState>,
+    format_patch: Option<crate::patch_dialogs::FormatState>,
+    apply_patch: Option<crate::patch_dialogs::ApplyState>,
+    view_patch: Option<crate::patch_dialogs::ViewState>,
+    verify: Option<crate::patch_dialogs::VerifyState>,
     cleanup: Option<crate::menu_dialogs::CleanupState>,
     sparse: Option<crate::menu_dialogs::SparseState>,
     bisect: bool,
@@ -375,6 +424,10 @@ impl BranchDialogs {
             Request::Archive { revision } => {
                 self.archive = Some(crate::archive_dialog::ArchiveState::new(revision, None));
             }
+            Request::FormatPatch => self.format_patch = Some(Default::default()),
+            Request::ApplyPatch => self.apply_patch = Some(Default::default()),
+            Request::ViewPatch => self.view_patch = Some(Default::default()),
+            Request::Verify => self.verify = Some(Default::default()),
             Request::Cleanup => self.cleanup = Some(Default::default()),
             Request::Sparse => self.sparse = Some(Default::default()),
             Request::Bisect => self.bisect = true,
@@ -457,6 +510,10 @@ impl BranchDialogs {
             || self.compare_branch.is_some()
             || self.grep.is_some()
             || self.archive.is_some()
+            || self.format_patch.is_some()
+            || self.apply_patch.is_some()
+            || self.view_patch.is_some()
+            || self.verify.is_some()
             || self.cleanup.is_some()
             || self.sparse.is_some()
             || self.bisect
@@ -485,6 +542,20 @@ impl BranchDialogs {
     }
 
     /// The app's answer to a "Browse" of the Create worktree sheet (`None`: cancelled).
+    /// What a patch dialog's Browse picked.
+    pub fn deliver_patch(&mut self, path: Option<String>) {
+        let Some(path) = path else {
+            return;
+        };
+        if let Some(dialog) = self.format_patch.as_mut() {
+            dialog.output = path;
+        } else if let Some(dialog) = self.apply_patch.as_mut() {
+            dialog.set_path(path);
+        } else if let Some(dialog) = self.view_patch.as_mut() {
+            dialog.browsed(path);
+        }
+    }
+
     pub fn deliver_folder(&mut self, path: Option<String>) {
         if let Some(create) = self.create_worktree.as_mut() {
             create.deliver_folder(path);
@@ -529,6 +600,21 @@ pub fn show(
     crate::delete_branch_dialog::show(ctx, view, session, &mut state.delete, confirm, out);
     crate::delete_remote_dialog::show(ctx, view, session, &mut state.delete_remote, out);
     crate::stash_dialog::show(ctx, view, session, &mut state.stash, confirm, out);
+    {
+        use crate::patch_dialogs::{show_apply, show_format, show_verify, show_view};
+        state
+            .format_patch
+            .take_if(|dialog| !show_format(ctx, view, session, dialog, sheet, out));
+        state
+            .apply_patch
+            .take_if(|dialog| !show_apply(ctx, view, session, dialog, sheet, out));
+        state
+            .view_patch
+            .take_if(|dialog| !show_view(ctx, view, session, dialog, out));
+        state
+            .verify
+            .take_if(|dialog| !show_verify(ctx, view, session, dialog, confirm, out));
+    }
     // The menu's dialogs; a row of the Reflog hands its commit to another dialog.
     {
         use crate::menu_dialogs::{show_bisect, show_cleanup, show_reflog, show_sparse, ReflogAsk};

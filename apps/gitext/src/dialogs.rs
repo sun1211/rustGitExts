@@ -5,7 +5,7 @@ use gx_screens::BrowseField;
 
 /// What a picker is asked to choose: a file for a Browse button of the Settings dialog, a folder for everything else.
 pub fn wants_file(field: Option<BrowseField>) -> bool {
-    field == Some(BrowseField::SettingsFile)
+    matches!(field, Some(BrowseField::SettingsFile | BrowseField::PatchFile))
 }
 
 /// Asks for a folder, or for a file when `field` needs one.

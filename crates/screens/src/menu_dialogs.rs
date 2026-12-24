@@ -605,6 +605,8 @@ pub fn show_bisect(
         .is_some_and(|operations| !operations.running().is_empty());
     let buttons = [button("Close", "dialog-ok", true, true)];
     let spec = sheet("bisect-dialog", "Bisect", "split", 320.0, &buttons);
+    // The process window lies above: Escape and Enter are its own.
+    gx_ui_kit::widgets::sheet::hold_keys(ctx, "bisect-dialog", process.is_open());
     let mut chosen = None;
     let outcome = show_sheet(ctx, &spec, |ui| {
         let o = ui.cursor().min;

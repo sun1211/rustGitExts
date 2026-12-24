@@ -392,7 +392,7 @@ mod tests {
         // The original puts no condition on Clone and New: they are on over a repository too.
         assert_eq!(enabled(&open, "clone"), Some(true));
         assert_eq!(enabled(&open, "about"), Some(true));
-        assert_eq!(enabled(&open, "patch-apply"), Some(false));
+        assert_eq!(enabled(&open, "blame"), Some(false));
         assert_eq!(enabled(&open, "copy"), None);
         assert_eq!(enabled(&open, "quit"), Some(true));
     }

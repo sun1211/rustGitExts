@@ -66,6 +66,7 @@ pub mod notes_dialog;
 pub mod open_directory_dialog;
 pub mod operation_dialog;
 pub mod patch_apply;
+pub mod patch_dialogs;
 pub mod pick_dialog;
 pub mod pick_model;
 pub mod popovers;
@@ -113,6 +114,10 @@ pub enum BrowseField {
     CloneTo,
     /// The "Open local repository" dialog's "Browse…".
     OpenDirectory,
+    /// Format patch's folder, Apply patch's file or folder, View patch's file.
+    PatchOutput,
+    PatchFile,
+    PatchDirectory,
     /// The Create new repository dialog's "Location".
     InitDirectory,
     /// The Create worktree sheet's "New worktree directory".

@@ -457,6 +457,17 @@ impl eframe::App for GitExtApp {
                 ctx.request_repaint();
                 continue;
             }
+            // The patch dialogs' "Browse" (a cancelled picker changes nothing).
+            if matches!(
+                field,
+                gx_screens::BrowseField::PatchOutput
+                    | gx_screens::BrowseField::PatchFile
+                    | gx_screens::BrowseField::PatchDirectory
+            ) {
+                self.browse.toolbar.branch_dialogs.deliver_patch(path.clone());
+                ctx.request_repaint();
+                continue;
+            }
             // The Create worktree sheet's "Browse": the folder goes into its box (a cancelled picker changes nothing).
             if *field == gx_screens::BrowseField::WorktreeDirectory {
                 self.browse.deliver_folder(path.clone());

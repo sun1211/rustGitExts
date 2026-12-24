@@ -42,7 +42,7 @@ On macOS the test windows open behind every other window and take no focus (see 
 | menu_bar | `tests/e2e_menu_bar.rs` | 4 (macOS menu bar): `mb_01` Dashboard vs repository, Open, New Branch/Tag, nothing runs under a dialog, ticked toggle, copy hash, command log, Close Repository asks; `mb_02` Quit; `mb_03` merge in progress: Resolve Conflicts, Abort. `mb_04` About and Changelog, no Check for Updates without a feed. `mb_01` now opens Clone over a repository (the original has no condition on it). Items are sent through the control channel, not pressed on the system menu | **PASS 4/4**, 2026-12-24, mac-primary (once; the first three ×3 earlier). The real menu bar was read with `osascript`: titles and greyed-out state as expected |
 | external_tools | `tests/e2e_external_tools.rs` | 4 (P7-14): Finder and Terminal through a fake `open`; a revision link; the Diff file menu with difftool and File history; a built-in tool with a path, a missing tool reported | **PASS 4/4**, 2026-12-24, mac-primary (once) |
 | repo_tools | `tests/e2e_repo_tools.rs` | 5 (P7-07): git's text files edited and saved; Add files preview and add; gc and index.lock with its notices; .gitignore from the file menu with a live preview; New Repository over an open one with Browse | **PASS 5/5**, 2026-12-24, mac-primary (twice) |
-| menu_dialogs | `tests/e2e_menu_dialogs.rs` | 4 (P7-02, 04, 05, 06): Cleanup previews, asks, deletes only what was chosen; Sparse checkout on and Disable; Bisect start and stop; Reflog by reference and its row menu | **PASS 4/4**, 2026-12-24, mac-primary (once) |
+| menu_dialogs | `tests/e2e_menu_dialogs.rs` | 8 (P7-02, 04, 05, 06): Cleanup previews, asks, deletes only what was chosen; Sparse checkout on and Disable; Bisect start and stop; Reflog by reference and its row menu; Format patch (one commit, two commits, refusals, remembered folder); Apply patch (folder of mails, plain diff, missing file); View patch; Recover lost objects (look, recover, remove asks) | **PASS 8/8**, 2026-12-24, mac-primary (once) |
 | external_refs | `tests/e2e_external_refs.rs` | 1 covering the 3 `$SRC` cases: branch, stash, fetched remote branch and its move | **PASS 1/1**, 2026-12-24, mac-primary (once) |
 | cli_and_instance | `tests/e2e_cli_and_instance.rs` | 5 (P7-15): each verb with a path; a verb without one does nothing; a second launch ends and the running window opens its path; a dropped file; a missing path shows an alert | **PASS 5/5**, 2026-12-24, mac-primary (once) |
 | perf_counts | `tests/e2e_perf_counts.rs` | 1 covering the 3 `$SRC` cases (P7-16): git processes per save, per focus, per save during a merge | **PASS 1/1**, 2026-12-24, mac-primary (once) |
@@ -142,7 +142,7 @@ see at most 3 new frames (`App::wait_idle`).
 | `native-windows.test.ts` | 9 | not yet ported | P8 |
 | `open-parent-folder.test.ts` | 5 | ported: `opf_01`..`opf_05` in `open_parent_folder` (P5-06a) | - |
 | `packaged-app.test.ts` | 4 | not yet ported | P10 |
-| `patches.test.ts` | 5 | not yet ported | P6 |
+| `patches.test.ts` | 5 | all 5 ported (`md_05`, `md_06`, `md_07` in `menu_dialogs`) | P7 |
 | `perf-counts.test.ts` | 3 | not yet ported | P10 |
 | `perf/scenarios.perf.ts` | 0 | not yet ported | P10 |
 | `perf/soak.perf.ts` | 2 | not yet ported | P10 |

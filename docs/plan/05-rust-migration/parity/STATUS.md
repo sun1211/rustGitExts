@@ -1431,3 +1431,10 @@ Evidence: e2e `repo_tools` 5/5 (twice), `menu_bar` 4/4, `external_tools` 4/4, 20
 Evidence: e2e `menu_dialogs` 4/4, `menu_bar` 4/4, workspace lint and layers clean, 2026-12-24. No break-its and no picture comparison yet.
 - Defects found by the suite and fixed: "Show Reflog" of the History menu ran the View menu's item (one id in two menus); a repository that is not sparse was an error; the Reflog's row menu was drawn behind the dialog.
 - NOT BUILT: suggestions in the Reflog's reference box; working in the main window while the Reflog is open; the dialogs' resize corner.
+
+## Format, Apply and View patch, Recover lost objects (P7-05)
+
+Evidence: e2e `menu_dialogs` 8/8, workspace lint and layers clean, 2026-12-24. No break-its and no picture comparison yet.
+- Every dialog of the macOS menu bar now opens. Defect found by the suite and fixed: Escape on the process window closed the dialog under it.
+- Different: an empty folder in Apply patch says "There are no patch files in this folder." (the original reports success); the four buttons of Recover lost objects stand in the body, not the footer; recovering shows no notice.
+- NOT BUILT: View patch's movable divider and the use of the main window while it is open; the dialogs' resize corner.

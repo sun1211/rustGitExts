@@ -69,7 +69,7 @@ fn mb_01_the_menu_follows_the_window_and_runs_commands() {
     choose(&mut app, "clone");
     present(&mut app, "clone-dialog");
     close_dialog(&mut app, "clone-dialog");
-    assert_eq!(enabled(&mut app, "patch-apply"), Some(false));
+    assert_eq!(enabled(&mut app, "blame"), Some(false));
     // 3. A dialog of the window, by the menu.
     choose(&mut app, "new-branch");
     present(&mut app, "create-branch-dialog");

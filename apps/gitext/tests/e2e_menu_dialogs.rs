@@ -166,3 +166,192 @@ fn md_04_reflog_lists_a_reference_and_opens_a_branch_dialog_on_a_row() {
     assert!(!app.has_id("reflog-dialog").unwrap());
     assert!(app.quit().unwrap());
 }
+
+/// The `.patch` files of `folder`, by name.
+fn patches(folder: &std::path::Path) -> Vec<String> {
+    let mut names: Vec<String> = std::fs::read_dir(folder)
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .filter(|name| name.ends_with(".patch"))
+        .collect();
+    names.sort();
+    names
+}
+
+fn process_done(app: &mut App) {
+    says(app, "process-status", "Done");
+    app.key("Escape", false, false, false).unwrap();
+    gone(app, "process-dialog");
+}
+
+/// The whole label of the first `id` that has `text`.
+fn row_with(app: &mut App, id: &str, text: &str) -> String {
+    says(app, id, text);
+    let nodes = app.inspect().unwrap().0;
+    let found = nodes
+        .iter()
+        .filter(|x| x.id == id)
+        .filter_map(|x| x.label.clone())
+        .find(|l| l.contains(text));
+    found.unwrap()
+}
+
+#[test]
+fn md_05_format_patch_writes_one_file_per_chosen_commit() {
+    let repo = repo("format-patch");
+    repo.commit_file("b.txt", "b\n", "Add b").unwrap();
+    repo.commit_file("c.txt", "c\n", "Add c file").unwrap();
+    let mut app = launch(&repo);
+    // 1. Without a commit, then without a folder, it says what is missing.
+    choose(&mut app, "patch-format", "format-patch-dialog");
+    let c = row_with(&mut app, "format-patch-row", "Add c file");
+    app.click_id("dialog-ok").unwrap();
+    says(
+        &mut app,
+        "dialog-error",
+        "You need to select at least one revision.",
+    );
+    app.click_id_with_label("format-patch-row", &c).unwrap();
+    app.click_id("dialog-ok").unwrap();
+    says(
+        &mut app,
+        "dialog-error",
+        "Choose the folder to save the patches in.",
+    );
+    // 2. Browse fills the folder; one commit is one file.
+    let one = temp_dir("fp-one").unwrap();
+    app.fake_pick_folder(&one).unwrap();
+    app.click_id("patch-browse").unwrap();
+    app.click_id("dialog-ok").unwrap();
+    process_done(&mut app);
+    assert_eq!(patches(&one), ["0001-Add-c-file.patch"]);
+    // 3. The folder is remembered; two commits are two files.
+    choose(&mut app, "patch-format", "format-patch-dialog");
+    assert_eq!(
+        app.label_of("format-patch-dir").unwrap(),
+        Some(one.to_string_lossy().into_owned())
+    );
+    let two = temp_dir("fp-two").unwrap();
+    fill(&mut app, "format-patch-dir", &two.to_string_lossy());
+    let c = row_with(&mut app, "format-patch-row", "Add c file");
+    let b = row_with(&mut app, "format-patch-row", "Add b");
+    app.click_id_with_label("format-patch-row", &c).unwrap();
+    app.click_id_with_label_holding("format-patch-row", &b, true, false)
+        .unwrap();
+    app.click_id("dialog-ok").unwrap();
+    process_done(&mut app);
+    assert_eq!(patches(&two), ["0001-Add-b.patch", "0002-Add-c-file.patch"]);
+    assert!(app.quit().unwrap());
+}
+
+#[test]
+fn md_06_apply_patch_takes_a_mail_a_folder_and_a_plain_diff() {
+    // The patches of three commits, applied to a repository that has only the first commit's file.
+    let source = repo("apply-source");
+    source.commit_file("b.txt", "b\n", "Add b").unwrap();
+    source.commit_file("c.txt", "c\n", "Add c file").unwrap();
+    source.commit_file("d.txt", "d\n", "Add d").unwrap();
+    let folder = temp_dir("apply").unwrap();
+    let out = folder.to_string_lossy().into_owned();
+    source
+        .git(&["format-patch", "-o", &out, "HEAD~3..HEAD~1"])
+        .unwrap();
+    let plain = folder.join("d.txt-plain");
+    std::fs::write(&plain, source.git(&["diff", "HEAD~1", "HEAD"]).unwrap() + "\n").unwrap();
+    let repo = repo("apply-target");
+    let subject = |repo: &TempRepo| repo.git(&["log", "-1", "--format=%s"]).unwrap().trim().to_owned();
+    let mut app = launch(&repo);
+    choose(&mut app, "patch-apply", "apply-patch-dialog");
+    app.click_id("dialog-ok").unwrap();
+    says(&mut app, "dialog-error", "Choose a patch file or directory.");
+    // 1. A folder: every patch in it, in name order, as commits.
+    app.click_id("patch-mode-directory").unwrap();
+    fill(&mut app, "patch-path", &out);
+    app.click_id("dialog-ok").unwrap();
+    process_done(&mut app);
+    assert_eq!(subject(&repo), "Add c file");
+    assert!(repo.path().join("b.txt").exists());
+    // 2. A plain diff changes the files and commits nothing.
+    app.click_id("patch-mode-file").unwrap();
+    fill(&mut app, "patch-path", &plain.to_string_lossy());
+    app.click_id("dialog-ok").unwrap();
+    process_done(&mut app);
+    assert_eq!(subject(&repo), "Add c file");
+    assert_eq!(std::fs::read_to_string(repo.path().join("d.txt")).unwrap(), "d\n");
+    // 3. A file that is not there says why.
+    fill(&mut app, "patch-path", "/no/such.patch");
+    app.click_id("dialog-ok").unwrap();
+    says(&mut app, "dialog-error", "No such file");
+    assert!(app.quit().unwrap());
+}
+
+#[test]
+fn md_07_view_patch_lists_the_files_and_changes_nothing() {
+    let repo = repo("view-patch");
+    repo.commit_file("a.txt", "a2\n", "Change a").unwrap();
+    repo.commit_file("c.txt", "c line\n", "Add c file").unwrap();
+    let file = temp_dir("view").unwrap().join("both.patch");
+    let text = repo
+        .git(&["format-patch", "-k", "--stdout", "HEAD~2..HEAD"])
+        .unwrap();
+    std::fs::write(&file, text + "\n").unwrap();
+    let mut app = launch(&repo);
+    choose(&mut app, "patch-view", "view-patch-dialog");
+    fill(&mut app, "view-patch-path", &file.to_string_lossy());
+    app.click_id("dialog-ok").unwrap();
+    says(&mut app, "view-patch-file", "a.txt (Modified)");
+    says(&mut app, "view-patch-text", "+a2");
+    app.click_id_with_label("view-patch-file", "c.txt (Added)")
+        .unwrap();
+    says(&mut app, "view-patch-text", "+c line");
+    assert_eq!(repo.git(&["status", "--porcelain"]).unwrap().trim(), "");
+    app.click_id("dialog-cancel").unwrap();
+    gone(&mut app, "view-patch-dialog");
+    assert!(app.quit().unwrap());
+}
+
+#[test]
+fn md_08_lost_commits_are_listed_looked_at_recovered_and_removed() {
+    let repo = repo("lost");
+    repo.git(&["checkout", "-q", "-b", "temp-lost"]).unwrap();
+    repo.commit_file("lost.txt", "lost\n", "The lost commit").unwrap();
+    let lost = repo.git(&["rev-parse", "HEAD"]).unwrap().trim().to_owned();
+    let expire = |repo: &TempRepo| {
+        repo.git(&["reflog", "expire", "--expire=now", "--all"]).unwrap();
+    };
+    repo.git(&["checkout", "-q", "-"]).unwrap();
+    repo.git(&["branch", "-q", "-D", "temp-lost"]).unwrap();
+    expire(&repo);
+    let branch = format!("recovered-{}", &lost[..8]);
+    let mut app = launch(&repo);
+    // 1. Listed with its subject and hash; a double click shows the object.
+    choose(&mut app, "verify", "verify-dialog");
+    let row = row_with(&mut app, "verify-row", "The lost commit");
+    assert!(row.starts_with("commit") && row.contains(&lost[..8]), "{row}");
+    app.call("ui.dblClickId", json!({ "id": "verify-row", "label": row }))
+        .unwrap();
+    says(&mut app, "verify-preview", "The lost commit");
+    // 2. Recovered as a branch on that very commit.
+    app.click_id_with_label("verify-check", &format!("Select {lost}"))
+        .unwrap();
+    app.click_id("verify-recover-branch").unwrap();
+    app.wait_idle().unwrap();
+    assert_eq!(repo.git(&["rev-parse", &branch]).unwrap().trim(), lost);
+    app.click_id("dialog-ok").unwrap();
+    gone(&mut app, "verify-dialog");
+    // 3. Lost again: Remove asks; No keeps the object, Yes deletes it.
+    repo.git(&["branch", "-q", "-D", &branch]).unwrap();
+    expire(&repo);
+    choose(&mut app, "verify", "verify-dialog");
+    says(&mut app, "verify-row", "The lost commit");
+    app.click_id("verify-remove").unwrap();
+    app.wait_for_id("confirm-dialog").unwrap();
+    app.key("Escape", false, false, false).unwrap();
+    gone(&mut app, "confirm-dialog");
+    assert!(repo.git(&["cat-file", "-e", &lost]).is_ok());
+    app.click_id("verify-remove").unwrap();
+    app.click_id_with_label("dialog-ok", "Remove Objects").unwrap();
+    says(&mut app, "verify-status", "0 object(s)");
+    assert!(repo.git(&["cat-file", "-e", &lost]).is_err());
+    assert!(app.quit().unwrap());
+}

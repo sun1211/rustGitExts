@@ -37,6 +37,10 @@ pub enum Do {
     /// A button of the banner over the history (continue, skip, abort, resolve).
     Banner(crate::repo_banner::Kind),
     CopyCommit(&'static str),
+    FormatPatch,
+    ApplyPatch,
+    ViewPatch,
+    Verify,
     Cleanup,
     Sparse,
     BisectDialog,
@@ -93,6 +97,10 @@ pub fn action_of(id: &str, arg: Option<&str>) -> Option<Do> {
         "stash.manage" => Some(Do::Stashes),
         "history.grep" => Some(Do::Grep),
         "branch.archive" => Some(Do::Archive),
+        "patch.format" => Some(Do::FormatPatch),
+        "patch.apply" => Some(Do::ApplyPatch),
+        "patch.view" => Some(Do::ViewPatch),
+        "repo.verify" => Some(Do::Verify),
         "changes.clean" => Some(Do::Cleanup),
         "repo.sparse" => Some(Do::Sparse),
         "bisect.dialog" => Some(Do::BisectDialog),
@@ -188,6 +196,10 @@ pub fn run(
             second: "HEAD".to_owned(),
         }),
         Do::CompareToBranch => dialogs.open(Request::CompareToBranch { commit: or_head() }),
+        Do::FormatPatch => dialogs.open(Request::FormatPatch),
+        Do::ApplyPatch => dialogs.open(Request::ApplyPatch),
+        Do::ViewPatch => dialogs.open(Request::ViewPatch),
+        Do::Verify => dialogs.open(Request::Verify),
         Do::Cleanup => dialogs.open(Request::Cleanup),
         Do::Sparse => dialogs.open(Request::Sparse),
         Do::BisectDialog => dialogs.open(Request::Bisect),
@@ -267,14 +279,7 @@ mod tests {
             action_of("repo.refresh", None),
             Some(Do::Key(HotkeyCommand::Refresh))
         );
-        for id in [
-            "repo.verify",
-            "patch.apply",
-            "patch.format",
-            "patch.view",
-            "app.about",
-            "nothing",
-        ] {
+        for id in ["app.about", "nothing"] {
             assert_eq!(action_of(id, None), None, "{id}");
         }
         assert_eq!(action_of("view.branches", Some("nope")), None);

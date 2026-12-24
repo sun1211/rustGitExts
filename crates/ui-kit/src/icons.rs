@@ -266,6 +266,16 @@ const ICONS: &[(&str, &str)] = &[
     ("book-open", include_str!("../../../assets/icons/book-open.svg")),
     ("eraser", include_str!("../../../assets/icons/eraser.svg")),
     ("split", include_str!("../../../assets/icons/split.svg")),
+    ("file-check", include_str!("../../../assets/icons/file-check.svg")),
+    (
+        "file-output",
+        include_str!("../../../assets/icons/file-output.svg"),
+    ),
+    (
+        "file-search",
+        include_str!("../../../assets/icons/file-search.svg"),
+    ),
+    ("life-buoy", include_str!("../../../assets/icons/life-buoy.svg")),
     ("pencil", include_str!("../../../assets/icons/pencil.svg")),
     (
         "clipboard-list",

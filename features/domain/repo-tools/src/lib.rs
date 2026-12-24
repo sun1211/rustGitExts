@@ -21,15 +21,16 @@ use std::sync::Arc;
 
 use gx_contracts::{Origin, RepoSessionInfo};
 use gx_git_commands::commands::local::{
-    add_files, add_submodule, apply_patch, apply_patch_check, archive, edit_notes, format_patch, fsck, gc,
-    prune, remove_from_index, sparse_checkout_disable, sparse_checkout_init, sparse_checkout_set,
-    submodule_deinit, submodule_sync, submodule_update, worktree_add, worktree_prune, worktree_remove,
-    AddFilesOptions, ApplyPatchOptions, ArchiveFormat, FsckOptions,
+    add_files, add_submodule, apply_mailbox_patch, apply_patch, apply_patch_check, archive, create_branch,
+    create_tag, edit_notes, format_patch, fsck, gc, prune, remove_from_index, sparse_checkout_disable,
+    sparse_checkout_init, sparse_checkout_set, submodule_deinit, submodule_sync, submodule_update,
+    worktree_add, worktree_prune, worktree_remove, AddFilesOptions, ApplyMailboxOptions, ApplyPatchOptions,
+    ArchiveFormat, CreateTagOptions, FsckOptions,
 };
 use gx_git_commands::commands::read::sparse_checkout_list;
 use gx_git_commands::operation::{Hooks, OperationSpec, Step};
 use gx_git_engine::{ExecuteOptions, GitModule};
-use gx_git_parsers::parse_fsck_output;
+use gx_git_parsers::{parse_fsck_output, FsckObjectType};
 use gx_kernel::{
     Command, CommandError, CommandMeta, CommandRequest, Ctx, Feature, FeatureKind, InstallError, Installer,
     JobKey, JobSpec, Pool, SessionId, Slice,
@@ -60,7 +61,7 @@ pub struct RepoToolsState {
 impl Slice for RepoToolsState {}
 
 impl RepoToolsState {
-    /// The latest answer of `kind` (`sparseList`, `lostObjects`, `repoFile`, `workingFile`, `write`).
+    /// The latest answer of `kind` (`sparseList`, `lostObjects`, `patchPlan`, `patchText`, `repoFile`, `workingFile`, `write`).
     pub fn answer(&self, kind: &str) -> Option<&Answer> {
         self.answers.get(kind)
     }
@@ -199,6 +200,18 @@ enum GitAction {
         #[serde(default)]
         options: ApplyPatchOptions,
     },
+    /// The files of a `patchPlan` answer, one after another; git's first refusal ends it.
+    ApplyPatches {
+        files: Vec<PatchFile>,
+        #[serde(default)]
+        options: ApplyMailboxOptions,
+    },
+    /// `recovered-<short id>` for each object, as a branch or as a lightweight tag.
+    Recover {
+        object_ids: Vec<String>,
+        #[serde(default)]
+        tags: bool,
+    },
     AddFiles {
         pattern: String,
         #[serde(default)]
@@ -217,6 +230,13 @@ enum GitAction {
         object_id: String,
         message: String,
     },
+}
+
+/// A patch file and how git takes it: a mail (`git am`, which commits) or a plain diff (`git apply`).
+#[derive(Debug, Deserialize)]
+struct PatchFile {
+    file: String,
+    mailbox: bool,
 }
 
 #[derive(Debug, Deserialize)]
@@ -371,6 +391,34 @@ fn steps_of(action: GitAction) -> Result<(&'static str, Vec<Step>), CommandError
                 ],
             )
         }
+        GitAction::ApplyPatches { files, options } => {
+            let mut steps: Vec<Step> = Vec::with_capacity(files.len());
+            for PatchFile { file, mailbox } in &files {
+                check_name(file)?;
+                if *mailbox {
+                    steps.push(apply_mailbox_patch(file, &options).into());
+                } else {
+                    // `apply --check` first: a patch that does not fit changes nothing.
+                    let plain = ApplyPatchOptions::default();
+                    steps.push(apply_patch_check(file, &plain).into());
+                    steps.push(apply_patch(file, &plain).into());
+                }
+            }
+            ("Apply patch", steps)
+        }
+        GitAction::Recover { object_ids, tags } => {
+            object_ids.iter().try_for_each(|id| check_name(id))?;
+            let steps = object_ids.iter().map(|id| {
+                let short: String = id.chars().take(8).collect();
+                let name = format!("recovered-{short}");
+                if tags {
+                    create_tag(&name, id, &CreateTagOptions::default()).into()
+                } else {
+                    create_branch(&name, id, false, false).into()
+                }
+            });
+            ("Recover objects", steps.collect())
+        }
         GitAction::AddFiles { pattern, options } => {
             if pattern.trim().is_empty() || pattern.contains(['\n', '\r', '\0']) {
                 return Err(invalid(pattern));
@@ -425,7 +473,11 @@ enum Read {
         #[serde(default)]
         options: FsckOptions,
     },
-    /// One of the three repository files.
+    /// What applying this path means: the file itself, or a folder's patches in name order, each with how git takes it.
+    PatchPlan { path: String },
+    /// The text of a patch file the person chose, anywhere on the disk.
+    PatchText { path: String },
+    /// One of the repository's own text files.
     RepoFile { file: RepoFile },
     /// A file of the working tree.
     WorkingFile { path: String },
@@ -436,6 +488,8 @@ impl Read {
         match self {
             Read::SparseList => "sparseList",
             Read::LostObjects { .. } => "lostObjects",
+            Read::PatchPlan { .. } => "patchPlan",
+            Read::PatchText { .. } => "patchText",
             Read::RepoFile { .. } => "repoFile",
             Read::WorkingFile { .. } => "workingFile",
         }
@@ -601,6 +655,44 @@ fn start_job(
     Ok(())
 }
 
+/// `applyPatchFile`: a folder means every `.patch`, `.diff` and `.mbox` in it, by name.
+fn patch_plan(path: &Path) -> std::io::Result<Value> {
+    let mut files = vec![path.to_owned()];
+    if std::fs::metadata(path)?.is_dir() {
+        files = std::fs::read_dir(path)?
+            .filter_map(|entry| Some(entry.ok()?.path()))
+            .filter(|file| {
+                let extension = file.extension().map(|e| e.to_string_lossy().to_lowercase());
+                matches!(extension.as_deref(), Some("patch" | "diff" | "mbox"))
+            })
+            .collect();
+        files.sort();
+    }
+    let mut plan = Vec::with_capacity(files.len());
+    for file in files {
+        // Only the headers are read: a patch can be huge.
+        let mut head = Vec::new();
+        std::io::Read::read_to_end(
+            &mut std::io::Read::take(std::fs::File::open(&file)?, 4000),
+            &mut head,
+        )?;
+        plan.push(json!({ "file": file, "mailbox": is_mailbox(&String::from_utf8_lossy(&head)) }));
+    }
+    Ok(json!(plan))
+}
+
+/// `/^(From [0-9a-f]{7,}|From: |Subject: )/m`.
+fn is_mailbox(head: &str) -> bool {
+    head.lines().any(|line| {
+        let id = line.strip_prefix("From ").map(|rest| {
+            rest.bytes()
+                .take_while(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+                .count()
+        });
+        id.is_some_and(|digits| digits >= 7) || line.starts_with("From: ") || line.starts_with("Subject: ")
+    })
+}
+
 fn fs_of(env: &gx_kernel::JobEnv<'_>) -> Result<Arc<dyn FileSystem>, String> {
     env.services
         .get::<Arc<dyn FileSystem>>()
@@ -679,9 +771,27 @@ fn read(env: &gx_kernel::JobEnv<'_>, cwd: &Path, request: &Read) -> Result<Value
             text.extend_from_slice(&out.stderr);
             let found: Vec<Value> = parse_fsck_output(&text)
                 .into_iter()
-                .map(|o| json!({ "state": format!("{:?}", o.state).to_lowercase(), "type": format!("{:?}", o.kind).to_lowercase(), "objectId": o.object_id }))
+                .map(|o| {
+                    // A commit is shown with its subject and author; one that cannot be read is listed without them.
+                    let revision = (o.kind == FsckObjectType::Commit)
+                        .then(|| gx_git_model::try_parse_object_id(&o.object_id))
+                        .flatten()
+                        .and_then(|id| module.get_revision(&id).ok().flatten());
+                    json!({
+                        "state": format!("{:?}", o.state).to_lowercase(),
+                        "type": format!("{:?}", o.kind).to_lowercase(),
+                        "objectId": o.object_id,
+                        "subject": revision.as_ref().map(|r| r.subject.clone()),
+                        "author": revision.as_ref().map(|r| r.author.clone()),
+                    })
+                })
                 .collect();
             Ok(json!(found))
+        }
+        Read::PatchPlan { path } => patch_plan(Path::new(path)).map_err(|e| e.to_string()),
+        Read::PatchText { path } => {
+            let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
+            Ok(json!(String::from_utf8_lossy(&bytes)))
         }
         Read::RepoFile { file } => {
             let path = repo_file_path(&module, cwd, *file)?;
@@ -775,10 +885,17 @@ impl Command for Answered {
     }
     fn run(ctx: &mut Ctx<'_>, p: AnsweredParams) -> Result<(), CommandError> {
         let id = session(ctx)?;
-        let Some(kind) = ["sparseList", "lostObjects", "repoFile", "workingFile", "write"]
-            .into_iter()
-            .find(|k| *k == p.kind)
-        else {
+        let Some(kind) = [
+            "sparseList",
+            "lostObjects",
+            "patchPlan",
+            "patchText",
+            "repoFile",
+            "workingFile",
+            "write",
+        ]
+        .into_iter()
+        .find(|k| *k == p.kind) else {
             return Err(CommandError::InvalidParams(format!("unknown kind {}", p.kind)));
         };
         let state = ctx.session_mut::<RepoToolsState>(id)?;

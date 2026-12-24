@@ -170,6 +170,9 @@ pub fn set_browsed(state: &mut CloneState, field: BrowseField, path: &str) {
         //    nothing to fill.
         BrowseField::OpenDirectory
         | BrowseField::InitDirectory
+        | BrowseField::PatchOutput
+        | BrowseField::PatchFile
+        | BrowseField::PatchDirectory
         | BrowseField::WorktreeDirectory
         | BrowseField::SettingsFile => {}
     }
