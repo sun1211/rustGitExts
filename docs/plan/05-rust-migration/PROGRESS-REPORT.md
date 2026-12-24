@@ -26,8 +26,8 @@ Report date: 2026-12-25. Branch `rust_migrate`. Evidence below comes from the re
 | P8-03 Classic look | ON HOLD (owner) |
 | P8-04 Native look compared with the original | DONE except the Dock badge, the edited dot and Quick Look: BLOCKED, they need the `objc2` library |
 | P8-05 Keyboard and accessibility | DONE by test; VoiceOver NOT TRIED |
-| P8-06 Owner's sign-off | WAITING for the owner: `target/visual/sheet.html` |
-| Resource track | NOT STARTED: after the sign-off |
+| P8-06 Owner's sign-off | APPROVED by the owner, 2026-12-25 (native look, light and dark) |
+| Resource track | STARTED 2026-12-25; board in `resource/STATUS.md` |
 | P9 Windows and Linux | ON HOLD (owner) |
 | P10 Release | NOT STARTED |
 

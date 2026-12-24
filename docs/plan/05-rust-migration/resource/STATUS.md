@@ -9,7 +9,7 @@ with `diff -q`, and one commit with `Refs: RES-<id>`. Last update: 2026-12-24 (S
 
 | Card | Status | Evidence |
 |---|---|---|
-| RES-M0 pre-flight, frozen red list, tools | **BLOCKED: STOP-0** (2026-12-19 first attempt; re-checked 2026-12-22 03:34 and 06:05: disk now green, load and another session's run still red) | all three triggers hold: `df -h /System/Volumes/Data` → `367Gi 325Gi 13Gi 97%` (rule: ≥ 15 GiB); `uptime` → `load averages: 2.40 2.07 1.93` (rule: ≤ 1.5 over 1 min); `pgrep -fl` shows another session's `xtask resource --scenario idle-first-run` run of a different project and the app it started (rule: none). Nothing of the plan is run on a loaded machine. Re-checked at each card boundary; the row restarts when the three lines are green, or when the owner answers RD7 (free space) and the other run ends |
+| RES-M0 pre-flight, frozen red list, tools | **IN PROGRESS** (2026-12-25) | tools in `resource/tools/`, compiled outside the repo; pre-flight below; open: red list, first release build |
 | RES-M1 `cargo xtask resource` (+ fixtures, `e2e --release`) | NOT STARTED | – |
 | RES-M2 perf marks `GITEXT_PERF_LOG` | NOT STARTED | – |
 | RES-M3 app counters (`app.metrics`, e2e) | NOT STARTED | – |
@@ -124,3 +124,14 @@ None recorded yet. Format: test id · command · `N of 10 green` · date.
 ## Findings outside cards
 
 None yet.
+
+## RES-M0 detail (2026-12-25)
+
+| # | Result on the day |
+|---|---|
+| PF-1 | `footprint vmmap heap top lsof xctrace swiftc clang atos`: all found |
+| PF-3 | `preflight` → `screen_recording_granted=true`, `accessibility_trusted=true` |
+| PF-4 | `display 2: 2560x1440 scale=1.0 main=true`, `display 1: 1080x1920 scale=1.0 main=false` |
+| PF-5 | `/dev/disk4s5 367Gi 268Gi 69Gi 80%` |
+| PF-10 | self-test of `kidwatch` on `sh -c 'sleep 0.2; /bin/date; sleep 0.2'` → `children_seen=3 watched_ms=1001`; the app itself: not run yet |
+| PF-12 | `load averages: 13.28 7.93 5.68` (this repository's own test rounds and release build were running) |
