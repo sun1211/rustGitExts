@@ -1,9 +1,12 @@
 //! The Diff tab: the changed-file list on the left, the file viewer on the right (spec: `diff-tab.tsx`, `file-status-list.tsx`,
 //! `file-viewer.tsx`; numbers from `005-lower-tab-diff.layout.json` and `mac.css`).
 
+use std::collections::BTreeSet;
+
 use egui::{Color32, FontId, Pos2, Rect, ScrollArea, Sense, Ui, UiBuilder, Vec2};
-use gx_feature_files::{FilesState, Output, Request};
+use gx_feature_files::{FilesState, Output, Request, StatTarget};
 use gx_feature_status::StatusState;
+use gx_feature_ui_prefs::UiPrefsState;
 use gx_git_model::models::status::StagedStatus;
 use gx_git_model::GitItemStatus;
 use gx_kernel::{ReadView, SessionId};
@@ -13,9 +16,15 @@ use gx_ui_kit::widgets::a11y::{name, tag};
 use gx_ui_kit::widgets::native::{native_button_at, search_input_boxed, EditBox, NativeButton};
 use gx_ui_kit::widgets::segmented_tabs::{segmented_group, SegTab};
 
+use crate::commit_model::{rows, shown, summary, Item, Row};
 use crate::diff_model::{
-    context_label, filter_is_invalid, filter_names, less_context, more_context, patch_lines, split_path,
-    status_of, toggle_entire_file, FileStatus, LineKind, Tone, DEFAULT_CONTEXT,
+    context_label, filter_is_invalid, less_context, more_context, patch_lines, status_of, toggle_entire_file,
+    FileStatus, LineKind, Tone, DEFAULT_CONTEXT,
+};
+use crate::file_grouping::{dense_key, mode_key, pref_of, Grouping};
+use crate::file_rows::{
+    draw_empty, draw_summary, group_menu, paint_row, totals, Extra, GroupMenu, Stat, Stats, ROW,
+    SUMMARY_HEIGHT,
 };
 use crate::revision_grid::Primary;
 use crate::Intent;
@@ -33,8 +42,6 @@ const FILTER_EDIT: EditBox = EditBox {
 };
 /// Space between the toolbar's buttons.
 const BUTTON_GAP: f32 = 10.0;
-/// A file row's height.
-const ROW_HEIGHT: f32 = 24.0;
 /// A patch line's height.
 const LINE_HEIGHT: f32 = 18.0;
 /// The size of the empty-state hints and the context count (the reference draws them at 12 px; egui's step makes 12 and 12.5 equal).
@@ -59,6 +66,14 @@ pub struct DiffState {
     diff_burst: crate::load_burst::LoadBurst,
     /// Where the file menu is open, and the file it is for.
     pub menu: Option<(String, Pos2)>,
+    /// How the list is grouped (the preferences', read every frame) and its folders folded away, by id.
+    grouping: Grouping,
+    collapsed: BTreeSet<String>,
+    /// The "Group files" button while its menu is open.
+    group_menu: Option<Rect>,
+    /// What the line counts were last asked for.
+    stats_for: Option<String>,
+    stats_burst: crate::load_burst::LoadBurst,
     /// A row of the menu that the window carries out (a dialog, or a run it reports on): the file and its commit.
     pub asked: Option<(crate::diff_file_menu::Pick, String, Option<String>)>,
 }
@@ -75,6 +90,11 @@ impl Default for DiffState {
             files_burst: Default::default(),
             diff_burst: Default::default(),
             menu: None,
+            grouping: Grouping::default(),
+            collapsed: BTreeSet::new(),
+            group_menu: None,
+            stats_for: None,
+            stats_burst: Default::default(),
             asked: None,
         }
     }
@@ -84,6 +104,18 @@ impl Default for DiffState {
 pub(crate) struct Entry {
     pub(crate) name: String,
     pub(crate) status: FileStatus,
+    /// The path a renamed file had.
+    pub(crate) old: Option<String>,
+}
+
+impl Entry {
+    pub(crate) fn of(item: &GitItemStatus) -> Entry {
+        Entry {
+            name: item.name.clone(),
+            status: status_of(item),
+            old: item.old_name.clone().filter(|_| item.is_renamed),
+        }
+    }
 }
 
 /// The test ids (and the egui salt) of one changed-files list: the Diff tab's and the Stash dialog's lists are the same component, and a
@@ -93,7 +125,15 @@ pub(crate) struct ListIds {
     pub(crate) tree: &'static str,
     pub(crate) filter: &'static str,
     pub(crate) row: &'static str,
+    pub(crate) folder: &'static str,
+    pub(crate) stat: &'static str,
+    pub(crate) empty: &'static str,
+    pub(crate) summary: &'static str,
+    pub(crate) group_by: &'static str,
+    pub(crate) group_menu: &'static str,
     pub(crate) salt: &'static str,
+    /// The list's `persistKey`: its grouping is remembered as `<pref>.groupBy` and `<pref>.dense`.
+    pub(crate) pref: &'static str,
 }
 
 /// The Diff tab's list.
@@ -102,15 +142,18 @@ const DIFF_LIST: ListIds = ListIds {
     tree: "diff-file-list-tree",
     filter: "diff-file-filter",
     row: "diff-file-row",
+    folder: "diff-folder-row",
+    stat: "diff-file-stat",
+    empty: "diff-file-list-empty",
+    summary: "diff-files-summary",
+    group_by: "toolbar-group-by",
+    group_menu: "diff-group-menu",
     salt: "diff-filter",
+    pref: "diff.files",
 };
 
 /// The changed files of the selection and the commit (or `None`) their diffs are read from.
 fn changed_files(view: &ReadView<'_>, session: SessionId, primary: &Primary) -> (Vec<Entry>, Option<String>) {
-    let entry = |item: &GitItemStatus| Entry {
-        name: item.name.clone(),
-        status: status_of(item),
-    };
     match primary {
         // 1. A commit: the answer of its `commitFiles` read, when it is the one for this commit.
         Primary::Commit { revision, .. } => {
@@ -122,7 +165,7 @@ fn changed_files(view: &ReadView<'_>, session: SessionId, primary: &Primary) -> 
                     let current =
                         matches!(&answer.request, Request::CommitFiles { object_id } if object_id == id);
                     match (&answer.result, current) {
-                        (Ok(Output::Files(files)), true) => Some(files.iter().map(entry).collect()),
+                        (Ok(Output::Files(files)), true) => Some(files.iter().map(Entry::of).collect()),
                         _ => None,
                     }
                 });
@@ -136,7 +179,7 @@ fn changed_files(view: &ReadView<'_>, session: SessionId, primary: &Primary) -> 
                 snap.files
                     .iter()
                     .filter(|f| (f.staged == StagedStatus::Index) == staged)
-                    .map(entry)
+                    .map(Entry::of)
                     .collect()
             });
             (files, None)
@@ -173,9 +216,93 @@ pub fn diff_tab(
         }
     }
     // 2. The list on the left, the viewer on the right.
-    file_list(ui, &d, list, &entries, "No file changes.", state, &DIFF_LIST);
+    ask_stats(ui, session, primary, &entries, state, out);
+    let stats = primary.map_or_else(Stats::new, |p| stats_of(view, session, p));
+    // Nothing chosen has its own sentence (`getEmptyMessage`).
+    let empty = if primary.is_some() {
+        "No file changes."
+    } else {
+        "Select a commit to see its changes."
+    };
+    prepare_list(ui.ctx(), view, state, &DIFF_LIST, out);
+    file_list(ui, &d, list, &entries, &stats, empty, state, &DIFF_LIST);
     file_menu(ui, view, session, primary, &entries, state, out);
     file_viewer(ui, view, session, &d, viewer, commit.as_deref(), state, out);
+}
+
+/// What the counts of a source are asked for (`toStatRequest`).
+fn stat_target(primary: &Primary) -> StatTarget {
+    match primary {
+        Primary::Commit { revision, .. } => StatTarget::Commit {
+            object_id: revision.object_id.as_str().to_owned(),
+        },
+        Primary::Worktree(_) => StatTarget::Worktree,
+        Primary::Index(_) => StatTarget::Index,
+    }
+}
+
+/// Asks for the line counts when the source or its files changed (`[source, statusSignature]`), with the delay of a moving selection.
+fn ask_stats(
+    ui: &Ui,
+    session: SessionId,
+    primary: Option<&Primary>,
+    entries: &[Entry],
+    state: &mut DiffState,
+    out: &mut Vec<Intent>,
+) {
+    let Some(primary) = primary else {
+        state.stats_for = None;
+        return;
+    };
+    // 1. A commit never changes; the uncommitted files do.
+    let (key, stat) = match stat_target(primary) {
+        StatTarget::Commit { object_id } => (
+            object_id.clone(),
+            serde_json::json!({ "target": "commit", "objectId": object_id }),
+        ),
+        uncommitted => {
+            let target = if uncommitted == StatTarget::Index {
+                "index"
+            } else {
+                "worktree"
+            };
+            let names: Vec<&str> = entries.iter().map(|e| e.name.as_str()).collect();
+            (
+                format!("{target}|{}", names.join("|")),
+                serde_json::json!({ "target": target }),
+            )
+        }
+    };
+    // 2. Once per change.
+    if state.stats_for.as_deref() != Some(&key) && state.stats_burst.pass(ui, &key) {
+        state.stats_for = Some(key);
+        out.push(read_request(
+            session,
+            serde_json::json!({ "kind": "diffStat", "stat": stat }),
+        ));
+    }
+}
+
+/// The counts of the source's files, when the newest answer is for this source; a failure just leaves the list without them.
+fn stats_of(view: &ReadView<'_>, session: SessionId, primary: &Primary) -> Stats {
+    let target = stat_target(primary);
+    let answer = view
+        .session::<FilesState>(session)
+        .and_then(|s| s.answer("diffStat"))
+        .filter(|a| matches!(&a.request, Request::DiffStat { stat } if *stat == target));
+    match answer.map(|a| &a.result) {
+        Some(Ok(Output::Stat(entries))) => entries
+            .iter()
+            .map(|e| {
+                let stat = Stat {
+                    added: e.added,
+                    removed: e.removed,
+                };
+                (e.path.clone(), stat)
+            })
+            .collect(),
+        _ => Stats::new(),
+    }
 }
 
 /// The menu of the right-clicked file, and what its chosen row does.
@@ -258,60 +385,116 @@ fn read_request(session: SessionId, request: serde_json::Value) -> Intent {
     }
 }
 
-/// The list: group-by button, filter field, and the rows (or "No file changes.").
+/// Before a list is drawn: its remembered grouping, and its open "Group files" menu, which takes Escape before the window under it does.
+pub(crate) fn prepare_list(
+    ctx: &egui::Context,
+    view: &ReadView<'_>,
+    state: &mut DiffState,
+    ids: &ListIds,
+    out: &mut Vec<Intent>,
+) {
+    let prefs = view.slice::<UiPrefsState>();
+    state.grouping = Grouping::from_prefs(
+        prefs.and_then(|p| p.get(&mode_key(ids.pref))),
+        prefs.and_then(|p| p.get(&dense_key(ids.pref))),
+    );
+    let Some(anchor) = state.group_menu else {
+        return;
+    };
+    match group_menu(ctx, ids.group_menu, anchor, &state.grouping) {
+        GroupMenu::Open => {}
+        GroupMenu::Closed => state.group_menu = None,
+        GroupMenu::Chosen(id) => {
+            state.group_menu = None;
+            if let Some(change) = state.grouping.choose(&id) {
+                let (key, value) = pref_of(ids.pref, change);
+                out.push(Intent::Run {
+                    id: "uiPrefs.set".to_owned(),
+                    params: serde_json::json!({ "key": key, "value": value }),
+                    repo: None,
+                });
+            }
+        }
+    }
+}
+
+/// The list: group-by button, filter field, the tree (or the sentence of an empty list) and the footer.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn file_list(
     ui: &mut Ui,
     d: &Design,
     list: Rect,
     entries: &[Entry],
+    stats: &Stats,
     empty: &str,
     state: &mut DiffState,
     ids: &ListIds,
 ) {
     let node = ui.interact(list, ui.id().with(ids.list), Sense::hover());
     tag(ui.ctx(), &node, Some(ids.list));
-    // 1. The group-by button and the filter field.
-    let (filter_bottom, _group_by) = list_head(ui, list, &mut state.filter, ids.salt, ids.filter, false);
-    // 2. The tree area under the filter, 8 px below it.
-    let area = Rect::from_min_max(Pos2::new(list.min.x, filter_bottom + 8.0), list.max);
+    // 1. The group-by button, which opens its menu and closes it again, and the filter field.
+    let (filter_bottom, group_by) = list_head(
+        ui,
+        list,
+        &mut state.filter,
+        ids.salt,
+        ids.filter,
+        ids.group_by,
+        false,
+    );
+    if group_by.clicked() {
+        state.group_menu = match state.group_menu {
+            Some(_) => None,
+            None => Some(group_by.rect),
+        };
+    }
+    // 2. The files the filter leaves, and the rows they make.
+    let items: Vec<Item> = entries
+        .iter()
+        .map(|e| Item {
+            key: e.name.clone(),
+            name: e.name.clone(),
+            status: e.status,
+        })
+        .collect();
+    let matching = shown(&items, &state.filter);
+    let rows = rows(&items, &state.filter, &state.collapsed, &state.grouping);
+    // 3. The footer, only when there are files.
+    let foot = summary(matching.len());
+    if let Some(text) = &foot {
+        let totals = totals(matching.iter().map(|i| i.name.as_str()), stats);
+        draw_summary(ui, d, list, ids.summary, text, totals.as_ref());
+    }
+    let foot_height = foot.map_or(0.0, |_| SUMMARY_HEIGHT);
+    // 4. The tree, 8 px under the filter.
+    let area = Rect::from_min_max(
+        Pos2::new(list.min.x, filter_bottom + 8.0),
+        Pos2::new(list.max.x, list.max.y - foot_height),
+    );
     let tree = ui.interact(area, ui.id().with(ids.tree), Sense::hover());
     tag(ui.ctx(), &tree, Some(ids.tree));
-    let names: Vec<&str> = entries.iter().map(|e| e.name.as_str()).collect();
-    let shown = filter_names(&names, &state.filter);
-    if shown.is_empty() {
-        let text = if entries.is_empty() {
-            empty
-        } else {
-            "No files match the filter."
-        };
-        put(
-            ui,
-            area.min.x + 18.0,
-            area.min.y + 18.0,
-            text,
-            FontId::new(HINT_SIZE, weight_family(400)),
-            d.label_2,
-        );
+    if rows.is_empty() {
+        let node = ui.interact(area, ui.id().with(ids.empty), Sense::hover());
+        name(ui.ctx(), &node, empty);
+        tag(ui.ctx(), &node, Some(ids.empty));
+        draw_empty(ui, d, area, empty);
         return;
     }
-    // 4. One row per shown file, scrolled inside the area.
+    // 5. One line per row, scrolled inside the area, exactly 24 px apart.
     let mut inner = ui.new_child(UiBuilder::new().id_salt("diff-files").max_rect(area));
-    // Rows are exactly 24 px apart: no item spacing between them.
     inner.spacing_mut().item_spacing.y = 0.0;
-    ScrollArea::vertical().id_salt("diff-files-scroll").show_rows(
-        &mut inner,
-        ROW_HEIGHT,
-        shown.len(),
-        |ui, range| {
-            for position in range {
-                file_row(ui, d, area, &entries[shown[position]], position, state, ids.row);
+    ScrollArea::vertical()
+        .id_salt("diff-files-scroll")
+        .auto_shrink([false, false])
+        .show_rows(&mut inner, ROW, rows.len(), |ui, range| {
+            for row in &rows[range] {
+                file_row(ui, d, area, row, entries, stats, state, ids);
             }
-        },
-    );
+        });
 }
 
 /// The head of a changed-files list: the group-by button and the filter field. Returns the filter's bottom edge and the button's
-/// response (the Commit dialog opens the "Group files" menu from it; the Diff tab has none yet). `salt` keeps both widgets' egui ids apart from another list's; `filter_id` is the field's test id; `focus` gives the field the
+/// response, from which the "Group files" menu opens. `salt` keeps both widgets' egui ids apart from another list's; `filter_id` is the field's test id; `focus` gives the field the
 /// keyboard (the Commit dialog's first list has it on opening).
 pub(crate) fn list_head(
     ui: &mut Ui,
@@ -319,6 +502,7 @@ pub(crate) fn list_head(
     filter: &mut String,
     salt: &str,
     filter_id: &str,
+    group_by_id: &str,
     focus: bool,
 ) -> (f32, egui::Response) {
     // 1. The toolbar's one button: 49 x 24 at the toolbar's 8 px / 6 px padding.
@@ -342,7 +526,7 @@ pub(crate) fn list_head(
             // 14 px icon at 9 px, a 10 px caret at 30 px (pictures 005 and 020: ink at 10 and 32 from the button's edge).
             gap: 7.0,
             trailing_size: 10.0,
-            test_id: Some("toolbar-group-by"),
+            test_id: Some(group_by_id),
             ..NativeButton::default()
         },
     );
@@ -369,56 +553,63 @@ pub(crate) fn list_head(
     (field.max.y, group_by_button)
 }
 
-/// One file row: status icon, name, folder, letter pill; a click selects the file.
+/// One row: a press on a folder or a group folds it, on a file selects it; a right click asks for the file's menu.
+#[allow(clippy::too_many_arguments)]
 fn file_row(
     ui: &mut Ui,
     d: &Design,
     area: Rect,
-    entry: &Entry,
-    position: usize,
+    row: &Row,
+    entries: &[Entry],
+    stats: &Stats,
     state: &mut DiffState,
-    row_id: &str,
+    ids: &ListIds,
 ) {
-    let (rect, response) = ui.allocate_exact_size(Vec2::new(area.width(), ROW_HEIGHT), Sense::click());
-    let selected = state.selected.as_deref() == Some(entry.name.as_str());
-    // 1. Selection or hover background, inset by the list's 8 px padding.
-    let inset = Rect::from_min_max(
-        Pos2::new(rect.min.x + 8.0, rect.min.y),
-        Pos2::new(rect.max.x - 8.0, rect.max.y),
-    );
-    if selected {
-        ui.painter().rect_filled(inset, 6.0, d.selection_tint);
-    } else if response.hovered() {
-        ui.painter().rect_filled(inset, 6.0, d.control_hover);
-    }
-    // 2. Icon, file name, then the folder in a quieter colour.
-    let cy = rect.center().y;
-    let (file, dir) = split_path(&entry.name);
-    let icon_x = inset.min.x + 8.0;
-    gx_ui_kit::widgets::native::paint_icon_at(
-        ui,
-        entry.status.icon(),
-        Pos2::new(icon_x, cy),
-        14.0,
-        if selected { d.label_2 } else { d.label_3 },
-    );
-    let mut x = icon_x + 14.0 + 6.0;
-    x += put(ui, x, cy, file, FontId::new(12.5, weight_family(400)), d.label) + 6.0;
-    if !dir.is_empty() {
-        put(ui, x, cy, dir, FontId::new(12.0, weight_family(400)), d.label_3);
-    }
-    // 3. The status letter in a 16 px pill on the right.
-    pill_letter(ui, d, Pos2::new(inset.max.x - 8.0, cy), entry.status);
-    name(ui.ctx(), &response, &entry.name);
-    tag(ui.ctx(), &response, Some(row_id));
-    let _ = position;
-    if response.clicked() {
-        state.selected = Some(entry.name.clone());
-    }
-    // A right click selects the file and asks for its menu where the pointer is.
-    if response.secondary_clicked() {
-        state.selected = Some(entry.name.clone());
-        state.menu = response.interact_pointer_pos().map(|at| (entry.name.clone(), at));
+    let (rect, response) = ui.allocate_exact_size(Vec2::new(area.width(), ROW), Sense::click());
+    let mut extra = Extra {
+        hovered: response.hovered(),
+        stat_id: ids.stat,
+        ..Extra::default()
+    };
+    match row {
+        // 1. A folder or a group: its label, and a press folds or unfolds it.
+        Row::Folder {
+            id, label, expanded, ..
+        }
+        | Row::Group {
+            id, label, expanded, ..
+        } => {
+            paint_row(ui, d, rect, row, extra);
+            name(ui.ctx(), &response, label);
+            tag(ui.ctx(), &response, Some(ids.folder));
+            if response.clicked() {
+                if *expanded {
+                    state.collapsed.insert(id.clone());
+                } else {
+                    state.collapsed.remove(id);
+                }
+            }
+        }
+        // 2. A file: named by its whole path, whatever part of it the grouping shows.
+        Row::File { name: path, .. } => {
+            extra.selected = state.selected.as_deref() == Some(path.as_str());
+            extra.stat = stats.get(path).copied();
+            extra.old = entries
+                .iter()
+                .find(|e| e.name == *path)
+                .and_then(|e| e.old.as_deref());
+            paint_row(ui, d, rect, row, extra);
+            name(ui.ctx(), &response, path);
+            tag(ui.ctx(), &response, Some(ids.row));
+            if response.clicked() {
+                state.selected = Some(path.clone());
+            }
+            // A right click selects the file and asks for its menu where the pointer is.
+            if response.secondary_clicked() {
+                state.selected = Some(path.clone());
+                state.menu = response.interact_pointer_pos().map(|at| (path.clone(), at));
+            }
+        }
     }
 }
 

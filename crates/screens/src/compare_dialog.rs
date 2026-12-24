@@ -34,11 +34,11 @@ use serde_json::{json, Value};
 use crate::branch_dialogs::{card_metrics, draw_card_as, lookup_answer_in, CardIds, Lookup};
 use crate::choose_commit_dialog::{self, Chooser};
 use crate::commit_model::patch_summary;
-use crate::diff_model::status_of;
 use crate::diff_tab::{
-    file_list, patch_view, put, viewer_toolbar, DiffState, Entry, ListIds, HINT_SIZE, TOOLBAR_HEIGHT,
-    TOOLBAR_PAD,
+    file_list, patch_view, prepare_list, put, viewer_toolbar, DiffState, Entry, ListIds, HINT_SIZE,
+    TOOLBAR_HEIGHT, TOOLBAR_PAD,
 };
+use crate::file_rows::Stats;
 use crate::splits::{clamp_first, column_splitter};
 use crate::Intent;
 
@@ -81,7 +81,14 @@ const FILE_LIST: ListIds = ListIds {
     tree: "compare-files-tree",
     filter: "compare-file-filter",
     row: "compare-file-row",
+    folder: "compare-folder-row",
+    stat: "compare-file-stat",
+    empty: "compare-files-empty",
+    summary: "compare-files-summary",
+    group_by: "compare-files-group-by",
+    group_menu: "compare-group-menu",
     salt: "compare-filter",
+    pref: "compare.files",
 };
 /// The node ids of each side's card.
 const BASE_CARD: CardIds = CardIds {
@@ -261,13 +268,7 @@ fn files_of(
     });
     match answer.map(|a| &a.result) {
         Some(Ok(Output::Files(files))) => (
-            files
-                .iter()
-                .map(|item| Entry {
-                    name: item.name.clone(),
-                    status: status_of(item),
-                })
-                .collect(),
+            files.iter().map(Entry::of).collect(),
             empty_words(waiting, Some(Ok(()))),
         ),
         Some(Err(error)) => (Vec::new(), empty_words(waiting, Some(Err(error.as_str())))),
@@ -405,6 +406,7 @@ pub fn show(
         over_dialog: false,
         covered: false,
     };
+    prepare_list(ctx, view, &mut st.files, &FILE_LIST, out);
     let ticked = st.merge_base;
     let mut toggled = false;
     let outcome = show_panel_with_footer(
@@ -499,6 +501,8 @@ fn draw(ui: &mut Ui, st: &mut CompareState, facts: &Facts, out: &mut Vec<Intent>
         &d,
         list,
         &facts.entries,
+        // No counts here (the original asks for them in the Diff tab only).
+        &Stats::new(),
         &facts.empty,
         &mut st.files,
         &FILE_LIST,

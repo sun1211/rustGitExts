@@ -1457,3 +1457,16 @@ Recover lost objects, the repository text files, Stash. They share `crates/scree
 End of P7, three runs each, all green at `cc5df9f`: app_dialogs, menu_dialogs, menu_bar, repo_tools, cli_and_instance, command_log,
 external_tools, external_refs, perf_counts, smart_search, scripts, revision_dialogs. Break-its there, all red: clean on any answer and clean without its
 question (`ad_04`), prune on any answer (`md_08`), a mail applied as a plain diff (`md_06`), core prune without the confirmed flag (repo_tools).
+
+## P5-04a the changed-files list (2026-12-25)
+
+One look for all four lists (`crates/screens/src/file_rows.rs`): the Commit window's rows, now with counts, a cut long name and the old path
+of a renamed file. The Diff tab asks git for the counts (`git diff --numstat`, once per source and again when the uncommitted files change);
+the Stash, Compare and Commit lists have none, as in the original.
+
+- Found while writing the test: an empty list said "No files match the filter." (not in the original: it keeps the list's own sentence), and with no
+  row chosen the Diff tab said "No file changes." instead of "Select a commit to see its changes.". The Commit window's footer counted every file
+  instead of the ones the filter leaves. All three follow the source now.
+- Checked: `file_list` 4, the list's other users (perf_counts, external_tools, repo_tools, browse_layout, `rv_2x`, the Stash and Diff cases of
+  layout) green; `ui_s15` 25 of 26 on the first run: `ui_s15_09` typed after the old text instead of over it once with the machine at load 40, then
+  passed 5 of 5 (the helper presses "select all" and types at once). Recorded as flaky once, not changed.

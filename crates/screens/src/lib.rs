@@ -41,6 +41,7 @@ pub mod diff_model;
 pub mod diff_tab;
 pub mod file_grouping;
 pub mod file_history_dialog;
+pub mod file_rows;
 pub mod file_tree_model;
 pub mod file_tree_tab;
 pub mod focus_check;

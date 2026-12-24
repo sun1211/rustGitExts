@@ -97,14 +97,6 @@ pub fn status_of(item: &GitItemStatus) -> FileStatus {
     FileStatus::Modified
 }
 
-/// A path's own file name and its folder ("" for a file at the root).
-pub fn split_path(path: &str) -> (&str, &str) {
-    match path.rsplit_once('/') {
-        Some((dir, file)) => (file, dir),
-        None => (path, ""),
-    }
-}
-
 /// The pattern a filter's text stands for (`compileFilter`: `new RegExp(text, "i")`), or `None` when the text is not one.
 fn compile_filter(filter: &str) -> Option<regex::Regex> {
     regex::RegexBuilder::new(filter)
@@ -271,13 +263,6 @@ mod tests {
                 "{status:?}"
             );
         }
-    }
-
-    // The row shows the file's own name and, quieter, its folder.
-    #[test]
-    fn a_path_splits_into_file_name_and_folder() {
-        assert_eq!(split_path("src/app/main.rs"), ("main.rs", "src/app"));
-        assert_eq!(split_path("README.md"), ("README.md", ""));
     }
 
     // Spec `applyFilter` / `compileFilter` (`new RegExp(text, "i")`, `pattern.test(name)`): the filter is a case-insensitive regular

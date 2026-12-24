@@ -23,11 +23,12 @@ use serde_json::{json, Value};
 
 use crate::commit_model::patch_summary;
 use crate::confirm_dialog::{is_asked, Answer, Asking, ConfirmState, Confirmation};
-use crate::diff_model::status_of;
 use crate::diff_tab::DiffState;
 use crate::diff_tab::{
-    file_list, patch_view, put, viewer_toolbar, Entry, ListIds, HINT_SIZE, TOOLBAR_HEIGHT, TOOLBAR_PAD,
+    file_list, patch_view, prepare_list, put, viewer_toolbar, Entry, ListIds, HINT_SIZE, TOOLBAR_HEIGHT,
+    TOOLBAR_PAD,
 };
+use crate::file_rows::Stats;
 use crate::operation_dialog::{error_box, error_height, Ended, Run, CHOICE_ROW};
 use crate::splits::{clamp_first, column_splitter, first_after_key, first_from_pointer};
 use crate::tool_panel::{form_row, show_tool, Act, Tool, FORM_ROW};
@@ -72,7 +73,14 @@ const FILE_LIST: ListIds = ListIds {
     tree: "stash-files-tree",
     filter: "stash-file-filter",
     row: "stash-file-row",
+    folder: "stash-folder-row",
+    stat: "stash-file-stat",
+    empty: "stash-files-empty",
+    summary: "stash-files-summary",
+    group_by: "stash-files-group-by",
+    group_menu: "stash-group-menu",
     salt: "stash-filter",
+    pref: "stash.files",
 };
 
 /// `stashSave`'s options as core's `stash.save` takes them: `keepIndex` and `untracked` always, the message only when it holds
@@ -351,16 +359,7 @@ fn files_of(view: &ReadView<'_>, session: SessionId, stash: Option<&str>) -> (Ve
             )
     });
     match answer.map(|a| &a.result) {
-        Some(Ok(Output::Files(files))) => (
-            files
-                .iter()
-                .map(|item| Entry {
-                    name: item.name.clone(),
-                    status: status_of(item),
-                })
-                .collect(),
-            files_empty_text(None),
-        ),
+        Some(Ok(Output::Files(files))) => (files.iter().map(Entry::of).collect(), files_empty_text(None)),
         Some(Err(error)) => (Vec::new(), files_empty_text(Some(error))),
         _ => (Vec::new(), files_empty_text(None)),
     }
@@ -511,6 +510,7 @@ pub fn show(
         left: &[],
         right: &right,
     };
+    prepare_list(ctx, view, &mut st.files, &FILE_LIST, out);
     let mut actions = Vec::new();
     let outcome = show_tool(
         ctx,
@@ -755,6 +755,8 @@ fn draw_stashes(
         d,
         files.shrink(1.0),
         &facts.entries,
+        // No counts here (the original asks for them in the Diff tab only).
+        &Stats::new(),
         &facts.empty,
         &mut st.files,
         &FILE_LIST,

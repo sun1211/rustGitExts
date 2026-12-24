@@ -21,7 +21,7 @@ use gx_ui_kit::theme::design::Design;
 use gx_ui_kit::widgets::a11y::{name, tag, tag_in};
 use gx_ui_kit::widgets::form::choice;
 use gx_ui_kit::widgets::native::{
-    button_auto_width, native_button_at, paint_icon_at, NativeButton, Tone, DIALOG_LABEL_DY, TEXT_NUDGE_Y,
+    button_auto_width, native_button_at, NativeButton, Tone, DIALOG_LABEL_DY, TEXT_NUDGE_Y,
 };
 use gx_ui_kit::widgets::panel::{show_panel_with_footer, PanelSpec};
 use gx_ui_kit::widgets::popover_menu;
@@ -34,16 +34,15 @@ use crate::commit_messages::{
 };
 use crate::commit_model::{
     amend_problem, caret_position, commit_problem, counter, heading, offers_conflict_button, patch_summary,
-    rows, split, summary, wrap_row, Item, Place, Row,
+    rows, shown, split, summary, wrap_row, Item, Place, Row,
 };
 use crate::commit_options::{self, choice_of, Choice, CommitOptions};
 use crate::commit_patch;
 use crate::confirm_dialog::{self, Answer, Asking, ConfirmState, Confirmation};
 use crate::diff_model::FileStatus;
-use crate::diff_tab::{
-    list_head, patch_view, pill_letter, put, viewer_toolbar, DiffState, HINT_SIZE, TOOLBAR_HEIGHT,
-};
+use crate::diff_tab::{list_head, patch_view, put, viewer_toolbar, DiffState, HINT_SIZE, TOOLBAR_HEIGHT};
 use crate::file_grouping::{dense_key, menu_rows, mode_key, pref_of, Grouping};
+use crate::file_rows::{draw_empty, draw_summary, paint_row, row_dir, Extra, ROW, SUMMARY_HEIGHT};
 use crate::operation_dialog::{failure_text_or, newest_operation, operation_number};
 use crate::patch_apply::{self, Picked};
 use crate::process_sheet::{self, SheetState};
@@ -64,22 +63,10 @@ const STRIP_HEIGHT: f32 = 15.0;
 const STAGED_GAP: f32 = 40.0;
 /// The staging strip between the lists: two rows of rule, then a 6 px padding and the 32 px buttons; the staged list starts under it.
 const STAGING_TOP: f32 = 8.0;
-/// A list's rows, heading and summary.
-const ROW: f32 = 24.0;
+/// A list's heading.
 const HEADING_HEIGHT: f32 = 22.0;
-const SUMMARY_HEIGHT: f32 = 36.0;
 /// The tree ends one pixel above the space it is given (its dump rectangles are 131 and 247 high in 132 and 248).
 const TREE_TRIM: f32 = 1.0;
-/// A row's text.
-const ROW_FONT: f32 = 12.5;
-const ROW_RADIUS: u8 = 5;
-const ROW_PAD_X: f32 = 8.0;
-const ROW_INDENT: f32 = 16.0;
-const ROW_LEAD: f32 = 4.0;
-const TWISTY: f32 = 12.0;
-const ROW_GAP: f32 = 6.0;
-const ROW_ICON: f32 = 14.0;
-const TWISTY_ICON: f32 = 10.0;
 /// The right column: the viewer, the rows of its bottom border and of the splitter, then the message area, which is
 /// `commit.messageHeight` high (210 at the start) and starts with its own top border: 428 + 2 + 210 is the body's 640.
 const RULES: f32 = 2.0;
@@ -1338,6 +1325,7 @@ fn draw_list(
         &mut list_state.filter,
         spec.salt,
         spec.filter_id,
+        "toolbar-group-by",
         first_open,
     );
     // The group-by button opens its menu under itself.
@@ -1351,7 +1339,9 @@ fn draw_list(
     let heading_top = filter_bottom + 8.0;
     draw_heading(ui, d, rect, heading_top, spec.title, items.len());
     // 3. The tree and, under it, the summary.
-    let summary_height = if spec.summary && !items.is_empty() {
+    // The footer counts the files the filter leaves (`renderSummary(filtered)`); without any there is no footer.
+    let matching = shown(items, &state.lists[which].filter).len();
+    let summary_height = if spec.summary && matching > 0 {
         SUMMARY_HEIGHT
     } else {
         0.0
@@ -1374,8 +1364,8 @@ fn draw_list(
     } else {
         draw_rows(ui, d, tree, &rows, state, actions, which);
     }
-    if let (true, Some(text)) = (spec.summary, summary(items.len())) {
-        draw_summary(ui, d, rect, &text);
+    if let (true, Some(text)) = (spec.summary, summary(matching)) {
+        draw_summary(ui, d, rect, "file-status-summary", &text, None);
     }
 }
 
@@ -1408,41 +1398,6 @@ fn draw_heading(ui: &mut Ui, d: &Design, list: Rect, top: f32, title: &str, coun
         top + HEADING_HEIGHT / 2.0 - galley.size().y / 2.0,
     );
     ui.painter().galley(at, galley, d.label_3);
-}
-
-/// "No staged changes.": 12 px in `label-2`, 18 px in from the tree's edge and from its top (an 8 px padding and the sentence's 10).
-fn draw_empty(ui: &mut Ui, d: &Design, tree: Rect, text: &str) {
-    put(
-        ui,
-        tree.min.x + 18.0,
-        tree.min.y + 18.0 + TEXT_NUDGE_Y,
-        text,
-        FontId::new(HINT_SIZE, weight_family(400)),
-        d.label_2,
-    );
-}
-
-/// "2 files changed": 11 px in `label-2`, under a 1 px rule at the list's foot.
-fn draw_summary(ui: &mut Ui, d: &Design, list: Rect, text: &str) {
-    let top = list.max.y - SUMMARY_HEIGHT;
-    let node_rect = Rect::from_min_max(Pos2::new(list.min.x, top), list.max);
-    let node = ui.interact(node_rect, ui.id().with("file-status-summary"), Sense::hover());
-    tag(ui.ctx(), &node, Some("file-status-summary"));
-    // 1. The rule is the summary's own top border.
-    ui.painter().rect_filled(
-        Rect::from_min_size(node_rect.min, Vec2::new(node_rect.width(), 1.0)),
-        0.0,
-        d.separator,
-    );
-    // 2. The text: 14 px in, 10 px padding under the rule.
-    put(
-        ui,
-        node_rect.min.x + 14.0,
-        node_rect.min.y + 1.0 + 10.0 + 7.0,
-        text,
-        FontId::new(11.0, weight_family(400)),
-        d.label_2,
-    );
 }
 
 /// The rows of a tree from its top; the area scrolls when there are more than fit.
@@ -1480,108 +1435,21 @@ fn draw_row(
     which: usize,
 ) {
     let (rect, response) = ui.allocate_exact_size(Vec2::new(tree.width(), ROW), Sense::click());
-    let inset = Rect::from_min_max(
-        Pos2::new(rect.min.x + ROW_PAD_X, rect.min.y),
-        Pos2::new(rect.max.x - ROW_PAD_X, rect.max.y),
-    );
-    let (depth, label, key, status, expanded) = parts(row);
-    let selected = key.is_some_and(|k| state.lists[which].selected.contains(k));
-    // 1. The fill: selected is the selection tint, hovered the hover layer.
-    if selected {
-        ui.painter()
-            .rect_filled(inset, CornerRadius::same(ROW_RADIUS), d.selection_tint);
-    } else if response.hovered() {
-        ui.painter()
-            .rect_filled(inset, CornerRadius::same(ROW_RADIUS), d.control_hover);
-    }
-    // 2. The twisty column, the icon and the name.
-    let cy = rect.center().y;
-    let content = inset.min.x + ROW_LEAD + depth as f32 * ROW_INDENT;
-    if let Some(open) = expanded {
-        let icon = if open { "chevron-down" } else { "chevron-right" };
-        paint_icon_at(ui, icon, Pos2::new(content + 1.0, cy), TWISTY_ICON, d.label_3);
-    }
-    let icon_x = content + TWISTY + ROW_GAP;
-    let tint = if selected { d.label_2 } else { d.label_3 };
-    // A group of the status grouping keeps the icon's slot but draws nothing in it (`<Icon name={undefined}>`).
-    if let Some(glyph) = row_glyph(row) {
-        paint_icon_at(ui, glyph, Pos2::new(icon_x, cy), ROW_ICON, tint);
-    }
-    let (weight, ink) = if selected {
-        (600, d.selection)
-    } else if matches!(row, Row::Group { .. }) {
-        // `.ui-tree-row-bold .ui-tree-label { font-weight: 700 }`
-        (700, d.label)
-    } else {
-        (400, d.label)
+    let (label, key) = match row {
+        Row::Folder { label, .. } | Row::Group { label, .. } => (label, None),
+        Row::File { label, key, .. } => (label, Some(key)),
     };
-    // The folder of a file in the flat and grouped layouts comes first, in the muted ink (`<span className="muted">`).
-    let mut text_x = icon_x + ROW_ICON + ROW_GAP;
+    let extra = Extra {
+        selected: key.is_some_and(|k| state.lists[which].selected.contains(k)),
+        hovered: response.hovered(),
+        ..Extra::default()
+    };
+    paint_row(ui, d, rect, row, extra);
     let dir = row_dir(row);
-    if !dir.is_empty() {
-        let muted = if selected { ink } else { d.label_3 };
-        text_x += put(
-            ui,
-            text_x,
-            cy + TEXT_NUDGE_Y,
-            dir,
-            FontId::new(ROW_FONT, weight_family(weight)),
-            muted,
-        );
-    }
-    put(
-        ui,
-        text_x,
-        cy + TEXT_NUDGE_Y,
-        label,
-        FontId::new(ROW_FONT, weight_family(weight)),
-        ink,
-    );
-    // 3. A file's pill at the row's right edge, 6 px in.
-    if let Some(status) = status {
-        pill_letter(ui, d, Pos2::new(inset.max.x - 6.0, cy), status);
-    }
     name(ui.ctx(), &response, &format!("{dir}{label}"));
     tag(ui.ctx(), &response, Some("commit-row"));
-    // 4. What the press did.
+    // What the press did.
     on_row_pressed(&response, row, state, actions, which);
-}
-
-/// The glyph in front of a row's name: a folder's (and an extension group's) folder, a file's page, none for a status group.
-fn row_glyph(row: &Row) -> Option<&'static str> {
-    match row {
-        Row::Folder { .. } => Some("folder"),
-        Row::Group { folder_icon, .. } => folder_icon.then_some("folder"),
-        Row::File { .. } => Some("file"),
-    }
-}
-
-/// The folder drawn before a file's name (empty in the tree and for folders and groups).
-fn row_dir(row: &Row) -> &str {
-    match row {
-        Row::File { dir, .. } => dir,
-        Row::Folder { .. } | Row::Group { .. } => "",
-    }
-}
-
-/// A row's depth, label, key, status pill and — for a folder — whether it is open.
-fn parts(row: &Row) -> (usize, &str, Option<&str>, Option<FileStatus>, Option<bool>) {
-    match row {
-        Row::Folder {
-            label,
-            depth,
-            expanded,
-            ..
-        } => (*depth, label, None, None, Some(*expanded)),
-        Row::Group { label, expanded, .. } => (0, label, None, None, Some(*expanded)),
-        Row::File {
-            label,
-            depth,
-            key,
-            status,
-            ..
-        } => (*depth, label, Some(key), Some(*status), None),
-    }
 }
 
 /// A click selects a file (and shows its diff) or folds a folder; a double click moves the file across.

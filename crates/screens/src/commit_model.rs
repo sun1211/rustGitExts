@@ -201,7 +201,7 @@ pub fn rows(items: &[Item], filter: &str, collapsed: &BTreeSet<String>, grouping
 }
 
 /// The items that match `filter`, in the order they come.
-fn shown<'a>(items: &'a [Item], filter: &str) -> Vec<&'a Item> {
+pub fn shown<'a>(items: &'a [Item], filter: &str) -> Vec<&'a Item> {
     let names: Vec<&str> = items.iter().map(|i| i.name.as_str()).collect();
     filter_names(&names, filter)
         .into_iter()
