@@ -7046,6 +7046,14 @@ fn p6_04_02_checkout_branch_dialog() {
     app.quit().unwrap();
 }
 
+/// "Delete branches…" of the section's header with `branch` ticked (one branch's own menu goes straight to the question).
+fn open_delete_picker(app: &mut App, branch: &str) {
+    open_left_menu(app, "root:branches");
+    pick_left_menu(app, "delete");
+    app.wait_for_id("delete-branch-dialog").unwrap();
+    app.click_id(&format!("multi-branch-choice:{branch}")).unwrap();
+}
+
 /// Opens the context menu of the left panel's node `id` and waits for it.
 fn open_left_menu(app: &mut App, id: &str) {
     app.right_click_id(id).unwrap();
@@ -7172,9 +7180,7 @@ fn p6_04_03_branch_menus_rename_and_delete() {
     );
     // 4. Delete the unmerged branch: the badges come from git; Delete asks; No keeps the branch and the sheet; Yes deletes it.
     app.wait_for_id("branch:renamed_topic").unwrap();
-    open_left_menu(&mut app, "branch:renamed_topic");
-    pick_left_menu(&mut app, "delete");
-    app.wait_for_id("delete-branch-dialog").unwrap();
+    open_delete_picker(&mut app, "renamed_topic");
     app.wait_for("the badges", |n| n.iter().any(|x| x.id == "multi-branch-badge"))
         .unwrap();
     let mut badges = app.labels_of_all("multi-branch-badge").unwrap();
@@ -7240,9 +7246,7 @@ fn p6_04_03_branch_menus_rename_and_delete() {
     );
     assert!(!exists(&repo, "renamed_topic"), "deleted");
     // Yes: another unmerged branch is deleted after the question, with git's force.
-    open_left_menu(&mut app, "branch:topic2");
-    pick_left_menu(&mut app, "delete");
-    app.wait_for_id("delete-branch-dialog").unwrap();
+    open_delete_picker(&mut app, "topic2");
     app.click_id("dialog-ok").unwrap();
     app.wait_for_id("confirm-dialog").unwrap();
     assert_eq!(
@@ -7257,9 +7261,7 @@ fn p6_04_03_branch_menus_rename_and_delete() {
     app.wait_idle().unwrap();
     assert!(!exists(&repo, "topic2"), "Yes deleted it");
     // 5. A merged branch is deleted at once, without a question.
-    open_left_menu(&mut app, "branch:done");
-    pick_left_menu(&mut app, "delete");
-    app.wait_for_id("delete-branch-dialog").unwrap();
+    open_delete_picker(&mut app, "done");
     app.click_id("dialog-ok").unwrap();
     app.wait_for("the sheet closed", |n| absent(n, "delete-branch-dialog"))
         .unwrap();
@@ -8230,7 +8232,7 @@ fn p5_05_01_the_grid_menu_offers_what_git_has_on_the_clicked_commit() {
     app.click_id("dialog-cancel").unwrap();
     app.wait_for("closed", |n| absent(n, "create-branch-dialog"))
         .unwrap();
-    // 6. Rename and Delete open their sheets on the branch of the row.
+    // 6. Rename opens its sheet on the branch of the row; Delete asks about that branch (`confirmAndDeleteBranch`).
     open_grid_menu(&mut app, "Fix login redirect");
     app.click_id("grid-menu-rename-feature/login").unwrap();
     app.wait_for_id("rename-branch-dialog").unwrap();
@@ -8242,14 +8244,13 @@ fn p5_05_01_the_grid_menu_offers_what_git_has_on_the_clicked_commit() {
         .unwrap();
     open_grid_menu(&mut app, "Fix login redirect");
     app.click_id("grid-menu-delete-feature/login").unwrap();
-    app.wait_for_id("delete-branch-dialog").unwrap();
-    app.wait_for("the list drew", |n| {
-        !absent(n, "multi-branch-choice:feature/login")
-    })
-    .unwrap();
+    app.wait_for_id("confirm-dialog").unwrap();
+    assert_eq!(
+        only_label(&mut app, "confirm-question"),
+        "Delete branch \"feature/login\"?"
+    );
     app.click_id("dialog-cancel").unwrap();
-    app.wait_for("closed", |n| absent(n, "delete-branch-dialog"))
-        .unwrap();
+    app.wait_for("closed", |n| absent(n, "confirm-dialog")).unwrap();
     // 7. "Checkout branch origin/main…" opens the Checkout sheet on the remote branch; "Push branch…" opens the Push sheet.
     open_grid_menu(&mut app, "Merge branch 'feature/login'");
     app.click_id("grid-menu-checkout-remote-origin/main").unwrap();

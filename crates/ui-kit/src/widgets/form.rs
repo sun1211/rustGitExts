@@ -615,7 +615,14 @@ fn choice_impl(
             colour.gamma_multiply(0.4)
         }
     };
-    let font = FontId::new(FIELD_FONT, weight_family(400));
+    // The label's size is the form's unless the caller's row sets its own (`.confirm-suppress .ui-checkbox { font-size: 12px }`).
+    let font = ui
+        .style()
+        .override_font_id
+        .clone()
+        .unwrap_or_else(|| FontId::new(FIELD_FONT, weight_family(400)));
+    // The ink is laid out with the text: a galley that has a colour of its own ignores the one it is painted with.
+    let ink_color = ink.unwrap_or(d.label);
     // A wrapped label makes the row as high as its lines, with the box centred against them; one that does not wrap is the box's height.
     let (galley, row_height) = match wrap {
         Some((width, line)) => {
@@ -624,7 +631,7 @@ fn choice_impl(
             (galley, height)
         }
         None => (
-            ui.painter().layout_no_wrap(label.to_owned(), font, d.label),
+            ui.painter().layout_no_wrap(label.to_owned(), font, ink_color),
             CHOICE_SIZE,
         ),
     };
@@ -684,7 +691,6 @@ fn choice_impl(
         }
     }
     // 2. The label, in the label colour unless the caller's row inherits another (the Settings source's radios are secondary).
-    let ink_color = ink.unwrap_or(d.label);
     ui.painter().galley(
         Pos2::new(
             top_left.x + CHOICE_SIZE + CHOICE_GAP,

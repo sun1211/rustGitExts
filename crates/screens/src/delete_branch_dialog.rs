@@ -19,7 +19,7 @@ use gx_ui_kit::widgets::native::TEXT_NUDGE_Y;
 use gx_ui_kit::widgets::sheet::{show_sheet, FooterButton, SheetSpec, Tint};
 use serde_json::{json, Value};
 
-use crate::confirm_dialog::{is_asked, Answer, Asking, ConfirmState, Confirmation};
+use crate::confirm_dialog::{is_asked, Answer, Asking, ConfirmState, Confirmation, Suppression};
 use crate::operation_dialog::{error_box, fixed_body, Ended, Run, BODY_GAP, CHOICE_ROW};
 use crate::Intent;
 
@@ -38,6 +38,24 @@ const BADGE_HEIGHT: f32 = 16.0;
 const BADGE_PAD: f32 = 5.0;
 /// The question that follows the answer of the confirm sheet.
 const TOKEN: &str = "delete-unmerged-branches";
+
+/// The box under the question for a merged branch; an unmerged one loses commits, so it is always asked and has no box.
+const MERGED_BOX: Suppression = Suppression {
+    key: "confirm.suppressed.delete-merged-branch",
+    label: "Don't ask again for merged branches",
+};
+
+/// What the question for one branch says (`confirmAndDeleteBranch`); `target` is the branch checked out.
+pub fn direct_message(merged: bool, target: &str) -> String {
+    if merged {
+        return format!(
+            "This branch is fully merged into {target}. Deleting it removes the local branch only; the remote is unaffected. This cannot be undone."
+        );
+    }
+    format!(
+        "This branch has commits that are not merged into {target}; deleting it makes them unreachable. The remote is unaffected. This cannot be undone."
+    )
+}
 
 /// What the person sees when HEAD's branch is among those chosen (`Cannot delete the branch "x" which you are currently on.`).
 pub fn current_branch_refusal(names: &[String], current: Option<&str>) -> Option<String> {
@@ -80,6 +98,8 @@ pub fn answers(check: &MergeCheck, names: &[String], seen: u64) -> bool {
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Phase {
     Idle,
+    /// Opened on one branch: git is asked next, without a sheet.
+    Opening,
     /// Git was asked which of `names` are unmerged; answers numbered up to `seen` are old.
     Checking {
         names: Vec<String>,
@@ -93,6 +113,8 @@ enum Phase {
 #[derive(Clone, Debug)]
 pub struct DeleteState {
     chosen: BTreeSet<String>,
+    /// One branch picked from a menu: straight to the question. The sheet only shows when something went wrong.
+    direct: bool,
     run: Run,
     error: Option<String>,
     phase: Phase,
@@ -104,11 +126,13 @@ pub struct DeleteState {
 impl DeleteState {
     /// The branches ticked at the start (`initiallySelected`).
     pub fn new(initially: Vec<String>) -> Self {
+        let direct = initially.len() == 1;
         Self {
             chosen: initially.into_iter().collect(),
+            direct,
             run: Run::default(),
             error: None,
-            phase: Phase::Idle,
+            phase: if direct { Phase::Opening } else { Phase::Idle },
             badges_asked: false,
             unmerged_now: None,
         }
@@ -154,6 +178,26 @@ pub fn show(
         Some(Ended::Failed(words)) => st.error = Some(words),
         None => {}
     }
+    // 1b. One branch from a menu: no sheet, unless git could not answer or refused; then its words are in it.
+    st.direct &= st.error.is_none();
+    if st.direct {
+        if st.phase == Phase::Opening {
+            st.phase = Phase::Idle;
+            begin(&mut st, view, session, &facts, out);
+        } else {
+            let check = view
+                .session::<RefsState>(session)
+                .and_then(RefsState::merge_check);
+            let was_asking = st.phase == Phase::Confirming;
+            step(&mut st, view, session, check, &facts, confirm, out);
+            // A no: nothing was started and nothing stays open.
+            if was_asking && st.phase == Phase::Idle && !st.run.is_busy() {
+                return;
+            }
+        }
+        *slot = Some(st);
+        return;
+    }
     // 2. The badges: git is asked once, for every listed branch, as soon as they are known.
     let check = view
         .session::<RefsState>(session)
@@ -166,7 +210,7 @@ pub fn show(
         st.unmerged_now = Some(check.unmerged.iter().cloned().collect());
     }
     // 3. The two steps of Delete.
-    step(&mut st, view, session, check, confirm, out);
+    step(&mut st, view, session, check, &facts, confirm, out);
     let busy = st.run.is_busy() || st.phase != Phase::Idle;
     let can = can_delete(st.chosen.len(), facts.local.len(), busy);
     let buttons = [
@@ -245,11 +289,12 @@ fn step(
     view: &ReadView<'_>,
     session: SessionId,
     check: Option<&MergeCheck>,
+    facts: &Facts,
     confirm: &mut ConfirmState,
     out: &mut Vec<Intent>,
 ) {
     match st.phase.clone() {
-        Phase::Idle => {}
+        Phase::Idle | Phase::Opening => {}
         Phase::Checking { names, seen } => {
             let Some(check) = check.filter(|c| answers(c, &names, seen)) else {
                 return;
@@ -266,6 +311,32 @@ fn step(
                 repo: Some(session.0),
             };
             st.run.start(view, session);
+            // 1b. One branch from a menu: always the question, except for a merged one the person asked not to be asked about.
+            if let (true, [branch]) = (st.direct, names.as_slice()) {
+                let merged = check.unmerged.is_empty();
+                if merged && MERGED_BOX.is_set(view) {
+                    out.push(delete);
+                    st.phase = Phase::Idle;
+                    return;
+                }
+                let question = Confirmation {
+                    question: format!("Delete branch \"{branch}\"?"),
+                    message: direct_message(merged, facts.current.as_deref().unwrap_or("HEAD")),
+                    ok_label: "Delete Branch".to_owned(),
+                    cancel_label: "Cancel".to_owned(),
+                    danger: true,
+                    asking: Asking::Always,
+                    on_ok: vec![delete],
+                    token: Some(TOKEN),
+                };
+                if merged {
+                    confirm.ask_with_box(question, MERGED_BOX);
+                } else {
+                    confirm.ask(question);
+                }
+                st.phase = Phase::Confirming;
+                return;
+            }
             // 2. Nothing unmerged, or the person turned the question off: delete now.
             if check.unmerged.is_empty() || !is_asked(view, Asking::DeleteUnmergedBranch) {
                 out.push(delete);

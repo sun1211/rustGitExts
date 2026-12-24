@@ -467,12 +467,10 @@ fn flow_01_to_05_clone_branch_commit_push_merge_tag_and_clean_up() {
     // Delete the merged feature branch locally (the left panel's menu)...
     open_left_menu(&mut app, "branch:feature/login");
     pick_left_menu(&mut app, "delete");
-    app.wait_for_id("delete-branch-dialog").unwrap();
-    app.click_id("dialog-ok").unwrap();
-    app.wait_for("the sheet closed", |n| {
-        absent(n, "delete-branch-dialog") && absent(n, "confirm-dialog")
-    })
-    .unwrap();
+    app.wait_for_id("confirm-dialog").unwrap();
+    app.click_id_with_label("dialog-ok", "Delete Branch").unwrap();
+    app.wait_for("the question closed", |n| absent(n, "confirm-dialog"))
+        .unwrap();
     wait_for_git(&clone, &env, &["branch", "--list", "feature/login"], |out| {
         out.is_empty()
     });

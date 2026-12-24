@@ -1537,3 +1537,15 @@ repository's view starts anew when it is shown, like the original's (`key={repoP
 - Checked: repo_tabs 4, worktrees 15, submodules 17, dashboard 16, open_directory 4, open_parent_folder 6, session_restore 6, walking_skeleton 1, user_flows 4,
   app_dialogs 4, cli_and_instance 5, idle_release 1, perf_counts 1, browse_layout 9, menu_bar 5, hotkeys 5, window_details 4, layout `ui_s` 78.
 - Not tested: so many tabs that the panel is full; dark mode.
+
+## P8-04f the delete question (2026-12-25)
+
+Before: "Delete…" on a branch opened the list of branches, and a merged branch was then deleted without a question. Now it asks at once, as
+`confirmAndDeleteBranch` does; only a merged branch offers "Don't ask again for merged branches", kept as a window preference and only after a yes.
+"Delete branches…" still opens the list.
+
+- Break-its, both red in `db_01`: the box also silencing unmerged branches; a cancelled question remembering the box.
+- Different from the original: when git cannot tell whether the branch is merged, its words show in the list's sheet, not in a toast; nothing is deleted.
+- Fixed with it: the icon of every confirmation sat 8.5 px right of its badge's centre; `choice_in` ignored the label colour it was given.
+- `p6` layout cases that opened the list from one branch's menu now open it from the header; the grid menu's case expects the question.
+- Checked: delete_branch 2, repo_tabs 4, user_flows 4, settings_effects 12, hotkeys 5, layout 116, gx-screens 787, gx-ui-kit 97, clippy 0, layers 0.

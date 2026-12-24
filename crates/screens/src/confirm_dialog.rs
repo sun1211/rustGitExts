@@ -13,6 +13,7 @@ use gx_settings_model::Confirmations;
 use gx_ui_kit::fonts::weight_family;
 use gx_ui_kit::theme::design::Design;
 use gx_ui_kit::widgets::a11y::{name, tag};
+use gx_ui_kit::widgets::form::choice_in;
 use gx_ui_kit::widgets::native::paint_icon_at;
 use gx_ui_kit::widgets::sheet::{show_sheet, FooterButton, SheetSpec, Tint};
 use std::sync::Arc;
@@ -33,6 +34,10 @@ const QUESTION_LINE: f32 = 19.5;
 const MESSAGE_TOP: f32 = 6.0;
 const MESSAGE_FONT: f32 = 12.0;
 const MESSAGE_LINE: f32 = 18.0;
+/// Between the text and the "Don't ask again" box: the body's gap and `.confirm-suppress { padding-top: 2px }`.
+const SUPPRESS_TOP: f32 = 12.0;
+/// The box's own height (its 12 px label is lower).
+const SUPPRESS_ROW: f32 = 15.0;
 /// The sheet's inner width (400 less the borders and the 20 px sides).
 const BODY_WIDTH: f32 = WIDTH - 42.0;
 
@@ -91,10 +96,28 @@ pub struct Confirmation {
     pub token: Option<&'static str>,
 }
 
+/// The check box that turns one question off for good (`ConfirmSuppression`); the choice is kept with the window's other preferences.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Suppression {
+    pub key: &'static str,
+    pub label: &'static str,
+}
+
+impl Suppression {
+    /// Whether the person ticked it before (`isConfirmSuppressed`); anything but a stored `true` asks.
+    pub fn is_set(self, view: &ReadView<'_>) -> bool {
+        view.slice::<gx_feature_ui_prefs::UiPrefsState>()
+            .and_then(|prefs| prefs.get(self.key))
+            == Some(&serde_json::Value::Bool(true))
+    }
+}
+
 /// UI-only state: the question being asked, if any.
 #[derive(Clone, Debug, Default)]
 pub struct ConfirmState {
     asked: Option<Confirmation>,
+    /// The question's "Don't ask again" box and whether it is ticked.
+    suppress: Option<(Suppression, bool)>,
     /// The text box under the sheet gave up the keyboard (once per question).
     released: bool,
     /// How the last question with a token ended, until its asker takes it.
@@ -105,7 +128,14 @@ impl ConfirmState {
     /// Asks `confirmation`.
     pub fn ask(&mut self, confirmation: Confirmation) {
         self.asked = Some(confirmation);
+        self.suppress = None;
         self.released = false;
+    }
+
+    /// Asks `confirmation` with a box that turns the question off from the next time on.
+    pub fn ask_with_box(&mut self, confirmation: Confirmation, suppression: Suppression) {
+        self.ask(confirmation);
+        self.suppress = Some((suppression, false));
     }
 
     /// Whether a question is open.
@@ -254,7 +284,29 @@ pub fn show(ctx: &Context, state: &mut ConfirmState, keys: Keys, out: &mut Vec<I
             &asked.message,
             asked.danger,
             ("confirm-question", "confirm-message"),
-        )
+        );
+        let Some((suppression, ticked)) = state.suppress.as_mut() else {
+            return;
+        };
+        ui.add_space(SUPPRESS_TOP);
+        ui.scope(|ui| {
+            ui.style_mut().override_font_id = Some(FontId::new(MESSAGE_FONT, weight_family(400)));
+            let ink = Design::of(ui.visuals().dark_mode).label_2;
+            let (row, _) = ui.allocate_exact_size(Vec2::new(BODY_WIDTH, SUPPRESS_ROW), Sense::hover());
+            let label = suppression.label;
+            let response = choice_in(
+                ui,
+                row.min,
+                label,
+                *ticked,
+                false,
+                "confirm-suppress",
+                true,
+                None,
+                Some(ink),
+            );
+            *ticked ^= response.clicked();
+        });
     });
     // The keys were taken before the dialog below was drawn; the sheet's own read of them finds none.
     let keys = Keys {
@@ -267,6 +319,13 @@ pub fn show(ctx: &Context, state: &mut ConfirmState, keys: Keys, out: &mut Vec<I
     // The answer is remembered for an asker that named itself; a yes sends what OK runs.
     state.answered = asked.token.map(|token| (token, answer));
     if answer == Answer::Yes {
+        // Only a yes remembers the box: a cancelled question changes nothing.
+        if let Some((suppression, true)) = state.suppress {
+            out.push(Intent::run(
+                "uiPrefs.set",
+                serde_json::json!({ "key": suppression.key, "value": true }),
+            ));
+        }
         out.extend(asked.on_ok);
     }
     state.asked = None;
@@ -341,7 +400,9 @@ pub(crate) fn draw_question(
     let badge_rect = Rect::from_min_size(area.min, Vec2::splat(BADGE));
     ui.painter()
         .rect_filled(badge_rect, CornerRadius::same(BADGE_RADIUS), tint);
-    paint_icon_at(ui, icon, badge_rect.center(), BADGE_ICON, ink);
+    // The icon is placed by the middle of its left edge.
+    let icon_at = badge_rect.center() - Vec2::new(BADGE_ICON / 2.0, 0.0);
+    paint_icon_at(ui, icon, icon_at, BADGE_ICON, ink);
     // 2. The question, then the message 6 px under it, both beside the badge.
     let text_x = area.min.x + BADGE + GAP;
     let question_rect = Rect::from_min_size(Pos2::new(text_x, area.min.y), question.size());
