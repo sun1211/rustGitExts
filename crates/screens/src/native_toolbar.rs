@@ -673,6 +673,19 @@ fn draw_focus_ring(ui: &Ui, d: &Design, frame: Rect, radius: CornerRadius) {
     );
 }
 
+/// `filter-toggles.tsx`: what each toggle's tooltip says.
+const REGEX_OFF_IN_SMART_TITLE: &str =
+    "Regular expressions apply to the filter, not to Smart search (turn Smart off to use them)";
+const SMART_TITLE: &str = "Smart search: rank commits by words and by meaning, listed above the grid (Cmd/Ctrl+K). Match case and Whole word make it literal (no matches by meaning). Operators: author:name path:src/ since:2026-01-01 \"a phrase\" -exclude";
+
+/// A toggle's tooltip; its text is a node, so it can be read.
+fn toggle_tip(ui: &mut Ui, title: &str) {
+    ui.set_max_width(360.0);
+    let shown = ui.label(title);
+    tag(ui.ctx(), &shown, Some("tooltip"));
+    gx_ui_kit::widgets::a11y::name(ui.ctx(), &shown, title);
+}
+
 /// The framed filter field: funnel icon, the text input, and the four toggles.
 fn draw_search(ui: &mut Ui, d: &Design, at: &Slots, state: &mut ToolbarState) {
     let radius = CornerRadius::same(gx_ui_kit::theme::design::RADIUS_CONTROL);
@@ -794,7 +807,17 @@ fn draw_search(ui: &mut Ui, d: &Design, at: &Slots, state: &mut ToolbarState) {
             3,
         ),
     ] {
-        if toggle_chip_enabled(ui, rect, content, on, enabled, id).clicked() {
+        let title = match flag {
+            0 => "Match case",
+            1 => "Match whole word",
+            2 if state.smart => REGEX_OFF_IN_SMART_TITLE,
+            2 => "Use regular expression",
+            _ => SMART_TITLE,
+        };
+        let response = toggle_chip_enabled(ui, rect, content, on, enabled, id)
+            // The greyed-out Regex explains itself too.
+            .on_hover_ui(|ui| toggle_tip(ui, title));
+        if response.clicked() {
             match flag {
                 0 => state.match_case = !state.match_case,
                 1 => state.whole_word = !state.whole_word,

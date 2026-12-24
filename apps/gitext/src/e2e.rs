@@ -345,6 +345,14 @@ impl Pump {
                     self.queue_clicks(pos, button, count, modifiers);
                     Ok(json!(true))
                 }),
+            // The pointer comes to rest on a widget, without pressing (what shows a tooltip).
+            "ui.hoverId" => str_param("id")
+                .ok_or_else(|| "missing id".to_owned())
+                .and_then(|id| {
+                    let pos = self.center_of(&id, str_param("label").as_deref())?;
+                    self.queued.push(Event::PointerMoved(pos));
+                    Ok(json!(true))
+                }),
             // A click at a point, for a widget that has no node of its own where the press must land (the colour picker's square).
             "ui.clickAt" => {
                 let coordinate = |name: &str| params.get(name).and_then(Value::as_f64).map(|v| v as f32);

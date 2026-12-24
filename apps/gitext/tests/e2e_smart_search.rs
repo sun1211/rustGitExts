@@ -1,7 +1,6 @@
 //! Smart search on the real app (P7-13). Ported from the original `smart-search.test.ts` "Smart mode": the field's ✦ mode lists hits
 //! above the grid; the witnesses are the panel's own rows, the grid's rows and the commit panel's hash. `ss_04` is the plain filter
-//! (the same field with ✦ off, which narrows the grid). Not ported: the toggles' tooltips (not built) and the Find bar's button (no
-//! Find bar).
+//! (the same field with ✦ off, which narrows the grid); `ss_05` the toggles' tooltips. Not ported: the Find bar's button (no Find bar).
 
 #![cfg(feature = "e2e")]
 // Tests may panic with a message: that is how a failing case is reported.
@@ -308,5 +307,34 @@ fn ss_04_the_plain_filter_narrows_the_grid() {
     wait_grid(&mut app, "everything again", |r| has(r, FETCH) && r.len() >= 5);
     assert!(!app.has_id("grid-filter-error").unwrap());
     assert_eq!(app.label_of("toolbar-search").unwrap().as_deref(), Some(""));
+    assert!(app.quit().unwrap());
+}
+
+/// "gives every toggle a tooltip that says what it does, and the greyed-out Regex says why".
+#[test]
+fn ss_05_every_toggle_explains_itself() {
+    let f = fixture();
+    let mut app = launch("ss05", &f.repo);
+    let tip = |app: &mut App, toggle: &str, starts: &str| {
+        // Off the toggle first, so the next hover is a new one.
+        app.hover_id("toolbar-commit").unwrap();
+        app.wait_for("no tooltip", |n| absent(n, "tooltip")).unwrap();
+        app.hover_id(&format!("toolbar-{toggle}")).unwrap();
+        app.wait_for(&format!("the tooltip of {toggle}: {starts}"), |n| {
+            n.iter()
+                .any(|x| x.id == "tooltip" && x.label.as_deref().is_some_and(|l| l.contains(starts)))
+        })
+        .unwrap();
+    };
+    tip(&mut app, "match-case", "Match case");
+    tip(&mut app, "whole-word", "Match whole word");
+    tip(&mut app, "regex", "Use regular expression");
+    tip(
+        &mut app,
+        "smart",
+        "Smart search: rank commits by words and by meaning",
+    );
+    app.click_id("toolbar-smart").unwrap();
+    tip(&mut app, "regex", "not to Smart search");
     assert!(app.quit().unwrap());
 }

@@ -389,6 +389,12 @@ impl App {
         self.wait_settled()
     }
 
+    /// Puts the pointer on the middle of the widget `id` without pressing.
+    pub fn hover_id(&mut self, id: &str) -> Result<(), String> {
+        self.call("ui.hoverId", json!({ "id": id }))?;
+        self.wait_settled()
+    }
+
     /// Clicks the point (`x`, `y`) of the window, for a press that no node's middle can aim at.
     pub fn click_at(&mut self, x: f64, y: f64) -> Result<(), String> {
         self.call("ui.clickAt", json!({ "x": x, "y": y }))?;
