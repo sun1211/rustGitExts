@@ -177,8 +177,8 @@ pub fn show_panel_with_footer(
     // 1. Keys: Escape and Enter belong to the panel while it is open.
     if spec.keys && !keys_held(ctx, spec.test_id) {
         outcome.escape = ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape));
-        // Enter stays with a multi-line edit that has the keyboard.
-        if !enter_kept(ctx, spec.test_id) {
+        // Enter stays with a multi-line edit that has the keyboard, and presses a button that has it.
+        if !enter_kept(ctx, spec.test_id) && !crate::widgets::a11y::button_has_keyboard(ctx) {
             outcome.enter = ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Enter));
         }
     }
@@ -191,7 +191,7 @@ pub fn show_panel_with_footer(
         Order::Foreground
     };
     show_scrim(ctx, scrim_id, window, d.overlay, scrim_order);
-    egui::Area::new(box_id)
+    let area = egui::Area::new(box_id)
         .order(Order::Tooltip)
         .fixed_pos(at.panel.min)
         .show(ctx, |ui| {
@@ -201,10 +201,12 @@ pub fn show_panel_with_footer(
             paint_box(ui, &d, at.panel);
             let node = ui.interact(at.panel, ui.id().with("box"), Sense::hover());
             tag(ui.ctx(), &node, Some(spec.test_id));
+            crate::widgets::a11y::speak(ui.ctx(), &node, egui::accesskit::Role::Dialog, spec.title);
             paint_title_bar(ui, &d, &at, spec, &mut outcome);
             paint_body(ui, &d, &at, spec, body);
             paint_footer(ui, &d, &at, spec, &mut outcome, footer);
         });
+    crate::widgets::a11y::silent(ctx, &area.response);
     // A panel over dialogs shares their layer: it keeps its scrim and then its box on top of it every frame (a press on a dialog under
     // it, or on its own scrim, would otherwise raise that one above the box) unless something it opened lies above it.
     if spec.over_dialog && !spec.covered {
@@ -272,6 +274,7 @@ fn paint_title_bar(
     // 3. The close control: a 20 px circle with a grey x, a hover fill.
     let close = ui.interact(at.close, ui.id().with("close"), Sense::click());
     tag(ui.ctx(), &close, Some("dialog-close"));
+    crate::widgets::a11y::takes_enter(ui.ctx(), &close);
     name(ui.ctx(), &close, "Close");
     if close.hovered() {
         ui.painter()

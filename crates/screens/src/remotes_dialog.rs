@@ -1040,6 +1040,7 @@ fn draw_table(
     for (index, row) in facts.rows.iter().enumerate() {
         let band = Rect::from_min_size(Pos2::new(inner_left, y), Vec2::new(inner_width, ROW_HEIGHT));
         let response = ui.interact(band, ui.id().with(("pull-row", &row.local)), egui::Sense::click());
+        gx_ui_kit::widgets::a11y::role(ui.ctx(), &response, egui::accesskit::Role::ListBoxOption);
         let chosen = state.branch.as_deref() == Some(row.local.as_str());
         let ink = if chosen { d.on_accent } else { d.label };
         if chosen {

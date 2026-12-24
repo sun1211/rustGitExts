@@ -102,6 +102,7 @@ pub mod settings_pages;
 pub mod settings_scripts;
 pub mod sidebar_model;
 pub mod splits;
+pub mod spoken_names;
 pub mod stash_dialog;
 pub mod submodules_dialog;
 pub mod tag_dialog;

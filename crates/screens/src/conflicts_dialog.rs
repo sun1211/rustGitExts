@@ -871,7 +871,8 @@ fn draw_files(
         if row.max.y > inner.max.y {
             break;
         }
-        let response = ui.interact(row, ui.id().with(("conflict-item", index)), Sense::click());
+        let response = ui.interact(row, ui.id().with(("conflict-item", index)), Sense::CLICK);
+        gx_ui_kit::widgets::a11y::role(ui.ctx(), &response, egui::accesskit::Role::ListBoxOption);
         let path = conflict.filename.as_str();
         let chosen = state.selected.as_deref() == Some(path);
         if chosen {

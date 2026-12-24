@@ -183,6 +183,8 @@ pub fn splitter(
     };
     let response = ui.interact(grab, ui.id().with(split.test_id()), Sense::click_and_drag());
     tag(ui.ctx(), &response, Some(split.test_id()));
+    gx_ui_kit::widgets::a11y::role(ui.ctx(), &response, egui::accesskit::Role::Splitter);
+    gx_ui_kit::widgets::a11y::draws_own_ring(ui.ctx(), &response);
     // 2. The pointer: while it holds the splitter the size follows it.
     if response.hovered() || response.dragged() {
         ui.ctx().set_cursor_icon(cursor);
@@ -284,6 +286,8 @@ pub fn column_splitter(
     let grab = line.expand2(Vec2::new(4.0, 0.0));
     let response = ui.interact(grab, ui.id().with(test_id), Sense::click_and_drag());
     tag(ui.ctx(), &response, Some(test_id));
+    gx_ui_kit::widgets::a11y::role(ui.ctx(), &response, egui::accesskit::Role::Splitter);
+    gx_ui_kit::widgets::a11y::draws_own_ring(ui.ctx(), &response);
     if response.hovered() || response.dragged() {
         ui.ctx().set_cursor_icon(CursorIcon::ResizeHorizontal);
     }
@@ -352,6 +356,8 @@ pub fn row_splitter(
     let grab = line.expand2(Vec2::new(0.0, 4.0));
     let response = ui.interact(grab, ui.id().with(test_id), Sense::click_and_drag());
     tag(ui.ctx(), &response, Some(test_id));
+    gx_ui_kit::widgets::a11y::role(ui.ctx(), &response, egui::accesskit::Role::Splitter);
+    gx_ui_kit::widgets::a11y::draws_own_ring(ui.ctx(), &response);
     if response.hovered() || response.dragged() {
         ui.ctx().set_cursor_icon(CursorIcon::ResizeVertical);
     }

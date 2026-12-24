@@ -380,7 +380,8 @@ fn draw_list(ui: &mut Ui, d: &Design, state: &mut TemplatesState, list: Rect) {
             ui.spacing_mut().item_spacing = Vec2::ZERO;
             for index in 0..state.draft.len() {
                 let (rect, response) =
-                    ui.allocate_exact_size(Vec2::new(inner.width(), ITEM_HEIGHT), Sense::click());
+                    ui.allocate_exact_size(Vec2::new(inner.width(), ITEM_HEIGHT), Sense::CLICK);
+                gx_ui_kit::widgets::a11y::role(ui.ctx(), &response, egui::accesskit::Role::ListBoxOption);
                 let selected = state.selected == Some(index);
                 let fill = if selected {
                     Some(d.selection_tint)

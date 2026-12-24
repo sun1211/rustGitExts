@@ -524,7 +524,10 @@ fn draw_edit_file(ui: &mut Ui, area: Rect, st: &mut EditFileState, typing: &mut 
     // 1. The text, or what is being waited for.
     let editor = Rect::from_min_max(area.min, Pos2::new(area.max.x - HELP_WIDTH - 1.0, area.max.y));
     if st.original.is_some() {
-        *typing = text_area_mono(ui, editor, &mut st.text, true, Some("repo-file-text")).has_focus();
+        let text = text_area_mono(ui, editor, &mut st.text, true, Some("repo-file-text"));
+        let title = format!("Edit {}", st.file.key());
+        gx_ui_kit::widgets::a11y::speak(ui.ctx(), &text, egui::accesskit::Role::MultilineTextInput, &title);
+        *typing = text.has_focus();
     } else if st.error.is_none() {
         paragraph(
             ui,

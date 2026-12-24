@@ -3,6 +3,7 @@
 //! (`paddingLeft: 4 + depth * indent`, a 12 px twisty slot) and the picture `003-browse-commit-selected`. The geometry, the
 //! colours and the text cutting are pure functions at the top, unit-tested without a window.
 
+use egui::accesskit::Role;
 use egui::{Color32, CornerRadius, FontId, Pos2, Rect, Response, Sense, Ui, Vec2};
 
 use super::a11y::{name, tag};
@@ -205,13 +206,17 @@ pub fn tree_row(ui: &mut Ui, band: Rect, spec: &TreeRow<'_>) -> RowResponse {
     let d = Design::of(ui.visuals().dark_mode);
     let header = spec.tone == RowTone::Header;
     let geo = row_geometry(band, spec.depth, header);
-    let row = ui.interact(geo.fill, ui.id().with(("tree-row", spec.id)), Sense::click());
+    let row = ui.interact(geo.fill, ui.id().with(("tree-row", spec.id)), Sense::CLICK);
     tag(ui.ctx(), &row, Some(spec.id));
     name(ui.ctx(), &row, spec.label);
+    crate::widgets::a11y::role(ui.ctx(), &row, Role::TreeItem);
     // The twisty is registered after the row so it wins a click on its own box.
     let twisty = spec.expandable.then(|| {
-        let response = ui.interact(geo.twisty, ui.id().with(("tree-twisty", spec.id)), Sense::click());
+        let response = ui.interact(geo.twisty, ui.id().with(("tree-twisty", spec.id)), Sense::CLICK);
         tag(ui.ctx(), &response, Some(&format!("twisty:{}", spec.id)));
+        // `getTwistyLabel`.
+        let label = if spec.expanded { "Collapse" } else { "Expand" };
+        crate::widgets::a11y::speak(ui.ctx(), &response, Role::Button, label);
         response
     });
     if !ui.is_rect_visible(band) {
@@ -338,6 +343,8 @@ pub fn repo_tab(ui: &mut Ui, rect: Rect, label: &str, active: bool, id: &str) ->
     let close = ui.interact(close_rect, ui.id().with(("repo-tab-close", id)), Sense::click());
     tag(ui.ctx(), &tab, Some(id));
     name(ui.ctx(), &tab, label);
+    crate::widgets::a11y::role(ui.ctx(), &tab, Role::Tab);
+    crate::widgets::a11y::chosen(ui.ctx(), &tab, active);
     tag(ui.ctx(), &close, Some(&format!("{id}-close")));
     name(ui.ctx(), &close, &format!("Close {label}"));
     if !ui.is_rect_visible(rect) {
@@ -448,6 +455,7 @@ pub fn footer_toggle(ui: &mut Ui, rect: Rect, icon: &str, on: bool, title: &str,
     let response = ui.interact(rect, ui.id().with(("footer-toggle", id)), Sense::click());
     tag(ui.ctx(), &response, Some(id));
     name(ui.ctx(), &response, title);
+    crate::widgets::a11y::toggled(ui.ctx(), &response, on);
     if !ui.is_rect_visible(rect) {
         return response;
     }

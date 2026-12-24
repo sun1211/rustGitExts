@@ -339,7 +339,7 @@ impl HeadJump {
 pub struct GridState {
     /// A Refresh waiting for its reload (set by the window when the toolbar's Refresh is pressed).
     pub head_jump: Option<HeadJump>,
-    /// The selection's first row, kept up to date by the grid every frame (the lower pane reads it).
+    /// The last picked row, kept up to date by the grid every frame (the lower pane reads it).
     pub primary: Option<Primary>,
     /// The selected rows, by row id (a commit's object id, or one of the two artificial ids).
     pub selected: BTreeSet<String>,
@@ -1166,6 +1166,22 @@ fn draw_rows(
             .max_rect(body),
     );
     body_ui.set_clip_rect(body.intersect(ui.clip_rect()));
+    // The rows are one stop for the Tab key (`role="grid"`, `tabIndex={0}`); the arrows go through them.
+    let keys = body_ui.interact(body, body_ui.id().with("keys"), Sense::focusable_noninteractive());
+    tag(ui.ctx(), &keys, Some("grid-rows"));
+    gx_ui_kit::widgets::a11y::speak(ui.ctx(), &keys, egui::accesskit::Role::Grid, "Revisions");
+    if keys.has_focus() {
+        ui.memory_mut(|m| {
+            m.set_focus_lock_filter(
+                keys.id,
+                egui::EventFilter {
+                    horizontal_arrows: true,
+                    vertical_arrows: true,
+                    ..Default::default()
+                },
+            );
+        });
+    }
     let total = data.slots.len() as f32 * ROW_HEIGHT;
     let mut clicked: Option<(usize, egui::Modifiers)> = None;
     let mut activated: Option<usize> = None;
@@ -1243,6 +1259,7 @@ fn draw_rows(
     //    move it.
     if let Some((index, modifiers)) = clicked {
         apply_click(state, data, index, modifiers);
+        keys.request_focus();
     }
     // A double click opens what the row stands for.
     if let Some(index) = activated {
@@ -1260,7 +1277,11 @@ fn draw_rows(
             state.cascade = gx_ui_kit::widgets::popover_menu::Cascade::default();
         }
     }
-    apply_keys(ui, state, data, body.height());
+    // The rows take the keys while they have the keyboard or nothing else has it.
+    let elsewhere = ui.memory(|m| m.focused()).is_some_and(|id| id != keys.id);
+    if !elsewhere {
+        apply_keys(ui, state, data, body.height());
+    }
 }
 
 /// What the menu acts on: the commits among the selected rows (first picked first), the first one's refs.
@@ -1644,16 +1665,33 @@ fn draw_row(ui: &mut Ui, cx: &RowContext<'_>, index: usize, rect: Rect) -> Optio
     let slot = cx.data.slots[index];
     let id = row_id(cx.data, slot);
     let selected = cx.state.selected.contains(&id);
-    let response = ui.interact(rect, ui.id().with(("grid-row", index)), Sense::click());
+    let response = ui.interact(rect, ui.id().with(("grid-row", index)), Sense::CLICK);
     // 1. The background: selection, authored, stripe, or the hover tint.
     let revision = match slot {
         RowSlot::Commit(i) => Some(&cx.data.page.revisions[i]),
         _ => None,
     };
-    // A selected row says so (`aria-selected`).
+    // What is read for the row: the subject, the author and the date.
+    let words = match revision {
+        Some(r) => format!(
+            "{}, {}, {}",
+            r.subject,
+            r.author.as_deref().unwrap_or_default(),
+            relative_date(r.author_unix_time, cx.data.now)
+        ),
+        // The uncommitted rows: their name and how many files.
+        None => {
+            let (caption, count) = pseudo_caption(slot);
+            format!("{caption}, {count}")
+        }
+    };
+    gx_ui_kit::widgets::a11y::speak(ui.ctx(), &response, egui::accesskit::Role::Row, &words);
+    gx_ui_kit::widgets::a11y::chosen(ui.ctx(), &response, selected);
+    // The control channel sees the selected rows.
     if selected {
         tag(ui.ctx(), &response, Some("grid-row-selected"));
         name(ui.ctx(), &response, revision.map_or("", |r| r.subject.as_str()));
+        gx_ui_kit::widgets::a11y::speak(ui.ctx(), &response, egui::accesskit::Role::Row, &words);
     }
     let authored = revision.is_some_and(|r| is_authored(r.author_email.as_deref(), cx.data.user_email));
     let tint = row_tint(selected, authored, index, true);

@@ -657,6 +657,7 @@ fn draw_grid(
     for (index, row) in rows.iter().enumerate() {
         let band = Rect::from_min_size(Pos2::new(inner_left, y), Vec2::new(inner_width, ROW_HEIGHT));
         let response = ui.interact(band, ui.id().with(("hotkey-row", index)), Sense::click());
+        gx_ui_kit::widgets::a11y::role(ui.ctx(), &response, egui::accesskit::Role::ListBoxOption);
         let chosen = state.selected == Some(row.command);
         if chosen {
             ui.painter().rect_filled(band, 0.0, d.selection);

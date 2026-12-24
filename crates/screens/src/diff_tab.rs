@@ -20,6 +20,7 @@ use gx_ui_kit::widgets::native::{
 };
 use gx_ui_kit::widgets::popover_menu;
 use gx_ui_kit::widgets::segmented_tabs::{segmented_group, SegTab};
+use gx_ui_kit::widgets::tree_view::{tree_keys, KeyRow, TreeMove};
 
 use crate::commit_dialog::asked_patch;
 use crate::commit_model::{rows, shown, summary, Item, Row};
@@ -689,8 +690,9 @@ pub(crate) fn file_list(
         Pos2::new(list.min.x, filter_bottom + 8.0),
         Pos2::new(list.max.x, list.max.y - foot_height),
     );
-    let tree = ui.interact(area, ui.id().with(ids.tree), Sense::hover());
+    let tree = ui.interact(area, ui.id().with(ids.tree), Sense::focusable_noninteractive());
     tag(ui.ctx(), &tree, Some(ids.tree));
+    gx_ui_kit::widgets::a11y::speak(ui.ctx(), &tree, egui::accesskit::Role::Tree, "Changed files");
     if rows.is_empty() {
         let node = ui.interact(area, ui.id().with(ids.empty), Sense::hover());
         name(ui.ctx(), &node, empty);
@@ -698,6 +700,21 @@ pub(crate) fn file_list(
         draw_empty(ui, d, area, empty);
         return;
     }
+    // 4b. The keys: the list is one stop for the Tab key. A folder is never the chosen row, so a key that would choose one goes on to the
+    //     next file (in the original the keyboard stays stuck above a first folder).
+    let current = rows
+        .iter()
+        .position(|row| matches!(row, Row::File { name, .. } if state.selected.as_deref() == Some(name)));
+    if let Some(TreeMove::Select(at)) = tree_keys(ui.ctx(), &tree, &key_rows(&rows), current, false) {
+        let file = rows[at..].iter().find_map(|row| match row {
+            Row::File { name, .. } => Some(name.clone()),
+            _ => None,
+        });
+        if file.is_some() {
+            state.selected = file;
+        }
+    }
+    let mut pressed = false;
     // 5. One line per row, scrolled inside the area, exactly 24 px apart.
     let mut inner = ui.new_child(UiBuilder::new().id_salt("diff-files").max_rect(area));
     inner.spacing_mut().item_spacing.y = 0.0;
@@ -706,9 +723,13 @@ pub(crate) fn file_list(
         .auto_shrink([false, false])
         .show_rows(&mut inner, ROW, rows.len(), |ui, range| {
             for row in &rows[range] {
-                file_row(ui, d, area, row, entries, stats, state, ids);
+                pressed |= file_row(ui, d, area, row, entries, stats, state, ids);
             }
         });
+    // A press on a row gives the list the keyboard.
+    if pressed {
+        tree.request_focus();
+    }
 }
 
 /// The head of a changed-files list: the group-by button and the filter field. Returns the filter's bottom edge and the button's
@@ -771,7 +792,31 @@ pub(crate) fn list_head(
     (field.max.y, group_by_button)
 }
 
-/// One row: a press on a folder or a group folds it, on a file selects it; a right click asks for the file's menu.
+/// What the keys need to know of the rows of a file list.
+pub(crate) fn key_rows(rows: &[Row]) -> Vec<KeyRow> {
+    rows.iter()
+        .map(|row| match row {
+            Row::Folder { depth, expanded, .. } => KeyRow {
+                depth: *depth,
+                selectable: false,
+                expanded: Some(*expanded),
+            },
+            Row::Group { expanded, .. } => KeyRow {
+                depth: 0,
+                selectable: false,
+                expanded: Some(*expanded),
+            },
+            Row::File { depth, .. } => KeyRow {
+                depth: *depth,
+                selectable: true,
+                expanded: None,
+            },
+        })
+        .collect()
+}
+
+/// One row: a press on a folder or a group folds it, on a file selects it; a right click asks for the file's menu. Returns whether it was
+/// pressed.
 #[allow(clippy::too_many_arguments)]
 fn file_row(
     ui: &mut Ui,
@@ -782,8 +827,9 @@ fn file_row(
     stats: &Stats,
     state: &mut DiffState,
     ids: &ListIds,
-) {
-    let (rect, response) = ui.allocate_exact_size(Vec2::new(area.width(), ROW), Sense::click());
+) -> bool {
+    let (rect, response) = ui.allocate_exact_size(Vec2::new(area.width(), ROW), Sense::CLICK);
+    gx_ui_kit::widgets::a11y::role(ui.ctx(), &response, egui::accesskit::Role::TreeItem);
     let mut extra = Extra {
         hovered: response.hovered(),
         stat_id: ids.stat,
@@ -829,6 +875,7 @@ fn file_row(
             }
         }
     }
+    response.clicked()
 }
 
 /// The M / A / D pill (`.file-badge`): 16 px high, 10 px bold, tinted by the status' tone; right edge at `right_centre`.

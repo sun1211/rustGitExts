@@ -869,6 +869,7 @@ fn draw_stash_list(ui: &mut Ui, d: &Design, st: &mut StashDialogState, rect: Rec
             for stash in stashes {
                 let (row, response) =
                     ui.allocate_exact_size(Vec2::new(inner.width(), ITEM_HEIGHT), Sense::click());
+                gx_ui_kit::widgets::a11y::role(ui.ctx(), &response, egui::accesskit::Role::ListBoxOption);
                 let chosen = st.selected.as_deref() == Some(stash.reflog_selector.as_str());
                 if chosen {
                     ui.painter()

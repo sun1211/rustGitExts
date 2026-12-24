@@ -353,7 +353,8 @@ fn draw_parents(ui: &mut Ui, top_left: Pos2, parents: &[ParentSummary], selected
             Pos2::new(list.min.x, list.min.y + ITEM_HEIGHT * index as f32),
             Vec2::new(list.width(), ITEM_HEIGHT),
         );
-        let response = ui.interact(rect, ui.id().with(("parent", parent.number)), Sense::click());
+        let response = ui.interact(rect, ui.id().with(("parent", parent.number)), Sense::CLICK);
+        gx_ui_kit::widgets::a11y::role(ui.ctx(), &response, egui::accesskit::Role::ListBoxOption);
         let fill = if *selected == parent.number {
             Some(d.selection_tint)
         } else if response.hovered() {

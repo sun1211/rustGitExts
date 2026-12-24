@@ -407,6 +407,7 @@ fn draw_list(ui: &mut Ui, list: Rect, state: &mut ScriptsUi, d: &Design) {
             break;
         }
         let response = ui.interact(rect, ui.id().with(("scripts-item", index)), Sense::click());
+        gx_ui_kit::widgets::a11y::role(ui.ctx(), &response, egui::accesskit::Role::ListBoxOption);
         let chosen = state.selected.as_deref() == Some(script.id.as_str());
         let fill = if chosen {
             Some(d.selection_tint)

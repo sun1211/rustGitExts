@@ -429,6 +429,7 @@ fn paint_button(ui: &mut Ui, rect: Rect, response: &Response, spec: &NativeButto
         spec.test_id,
         spec.enabled && response.enabled(),
     );
+    crate::widgets::a11y::takes_enter(ui.ctx(), response);
     if let Some(label) = spec.label {
         name(ui.ctx(), response, label);
     }
@@ -585,6 +586,7 @@ pub fn toggle_chip_enabled(
     let sense = if enabled { Sense::click() } else { Sense::hover() };
     let response = ui.interact(rect, ui.id().with(("chip", test_id)), sense);
     tag(ui.ctx(), &response, Some(test_id));
+    crate::widgets::a11y::toggled(ui.ctx(), &response, on);
     if !ui.is_rect_visible(rect) {
         return response;
     }

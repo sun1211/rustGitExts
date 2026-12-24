@@ -1078,11 +1078,16 @@ fn draw_search(ui: &mut Ui, d: &Design, at: &Slots, state: &mut ToolbarState) {
             press.is_some_and(|p| !at.search_frame.contains(p)),
         )
     });
+    // Tab moved the keyboard to a widget outside the field: the same as a press there.
+    let focused = ui.memory(|m| m.focused());
+    let moved_out = focused
+        .and_then(|id| ui.ctx().read_response(id))
+        .is_some_and(|widget| !at.search_frame.contains(widget.rect.center()));
     state.search_focused = focus_within(
         state.search_focused,
         response.has_focus(),
         pressed_inside,
-        pressed_outside,
+        pressed_outside || moved_out,
     );
     if state.search_focused {
         draw_focus_ring(ui, d, at.search_frame, radius);

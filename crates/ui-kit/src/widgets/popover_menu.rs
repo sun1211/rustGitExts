@@ -402,6 +402,7 @@ fn show_placed_active(
                 }
             }
         });
+    crate::widgets::a11y::silent(ctx, &area.response);
     // 3. A press outside both the box and the anchor closes it.
     if ctx.input(|i| i.pointer.any_pressed()) {
         if let Some(p) = ctx.input(|i| i.pointer.interact_pos()) {
@@ -690,6 +691,10 @@ fn paint_row(ui: &mut Ui, d: &Design, rect: &Rect, row: &Row, active: bool, outc
         row.enabled,
     );
     name(ui.ctx(), &response, &row.label);
+    crate::widgets::a11y::role(ui.ctx(), &response, egui::accesskit::Role::MenuItem);
+    if matches!(row.lead, Lead::Check(true)) {
+        crate::widgets::a11y::toggled(ui.ctx(), &response, true);
+    }
     // 4. The tooltip: the whole text of a row that was cut or shortened (a message's later lines).
     if let Some(text) = &row.tooltip {
         response.clone().on_hover_text(text);

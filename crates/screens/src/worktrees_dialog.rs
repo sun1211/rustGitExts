@@ -573,6 +573,7 @@ fn draw_table(
         let band = Rect::from_min_size(Pos2::new(left, row_top), Vec2::new(inner_width, height));
         row_top += height;
         let response = ui.interact(band, ui.id().with(("worktree-row", index)), egui::Sense::click());
+        gx_ui_kit::widgets::a11y::role(ui.ctx(), &response, egui::accesskit::Role::ListBoxOption);
         let selected = chosen == Some(index);
         let round = if index == last {
             CornerRadius {

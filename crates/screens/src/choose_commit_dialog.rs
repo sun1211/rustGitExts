@@ -316,7 +316,8 @@ fn draw(
 /// One row: the short id in the mono font (muted), the subject, and `— author` (muted). A click selects it, a double click picks it.
 fn draw_row(ui: &mut Ui, st: &mut Chooser, entry: &RecentEntry, width: f32) -> Option<String> {
     let d = Design::of(ui.ctx().style().visuals.dark_mode);
-    let (rect, response) = ui.allocate_exact_size(Vec2::new(width, ROW), Sense::click());
+    let (rect, response) = ui.allocate_exact_size(Vec2::new(width, ROW), Sense::CLICK);
+    gx_ui_kit::widgets::a11y::role(ui.ctx(), &response, egui::accesskit::Role::ListBoxOption);
     let selected = st.selected.as_deref() == Some(entry.object_id.as_str());
     // 1. The background: the accent's tint for the selected row (the text keeps its ink), the hover colour under the pointer.
     if selected {

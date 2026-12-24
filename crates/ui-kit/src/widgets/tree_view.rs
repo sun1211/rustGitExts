@@ -131,3 +131,162 @@ pub fn tree_view(
     }
     events
 }
+
+/// What the keys of a tree need to know of one visible row.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct KeyRow {
+    pub depth: usize,
+    /// A group's or a folder's header may only fold (`selectable: false`): Up and Down pass over it.
+    pub selectable: bool,
+    /// `None` for a row without children.
+    pub expanded: Option<bool>,
+}
+
+/// What a key asks of a tree; the numbers are rows.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TreeMove {
+    Select(usize),
+    /// Open (`true`) or close the row.
+    Toggle(usize, bool),
+    Activate(usize),
+}
+
+/// The keys of a tree (`handleTreeKey`): Up and Down select, Home and End go to the ends, Right opens a row and then goes into it, Left
+/// closes it or goes to its parent, Enter activates it.
+pub fn tree_move(rows: &[KeyRow], current: Option<usize>, key: egui::Key) -> Option<TreeMove> {
+    let here = current.and_then(|i| rows.get(i).map(|row| (i, *row)));
+    let select = |i: usize| (i < rows.len()).then_some(TreeMove::Select(i));
+    match key {
+        // 1. Without a selected row, Up and Down go to the first one.
+        egui::Key::ArrowDown => match here {
+            None => select(0),
+            Some((i, _)) => (i + 1..rows.len())
+                .find(|n| rows[*n].selectable)
+                .map(TreeMove::Select),
+        },
+        egui::Key::ArrowUp => match here {
+            None => select(0),
+            Some((i, _)) => (0..i).rev().find(|n| rows[*n].selectable).map(TreeMove::Select),
+        },
+        egui::Key::Home => select(0),
+        egui::Key::End => rows.len().checked_sub(1).map(TreeMove::Select),
+        // 2. Right: open, then into it.
+        egui::Key::ArrowRight => match here? {
+            (_, KeyRow { expanded: None, .. }) => None,
+            (
+                i,
+                KeyRow {
+                    expanded: Some(false),
+                    ..
+                },
+            ) => Some(TreeMove::Toggle(i, true)),
+            (i, _) => select(i + 1),
+        },
+        // 3. Left: close, or to the row it is in.
+        egui::Key::ArrowLeft => match here? {
+            (
+                i,
+                KeyRow {
+                    expanded: Some(true), ..
+                },
+            ) => Some(TreeMove::Toggle(i, false)),
+            (i, row) => (0..i)
+                .rev()
+                .find(|n| rows[*n].depth < row.depth)
+                .map(TreeMove::Select),
+        },
+        egui::Key::Enter => here.map(|(i, _)| TreeMove::Activate(i)),
+        _ => None,
+    }
+}
+
+/// [`tree_move`] of the key pressed in this frame, if `tree` has the keyboard. The tree is one stop for the Tab key, so its rows are not.
+/// `activates` says whether Enter does something with a row: a tree without that leaves the key to the dialog around it.
+pub fn tree_keys(
+    ctx: &egui::Context,
+    tree: &egui::Response,
+    rows: &[KeyRow],
+    current: Option<usize>,
+    activates: bool,
+) -> Option<TreeMove> {
+    if !tree.has_focus() {
+        return None;
+    }
+    // 1. The arrows and Enter are the tree's: they neither move the keyboard elsewhere nor press a dialog's main button.
+    ctx.memory_mut(|m| {
+        m.set_focus_lock_filter(
+            tree.id,
+            egui::EventFilter {
+                horizontal_arrows: true,
+                vertical_arrows: true,
+                ..Default::default()
+            },
+        );
+    });
+    if activates {
+        super::a11y::takes_enter(ctx, tree);
+    }
+    // 2. The first key of the frame that means something here.
+    let keys = [
+        egui::Key::ArrowDown,
+        egui::Key::ArrowUp,
+        egui::Key::Home,
+        egui::Key::End,
+        egui::Key::ArrowRight,
+        egui::Key::ArrowLeft,
+        egui::Key::Enter,
+    ];
+    let pressed = keys
+        .into_iter()
+        .filter(|key| activates || *key != egui::Key::Enter)
+        .find(|key| ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, *key)))?;
+    tree_move(rows, current, pressed)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use egui::Key;
+
+    /// Branches (open) > feature (closed), main; Tags (closed).
+    fn rows() -> [KeyRow; 4] {
+        let row = |depth, selectable, expanded| KeyRow {
+            depth,
+            selectable,
+            expanded,
+        };
+        [
+            row(0, false, Some(true)),
+            row(1, false, Some(false)),
+            row(1, true, None),
+            row(0, false, Some(false)),
+        ]
+    }
+
+    // Spec `moveSelection`: headers are passed over, except that without a selection the first row is taken; nothing past the ends.
+    #[test]
+    fn up_and_down_pass_over_the_headers() {
+        let go = |current, key| tree_move(&rows(), current, key);
+        assert_eq!(go(None, Key::ArrowDown), Some(TreeMove::Select(0)));
+        assert_eq!(go(Some(0), Key::ArrowDown), Some(TreeMove::Select(2)));
+        assert_eq!(go(Some(2), Key::ArrowDown), None);
+        assert_eq!(go(Some(2), Key::ArrowUp), None);
+        assert_eq!(go(Some(2), Key::Home), Some(TreeMove::Select(0)));
+        assert_eq!(go(Some(2), Key::End), Some(TreeMove::Select(3)));
+        assert_eq!(tree_move(&[], None, Key::End), None);
+    }
+
+    // Spec `expandOrDescend`, `collapseOrAscend`, `activateCurrent`.
+    #[test]
+    fn right_opens_and_goes_in_and_left_closes_and_goes_out() {
+        let go = |current, key| tree_move(&rows(), Some(current), key);
+        assert_eq!(go(1, Key::ArrowRight), Some(TreeMove::Toggle(1, true)));
+        assert_eq!(go(0, Key::ArrowRight), Some(TreeMove::Select(1)));
+        assert_eq!(go(2, Key::ArrowRight), None);
+        assert_eq!(go(0, Key::ArrowLeft), Some(TreeMove::Toggle(0, false)));
+        assert_eq!(go(2, Key::ArrowLeft), Some(TreeMove::Select(0)));
+        assert_eq!(go(3, Key::ArrowLeft), None);
+        assert_eq!(go(2, Key::Enter), Some(TreeMove::Activate(2)));
+        assert_eq!(tree_move(&rows(), None, Key::Enter), None);
+    }
+}

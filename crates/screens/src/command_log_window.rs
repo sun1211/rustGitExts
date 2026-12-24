@@ -197,6 +197,7 @@ fn body(ui: &mut Ui, log: &SharedCommandLog, state: &mut CommandLogState) {
                 let text = row_text(entry);
                 let (row, response) =
                     ui.allocate_exact_size(Vec2::new(ui.available_width(), 19.0), Sense::click());
+                gx_ui_kit::widgets::a11y::role(ui.ctx(), &response, egui::accesskit::Role::ListBoxOption);
                 let is_selected = selected.as_ref().is_some_and(|s| s.id == entry.id);
                 if is_selected {
                     ui.painter().rect_filled(row, 0.0, d.accent_tint);

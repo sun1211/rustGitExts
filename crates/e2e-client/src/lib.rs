@@ -428,6 +428,18 @@ impl App {
         self.wait_settled()
     }
 
+    /// Waits until `ui.spoken` lists the screen as it is now.
+    pub fn wait_until_spoken(&mut self) -> Result<(), String> {
+        for _ in 0..100 {
+            let nodes = self.call("ui.spoken", json!({}))?;
+            if nodes.as_array().is_some_and(|n| !n.is_empty()) {
+                return Ok(());
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        Err("no list of spoken widgets".to_owned())
+    }
+
     /// Text of a label widget as the app shows it (the node's label is not enough; this reads `state` via inspect).
     pub fn label_of(&mut self, id: &str) -> Result<Option<String>, String> {
         Ok(self

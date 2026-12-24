@@ -849,7 +849,8 @@ fn draw_rows(
                 Vec2::new(ui.available_width().max(1.0), ROW_HEIGHT),
                 Sense::hover(),
             );
-            let response = ui.interact(rect, ui.id().with(("history-row", index)), Sense::click());
+            let response = ui.interact(rect, ui.id().with(("history-row", index)), Sense::CLICK);
+            gx_ui_kit::widgets::a11y::role(ui.ctx(), &response, egui::accesskit::Role::Row);
             let selected = index == st.selected;
             // 1. The background: the selection's tint, or the hover layer.
             if selected {

@@ -110,7 +110,9 @@ pub fn take_keys(ctx: &Context, state: &OpenDirectoryState) -> Keys {
     }
     Keys {
         escape: ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape)),
-        enter: ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Enter)),
+        // Enter on a button presses that button.
+        enter: !gx_ui_kit::widgets::a11y::button_has_keyboard(ctx)
+            && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Enter)),
     }
 }
 
@@ -237,6 +239,7 @@ fn draw(ui: &mut Ui, open: &mut Open, recent: &[String], out: &mut Vec<Intent>) 
     for (index, path) in suggestions(recent, &open.directory).into_iter().enumerate() {
         let rect = Rect::from_min_size(Pos2::new(left, y), Vec2::new(right - left, SUGGESTION));
         let row = ui.interact(rect, ui.id().with(("open-suggestion", index)), Sense::click());
+        gx_ui_kit::widgets::a11y::role(ui.ctx(), &row, egui::accesskit::Role::ListBoxOption);
         if row.hovered() {
             ui.painter().rect_filled(rect, 4.0, d.accent_tint);
         }

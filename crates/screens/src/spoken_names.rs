@@ -1,0 +1,88 @@
+//! What a screen reader calls the widgets that show no name of their own: icon buttons and the fields whose label stands beside them. The
+//! words are the original's `aria-label`s, tooltips and row labels.
+
+/// Test id and spoken name.
+const NAMES: &[(&str, &str)] = &[
+    // The toolbar (`buildMacMainItems`, `filter-toggles.tsx`).
+    ("toolbar-toggle-left", "Show or hide the sidebar"),
+    ("toolbar-pull-menu", "Fetch options"),
+    ("toolbar-search", "Filter commits"),
+    ("toolbar-match-case", "Match case"),
+    ("toolbar-whole-word", "Match whole word"),
+    ("toolbar-regex", "Regular expression"),
+    ("toolbar-smart", "Smart search"),
+    ("toolbar-filter-options", "Filter options"),
+    ("toolbar-refresh", "Refresh"),
+    ("toolbar-file-explorer", "Open in Finder"),
+    ("toolbar-settings", "Settings"),
+    ("toolbar-more", "More"),
+    // The left panel and the dashboard.
+    ("left-panel-filter", "Search refs"),
+    ("left-panel-empty-worktrees-action", "Add Worktree…"),
+    ("left-panel-empty-submodules-action", "Add Submodule…"),
+    ("dashboard-search", "Search repositories"),
+    // File lists and the diff toolbar (`file-status-list.tsx`, `file-viewer.tsx`).
+    ("diff-file-filter", "Filter files"),
+    ("stash-file-filter", "Filter files"),
+    ("commit-unstaged-filter", "Filter files"),
+    ("commit-staged-filter", "Filter files"),
+    ("compare-file-filter", "Filter files"),
+    ("toolbar-group-by", "Group files by"),
+    ("stash-files-group-by", "Group files by"),
+    ("compare-files-group-by", "Group files by"),
+    ("toolbar-context-less", "Decrease the number of context lines"),
+    ("toolbar-context-more", "Increase the number of context lines"),
+    ("toolbar-entire-file", "Show entire file"),
+    ("toolbar-wrap", "Wrap long lines"),
+    ("toolbar-whitespace", "Whitespace"),
+    ("toolbar-stage-all", "Stage all"),
+    ("toolbar-unstage-all", "Unstage all"),
+    // Fields of the dialogs.
+    ("branch-name", "Branch name"),
+    ("branch-selector-input", "Select branch"),
+    ("branch-popover-filter", "Branch filter"),
+    ("branch-popover-search", "Filter branches"),
+    ("tag-name", "Tag name"),
+    ("tag-message", "Tag message"),
+    ("commit-message", "Commit message"),
+    ("filter-since", "Since"),
+    ("filter-until", "Until"),
+    ("filter-author", "Author"),
+    ("filter-committer", "Committer"),
+    ("filter-message", "Message"),
+    ("filter-diff", "Diff contains"),
+    ("filter-limit", "Limit"),
+    ("filter-path", "Path filter"),
+    ("filter-branches", "Branches"),
+    ("format-patch-dir", "Output folder"),
+    ("patch-path", "Patch path"),
+    ("view-patch-path", "Patch file"),
+    ("grep-pattern", "Find what"),
+    ("go-to-expression", "Commit expression"),
+    ("go-to-tag", "Go to tag"),
+    ("go-to-branch", "Go to branch"),
+    ("remote-new", "Add new remote"),
+    ("remote-name", "Name"),
+    ("remote-url", "Url"),
+    ("submodule-name", "Name"),
+    ("submodule-url", "Remote path"),
+    ("submodule-path", "Local path"),
+    ("submodule-commit", "Commit"),
+    ("submodule-status", "Status"),
+    ("submodule-remote", "Path to submodule"),
+    ("submodule-local", "Local path"),
+    ("submodule-branch", "Branch"),
+    ("archive-diff-revision", "Diff to revision"),
+    ("archive-paths", "Paths"),
+    ("add-files-filter", "Filter"),
+    ("open-directory", "Directory"),
+    ("reflog-ref", "Reference"),
+    ("pull-branch", "Remote branch"),
+    ("settings-search", "Find a setting"),
+];
+
+/// Hands the names to the widgets and shows where the keyboard is; called once when the window is made.
+pub fn install(ctx: &egui::Context) {
+    gx_ui_kit::widgets::a11y::set_names(ctx, NAMES);
+    gx_ui_kit::widgets::a11y::install_focus_ring(ctx);
+}

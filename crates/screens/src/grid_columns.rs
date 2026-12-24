@@ -175,7 +175,8 @@ impl Sizing {
                 Pos2::new(cell.max.x - 4.0, cell.min.y),
                 Vec2::new(7.0, HEADER_HEIGHT),
             );
-            let response = ui.interact(grip, ui.id().with(id), Sense::click_and_drag());
+            let response = ui.interact(grip, ui.id().with(id), Sense::CLICK | Sense::DRAG);
+            gx_ui_kit::widgets::a11y::silent(ui.ctx(), &response);
             tag(ui.ctx(), &response, Some(id));
             if response.drag_started() {
                 self.drag = Some((column, cell.width()));

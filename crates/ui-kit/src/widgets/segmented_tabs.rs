@@ -1,6 +1,7 @@
 //! The lower pane's tab strip: a pill group on a quiet track, the active pill raised (`$SRC` `tab-control.tsx` with
 //! `variant="segmented"`, skin `packages/ui-dom/src/skins/mac.css` `.ui-tabs-segmented`).
 
+use egui::accesskit::Role;
 use egui::{Align2, FontId, Pos2, Rect, Sense, Stroke, StrokeKind, Ui, Vec2};
 
 use super::a11y::{name, tag};
@@ -99,7 +100,7 @@ pub fn segmented_tabs(
 ) -> (Option<usize>, Rect) {
     let widths = tab_widths(ui, tabs);
     let track = track_rect(pane_min, &widths);
-    (paint_group(ui, track, &widths, tabs, selected, 0.0), track)
+    (paint_group(ui, track, &widths, tabs, selected, 0.0, true), track)
 }
 
 /// Draws a segmented group with its track's top-left corner at `min` (no pane margin); returns the index clicked, if any, and
@@ -114,7 +115,10 @@ pub fn segmented_group(
 ) -> (Option<usize>, Rect) {
     let widths = tab_widths(ui, tabs);
     let track = group_track(min, &widths);
-    (paint_group(ui, track, &widths, tabs, selected, label_dy), track)
+    (
+        paint_group(ui, track, &widths, tabs, selected, label_dy, false),
+        track,
+    )
 }
 
 /// Each tab's width from its title and whether it has a glyph.
@@ -124,7 +128,8 @@ fn tab_widths(ui: &Ui, tabs: &[SegTab<'_>]) -> Vec<f32> {
         .collect()
 }
 
-/// The track, the raised selected tab and every tab's glyph and title; returns the index clicked.
+/// The track, the raised selected tab and every tab's glyph and title; returns the index clicked. A `strip` is a row of tabs (`TabControl`:
+/// one stop for the Tab key, the arrows go along it), otherwise it is a group of choices (`SegmentedControl`: each is a radio button).
 fn paint_group(
     ui: &mut Ui,
     track: Rect,
@@ -132,16 +137,30 @@ fn paint_group(
     tabs: &[SegTab<'_>],
     selected: usize,
     label_dy: f32,
+    strip: bool,
 ) -> Option<usize> {
     let d = Design::of(ui.visuals().dark_mode);
     ui.painter().rect_filled(track, TRACK_RADIUS, d.label_4);
     let mut clicked = None;
     for (index, (tab, rect)) in tabs.iter().zip(tab_rects(track, widths)).enumerate() {
-        let response = ui.interact(rect, ui.id().with(tab.id), Sense::click());
+        let on = index == selected;
+        // Only the chosen tab of a strip takes the keyboard.
+        let sense = if strip && !on {
+            Sense::CLICK
+        } else {
+            Sense::click()
+        };
+        let response = ui.interact(rect, ui.id().with(tab.id), sense);
         tag(ui.ctx(), &response, Some(tab.id));
         name(ui.ctx(), &response, tab.title);
+        if strip {
+            crate::widgets::a11y::role(ui.ctx(), &response, Role::Tab);
+            crate::widgets::a11y::chosen(ui.ctx(), &response, on);
+        } else {
+            crate::widgets::a11y::role(ui.ctx(), &response, Role::RadioButton);
+            crate::widgets::a11y::toggled(ui.ctx(), &response, on);
+        }
         // 1. The raised pill for the selected tab, the hover tint for the others.
-        let on = index == selected;
         if on {
             if let Some(shadow) = button_shadow(&d, Tone::Default) {
                 ui.painter().add(shadow.as_shape(rect, TAB_RADIUS));
@@ -150,6 +169,11 @@ fn paint_group(
                 .rect(rect, TAB_RADIUS, d.content, Stroke::NONE, StrokeKind::Inside);
         } else if response.hovered() {
             ui.painter().rect_filled(rect, TAB_RADIUS, d.control_hover);
+        }
+        // The keyboard goes along with the choice.
+        if strip && on {
+            let next = crate::widgets::a11y::tab_keys(ui.ctx(), ui.id(), &response, index, tabs.len());
+            clicked = next.or(clicked);
         }
         // 2. Glyph (when there is one) and title.
         let ink = if on { d.label } else { d.label_2 };
@@ -239,5 +263,39 @@ mod tests {
         assert_eq!(tabs[1].min.x, 275.0 + 93.0 + 2.0);
         assert_eq!(tabs[2].min.x, 275.0 + 93.0 + 2.0 + 67.0 + 2.0);
         assert_eq!(track.width(), 2.0 * 2.0 + 93.0 + 67.0 + 95.0 + 2.0 * 2.0);
+    }
+
+    /// Spec `.ui-tab-selected { background: var(--content) }`: the chosen tab lies on a raised pill, the others on the bare track.
+    #[test]
+    fn only_the_chosen_tab_has_the_raised_pill() {
+        let ctx = egui::Context::default();
+        crate::fonts::install(&ctx);
+        let pill = Design::of(false).content;
+        let mut placed = Rect::NOTHING;
+        let mut run = || {
+            ctx.run(egui::RawInput::default(), |ctx| {
+                ctx.set_visuals(egui::Visuals::light());
+                egui::CentralPanel::default().show(ctx, |ui| {
+                    let tabs =
+                        [("one", "One"), ("two", "Two")].map(|(id, title)| SegTab { id, title, icon: "" });
+                    placed = segmented_tabs(ui, Pos2::new(50.0, 50.0), &tabs, 1).1;
+                });
+            })
+        };
+        // The fonts are there from the second frame on.
+        run();
+        let shapes = run().shapes;
+        let pills: Vec<Rect> = shapes
+            .iter()
+            .filter_map(|s| match &s.shape {
+                egui::Shape::Rect(r) if r.fill == pill && placed.contains_rect(r.rect) => Some(r.rect),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(pills.len(), 1, "{pills:?}");
+        assert!(
+            pills[0].center().x > placed.center().x,
+            "the second tab is the chosen one"
+        );
     }
 }

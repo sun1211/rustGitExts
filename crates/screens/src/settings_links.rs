@@ -365,6 +365,7 @@ fn draw_list(ui: &mut Ui, list: Rect, rules: &[LinkDefinition], state: &mut Link
             break;
         }
         let response = ui.interact(rect, ui.id().with(("links-item", index)), Sense::click());
+        gx_ui_kit::widgets::a11y::role(ui.ctx(), &response, egui::accesskit::Role::ListBoxOption);
         let fill = if state.selected == Some(index) {
             Some(d.selection_tint)
         } else if response.hovered() {

@@ -763,6 +763,7 @@ pub fn show_reflog(
                     let sha: String = entry.object_id.to_string().chars().take(10).collect();
                     let (rect, response) =
                         ui.allocate_exact_size(Vec2::new(width, REFLOG_ROW), egui::Sense::click());
+                    gx_ui_kit::widgets::a11y::role(ui.ctx(), &response, egui::accesskit::Role::ListBoxOption);
                     if st.selected == Some(index) {
                         ui.painter().rect_filled(rect, 4.0, d.selection);
                     }

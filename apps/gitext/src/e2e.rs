@@ -11,14 +11,15 @@ use gx_contracts::Origin;
 use gx_control::Backend;
 use gx_kernel::CommandRequest;
 use gx_shell::app::ShellApp;
-use gx_ui_kit::widgets::a11y::{enable_inspect, take_frame_nodes, UiNode};
+use gx_ui_kit::widgets::a11y::{enable_inspect, spoken, take_frame_nodes, watch_spoken, UiNode};
 use serde_json::{json, Value};
 
 /// How long a control call may wait for the UI thread.
 const CALL_TIMEOUT: Duration = Duration::from_secs(60);
 
 /// Calls that only read state: they neither change the UI nor restart the settling countdown.
-const READ_ONLY_METHODS: [&str; 7] = [
+const READ_ONLY_METHODS: [&str; 8] = [
+    "ui.spoken",
     "app.menu",
     "app.commandLog",
     "ui.inspect",
@@ -144,6 +145,8 @@ pub struct Pump {
     pub show_harness: bool,
     /// Whether the window reports itself focused (always, unless a test says the window lost the focus: `ui.focus`).
     pub focused: bool,
+    /// Whether `ui.spoken` has started its list.
+    watching_spoken: bool,
 }
 
 /// Values behind the harness widgets.
@@ -175,6 +178,7 @@ impl Pump {
             drops: Vec::new(),
             show_harness: false,
             focused: true,
+            watching_spoken: false,
         }
     }
 
@@ -355,6 +359,19 @@ impl Pump {
             "state.inspect" => Ok(
                 json!({ "pendingJobs": shell.kernel.pending_jobs(), "sessions": shell.kernel.sessions().len() }),
             ),
+            // What a screen reader is told about each widget that takes a click; the first call only starts the list.
+            "ui.spoken" => {
+                if !self.watching_spoken {
+                    self.watching_spoken = true;
+                    watch_spoken(ctx);
+                    ctx.request_repaint();
+                }
+                let nodes = spoken(ctx);
+                Ok(nodes
+                    .iter()
+                    .map(|n| json!({ "id": n.test_id, "role": n.role, "name": n.name, "rect": n.rect, "focusable": n.focusable }))
+                    .collect())
+            }
             "ui.inspect" => Ok(json!({
                 "frame": self.frame,
                 "settled": self.settled(shell),

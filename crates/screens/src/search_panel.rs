@@ -464,6 +464,7 @@ impl Draw<'_> {
                 for (index, hit) in hits.iter().enumerate() {
                     let (row, response) =
                         ui.allocate_exact_size(Vec2::new(rect.width(), row_height(hit)), Sense::click());
+                    gx_ui_kit::widgets::a11y::role(ui.ctx(), &response, egui::accesskit::Role::ListBoxOption);
                     // The pointer moving over a row puts the cursor on it.
                     if response.hovered() && ui.input(|i| i.pointer.delta() != Vec2::ZERO) {
                         state.active = index;

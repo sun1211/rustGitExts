@@ -1,6 +1,7 @@
 //! Test ids and mnemonic stripping shared by every widget, plus the per-frame node registry
 //! the control channel reads (`ui.inspect`).
 
+use egui::accesskit::{Action, Node, Role, Toggled};
 use egui::{Context, Id, Response};
 
 /// One widget as the control channel sees it.
@@ -35,6 +36,206 @@ pub fn enable_inspect(ctx: &Context) {
 #[derive(Clone, Default)]
 struct LabelRegistry(Vec<(Id, String)>);
 
+/// The spoken names of widgets that show none ([`set_names`]): test id and name.
+#[derive(Clone, Copy, Default)]
+struct Names(&'static [(&'static str, &'static str)]);
+
+/// Gives the widgets with these test ids a fixed spoken name. What such a widget shows (the text typed into a field) is its value.
+pub fn set_names(ctx: &Context, names: &'static [(&'static str, &'static str)]) {
+    ctx.data_mut(|d| d.insert_temp(Id::NULL, Names(names)));
+}
+
+/// The fixed names, read before a node is touched (a node is written under the context's lock).
+fn names(ctx: &Context) -> Names {
+    ctx.data(|d| d.get_temp(Id::NULL)).unwrap_or_default()
+}
+
+/// Names a node: a widget with a fixed name keeps it and `shown` is its value, any other is called what it shows.
+fn label_node(node: &mut Node, names: Names, shown: Option<String>) {
+    let fixed = node
+        .author_id()
+        .and_then(|id| names.0.iter().find(|(known, _)| *known == id));
+    match (fixed, shown) {
+        (Some((_, name)), shown) => {
+            if let Some(shown) = shown {
+                node.set_value(shown);
+            }
+            node.set_label(*name);
+        }
+        (None, Some(shown)) => node.set_label(shown),
+        (None, None) => {}
+    }
+}
+
+/// Tells a screen reader what kind of widget this is.
+pub fn role(ctx: &Context, response: &Response, role: Role) {
+    ctx.accesskit_node_builder(response.id, |node| node.set_role(role));
+}
+
+/// [`role`] and a spoken name, for a widget without a test id (the control channel does not see it).
+pub fn speak(ctx: &Context, response: &Response, role: Role, name: &str) {
+    ctx.accesskit_node_builder(response.id, |node| {
+        node.set_role(role);
+        node.set_label(name.to_owned());
+    });
+}
+
+/// Whether a row or tab is the chosen one (`aria-selected`).
+pub fn chosen(ctx: &Context, response: &Response, on: bool) {
+    ctx.accesskit_node_builder(response.id, |node| node.set_selected(on));
+}
+
+/// Whether a box or a toggle is on (`aria-checked`, `aria-pressed`).
+pub fn toggled(ctx: &Context, response: &Response, on: bool) {
+    let state = if on { Toggled::True } else { Toggled::False };
+    ctx.accesskit_node_builder(response.id, |node| node.set_toggled(state));
+}
+
+/// The button that has the keyboard, noted by [`takes_enter`].
+#[derive(Clone, Copy)]
+struct FocusedButton(Id);
+
+/// Notes a button that has the keyboard: Enter presses it, and a dialog around it does not take the key for its main button.
+pub fn takes_enter(ctx: &Context, response: &Response) {
+    if response.has_focus() {
+        ctx.data_mut(|d| d.insert_temp(Id::NULL, FocusedButton(response.id)));
+    }
+}
+
+/// Whether a button has the keyboard (the note counts only while that button still has it).
+pub fn button_has_keyboard(ctx: &Context) -> bool {
+    let noted = ctx.data(|d| d.get_temp::<FocusedButton>(Id::NULL));
+    noted.is_some_and(|button| ctx.memory(|m| m.focused()) == Some(button.0))
+}
+
+/// Whether the keyboard was moved by a key (`:focus-visible`): a press of the pointer hides where it is, Tab or an arrow shows it.
+#[derive(Clone, Copy, Default)]
+struct ByKey(bool);
+
+/// The widget that has the keyboard and shows it in its own way.
+#[derive(Clone, Copy)]
+struct OwnRing(Id);
+
+/// Whether the widget that has the keyboard should show it.
+pub fn focus_visible(ctx: &Context) -> bool {
+    ctx.data(|d| d.get_temp::<ByKey>(Id::NULL)).unwrap_or_default().0
+}
+
+/// Notes that this widget draws where the keyboard is by itself (a field's border and ring, a divider's line).
+pub fn draws_own_ring(ctx: &Context, response: &Response) {
+    if response.has_focus() {
+        ctx.data_mut(|d| d.insert_temp(Id::NULL, OwnRing(response.id)));
+    }
+}
+
+/// Shows on every screen which widget has the keyboard (`:focus-visible { outline: 3px solid var(--c-focus) }`).
+pub fn install_focus_ring(ctx: &Context) {
+    // 1. What moved the keyboard last: a key or the pointer.
+    ctx.on_begin_pass(
+        "focus-by-key",
+        std::sync::Arc::new(|ctx: &Context| {
+            let moved = ctx.input(|i| {
+                i.events.iter().rev().find_map(|event| match event {
+                    egui::Event::PointerButton { pressed: true, .. } => Some(false),
+                    egui::Event::Key {
+                        key, pressed: true, ..
+                    } => is_moving_key(*key).then_some(true),
+                    _ => None,
+                })
+            });
+            if let Some(by_key) = moved {
+                ctx.data_mut(|d| d.insert_temp(Id::NULL, ByKey(by_key)));
+            }
+        }),
+    );
+    // 2. Once everything is drawn, the ring goes round the widget that has the keyboard, cut where the widget itself is cut.
+    ctx.on_end_pass(
+        "focus-ring",
+        std::sync::Arc::new(|ctx: &Context| {
+            let Some(id) = ctx.memory(|m| m.focused()) else {
+                return;
+            };
+            let own = ctx.data(|d| d.get_temp::<OwnRing>(Id::NULL));
+            let is_text = egui::TextEdit::load_state(ctx, id).is_some();
+            if !focus_visible(ctx) || is_text || own.is_some_and(|own| own.0 == id) {
+                return;
+            }
+            let Some(widget) = ctx.read_response(id) else {
+                return;
+            };
+            let width = crate::widgets::native::FOCUS_RING_WIDTH;
+            let radius = crate::theme::design::RADIUS_CONTROL + width as u8;
+            let ring = crate::theme::design::Design::of(ctx.style().visuals.dark_mode).focus;
+            ctx.layer_painter(widget.layer_id)
+                .with_clip_rect(widget.interact_rect.expand(width))
+                .rect_stroke(
+                    widget.rect,
+                    egui::CornerRadius::same(radius),
+                    egui::Stroke::new(width, ring),
+                    egui::StrokeKind::Outside,
+                );
+        }),
+    );
+}
+
+/// The keys that move the keyboard from widget to widget or inside a list.
+fn is_moving_key(key: egui::Key) -> bool {
+    use egui::Key;
+    matches!(
+        key,
+        Key::Tab | Key::ArrowUp | Key::ArrowDown | Key::ArrowLeft | Key::ArrowRight | Key::Home | Key::End
+    )
+}
+
+/// The tab that gets the keyboard once it is the chosen one (`strip` and its index).
+#[derive(Clone, Copy)]
+struct NextTab(Id, usize);
+
+/// The arrow keys of a strip of tabs (`TabControl`): with the keyboard on the chosen tab, Right and Left choose the next one round, and the
+/// keyboard goes along. `chosen` is the chosen tab, `strip` names the strip. Returns the tab to choose.
+pub fn tab_keys(ctx: &Context, strip: Id, chosen: &Response, index: usize, count: usize) -> Option<usize> {
+    // 1. The tab chosen by the last key takes the keyboard now: before it was the chosen one it took none.
+    let next = ctx.data(|d| d.get_temp::<NextTab>(Id::NULL));
+    if next.is_some_and(|next| next.0 == strip && next.1 == index) {
+        ctx.data_mut(|d| d.remove::<NextTab>(Id::NULL));
+        // Unless the keyboard was moved elsewhere meanwhile.
+        if ctx.memory(|m| m.focused()).is_none() {
+            chosen.request_focus();
+        }
+    }
+    if !chosen.has_focus() || count == 0 {
+        return None;
+    }
+    // 2. The strip keeps the arrows that go along it, else they would move the keyboard to a neighbour.
+    ctx.memory_mut(|m| {
+        m.set_focus_lock_filter(
+            chosen.id,
+            egui::EventFilter {
+                horizontal_arrows: true,
+                ..Default::default()
+            },
+        );
+    });
+    // 3. One step, round at the ends.
+    let pressed = |key| ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, key));
+    let next = if pressed(egui::Key::ArrowRight) {
+        (index + 1) % count
+    } else if pressed(egui::Key::ArrowLeft) {
+        (index + count - 1) % count
+    } else {
+        return None;
+    };
+    chosen.surrender_focus();
+    ctx.data_mut(|d| d.insert_temp(Id::NULL, NextTab(strip, next)));
+    ctx.request_repaint();
+    Some(next)
+}
+
+/// Leaves a surface out of what is read: it takes the pointer only for what lies on it, and the original gives it no role.
+pub fn silent(ctx: &Context, response: &Response) {
+    ctx.accesskit_node_builder(response.id, |node| node.set_hidden());
+}
+
 /// Writes the `$SRC` `data-testid` value into the widget's AccessKit node (`author_id`) and records it.
 pub fn tag(ctx: &Context, response: &Response, test_id: Option<&str>) {
     tag_in(ctx, response, response.rect, test_id);
@@ -54,8 +255,18 @@ pub fn tag_with(ctx: &Context, response: &Response, rect: egui::Rect, test_id: O
         return;
     };
     // 2. Store the id on the node; kittest looks widgets up by it.
+    let names = names(ctx);
     ctx.accesskit_node_builder(response.id, |node| {
         node.set_author_id(test_id.to_owned());
+        // What takes a click is a button unless its widget says otherwise.
+        if node.role() == Role::Unknown && node.supports_action(Action::Click) {
+            node.set_role(Role::Button);
+        }
+        if !enabled {
+            node.set_disabled();
+        }
+        let shown = node.label().map(str::to_owned);
+        label_node(node, names, shown);
     });
     // 3. Record it for `ui.inspect` (the control channel reads this list once per frame); off by default.
     if ctx.data(|d| d.get_temp::<InspectOn>(Id::NULL)).is_none() {
@@ -78,8 +289,9 @@ pub fn tag_with(ctx: &Context, response: &Response, rect: egui::Rect, test_id: O
 
 /// Names a node with an explicit label (icon-only buttons are named by their title).
 pub fn name(ctx: &Context, response: &Response, label: &str) {
+    let names = names(ctx);
     ctx.accesskit_node_builder(response.id, |node| {
-        node.set_label(label.to_owned());
+        label_node(node, names, Some(label.to_owned()));
     });
     if ctx.data(|d| d.get_temp::<InspectOn>(Id::NULL)).is_none() {
         return;
@@ -90,6 +302,50 @@ pub fn name(ctx: &Context, response: &Response, label: &str) {
             .0
             .push((id, label.to_owned()))
     });
+}
+
+/// What a screen reader is told about one widget that can be pressed or typed in.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SpokenNode {
+    pub test_id: Option<String>,
+    pub role: String,
+    pub name: Option<String>,
+    pub rect: [f64; 4],
+    pub focusable: bool,
+}
+
+/// The list [`watch_spoken`] fills.
+#[derive(Clone, Default)]
+struct Spoken(Vec<SpokenNode>);
+
+/// Keeps, from the next frame on, the list of every widget that takes a click (a test asks for it; nothing else does).
+pub fn watch_spoken(ctx: &Context) {
+    ctx.enable_accesskit();
+    // The tree is handed to the system and dropped at the end of the frame, so it is read just before.
+    ctx.on_end_pass(
+        "a11y-spoken",
+        std::sync::Arc::new(|ctx: &Context| {
+            let spoken = ctx.viewport(|v| {
+                let nodes = v.this_pass.accesskit_state.iter().flat_map(|s| s.nodes.values());
+                nodes
+                    .filter(|n| n.supports_action(Action::Click) && !n.is_disabled() && !n.is_hidden())
+                    .map(|n| SpokenNode {
+                        test_id: n.author_id().map(str::to_owned),
+                        role: format!("{:?}", n.role()),
+                        name: n.label().filter(|l| !l.trim().is_empty()).map(str::to_owned),
+                        rect: n.bounds().map_or([0.0; 4], |b| [b.x0, b.y0, b.x1, b.y1]),
+                        focusable: n.supports_action(Action::Focus),
+                    })
+                    .collect::<Vec<_>>()
+            });
+            ctx.data_mut(|d| d.insert_temp(Id::NULL, Spoken(spoken)));
+        }),
+    );
+}
+
+/// The list of the last whole frame; empty before [`watch_spoken`] saw one.
+pub fn spoken(ctx: &Context) -> Vec<SpokenNode> {
+    ctx.data(|d| d.get_temp::<Spoken>(Id::NULL)).unwrap_or_default().0
 }
 
 /// Takes the nodes tagged since the last call (the app calls it once per frame) with their labels merged in.

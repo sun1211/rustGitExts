@@ -1,6 +1,7 @@
 //! Form controls of the native skin (`mac.css`): the 24 px text box and select, radio, checkbox and the underline tabs. Numbers come
 //! from the Electron reference (dump and picture `019`).
 
+use egui::accesskit::Role;
 use egui::{Color32, CornerRadius, FontId, Id, Pos2, Rect, Response, Sense, Stroke, Ui, Vec2};
 
 use super::a11y::{name, tag, tag_with};
@@ -195,6 +196,7 @@ pub fn key_box(
     if enabled && response.clicked() {
         ui.memory_mut(|memory| memory.request_focus(response.id));
     }
+    crate::widgets::a11y::draws_own_ring(ui.ctx(), &response);
     // 3. While it has the keyboard, the keys that would move the focus or close the dialog are its own, and so is every shortcut of the
     //    window (the pass is noted for [`key_box_has_keyboard`]).
     if response.has_focus() {
@@ -427,6 +429,7 @@ pub fn select_box(ui: &mut Ui, rect: Rect, value: &str, enabled: bool, test_id: 
         enabled && response.enabled(),
     );
     name(ui.ctx(), &response, value);
+    crate::widgets::a11y::role(ui.ctx(), &response, Role::ComboBox);
     paint_field(ui, rect, &d, enabled);
     // 1. The value, 13 px in the label colour, from the padding.
     let galley = ui.painter().layout_no_wrap(
@@ -457,6 +460,7 @@ pub fn select_box(ui: &mut Ui, rect: Rect, value: &str, enabled: bool, test_id: 
         ink(&d, Color32::from_rgb(60, 60, 67), enabled),
     );
     // 3. The keyboard is on it: accent border and ring.
+    crate::widgets::a11y::draws_own_ring(ui.ctx(), &response);
     if response.has_focus() {
         paint_focus(ui, rect, &d);
     }
@@ -650,11 +654,25 @@ fn choice_impl(
         enabled && response.enabled(),
     );
     name(ui.ctx(), &response, label);
+    let kind = if radio { Role::RadioButton } else { Role::CheckBox };
+    crate::widgets::a11y::role(ui.ctx(), &response, kind);
+    crate::widgets::a11y::toggled(ui.ctx(), &response, checked);
     let boxed = Rect::from_min_size(
         Pos2::new(top_left.x, top_left.y + (row_height - CHOICE_SIZE) / 2.0),
         Vec2::splat(CHOICE_SIZE),
     );
     let centre = boxed.center();
+    // 0. The keyboard's ring goes round the box, not the label (`input[type="checkbox"]:focus-visible`).
+    crate::widgets::a11y::draws_own_ring(ui.ctx(), &response);
+    if response.has_focus() && crate::widgets::a11y::focus_visible(ui.ctx()) {
+        let radius = if radio { CHOICE_SIZE / 2.0 } else { 4.0 };
+        ui.painter().rect_stroke(
+            boxed,
+            CornerRadius::same((radius + FOCUS_RING_WIDTH) as u8),
+            Stroke::new(FOCUS_RING_WIDTH, d.focus),
+            egui::StrokeKind::Outside,
+        );
+    }
     // 1. The box: the CSS border is 1.4 px, which Chrome draws as one device pixel (picture 019: the ring is 1 px wide), inside the
     //    15 px square.
     let edge = fade(if checked { d.accent } else { d.label_3 });
@@ -742,9 +760,17 @@ pub fn underline_tabs_with_icons(
             ui.ctx().pixels_per_point(),
         ));
         let rect = Rect::from_min_size(Pos2::new(left, strip.min.y), Vec2::new(width, TAB_HEIGHT));
-        let response = ui.interact(rect, ui.id().with(("tab", tab.test_id)), Sense::click());
+        // Only the chosen tab takes the keyboard; the arrows go along the strip.
+        let sense = if on { Sense::click() } else { Sense::CLICK };
+        let response = ui.interact(rect, ui.id().with(("tab", tab.test_id)), sense);
         tag(ui.ctx(), &response, Some(tab.test_id));
         name(ui.ctx(), &response, tab.label);
+        crate::widgets::a11y::role(ui.ctx(), &response, Role::Tab);
+        crate::widgets::a11y::chosen(ui.ctx(), &response, on);
+        if on {
+            let next = crate::widgets::a11y::tab_keys(ui.ctx(), ui.id(), &response, index, tabs.len());
+            pressed = next.or(pressed);
+        }
         let color = if on || response.hovered() {
             d.label
         } else {

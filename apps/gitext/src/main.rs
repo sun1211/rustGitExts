@@ -591,6 +591,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     // 0. The design's fonts, icons and light theme (the Electron reference pictures are light).
                     gx_ui_kit::fonts::install(&cc.egui_ctx);
                     gx_ui_kit::icons::install(&cc.egui_ctx);
+                    gx_screens::spoken_names::install(&cc.egui_ctx);
                     gx_ui_kit::theme::design::apply(&cc.egui_ctx, false);
                     // 1. The control channel (e2e builds only) needs the egui context to wake the UI.
                     #[cfg(feature = "e2e")]

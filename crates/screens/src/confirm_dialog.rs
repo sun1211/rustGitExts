@@ -216,7 +216,9 @@ pub fn take_keys(ctx: &Context, state: &mut ConfirmState) -> Keys {
     }
     Keys {
         escape: ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape)),
-        enter: ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Enter)),
+        // Enter on a button presses that button.
+        enter: !gx_ui_kit::widgets::a11y::button_has_keyboard(ctx)
+            && ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Enter)),
     }
 }
 

@@ -278,6 +278,7 @@ fn commit_info_content(
     //    (`onContextMenu` of `RevisionInfo`; the uncommitted rows have none).
     let surface = ui.interact(visible, ui.id().with("commit-info"), Sense::click());
     tag(ui.ctx(), &surface, Some("commit-info"));
+    gx_ui_kit::widgets::a11y::silent(ui.ctx(), &surface);
     name(ui.ctx(), &surface, "");
     let is_commit = matches!(primary, Some(Primary::Commit { .. }));
     if !is_commit {

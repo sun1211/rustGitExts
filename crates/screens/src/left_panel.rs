@@ -19,6 +19,7 @@ use gx_ui_kit::widgets::sidebar::{
     add_chip, ellipsize, footer_toggle, repo_tab, tree_row, RowTone, TreeRow, HEADER_GAP, HEADER_HEIGHT,
     ROW_HEIGHT,
 };
+use gx_ui_kit::widgets::tree_view::{tree_keys, KeyRow, TreeMove};
 
 use crate::dashboard::repo_name;
 use crate::native_toolbar::toggle_tip as tip;
@@ -335,7 +336,6 @@ pub fn left_panel(
     let layout = panel_layout(panel, gx_feature_workspace::list_open(view).len().max(1));
     region(ui, layout.panel, "panel", "left-panel");
     region(ui, layout.tab_list, "tabs", "sidebar-repo-tabs");
-    region(ui, layout.tree, "tree", "repo-tree");
     region(ui, layout.footer, "footer", "left-panel-footer");
     draw_tabs(ui, view, session, &layout, state, out);
     draw_tree(ui, view, session, &layout, state, out);
@@ -574,6 +574,36 @@ fn draw_tree(
     let mut toggled: Vec<String> = Vec::new();
     let mut selected: Option<String> = None;
     let mut activated: Vec<String> = Vec::new();
+    // The tree is one stop for the Tab key; the keys go through its rows (the message of an empty section is one to pass over).
+    let tree = ui.interact(
+        layout.tree,
+        ui.id().with("repo-tree"),
+        Sense::focusable_noninteractive(),
+    );
+    tag(ui.ctx(), &tree, Some("repo-tree"));
+    gx_ui_kit::widgets::a11y::speak(ui.ctx(), &tree, egui::accesskit::Role::Tree, "Repository objects");
+    let key_rows: Vec<KeyRow> = visible
+        .iter()
+        .map(|row| KeyRow {
+            depth: usize::from(row.depth),
+            selectable: is_selectable(&row.kind),
+            expanded: row.expandable.then_some(row.expanded),
+        })
+        .collect();
+    let current = visible
+        .iter()
+        .position(|row| state.selected.as_deref() == Some(row.id.as_str()));
+    let mut follow = None;
+    match tree_keys(ui.ctx(), &tree, &key_rows, current, true) {
+        Some(TreeMove::Select(i)) => {
+            selected = Some(visible[i].id.clone());
+            follow = Some(i);
+        }
+        Some(TreeMove::Toggle(i, _)) => toggled.push(visible[i].id.clone()),
+        Some(TreeMove::Activate(i)) => activated.push(visible[i].id.clone()),
+        None => {}
+    }
+    let mut pressed = false;
     let mut menu: Option<(String, Rect)> = None;
     let mut empty_action: Option<Root> = None;
     let mut scope = ui.new_child(
@@ -592,6 +622,9 @@ fn draw_tree(
                 &visible,
             );
             ui.allocate_space(Vec2::new(layout.tree.width(), flow.content_height));
+            if let Some(band) = follow.and_then(|i| flow.bands.get(i)) {
+                ui.scroll_to_rect(*band, None);
+            }
             for (row, band) in visible.iter().zip(&flow.bands) {
                 draw_row(
                     ui,
@@ -604,10 +637,15 @@ fn draw_tree(
                         activated: &mut activated,
                         menu: &mut menu,
                         empty_action: &mut empty_action,
+                        pressed: &mut pressed,
                     },
                 );
             }
         });
+    // A press on a row gives the tree the keyboard.
+    if pressed {
+        tree.request_focus();
+    }
     // Apply what the rows reported.
     for id in toggled {
         state.sidebar.toggle(&id);
@@ -643,6 +681,8 @@ struct RowReport<'a> {
     menu: &'a mut Option<(String, Rect)>,
     /// The empty section whose button was pressed.
     empty_action: &'a mut Option<Root>,
+    /// Whether a row was pressed.
+    pressed: &'a mut bool,
 }
 
 /// One row: a tree row, or the message and button of an empty section.
@@ -653,6 +693,7 @@ fn draw_row(ui: &mut Ui, row: &Row, band: Rect, state: &LeftPanelState, report: 
         activated,
         menu,
         empty_action,
+        pressed,
     } = report;
     if let RowKind::Empty(root) = row.kind {
         if draw_empty_row(ui, row, root, band) {
@@ -681,6 +722,7 @@ fn draw_row(ui: &mut Ui, row: &Row, band: Rect, state: &LeftPanelState, report: 
         dot: row.current,
     };
     let response = tree_row(ui, band, &spec);
+    **pressed |= response.row.clicked();
     if response.twisty.as_ref().is_some_and(|t| t.clicked()) {
         toggled.push(row.id.clone());
     } else if response.row.clicked() && is_selectable(&row.kind) {

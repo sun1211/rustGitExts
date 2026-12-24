@@ -286,7 +286,8 @@ pub fn show_sheet(ctx: &Context, spec: &SheetSpec<'_>, body: impl FnOnce(&mut Ui
         outcome.escape = ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape));
     }
     let keeps_enter = enter_kept(ctx, spec.test_id);
-    if !keeps_enter && !held {
+    // Enter on a button presses that button (Cancel cancels), as in any form.
+    if !keeps_enter && !held && !crate::widgets::a11y::button_has_keyboard(ctx) {
         outcome.enter = ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Enter));
     }
     // 2. The body's height is only known after it was drawn once.
@@ -325,13 +326,14 @@ pub fn show_sheet(ctx: &Context, spec: &SheetSpec<'_>, body: impl FnOnce(&mut Ui
         ));
     }
     // 4. The box above the scrim.
-    egui::Area::new(Id::new(("sheet-box", spec.test_id)))
+    let area = egui::Area::new(Id::new(("sheet-box", spec.test_id)))
         .order(box_order)
         .fixed_pos(at.sheet.min)
         .show(ctx, |ui| {
             paint_box(ui, &d, at.sheet);
             let node = ui.interact(at.sheet, ui.id().with("box"), Sense::hover());
             tag(ui.ctx(), &node, Some(spec.test_id));
+            crate::widgets::a11y::role(ui.ctx(), &node, egui::accesskit::Role::Dialog);
             // The box is named by its title, as a dialog is for a screen reader (a titleless sheet has none).
             if !spec.titleless {
                 name(ui.ctx(), &node, spec.title);
@@ -358,6 +360,7 @@ pub fn show_sheet(ctx: &Context, spec: &SheetSpec<'_>, body: impl FnOnce(&mut Ui
             }
             paint_footer(ui, &d, &at, spec, &mut outcome);
         });
+    crate::widgets::a11y::silent(ctx, &area.response);
     outcome
 }
 
@@ -399,13 +402,16 @@ pub(crate) fn show_scrim(ctx: &Context, id: Id, window: Rect, overlay: Color32, 
     // The scrim is the one thing every dialog draws, so it is where "a dialog is open" is noted (see `dialog_is_open`).
     let pass = ctx.cumulative_pass_nr();
     ctx.data_mut(|data| data.insert_temp(dialog_pass_id(), pass));
-    egui::Area::new(id)
+    let area = egui::Area::new(id)
         .order(order)
         .fixed_pos(window.min)
         .show(ctx, |ui| {
             ui.set_min_size(window.size());
             ui.painter().rect_filled(window, 0.0, overlay);
         });
+    crate::widgets::a11y::silent(ctx, &area.response);
+    // While a dialog is open only it and what lies above it take the keyboard: Tab goes round inside (a modal `<dialog>`).
+    ctx.memory_mut(|m| m.set_modal_layer(egui::LayerId::new(order, id)));
 }
 
 /// The shadow, the fill and the 1 px border of the box.
@@ -493,6 +499,7 @@ fn paint_title_bar(
     }
     let close = ui.interact(at.close, ui.id().with("close"), Sense::click());
     tag(ui.ctx(), &close, Some("dialog-close"));
+    crate::widgets::a11y::takes_enter(ui.ctx(), &close);
     name(ui.ctx(), &close, "Close");
     if close.hovered() {
         ui.painter()
@@ -571,6 +578,7 @@ fn paint_footer(ui: &mut Ui, d: &Design, at: &SheetRects, spec: &SheetSpec<'_>, 
         );
         let response = ui.interact(rect, ui.id().with("leading"), Sense::click());
         tag(ui.ctx(), &response, Some(leading.test_id));
+        crate::widgets::a11y::takes_enter(ui.ctx(), &response);
         name(ui.ctx(), &response, leading.label);
         let ink = if response.hovered() { d.label } else { d.label_2 };
         let text_pos = Pos2::new(rect.min.x, rect.center().y - galley.size().y / 2.0);

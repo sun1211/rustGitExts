@@ -20,6 +20,7 @@ use gx_ui_kit::widgets::form::{choice, choice_in, choice_width, text_box_hinted,
 use gx_ui_kit::widgets::native::{paint_icon_at, TEXT_NUDGE_Y};
 use gx_ui_kit::widgets::panel::{show_panel, PanelSpec};
 use gx_ui_kit::widgets::sheet::FooterButton;
+use gx_ui_kit::widgets::tree_view::{tree_keys, KeyRow, TreeMove};
 use serde_json::json;
 
 use crate::settings_draft::Draft;
@@ -917,8 +918,13 @@ fn draw_tree(
     area: Rect,
     d: &Design,
 ) {
-    let tree = ui.interact(area, ui.id().with("settings-tree"), Sense::hover());
+    let tree = ui.interact(
+        area,
+        ui.id().with("settings-tree"),
+        Sense::focusable_noninteractive(),
+    );
     tag(ui.ctx(), &tree, Some("settings-tree"));
+    gx_ui_kit::widgets::a11y::speak(ui.ctx(), &tree, egui::accesskit::Role::Tree, "Settings pages");
     let rows = page_rows(pages, &state.collapsed, &state.search);
     let mut top = area.min.y;
     let mut clicked: Option<String> = None;
@@ -940,7 +946,8 @@ fn draw_tree(
         };
         let rect = Rect::from_min_size(Pos2::new(area.min.x, top), Vec2::new(area.width(), height));
         // 2. The row: selected is the selection tint, hovered the hover layer.
-        let response = ui.interact(rect, ui.id().with(("settings-row", &row.id)), Sense::click());
+        let response = ui.interact(rect, ui.id().with(("settings-row", &row.id)), Sense::CLICK);
+        gx_ui_kit::widgets::a11y::role(ui.ctx(), &response, egui::accesskit::Role::TreeItem);
         tag(ui.ctx(), &response, Some(&format!("settings-page-{}", row.id)));
         name(ui.ctx(), &response, &row.title);
         if selected {
@@ -957,7 +964,7 @@ fn draw_tree(
         let content = rect.min.x + ROW_PAD_X + row.depth as f32 * ROW_INDENT;
         let twisty = Rect::from_min_size(Pos2::new(content, rect.min.y), Vec2::new(TWISTY, rect.height()));
         if row.has_children {
-            let hit = ui.interact(twisty, ui.id().with(("settings-twisty", &row.id)), Sense::click());
+            let hit = ui.interact(twisty, ui.id().with(("settings-twisty", &row.id)), Sense::CLICK);
             tag(ui.ctx(), &hit, Some(&format!("settings-twisty-{}", row.id)));
             name(ui.ctx(), &hit, if row.expanded { "Collapse" } else { "Expand" });
             paint_icon_at(
@@ -1014,6 +1021,25 @@ fn draw_tree(
             clicked = Some(row.id.clone());
         }
         top += height;
+    }
+    if clicked.is_some() || toggled.is_some() {
+        // A press on a row gives the tree the keyboard.
+        tree.request_focus();
+    }
+    // 3b. The keys, while the tree has the keyboard.
+    let key_rows: Vec<KeyRow> = rows
+        .iter()
+        .map(|row| KeyRow {
+            depth: row.depth,
+            selectable: true,
+            expanded: row.has_children.then_some(row.expanded),
+        })
+        .collect();
+    let current = rows.iter().position(|row| row.id == state.page);
+    match tree_keys(ui.ctx(), &tree, &key_rows, current, false) {
+        Some(TreeMove::Select(at)) => clicked = Some(rows[at].id.clone()),
+        Some(TreeMove::Toggle(at, open)) => toggled = Some((rows[at].id.clone(), !open)),
+        _ => {}
     }
     // 4. What was done: a twisty folds, a row selects (a page without a body shows its first sub-page).
     if let Some((id, expanded)) = toggled {

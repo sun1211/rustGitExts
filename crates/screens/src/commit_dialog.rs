@@ -25,6 +25,7 @@ use gx_ui_kit::widgets::native::{
 };
 use gx_ui_kit::widgets::panel::{show_panel_with_footer, PanelSpec};
 use gx_ui_kit::widgets::popover_menu;
+use gx_ui_kit::widgets::tree_view::{tree_keys, TreeMove};
 
 use crate::commit_context::{self, reset_question, ContextPick, RESET_MESSAGE};
 use crate::commit_keys::{self, CommitKey};
@@ -1349,8 +1350,13 @@ fn draw_list(
         Pos2::new(rect.min.x, tree_top),
         Pos2::new(rect.max.x, rect.max.y - summary_height - TREE_TRIM),
     );
-    let tree_node = ui.interact(tree, ui.id().with(spec.tree_id), Sense::hover());
+    let tree_node = ui.interact(
+        tree,
+        ui.id().with(spec.tree_id),
+        Sense::focusable_noninteractive(),
+    );
     tag(ui.ctx(), &tree_node, Some(spec.tree_id));
+    gx_ui_kit::widgets::a11y::speak(ui.ctx(), &tree_node, egui::accesskit::Role::Tree, "Changed files");
     let rows = rows(
         items,
         &state.lists[which].filter,
@@ -1360,7 +1366,11 @@ fn draw_list(
     if rows.is_empty() {
         draw_empty(ui, d, tree, spec.empty);
     } else {
-        draw_rows(ui, d, tree, &rows, state, actions, which);
+        list_keys(ui, &tree_node, &rows, state, actions, which);
+        if draw_rows(ui, d, tree, &rows, state, actions, which) {
+            // A press on a row gives the list the keyboard.
+            tree_node.request_focus();
+        }
     }
     if let (true, Some(text)) = (spec.summary, summary(matching)) {
         draw_summary(ui, d, rect, "file-status-summary", &text, None);
@@ -1398,7 +1408,40 @@ fn draw_heading(ui: &mut Ui, d: &Design, list: Rect, top: f32, title: &str, coun
     ui.painter().galley(at, galley, d.label_3);
 }
 
-/// The rows of a tree from its top; the area scrolls when there are more than fit.
+/// The keys of a list that has the keyboard: the arrows choose a file (and show its diff), Enter moves the chosen one across.
+fn list_keys(
+    ui: &Ui,
+    tree: &egui::Response,
+    rows: &[Row],
+    state: &mut CommitDialogState,
+    actions: &mut Vec<Action>,
+    which: usize,
+) {
+    let current = rows
+        .iter()
+        .position(|row| matches!(row, Row::File { key, .. } if state.lists[which].selected.contains(key)));
+    let asked = tree_keys(ui.ctx(), tree, &crate::diff_tab::key_rows(rows), current, true);
+    match asked {
+        // A folder is never the chosen row: the next file is.
+        Some(TreeMove::Select(at)) => {
+            let file = rows[at..].iter().find(|row| matches!(row, Row::File { .. }));
+            if let Some(Row::File {
+                key, name, status, ..
+            }) = file
+            {
+                select_file(state, which, key, name, *status);
+            }
+        }
+        Some(TreeMove::Activate(at)) => {
+            if let Row::File { name, .. } = &rows[at] {
+                actions.push(move_action(which, name));
+            }
+        }
+        _ => {}
+    }
+}
+
+/// The rows of a tree from its top; the area scrolls when there are more than fit. Returns whether a row was pressed.
 fn draw_rows(
     ui: &mut Ui,
     d: &Design,
@@ -1407,7 +1450,8 @@ fn draw_rows(
     state: &mut CommitDialogState,
     actions: &mut Vec<Action>,
     which: usize,
-) {
+) -> bool {
+    let mut pressed = false;
     let mut inner = ui.new_child(UiBuilder::new().id_salt(("commit-rows", which)).max_rect(tree));
     inner.set_clip_rect(tree.intersect(ui.clip_rect()));
     inner.spacing_mut().item_spacing.y = 0.0;
@@ -1417,9 +1461,10 @@ fn draw_rows(
         .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden)
         .show_rows(&mut inner, ROW, rows.len(), |ui, range| {
             for position in range {
-                draw_row(ui, d, tree, &rows[position], state, actions, which);
+                pressed |= draw_row(ui, d, tree, &rows[position], state, actions, which);
             }
         });
+    pressed
 }
 
 /// One row: the selection or hover fill, the twisty (a folder's) or its empty column, the icon, the name, the status pill.
@@ -1431,8 +1476,9 @@ fn draw_row(
     state: &mut CommitDialogState,
     actions: &mut Vec<Action>,
     which: usize,
-) {
-    let (rect, response) = ui.allocate_exact_size(Vec2::new(tree.width(), ROW), Sense::click());
+) -> bool {
+    let (rect, response) = ui.allocate_exact_size(Vec2::new(tree.width(), ROW), Sense::CLICK);
+    gx_ui_kit::widgets::a11y::role(ui.ctx(), &response, egui::accesskit::Role::TreeItem);
     let (label, key) = match row {
         Row::Folder { label, .. } | Row::Group { label, .. } => (label, None),
         Row::File { label, key, .. } => (label, Some(key)),
@@ -1448,6 +1494,7 @@ fn draw_row(
     tag(ui.ctx(), &response, Some("commit-row"));
     // What the press did.
     on_row_pressed(&response, row, state, actions, which);
+    response.clicked()
 }
 
 /// A click selects a file (and shows its diff) or folds a folder; a double click moves the file across.

@@ -468,6 +468,7 @@ fn draw_left(
         );
         let path = submodule.path.as_str();
         let response = ui.interact(item, ui.id().with(("submodule-item", path)), egui::Sense::click());
+        gx_ui_kit::widgets::a11y::role(ui.ctx(), &response, egui::accesskit::Role::ListBoxOption);
         if selected == Some(path) {
             ui.painter()
                 .rect_filled(item, CornerRadius::same(6), d.selection_tint);

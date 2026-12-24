@@ -11,6 +11,7 @@ use gx_ui_kit::fonts::{designed_width, weight_family};
 use gx_ui_kit::theme::design::Design;
 use gx_ui_kit::widgets::a11y::{name, tag};
 use gx_ui_kit::widgets::native::paint_icon_at;
+use gx_ui_kit::widgets::tree_view::{tree_keys, KeyRow, TreeMove};
 
 use crate::file_tree_model::{flatten, Node, Row, ROOT};
 use crate::revision_grid::Primary;
@@ -198,8 +199,9 @@ fn tree_rows(
     state: &mut TreeState,
     out: &mut Vec<Intent>,
 ) {
-    let node = ui.interact(tree, ui.id().with("file-tree"), Sense::hover());
+    let node = ui.interact(tree, ui.id().with("file-tree"), Sense::focusable_noninteractive());
     tag(ui.ctx(), &node, Some("file-tree"));
+    gx_ui_kit::widgets::a11y::speak(ui.ctx(), &node, egui::accesskit::Role::Tree, "Files");
     let rows = flatten(&state.listings, &state.expanded);
     if rows.is_empty() {
         put(
@@ -228,12 +230,29 @@ fn tree_rows(
             }
         });
     // 1. A selection of a file (or folder) is remembered; a toggle opens or closes the folder.
+    if toggled.is_some() || picked.is_some() {
+        // A press on a row gives the tree the keyboard.
+        node.request_focus();
+    }
     if let Some(path) = picked {
         state.selected = Some(path);
     }
-    // Keys (spec `tree-view.tsx`): Right opens the selected folder, Left closes it.
-    if toggled.is_none() {
-        toggled = arrow_toggle(ui, &rows, state.selected.as_deref());
+    // Keys (spec `tree-view.tsx`), while the tree has the keyboard.
+    let key_rows: Vec<KeyRow> = rows
+        .iter()
+        .map(|row| KeyRow {
+            depth: row.depth,
+            selectable: true,
+            expanded: row.is_dir.then_some(row.expanded),
+        })
+        .collect();
+    let current = rows
+        .iter()
+        .position(|row| state.selected.as_deref() == Some(row.path.as_str()));
+    match tree_keys(ui.ctx(), &node, &key_rows, current, false) {
+        Some(TreeMove::Select(at)) => state.selected = Some(rows[at].path.clone()),
+        Some(TreeMove::Toggle(at, _)) => toggled = Some(rows[at].path.clone()),
+        _ => {}
     }
     if let Some(path) = toggled {
         if !state.expanded.remove(&path) {
@@ -246,20 +265,6 @@ fn tree_rows(
     }
 }
 
-/// The folder an arrow key opens or closes: Right on a closed selected folder, Left on an open one.
-fn arrow_toggle(ui: &Ui, rows: &[Row], selected: Option<&str>) -> Option<String> {
-    let row = rows.iter().find(|r| Some(r.path.as_str()) == selected)?;
-    // 1. Files and folders already in the wanted state ignore the key.
-    let (right, left) = ui.input(|i| {
-        (
-            i.key_pressed(egui::Key::ArrowRight),
-            i.key_pressed(egui::Key::ArrowLeft),
-        )
-    });
-    let wanted = (right && row.is_dir && !row.expanded) || (left && row.is_dir && row.expanded);
-    wanted.then(|| row.path.clone())
-}
-
 /// One row: twisty, folder or file glyph, name.
 fn tree_row(
     ui: &mut Ui,
@@ -270,7 +275,8 @@ fn tree_row(
     toggled: &mut Option<String>,
     picked: &mut Option<String>,
 ) {
-    let (rect, response) = ui.allocate_exact_size(Vec2::new(width, ROW_HEIGHT), Sense::click());
+    let (rect, response) = ui.allocate_exact_size(Vec2::new(width, ROW_HEIGHT), Sense::CLICK);
+    gx_ui_kit::widgets::a11y::role(ui.ctx(), &response, egui::accesskit::Role::TreeItem);
     if selected {
         ui.painter().rect_filled(rect, 0.0, d.selection_tint);
     } else if response.hovered() {

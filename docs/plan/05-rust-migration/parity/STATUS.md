@@ -1611,3 +1611,19 @@ The rows kept no order, so everything followed the topmost one. Spec: `browse-wi
   Difftool on a file of two commits shows the working tree's change (`buildDifftoolRequest` has no case for two commits). The last one looks like a fault of
   the original: for the owner to decide.
 - Checked: 29 app suites, all that use the grid or the lower pane; 22 of them ran just before the double-click fix and run again in the end-of-P8 sweep.
+
+## P8-05 Accessibility and keyboard (2026-12-25)
+
+A screen reader found 3,732 nameless or roleless entries over all states, and Enter pressed a dialog's main button even with another button focused. Spec: the
+original's `aria-*` attributes, `tree-view.tsx` `handleTreeKey`, `dialog.tsx`.
+
+- Every clickable widget has a role and a name (dashboard, three lower tabs, three popovers, 27 dialogs, every settings page). A 3 px ring shows the focus
+  when it was moved by a key.
+- Tab stays inside an open dialog; Enter presses the button that has the focus. The grid, each tree or file list and each tab strip is one Tab stop; the
+  arrows, Home, End and Enter work inside it.
+- Findings / deviations: (1) with the Settings page tree focused, the original's tree swallows Enter (read from its source, not run); here Enter still presses
+  OK, as before this card. (2) A folder in a file list is not a stop; the keys go on to the next file, where the original stays stuck above a first folder.
+  (3) Focus is not given back to the earlier widget when a dialog closes (the original does). (4) VoiceOver, the ring in dark mode, "reduce motion" and
+  "increase contrast" are not checked. (5) `keyboard_paths_the_main_window…` failed once with "Tab never reached toolbar-refresh"; not explained, not seen again.
+- Checked: all 53 app suites once (one failure, Enter in Settings: fixed; its case, settings 43, revision_dialogs 32, file_list 4 and the keyboard cases run
+  again), a11y 3 times, gx-ui-kit 100, gx-screens 793, clippy 0, layers 0.
