@@ -256,6 +256,8 @@ pub fn show(ctx: &Context, revision: &GitRevision, refs: &[&GitRef], anchor: Rec
         .interactable(false)
         .fixed_pos(anchor.min)
         .constrain(false)
+        // A new area is 600 x 400 px in its first frame, which took the pointer from the row: the first card closed and waited again.
+        .default_size(Vec2::ZERO)
         .fade_in(false)
         .show(ctx, |ui| {
             // 1. Every part is laid out first: the card's height decides whether it goes under the row or above it.
