@@ -96,7 +96,7 @@ fn a_cli_verb_opens_the_repository_and_announces_the_verb() {
 }
 
 #[test]
-fn a_bare_path_browses_and_no_path_only_announces() {
+fn a_bare_path_browses_and_no_path_does_nothing() {
     let repo = repo();
     let path = repo.path().to_string_lossy().into_owned();
     let mut k = kernel();
@@ -110,7 +110,8 @@ fn a_bare_path_browses_and_no_path_only_announces() {
     let mut k2 = kernel();
     run(&mut k2, "integration.cli", json!({ "args": [] })).unwrap();
     assert!(k2.kernel.view().active_session().is_none());
-    assert_eq!(intents(&k2), [json!({ "verb": "browse", "path": null })]);
+    // With no path there is nothing to act on (`$SRC` `second.path !== undefined`).
+    assert!(intents(&k2).is_empty());
 }
 
 #[test]
@@ -138,13 +139,13 @@ fn a_relative_path_is_resolved_against_the_callers_folder_and_refused_without_on
 }
 
 #[test]
-fn clone_announces_its_destination_without_opening_it() {
-    // Even when the destination happens to be a repository already, `clone` does not open it.
+fn clone_with_a_path_opens_it_like_any_verb() {
     let existing = repo();
     let path = existing.path().to_string_lossy().into_owned();
     let mut k = kernel();
-    run(&mut k, "integration.cli", json!({ "args": ["clone", path] })).unwrap();
-    assert!(k.kernel.view().active_session().is_none());
+    let asked = run(&mut k, "integration.cli", json!({ "args": ["clone", path] })).unwrap();
+    assert!(k.kernel.view().active_session().is_some());
+    assert_eq!(asked, json!({ "verb": "clone", "path": path }));
     assert_eq!(intents(&k), [json!({ "verb": "clone", "path": path })]);
 }
 

@@ -1380,6 +1380,11 @@ Until this card the shipped build's OS integration was a stub: Show in Finder, O
 `/usr/bin/open`. Diff file menu **not built:** Quick Look, Open working directory file, Add file to .gitignore. Opening the real Finder,
 Terminal and browser was not tried (tests use a fake opener).
 
+## P7-15 command line, one instance, drop
+
+Until this card `gitext <path>` opened nothing and a second launch started a second app. **Not tried by hand:** a real drag from the
+Finder, and the running window coming to the front on a second launch (tests keep it behind).
+
 ## Findings outside the cards (not caused by this work)
 
 On the baseline commit `6d6c73a` (before this session) and on `rust_migrate` alike, `cargo test --workspace --no-fail-fast` on this Mac has

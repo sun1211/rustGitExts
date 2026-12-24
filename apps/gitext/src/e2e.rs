@@ -138,6 +138,8 @@ pub struct Pump {
     pub menu_choices: Vec<String>,
     /// The app's git calls, for `app.commandLog`.
     pub command_log: Option<gx_feature_command_log::SharedCommandLog>,
+    /// Paths `ui.drop` queued.
+    drops: Vec<std::path::PathBuf>,
     /// Whether the harness widgets are drawn (`GITEXT_E2E_HARNESS=1`, the harness suite only).
     pub show_harness: bool,
     /// Whether the window reports itself focused (always, unless a test says the window lost the focus: `ui.focus`).
@@ -170,9 +172,21 @@ impl Pump {
             command_log: None,
             menu: serde_json::Value::Null,
             menu_choices: Vec::new(),
+            drops: Vec::new(),
             show_harness: false,
             focused: true,
         }
+    }
+
+    /// Files to report as dropped on the next frame (called from `raw_input_hook`).
+    pub fn take_drops(&mut self) -> Vec<egui::DroppedFile> {
+        std::mem::take(&mut self.drops)
+            .into_iter()
+            .map(|path| egui::DroppedFile {
+                path: Some(path),
+                ..Default::default()
+            })
+            .collect()
     }
 
     /// Events to inject into the next frame's input (called from `raw_input_hook`).
@@ -453,6 +467,13 @@ impl Pump {
             }
             "ui.windows" => Ok(json!(shell.viewports.entries().len() + 1)),
             // A window that loses the focus and gets it back (a test cannot make the OS do that): the frames report it.
+            // A file or folder dropped on the window (a test cannot drag from the Finder): the next frame reports it.
+            "ui.drop" => {
+                let path = params.get("path").and_then(Value::as_str).unwrap_or_default();
+                self.drops.push(path.into());
+                ctx.request_repaint();
+                Ok(json!(true))
+            }
             "ui.focus" => {
                 self.focused = params.get("focused").and_then(Value::as_bool).unwrap_or(true);
                 Ok(json!(true))

@@ -10,4 +10,5 @@ pub mod native_menu;
 pub mod e2e;
 
 pub mod intents;
+pub mod launch;
 pub mod session;

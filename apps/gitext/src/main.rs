@@ -31,6 +31,12 @@ struct GitExtApp {
     command_log: gx_screens::command_log_window::CommandLogState,
     /// The macOS menu bar.
     menu: gitext::native_menu::MenuBar,
+    /// The one-instance lock and what later launches send (`None` when the lock could not be taken, and in a smoke run).
+    instance: Option<gitext::launch::Instance>,
+    /// The verb of a launch, waiting for its repository.
+    pending: Option<gitext::launch::Pending>,
+    /// A test run's window stays behind the other programs: a second launch does not bring it forward.
+    stays_behind: bool,
     /// The control channel exists only in e2e builds.
     #[cfg(feature = "e2e")]
     control: Option<(gx_control::ControlServer, gitext::e2e::Pump)>,
@@ -127,6 +133,68 @@ impl GitExtApp {
     }
 }
 
+impl GitExtApp {
+    /// What came from outside the window this frame: a second launch and a drop; then the verb that was waiting.
+    fn outside(&mut self, ctx: &eframe::egui::Context, intents: &mut Vec<gx_screens::Intent>) {
+        use gx_contracts::Origin;
+        // 1. A second launch: this window comes forward (the original restores and focuses it), then its path opens.
+        let second: Vec<_> = self
+            .instance
+            .as_ref()
+            .map(|i| i.second.try_iter().collect())
+            .unwrap_or_default();
+        for launch in second {
+            // A test run keeps its window behind the person's work.
+            if !self.stays_behind {
+                ctx.send_viewport_cmd(eframe::egui::ViewportCommand::Minimized(false));
+                ctx.send_viewport_cmd(eframe::egui::ViewportCommand::Focus);
+            }
+            let params = gitext::launch::arguments(&launch.args, &launch.cwd);
+            let asked = gitext::launch::ask(
+                &mut self.shell.kernel,
+                "integration.secondInstance",
+                Origin::Launch,
+                params,
+            );
+            self.pending = asked.or(self.pending.take());
+            ctx.request_repaint();
+        }
+        // 2. A folder or file dropped on the window: the first one opens.
+        let dropped = ctx.input(|i| i.raw.dropped_files.iter().find_map(|f| f.path.clone()));
+        if let Some(path) = dropped {
+            let params = serde_json::json!({ "path": path.to_string_lossy() });
+            gitext::launch::ask(
+                &mut self.shell.kernel,
+                "integration.openFile",
+                Origin::Event,
+                params,
+            );
+            ctx.request_repaint();
+        }
+        // 3. The verb, once its repository has been the current one for a frame. A dialog on screen forgets it: a refused open
+        //    shows the alert (`$SRC` returns before the verb), and a verb does not open its window over another one.
+        if gx_ui_kit::widgets::sheet::dialog_is_open(ctx) {
+            self.pending = None;
+        }
+        let Some(pending) = self.pending.as_mut() else {
+            return;
+        };
+        let view = self.shell.kernel.view();
+        let current = gx_feature_workspace::current_path(&view);
+        match pending.frame(current.as_deref()) {
+            gitext::launch::Turn::Wait => ctx.request_repaint_after(std::time::Duration::from_millis(50)),
+            gitext::launch::Turn::Run(command) => {
+                self.pending = None;
+                if let Some(session) = view.active_session() {
+                    gx_screens::hotkey_dispatch::run(command, &mut self.browse, &view, session, intents);
+                    ctx.request_repaint();
+                }
+            }
+            gitext::launch::Turn::Forget => self.pending = None,
+        }
+    }
+}
+
 impl eframe::App for GitExtApp {
     /// The window closes: a change that was still waiting for its 400 ms is written now.
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
@@ -140,6 +208,7 @@ impl eframe::App for GitExtApp {
     fn raw_input_hook(&mut self, _ctx: &eframe::egui::Context, raw_input: &mut eframe::egui::RawInput) {
         if let Some((_, pump)) = self.control.as_mut() {
             raw_input.events.extend(pump.take_events());
+            raw_input.dropped_files.extend(pump.take_drops());
             // Keys held for a click (Command or Shift) are part of this frame's modifiers.
             if let Some(held) = pump.take_held() {
                 raw_input.modifiers = held;
@@ -306,7 +375,7 @@ impl eframe::App for GitExtApp {
         );
         // 5a. A dialog's question for a file to write goes back to that dialog: the fake save picker answers it in e2e builds, else the
         //     system's save dialog.
-        let (saves, intents): (Vec<_>, Vec<_>) = intents
+        let (saves, mut intents): (Vec<_>, Vec<_>) = intents
             .into_iter()
             .partition(|i| matches!(i, gx_screens::Intent::SaveFile { .. }));
         for save in saves {
@@ -323,6 +392,7 @@ impl eframe::App for GitExtApp {
             self.browse.deliver_save_file(path);
             ctx.request_repaint();
         }
+        self.outside(ctx, &mut intents);
         // 5. Apply what the screens asked for; pickers answer from the fake queue in e2e builds, else the system's dialogs.
         #[cfg(feature = "e2e")]
         let mut pick = |_: Option<gx_screens::BrowseField>| {
@@ -399,7 +469,24 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             std::process::exit(1);
         }
         // 2. The app.
-        Mode::App { smoke_exit, cli, .. } => {
+        Mode::App {
+            smoke_exit,
+            cli,
+            args,
+        } => {
+            // 0. One instance per data folder: a later launch hands its arguments over and ends here.
+            let cwd = std::env::current_dir()
+                .map(|dir| dir.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            let instance = match ComposeOptions::from_env(&env).paths() {
+                Some(paths) if !smoke_exit => match gitext::launch::single(paths.data_dir(), &cwd, &args) {
+                    Ok(None) => return Ok(()),
+                    Ok(instance) => instance,
+                    // A lock that cannot be taken must not keep the app from starting.
+                    Err(_) => None,
+                },
+                _ => None,
+            };
             let composed =
                 compose(&ComposeOptions::from_env(&env)).map_err(|e| format!("cannot start: {e:?}"))?;
             // 1. The window opens where and as large as it was (`window-state.json`).
@@ -434,11 +521,25 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     cc.egui_ctx.set_embed_viewports(
                         control.is_some() && env("GITEXT_E2E_OS_WINDOWS").as_deref() != Some("1"),
                     );
+                    if let Some(instance) = &instance {
+                        instance.wake_with(&cc.egui_ctx);
+                    }
                     // 2. "Open last working directory on startup": the newest repository opens before the first frame, quietly.
                     let mut kernel = composed.kernel;
                     if let Some(open) = gitext::session::restore_intent(&kernel.view(), invoked_with_path) {
                         gitext::intents::apply_intents(&mut kernel, vec![open], &mut |_| None);
                     }
+                    // 3. `gitext <verb> <path>`: the path opens in place of the last repository, the verb follows.
+                    let pending = invoked_with_path
+                        .then(|| {
+                            gitext::launch::ask(
+                                &mut kernel,
+                                "integration.cli",
+                                gx_contracts::Origin::Launch,
+                                gitext::launch::arguments(&args, &cwd),
+                            )
+                        })
+                        .flatten();
                     Ok(Box::new(GitExtApp {
                         shell: ShellApp::new(kernel),
                         bounds: gitext::session::BoundsSaver::new(stored),
@@ -453,6 +554,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         log: composed.command_log,
                         menu: gitext::native_menu::MenuBar::new(&cc.egui_ctx),
                         command_log: Default::default(),
+                        instance,
+                        pending,
+                        stays_behind: cfg!(feature = "e2e")
+                            && env("GITEXT_E2E_BEHIND").as_deref() == Some("1"),
                         exit_after_first_frame: smoke_exit,
                         native: env("GITEXT_INTERFACE_STYLE").as_deref() != Some("classic"),
                         // The window starts with the light tokens installed above; the first frame switches when the setting says dark.

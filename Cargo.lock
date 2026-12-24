@@ -1575,6 +1575,7 @@ dependencies = [
  "gx-feature-status",
  "gx-feature-workspace",
  "gx-git-model",
+ "gx-hotkeys-model",
  "gx-kernel",
  "gx-menu-model",
  "gx-platform",

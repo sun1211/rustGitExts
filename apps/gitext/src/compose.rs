@@ -40,6 +40,14 @@ pub struct ComposeOptions {
 
 impl ComposeOptions {
     /// Reads the options from the process environment.
+    /// Where the data folder is: under `config_dir` when set, else the system's; `None` when the system has none.
+    pub fn paths(&self) -> Option<Paths> {
+        match &self.config_dir {
+            Some(dir) => Some(Paths::under(dir)),
+            None => Paths::system(),
+        }
+    }
+
     pub fn from_env(env: &dyn Fn(&str) -> Option<String>) -> Self {
         Self {
             config_dir: env("GITEXT_CONFIG_DIR").map(PathBuf::from),
@@ -148,10 +156,7 @@ pub fn current_git_platform() -> gx_git_model::PlatformName {
 /// Builds the kernel and installs every feature.
 pub fn compose(options: &ComposeOptions) -> Result<Composed, ComposeError> {
     // 1. Where data lives.
-    let paths = match &options.config_dir {
-        Some(dir) => Paths::under(dir),
-        None => Paths::system().ok_or(ComposeError::NoConfigDir)?,
-    };
+    let paths = options.paths().ok_or(ComposeError::NoConfigDir)?;
     // 2. Git: discovered once; every git call of the app goes through this runner (and the command log).
     let git = discover_system_git().ok_or(ComposeError::GitMissing)?;
     let clock: Arc<dyn Clock> = Arc::new(SystemClock);
