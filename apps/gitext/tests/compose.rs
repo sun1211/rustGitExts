@@ -159,7 +159,7 @@ fn a_browse_hands_the_folder_back_to_the_dialog_and_runs_nothing() {
         // The first ask is answered, the second is cancelled.
         &mut {
             let mut answers = vec![None, Some("/work/here".to_owned())];
-            move || answers.pop().unwrap()
+            move |_| answers.pop().unwrap()
         },
     );
     assert_eq!(
@@ -192,7 +192,7 @@ fn intents_run_commands_answer_pickers_and_report_failures() {
         vec![Intent::PickFolder {
             command: "workspace.open".into(),
         }],
-        &mut || None,
+        &mut |_| None,
     );
     assert_eq!(applied, vec![Applied::PickCancelled]);
     assert!(composed.kernel.view().active_session().is_none());
@@ -203,7 +203,7 @@ fn intents_run_commands_answer_pickers_and_report_failures() {
         vec![Intent::PickFolder {
             command: "workspace.open".into(),
         }],
-        &mut || Some(path.clone()),
+        &mut |_| Some(path.clone()),
     );
     assert_eq!(
         applied,
@@ -224,7 +224,7 @@ fn intents_run_commands_answer_pickers_and_report_failures() {
             "workspace.open",
             serde_json::json!({ "path": other.path().to_string_lossy() }),
         )],
-        &mut || None,
+        &mut |_| None,
     );
     assert!(composed.kernel.settle(std::time::Duration::from_secs(20)));
     assert_ne!(composed.kernel.view().active_session(), Some(first));
@@ -236,7 +236,7 @@ fn intents_run_commands_answer_pickers_and_report_failures() {
             params: serde_json::json!({ "filter": {} }),
             repo: Some(session.0),
         }],
-        &mut || None,
+        &mut |_| None,
     );
     assert_eq!(
         applied,
@@ -263,7 +263,7 @@ fn intents_run_commands_answer_pickers_and_report_failures() {
             Intent::run("no.such", serde_json::Value::Null),
             Intent::run("workspace.clearCurrent", serde_json::Value::Null),
         ],
-        &mut || None,
+        &mut |_| None,
     );
     assert!(matches!(&applied[0], Applied::Ran { error: Some(_), .. }));
     assert!(matches!(&applied[1], Applied::Ran { error: None, .. }));

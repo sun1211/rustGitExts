@@ -23,11 +23,12 @@ pub enum Applied {
     Quit,
 }
 
-/// Runs every intent. `pick_folder` answers a folder picker with a path, or `None` when cancelled.
+/// Runs every intent. `pick` answers a picker with a path, or `None` when cancelled; it is told which box asks (`None` for a command's
+/// own folder), so that it can offer files where a file is wanted.
 pub fn apply_intents(
     kernel: &mut Kernel,
     intents: Vec<Intent>,
-    pick_folder: &mut dyn FnMut() -> Option<String>,
+    pick: &mut dyn FnMut(Option<BrowseField>) -> Option<String>,
 ) -> Vec<Applied> {
     let mut results = Vec::new();
     for intent in intents {
@@ -42,13 +43,13 @@ pub fn apply_intents(
             Intent::Browse { field } => {
                 results.push(Applied::Browsed {
                     field,
-                    path: pick_folder(),
+                    path: pick(Some(field)),
                 });
                 continue;
             }
             // A question for a file to write is the window's own (it answers the dialog that asked, no command runs).
             Intent::SaveFile { .. } => continue,
-            Intent::PickFolder { command } => match pick_folder() {
+            Intent::PickFolder { command } => match pick(None) {
                 Some(path) => (command, json!({ "path": path }), None),
                 None => {
                     results.push(Applied::PickCancelled);

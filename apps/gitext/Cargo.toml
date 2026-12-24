@@ -43,3 +43,8 @@ gx-feature-revisions = { path = "../../features/domain/revisions" }
 # extension, which eframe does not re-export. The version is the one eframe already uses (Cargo.lock gets no new package).
 [target.'cfg(target_os = "macos")'.dependencies]
 winit = { version = "0.30", default-features = false, optional = true }
+
+# The system's open and save dialogs (owner decision 2026-12-24). macOS and Windows only: Linux is on hold, and there the pickers
+# keep answering "cancelled" rather than pulling in a toolkit.
+[target.'cfg(any(target_os = "macos", target_os = "windows"))'.dependencies.rfd]
+version = "0.18"

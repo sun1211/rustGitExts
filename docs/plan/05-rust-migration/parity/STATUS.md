@@ -843,6 +843,10 @@ Owner decision: follow the plan (the Electron app never runs them); rules taken 
 - **Plan's three `$SRC` cases:** "before-commit blocks the commit" is `sc_14`; "run from menu with {sHash}" and "cancel a running script" NOT BUILT.
 - **Found:** `clone_over_http_asks_for_the_password_and_a_wrong_one_fails` (`features/domain/remote/tests`) fails on this Mac with and without these changes ("timed out waiting for the clone prompt").
 
+## System open and save dialogs (`rfd`, owner decision 2026-12-24)
+
+`apps/gitext/src/dialogs.rs`: folder for every picker except the Settings dialog's Browse (a file); save dialog for Archive "Save as…". macOS and Windows; Linux still answers "cancelled". This replaces the "BLOCKED: native file / folder / save dialog" notes above and below (P7-05, P7-08b2, P6): before it, a normal build answered every picker "cancelled", "Open repository" included. e2e builds keep the fake queues. **NOT VERIFIED:** the panels themselves on screen (the e2e harness cannot drive a system panel): needs a person to press Open repository, Settings ▸ Browse and Archive ▸ Save as… in a normal build. **Checks:** unit `only_the_settings_browse_wants_a_file`; `compose` 7/7 (run from a copy outside `target/`, known Mac hang); e2e `archive` 9/9, `settings` 43/43, `dashboard` 16/16; clippy both variants.
+
 ## Owner decisions (2026-12-24)
 
 1. Scripts run on Before/After events as the plan says (the original app does not run them). 2. The `rfd` crate may be added for the system open and save dialogs. 3. Open directory (P7-07) is to be built and the affected tests updated. 4. A double click must be two clicks on the same row (egui counts any two clicks within 0.3 s).

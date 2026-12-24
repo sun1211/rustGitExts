@@ -179,8 +179,8 @@ impl eframe::App for GitExtApp {
             &mut self.dashboard.clone,
             &mut intents,
         );
-        // 5a. A dialog's question for a file to write goes back to that dialog: the fake save picker answers it in e2e builds, else it is
-        //     cancelled (there is no native save dialog yet, as there is no native folder dialog).
+        // 5a. A dialog's question for a file to write goes back to that dialog: the fake save picker answers it in e2e builds, else the
+        //     system's save dialog.
         let (saves, intents): (Vec<_>, Vec<_>) = intents
             .into_iter()
             .partition(|i| matches!(i, gx_screens::Intent::SaveFile { .. }));
@@ -194,22 +194,19 @@ impl eframe::App for GitExtApp {
                 .as_mut()
                 .and_then(|(_, pump)| pump.next_save_answer(&name));
             #[cfg(not(feature = "e2e"))]
-            let path = {
-                let _ = name;
-                None::<String>
-            };
+            let path = gitext::dialogs::save(&name);
             self.browse.deliver_save_file(path);
             ctx.request_repaint();
         }
-        // 5. Apply what the screens asked for; folder pickers answer from the fake queue in e2e builds, else cancel.
+        // 5. Apply what the screens asked for; pickers answer from the fake queue in e2e builds, else the system's dialogs.
         #[cfg(feature = "e2e")]
-        let mut pick = || {
+        let mut pick = |_: Option<gx_screens::BrowseField>| {
             self.control
                 .as_mut()
                 .and_then(|(_, pump)| pump.next_folder_answer())
         };
         #[cfg(not(feature = "e2e"))]
-        let mut pick = || None;
+        let mut pick = gitext::dialogs::pick;
         let applied = gitext::intents::apply_intents(&mut self.shell.kernel, intents, &mut pick);
         if applied
             .iter()
@@ -231,7 +228,7 @@ impl eframe::App for GitExtApp {
             // "Locate…" of the Dashboard: the stale entry goes, the folder picked opens (a cancelled picker forgets the question).
             if *field == gx_screens::BrowseField::Locate {
                 let follow = gx_screens::dashboard::located(&mut self.dashboard, path.as_deref());
-                gitext::intents::apply_intents(&mut self.shell.kernel, follow, &mut || None);
+                gitext::intents::apply_intents(&mut self.shell.kernel, follow, &mut |_| None);
                 ctx.request_repaint();
                 continue;
             }
@@ -307,7 +304,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     // 2. "Open last working directory on startup": the newest repository opens before the first frame, quietly.
                     let mut kernel = composed.kernel;
                     if let Some(open) = gitext::session::restore_intent(&kernel.view(), invoked_with_path) {
-                        gitext::intents::apply_intents(&mut kernel, vec![open], &mut || None);
+                        gitext::intents::apply_intents(&mut kernel, vec![open], &mut |_| None);
                     }
                     Ok(Box::new(GitExtApp {
                         shell: ShellApp::new(kernel),
