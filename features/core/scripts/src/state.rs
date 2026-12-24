@@ -17,6 +17,7 @@ pub struct ScriptsState {
     store: Arc<dyn KeyValueStore>,
     counter: u64,
     last_run: Option<LastRun>,
+    runs: u64,
 }
 
 impl Slice for ScriptsState {}
@@ -30,6 +31,7 @@ impl ScriptsState {
             store,
             counter: 0,
             last_run: None,
+            runs: 0,
         }
     }
 
@@ -62,6 +64,11 @@ impl ScriptsState {
         self.last_run.as_ref()
     }
 
+    /// How many runs have ended: a larger number than before a run means that run's answer is here.
+    pub fn runs(&self) -> u64 {
+        self.runs
+    }
+
     pub(crate) fn file(&self) -> &ScriptsFile {
         &self.file
     }
@@ -82,6 +89,7 @@ impl ScriptsState {
 
     pub(crate) fn set_last_run(&mut self, run: LastRun) {
         self.last_run = Some(run);
+        self.runs += 1;
     }
 
     /// A fresh id: time in base 36 and a counter; never an id the list already has.

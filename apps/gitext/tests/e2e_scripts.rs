@@ -902,3 +902,37 @@ fn sc_18_push_checkout_and_merge_have_their_scripts() {
     );
     assert!(app.quit().unwrap());
 }
+
+// P7-10: the revision tokens of a script run from its button, and the notice at its end.
+#[test]
+fn sc_19_a_button_fills_the_commit_tokens_and_says_how_it_ended() {
+    let (repo, data) = fixture("sc19");
+    repo.commit_file("t1.txt", "1\n", "Token one").unwrap();
+    repo.commit_file("t2.txt", "2\n", "Token two").unwrap();
+    let git = |args: &[&str]| repo.git(args).unwrap().trim().to_owned();
+    let (one, two) = (git(&["rev-parse", "HEAD~1"]), git(&["rev-parse", "HEAD"]));
+    let branch = git(&["branch", "--show-current"]);
+    let file = marker("sc19-marker");
+    let line = format!(
+        "echo '{{sHash}} {{sSubject}} {{cHash}} {{cBranch}}' > '{}'",
+        file.display()
+    );
+    preload(
+        &data,
+        json!([
+            shell_script("tokens", "ShowInUserMenuBar", &line, false),
+            shell_script("fails", "ShowInUserMenuBar", "exit 3", false),
+        ]),
+    );
+    let mut app = launch_on_repo(&repo, &data);
+    app.click_id_with_label("row-commit", "Token one").unwrap();
+    app.wait_idle().unwrap();
+    app.click_id("toolbar-script-tokens").unwrap();
+    app.wait_for("the notice", |n| says(n, "toast", "Script finished"))
+        .unwrap();
+    assert_eq!(read(&file).trim(), format!("{one} Token one {two} {branch}"));
+    app.click_id("toolbar-script-fails").unwrap();
+    app.wait_for("the failure", |n| says(n, "toast", "Script exited with code 3"))
+        .unwrap();
+    assert!(app.quit().unwrap());
+}

@@ -2,17 +2,26 @@
 //! list; pressing one runs it in the open folder. Ported from `browse/toolbars.tsx` `ScriptsToolbar`; the strip is absent without such a
 //! script. Sizes are the original's markup in headless Chromium, mac skin.
 //!
-//! Not built (recorded in `parity/STATUS.md`): the message after a run ("Script finished" is a toast, the app has no toasts) and the
-//! toolbar menu that hides the strip.
+//! Not built: the toolbar menu that hides the strip. Different on purpose: the original fills only `{WorkingDir}` and `{RepoName}`; the
+//! plan asks for the revision tokens too, so they are filled from the commits that are loaded.
+
+use std::collections::BTreeSet;
 
 use egui::{Pos2, Rect, Stroke, Ui, Vec2};
+use gx_feature_refs::RefsState;
+use gx_feature_revisions::RevisionsState;
+use gx_feature_scripts::ScriptsState;
+use gx_git_model::models::refs::{GitRef, RefKind};
+use gx_git_model::models::revision::GitRevision;
 use gx_kernel::ReadView;
 use gx_scripts_model::{ScriptDefinition, ScriptEvent};
 use gx_ui_kit::theme::design::Design;
 use gx_ui_kit::widgets::native::{button_auto_width, native_button_at, Tone};
+use serde_json::{json, Value};
 
 use crate::settings_scripts::{run_params, scripts_of};
 use crate::submodules_dialog::action_spec;
+use crate::toast::Tone as ToastTone;
 use crate::Intent;
 
 /// `.toolstrip-scripts { padding: 2px 12px }`, 6 px between buttons and between rows, 32 px buttons, a 1 px rule under the strip.
@@ -50,8 +59,94 @@ pub fn layout(width: f32, widths: &[f32]) -> (Vec<Pos2>, f32) {
     (places, y + BUTTON + PAD_Y + RULE)
 }
 
+/// The token fields of one commit (`RevisionParams` of `scripts.run`); `branch` is the checked-out branch for the current commit.
+fn revision_tokens(
+    revision: &GitRevision,
+    branch: Option<&str>,
+    url_of: &dyn Fn(&str) -> Option<String>,
+) -> Value {
+    let first = |kind: RefKind| -> Option<&GitRef> { revision.refs.iter().find(|r| r.kind == kind) };
+    let local = first(RefKind::Head).map(|r| r.name.as_str());
+    let remote = first(RefKind::Remote);
+    // `origin/feature/x` of the remote `origin` is the branch `feature/x`.
+    let remote_name = remote.map(|r| r.name.strip_prefix(&format!("{}/", r.remote)).unwrap_or(&r.name));
+    let time = |seconds: i64| {
+        chrono::DateTime::from_timestamp(seconds, 0)
+            .map(|time| time.format("%Y-%m-%dT%H:%M:%SZ").to_string())
+            .unwrap_or_default()
+    };
+    json!({
+        "hash": revision.object_id,
+        "tag": first(RefKind::Tag).map(|r| &r.name),
+        "branch": branch.or(local).or(remote.map(|r| r.name.as_str())),
+        "localBranch": branch.or(local),
+        "remoteBranch": remote.map(|r| &r.name),
+        "remoteBranchName": remote_name,
+        "remote": remote.map(|r| &r.remote),
+        "remoteUrl": remote.and_then(|r| url_of(&r.remote)),
+        "subject": revision.subject,
+        "message": revision.body.as_ref().unwrap_or(&revision.subject),
+        "author": revision.author.as_deref().unwrap_or_default(),
+        "committer": revision.committer.as_deref().unwrap_or_default(),
+        "authorDate": time(revision.author_unix_time),
+        "commitDate": time(revision.commit_unix_time),
+    })
+}
+
+/// The params of a run from the strip: the folder, the selected commits in the grid's order (the first is `{sHash}`) and the checked-out
+/// one. What is not loaded stays empty.
+fn params_in_window(view: &ReadView<'_>, id: &str, dir: &str, selected: &BTreeSet<String>) -> Value {
+    let mut params = run_params(id, dir);
+    let session = view.active_session();
+    let page = session.and_then(|s| view.session::<RevisionsState>(s)?.page());
+    let Some(page) = page else {
+        return params;
+    };
+    let overview = session.and_then(|s| view.session::<RefsState>(s)?.overview());
+    let url_of = |name: &str| {
+        let remotes = &overview?.remotes;
+        remotes
+            .iter()
+            .find(|r| r.name == name)
+            .map(|r| r.fetch_url.clone())
+    };
+    let chosen: Vec<&GitRevision> = page
+        .revisions
+        .iter()
+        .filter(|r| selected.contains(r.object_id.as_str()))
+        .collect();
+    let head = page.head_id.as_deref();
+    let current = page.revisions.iter().find(|r| Some(r.object_id.as_str()) == head);
+    let branch = overview.and_then(|o| o.current_branch.as_deref());
+    let context = &mut params["context"];
+    context["selected"] = json!(chosen.first().map(|r| revision_tokens(r, None, &url_of)));
+    context["selectedHashes"] = json!(chosen.iter().map(|r| r.object_id.as_str()).collect::<Vec<_>>());
+    context["current"] = json!(current.map(|r| revision_tokens(r, branch, &url_of)));
+    params
+}
+
+/// What the strip's run came to, once it ended (`commands.runScript`); `waiting` holds the number of runs before it.
+pub fn finished(view: &ReadView<'_>, waiting: &mut Option<u64>) -> Option<(String, ToastTone)> {
+    let state = view.slice::<ScriptsState>()?;
+    waiting.take_if(|before| state.runs() > *before)?;
+    Some(match state.last_run()?.exit_code {
+        Some(0) => ("Script finished".to_owned(), ToastTone::Info),
+        Some(code) => (format!("Script exited with code {code}"), ToastTone::Error),
+        // It did not start, or a signal ended it.
+        None => ("Script failed to run".to_owned(), ToastTone::Error),
+    })
+}
+
 /// Draws the strip with its top at `top_left`, `width` wide, and returns its height (0 while there is nothing to show).
-pub fn show(ui: &mut Ui, view: &ReadView<'_>, top_left: Pos2, width: f32, out: &mut Vec<Intent>) -> f32 {
+pub fn show(
+    ui: &mut Ui,
+    view: &ReadView<'_>,
+    top_left: Pos2,
+    width: f32,
+    selected: &BTreeSet<String>,
+    waiting: &mut Option<u64>,
+    out: &mut Vec<Intent>,
+) -> f32 {
     let scripts = scripts_of(view);
     let buttons = buttons_of(&scripts);
     // 1. Without a button there is no strip and nothing moves.
@@ -83,7 +178,9 @@ pub fn show(ui: &mut Ui, view: &ReadView<'_>, top_left: Pos2, width: f32, out: &
         let spec = action_spec(&script.name, None, Tone::Default, true, id);
         if native_button_at(ui, rect, &spec).clicked() {
             if let Some(dir) = gx_feature_workspace::current_path(view) {
-                out.push(Intent::run("scripts.run", run_params(&script.id, &dir)));
+                let params = params_in_window(view, &script.id, &dir, selected);
+                *waiting = Some(view.slice::<ScriptsState>().map_or(0, ScriptsState::runs));
+                out.push(Intent::run("scripts.run", params));
             }
         }
     }

@@ -3,7 +3,7 @@
 //! `FormCheckoutBranch`, `FormMergeBranch`, ...); the Electron app never ran them (owner decision 2026-12-24: the plan).
 //!
 //! Not built: revision tokens (`{sHash}`, `{cBranch}`, ...) in event scripts; only `{WorkingDir}` and the repository's name are
-//! filled, as for a run from the settings.
+//! filled. An After script would need the commit made by the operation, which is not known when the hooks are built.
 
 use gx_git_commands::operation::{Hook, Hooks};
 use gx_scripts_model::{

@@ -173,6 +173,8 @@ pub struct ToolbarState {
     pub toasts: crate::toast::Toasts,
     /// "Delete index.lock" was sent: the write answer before it.
     pub index_lock: Option<Option<u64>>,
+    /// A script of the strip runs: how many runs had ended before it.
+    pub script_run: Option<u64>,
     /// The Smart search panel under the field's ✦ mode.
     pub search_panel: crate::search_panel::SearchPanelState,
     /// The filter field had the keyboard in the last frame (Escape takes it away before the field is drawn).
@@ -558,6 +560,10 @@ pub fn native_toolbar(
     if let Some((message, tone)) =
         crate::repo_tools_dialogs::index_lock_answer(view, session, &mut state.index_lock)
     {
+        let now = ui.input(|i| i.time);
+        state.toasts.notify(message, tone, now);
+    }
+    if let Some((message, tone)) = crate::scripts_strip::finished(view, &mut state.script_run) {
         let now = ui.input(|i| i.time);
         state.toasts.notify(message, tone, now);
     }

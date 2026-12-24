@@ -291,6 +291,8 @@ pub fn native_window(
         view,
         egui::pos2(window.min.x, window.min.y + BAR_HEIGHT),
         window.width(),
+        &state.grid.selected,
+        &mut state.toolbar.script_run,
         out,
     );
     // 0a. The in-progress banner right under the strips; the body starts under it. Its "Resolve…" opens the conflicts resolver.

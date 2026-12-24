@@ -2,7 +2,7 @@
 //! `features/scripts`). Ported: $SRC `features/scripts/execution.ts`.
 
 use crate::schema::ScriptDefinition;
-use crate::tokens::{substitute_script_tokens, ScriptContext};
+use crate::tokens::{substitute_script_tokens, ScriptContext, ScriptRevisionContext};
 
 /// What to run: the program, its argv and the working directory. Never a shell line (convention §11).
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -51,17 +51,74 @@ pub fn split_script_arguments(text: &str) -> Vec<String> {
     args
 }
 
+/// Where a quote or a space of a commit's text waits while the arguments are split (a private-use plane).
+const HELD: u32 = 0xF_0000;
+
+/// `text` with its quotes and spaces out of the splitter's sight.
+fn hold(text: &str) -> String {
+    let held = |c: char| {
+        let parts = c == '"' || is_js_space(c);
+        parts
+            .then(|| char::from_u32(HELD + u32::from(c)))
+            .flatten()
+            .unwrap_or(c)
+    };
+    text.chars().map(held).collect()
+}
+
+/// Puts back what [`hold`] took out.
+fn release(text: &str) -> String {
+    let back = |c: char| {
+        let original = u32::from(c).checked_sub(HELD).and_then(char::from_u32);
+        original.filter(|c| *c == '"' || is_js_space(*c)).unwrap_or(c)
+    };
+    text.chars().map(back).collect()
+}
+
+/// A commit's fields, held.
+fn held_revision(r: &ScriptRevisionContext) -> ScriptRevisionContext {
+    let some = |text: &Option<String>| text.as_deref().map(hold);
+    ScriptRevisionContext {
+        hash: hold(&r.hash),
+        tag: some(&r.tag),
+        branch: some(&r.branch),
+        local_branch: some(&r.local_branch),
+        remote_branch: some(&r.remote_branch),
+        remote_branch_name: some(&r.remote_branch_name),
+        remote: some(&r.remote),
+        remote_url: some(&r.remote_url),
+        remote_path_from_url: some(&r.remote_path_from_url),
+        subject: hold(&r.subject),
+        message: hold(&r.message),
+        author: hold(&r.author),
+        committer: hold(&r.committer),
+        author_date: hold(&r.author_date),
+        commit_date: hold(&r.commit_date),
+    }
+}
+
 /// Substitutes tokens in `script.command` / `script.arguments`, then splits the arguments into argv.
+///
+/// Deviation from `$SRC`: a commit's text comes from other people, so its quotes and spaces never end an argument (in `$SRC` the
+/// subject `x" --force "` added an argument of its own to `-m "{sSubject}"`).
 pub fn build_script_execution_plan(
     script: &ScriptDefinition,
     ctx: &ScriptContext,
     prompt: &mut dyn FnMut(&str, &str) -> String,
 ) -> ScriptExecutionPlan {
     let command = substitute_script_tokens(&script.command, ctx, &mut *prompt);
-    let arguments = substitute_script_tokens(&script.arguments, ctx, &mut *prompt);
+    let held = ScriptContext {
+        selected: ctx.selected.as_ref().map(held_revision),
+        current: ctx.current.as_ref().map(held_revision),
+        ..ctx.clone()
+    };
+    let arguments = substitute_script_tokens(&script.arguments, &held, &mut *prompt);
     ScriptExecutionPlan {
         command,
-        args: split_script_arguments(&arguments),
+        args: split_script_arguments(&arguments)
+            .iter()
+            .map(|arg| release(arg))
+            .collect(),
         cwd: ctx.working_dir.clone(),
     }
 }
@@ -133,6 +190,23 @@ mod tests {
         assert_eq!(plan.command, "notify-send");
         assert_eq!(plan.args, ["On branch main"]);
         assert_eq!(plan.cwd, "/repo");
+    }
+
+    // Safety: what a commit says never becomes an argument of its own, quoted in the script or not.
+    #[test]
+    fn a_commits_text_cannot_add_arguments() {
+        let subject = "x\" --force \"y z";
+        let ctx = ScriptContext {
+            selected: Some(ScriptRevisionContext {
+                subject: subject.into(),
+                ..ScriptRevisionContext::default()
+            }),
+            ..ScriptContext::default()
+        };
+        for arguments in ["-m \"{sSubject}\" end", "-m {sSubject} end"] {
+            let plan = build_script_execution_plan(&script("run", arguments), &ctx, &mut answer_with_default);
+            assert_eq!(plan.args, ["-m", subject, "end"], "{arguments}");
+        }
     }
 
     // Edge (P2-04): unbalanced and mid-word quotes, empty quotes, unicode paths and spaces.
