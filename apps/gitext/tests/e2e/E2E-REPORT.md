@@ -43,6 +43,7 @@ On macOS the test windows open behind every other window and take no focus (see 
 | external_tools | `tests/e2e_external_tools.rs` | 4 (P7-14): Finder and Terminal through a fake `open`; a revision link; the Diff file menu with difftool and File history; a built-in tool with a path, a missing tool reported | **PASS 4/4**, 2026-12-24, mac-primary (once) |
 | repo_tools | `tests/e2e_repo_tools.rs` | 5 (P7-07): git's text files edited and saved; Add files preview and add; gc and index.lock with its notices; .gitignore from the file menu with a live preview; New Repository over an open one with Browse | **PASS 5/5**, 2026-12-24, mac-primary (twice) |
 | menu_dialogs | `tests/e2e_menu_dialogs.rs` | 8 (P7-02, 04, 05, 06): Cleanup previews, asks, deletes only what was chosen; Sparse checkout on and Disable; Bisect start and stop; Reflog by reference and its row menu; Format patch (one commit, two commits, refusals, remembered folder); Apply patch (folder of mails, plain diff, missing file); View patch; Recover lost objects (look, recover, remove asks) | **PASS 8/8**, 2026-12-24, mac-primary (once) |
+| app_dialogs | `tests/e2e_app_dialogs.rs` | 4: Create new repository (names, Browse, over an existing repository) and the rules every dialog follows (first field, Enter, a failure, modal, stacked Escape, Enter never confirms a destructive question). **PASS 4/4**, 2026-12-24, once |
 | external_refs | `tests/e2e_external_refs.rs` | 1 covering the 3 `$SRC` cases: branch, stash, fetched remote branch and its move | **PASS 1/1**, 2026-12-24, mac-primary (once) |
 | cli_and_instance | `tests/e2e_cli_and_instance.rs` | 5 (P7-15): each verb with a path; a verb without one does nothing; a second launch ends and the running window opens its path; a dropped file; a missing path shows an alert | **PASS 5/5**, 2026-12-24, mac-primary (once) |
 | perf_counts | `tests/e2e_perf_counts.rs` | 1 covering the 3 `$SRC` cases (P7-16): git processes per save, per focus, per save during a merge | **PASS 1/1**, 2026-12-24, mac-primary (once) |
@@ -106,7 +107,7 @@ see at most 3 new frames (`App::wait_idle`).
 
 | `$SRC` file | Cases (grep) | Status | Owner step |
 |---|---|---|---|
-| `app-dialogs.test.ts` | 36 | not yet ported | P6 |
+| `app-dialogs.test.ts` | 36 | ported or covered in `app_dialogs` (`ad_01` … `ad_04`), `layout` (`ui_s12`), `open_directory`, `command_log`, `menu_bar` (`mb_04`); open: "every input has an accessible name" (P8-05), the classic menu's mnemonics (P8-03), Check for updates (hidden: no release address) | P6 |
 | `auto-refresh.test.ts` | 1 | ported: `refresh_01` in `refresh` (P5-05) | - |
 | `avatar-requests.test.ts` | 1 | not yet ported | P5 |
 | `branch-checkout-external.test.ts` | 1 | not yet ported | P6 |
