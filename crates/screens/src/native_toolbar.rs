@@ -449,7 +449,7 @@ pub fn native_toolbar(
     let repo_text = fitted(ui, &info.repo, 13.5);
     let branch_text = fitted(ui, &info.branch, 14.0);
     let repo_spec = pill(
-        "folder",
+        "repo-open",
         &repo_text,
         13.5,
         REPO_PAD,
@@ -457,7 +457,7 @@ pub fn native_toolbar(
         "toolbar-repo",
     );
     let mut branch_spec = pill(
-        "git-branch",
+        "branch-local",
         &branch_text,
         14.0,
         BRANCH_PAD,
@@ -537,7 +537,7 @@ pub fn native_toolbar(
             label: "Fetch",
             icon_only: at.icon_only,
             badge: behind.as_deref(),
-            icon: "arrow-down",
+            icon: "pull-fetch",
             main_id: "toolbar-pull",
             menu_id: "toolbar-pull-menu",
         },
@@ -545,7 +545,7 @@ pub fn native_toolbar(
     press(fetch, "toolbar-pull");
     press(fetch_menu, "toolbar-pull-menu");
     for (rect, word, icon, tone, badge, id) in [
-        (at.push, "Push", "arrow-up", Tone::Default, &ahead, "toolbar-push"),
+        (at.push, "Push", "push", Tone::Default, &ahead, "toolbar-push"),
         (
             at.commit,
             "Commit",
@@ -561,6 +561,7 @@ pub fn native_toolbar(
             &NativeButton {
                 label: (!at.icon_only).then_some(word),
                 icon: Some(icon),
+                icon_size: LABELLED_ICON,
                 tone,
                 font_size: 14.0,
                 height: 32.0,
@@ -576,6 +577,7 @@ pub fn native_toolbar(
         let spec = NativeButton {
             label: Some("Stash"),
             icon: Some("stash"),
+            icon_size: LABELLED_ICON,
             font_size: 14.0,
             height: 32.0,
             test_id: Some("toolbar-stash"),
@@ -589,7 +591,7 @@ pub fn native_toolbar(
         (at.file_explorer, "folder-search", "toolbar-file-explorer"),
         (at.terminal, "console", "toolbar-terminal"),
         (at.command_log, "command-log", "toolbar-command-log"),
-        (at.settings, "settings", "toolbar-settings"),
+        (at.settings, "settings-gear", "toolbar-settings"),
         (at.more, "ellipsis", "toolbar-more"),
     ] {
         if let Some(rect) = rect {
@@ -602,6 +604,7 @@ pub fn native_toolbar(
             at.filter,
             &NativeButton {
                 icon: Some("filter"),
+                icon_size: 15.0,
                 width: Some(37.0),
                 test_id: Some("toolbar-filter-options"),
                 ..Default::default()
@@ -885,6 +888,9 @@ impl ToolbarInfo {
     }
 }
 
+/// The icon of a button with a word (`.ui-toolstrip-button .ui-icon`, `.ui-toolstrip-pill .ui-icon`).
+const LABELLED_ICON: f32 = 16.0;
+
 /// A repository or branch pill.
 fn pill<'a>(
     icon: &'a str,
@@ -897,7 +903,9 @@ fn pill<'a>(
     NativeButton {
         label: Some(text),
         icon: Some(icon),
+        icon_size: LABELLED_ICON,
         trailing_icon: Some("chevron-down"),
+        trailing_size: 10.0,
         tone: Tone::Ghost,
         weight: 600,
         font_size: size,
@@ -935,8 +943,8 @@ fn fitted(ui: &Ui, text: &str, size: f32) -> String {
 fn icon_button<'a>(icon: &'a str, id: &'a str) -> NativeButton<'a> {
     NativeButton {
         icon: Some(icon),
-        // The reference draws the settings gear at 18 px, every other icon at 14.
-        icon_size: if id == "toolbar-settings" { 18.0 } else { 14.0 },
+        // `.ui-toolstrip-button-icon .ui-icon`.
+        icon_size: 15.0,
         test_id: Some(id),
         ..Default::default()
     }

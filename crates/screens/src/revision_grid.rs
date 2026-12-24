@@ -18,8 +18,8 @@ use gx_git_model::models::repo_state::RepoState;
 use gx_git_model::models::revision::GitRevision;
 use gx_git_model::models::status::StagedStatus;
 use gx_graph::{
-    GraphCommit, GraphDecorationsInput, GraphRowHighlight, IncrementalGraphDecorations, BRANCH_FAMILIES,
-    DEFAULT_GRAPH_COLOR_COUNT,
+    GraphCommit, GraphDecorationsInput, GraphRowHighlight, GraphSpanGap, GraphSpanLayout,
+    IncrementalGraphDecorations, BRANCH_FAMILIES, DEFAULT_GRAPH_COLOR_COUNT,
 };
 use gx_kernel::{ReadView, SessionId};
 use gx_ui_kit::fonts::weight_family;
@@ -33,8 +33,8 @@ use gx_ui_kit::widgets::sidebar::ellipsize;
 use gx_ui_kit::widgets::virtual_grid::{click_selection, navigate};
 
 use crate::graph_paint::{
-    column_width, head_line, lanes_needed, row_shapes, Ink, NodeKind, NodeStyle, RowGraph, Shape, DOT_RADIUS,
-    HEAD_RING, HOLLOW_DASH, LINE_WIDTH,
+    column_width, head_line, lanes_needed, row_shapes, span_gap, Ink, NodeKind, NodeStyle, RowGraph, Shape,
+    Spans, DOT_RADIUS, HEAD_RING, HOLLOW_DASH, LINE_WIDTH,
 };
 use crate::grid_model::{
     is_authored, is_dimmed, pills, plan_rows, pseudo_caption, relative_date, short_id, Pill, PillKind,
@@ -243,13 +243,18 @@ pub fn author_layout(cell: Rect) -> (f32, f32) {
 // State
 // ---------------------------------------------------------------------------------------------------------------------
 
-/// The highlight pass of one loaded page, kept until the page or HEAD changes.
+/// The highlight pass and the spread lane changes of one loaded page, kept until the page, HEAD or the pseudo rows change.
 #[derive(Clone, Debug, Default)]
 struct Decorations {
     seq: u64,
     head: Option<String>,
+    /// How many pseudo rows there were.
+    pseudo: usize,
     highlights: Vec<GraphRowHighlight>,
     lanes: usize,
+    /// The lane changes spread over rows, and the pseudo rows they cross.
+    spans: GraphSpanLayout,
+    gap: Option<GraphSpanGap>,
 }
 
 /// What the lower pane shows: the first selected row, with the facts its panels need.
@@ -393,14 +398,15 @@ pub struct GridState {
 // Colours
 // ---------------------------------------------------------------------------------------------------------------------
 
-/// The grey of lines and dots outside the active branch (`--gitext-app-graph-non-relative-branch`).
-const DIM_LINE: Color32 = Color32::from_rgb(211, 211, 211);
+/// The grey of lines and dots outside the active branch (`--gitext-app-graph-non-relative-branch`), light and dark.
+const DIM_LINE: Color32 = Color32::from_rgb(0xd3, 0xd3, 0xd3);
+const DIM_LINE_DARK: Color32 = Color32::from_rgb(0x70, 0x70, 0x70);
 
 /// A layout colour slot as a colour: the seven lane colours, then the branch families' own slots (`getLaneColor`); grey when the
 /// line is not part of the active branch.
 fn ink_color(d: &Design, dark: bool, ink: Ink) -> Color32 {
     if !ink.relative {
-        return DIM_LINE;
+        return if dark { DIM_LINE_DARK } else { DIM_LINE };
     }
     if ink.slot >= DEFAULT_GRAPH_COLOR_COUNT {
         return family_color(d, dark, ink.slot - DEFAULT_GRAPH_COLOR_COUNT);
@@ -615,16 +621,24 @@ fn settle_selection(state: &mut GridState, data: &GridData<'_>) {
     };
 }
 
-/// The highlight pass of the page: which rows are outside the active branch (cached while the page and HEAD stay the same).
+/// The highlight pass of the page (which rows are outside the active branch) and its spread lane changes, cached.
 fn refresh_decorations(state: &mut GridState, data: &GridData<'_>) {
     let head = data.page.head_id.clone();
+    let pseudo = data
+        .slots
+        .iter()
+        .filter(|slot| !matches!(slot, RowSlot::Commit(_)))
+        .count();
     let fresh = state
         .decorations
         .as_ref()
-        .is_some_and(|d| d.seq == data.page.seq && d.head == head);
+        .is_some_and(|d| d.seq == data.page.seq && d.head == head && d.pseudo == pseudo);
     if fresh {
         return;
     }
+    let rows = row_graphs(data, state);
+    let gap = span_gap(&rows, &head_line(&rows));
+    drop(rows);
     let commits: Vec<GraphCommit> = data
         .page
         .revisions
@@ -637,13 +651,16 @@ fn refresh_decorations(state: &mut GridState, data: &GridData<'_>) {
         layout: &data.page.graph,
         head_id: head.as_deref(),
         highlight: true,
-        gap: None,
+        gap,
     });
     state.decorations = Some(Decorations {
         seq: data.page.seq,
         head,
+        pseudo,
         highlights: result.highlights.map(<[_]>::to_vec).unwrap_or_default(),
         lanes: result.lane_count,
+        spans: result.spans.clone(),
+        gap,
     });
 }
 
@@ -1599,6 +1616,7 @@ fn row_graphs<'a>(data: &'a GridData<'_>, state: &'a GridState) -> Vec<RowGraph<
                 let revision = &data.page.revisions[i];
                 RowGraph {
                     kind: NodeKind::Commit,
+                    layout_index: Some(i),
                     graph: data.page.graph.get(i).map(|g| g.as_ref()),
                     highlight: highlights.and_then(|h| h.get(i)),
                     has_refs: data
@@ -1617,6 +1635,7 @@ fn row_graphs<'a>(data: &'a GridData<'_>, state: &'a GridState) -> Vec<RowGraph<
 fn pseudo_row<'a>(kind: NodeKind) -> RowGraph<'a> {
     RowGraph {
         kind,
+        layout_index: None,
         graph: None,
         highlight: None,
         has_refs: false,
@@ -1752,7 +1771,12 @@ fn fade_edge(ui: &Ui, edge: f32, inner: f32, cell: Rect, ground: Color32) {
 
 /// The graph's shapes of one row, drawn at the column's left edge.
 fn draw_graph_cell(ui: &Ui, cx: &RowContext<'_>, index: usize, rect: Rect) {
-    let shapes = row_shapes(cx.row_graphs, cx.head, index, ROW_HEIGHT);
+    let spans = cx.state.decorations.as_ref().map(|d| Spans {
+        layout: &d.spans,
+        gap: d.gap,
+        highlights: &d.highlights,
+    });
+    let shapes = row_shapes(cx.row_graphs, cx.head, spans, index, ROW_HEIGHT);
     let origin = Pos2::new(cx.columns.graph.min.x - cx.graph_scroll, rect.min.y);
     let column_clip = Rect::from_min_max(
         Pos2::new(cx.columns.graph.min.x, rect.min.y - 1.0),

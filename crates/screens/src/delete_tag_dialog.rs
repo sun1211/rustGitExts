@@ -185,7 +185,7 @@ pub fn show(
     let spec = SheetSpec {
         test_id: "delete-tag-dialog",
         title: "Delete tag",
-        icon: "tag",
+        icon: "delete-file",
         tint: Tint::Danger,
         width: WIDTH,
         leading: None,

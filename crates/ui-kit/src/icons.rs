@@ -31,6 +31,12 @@ const ICONS: &[(&str, &str)] = &[
         "solve-merge",
         include_str!("../../../assets/icons/solve-merge.svg"),
     ),
+    // The glyphs of the ref pills (`mac.css` `.ref-label-tag`, `.ref-label-head-pointer`).
+    ("pill-tag", include_str!("../../../assets/icons/pill-tag.svg")),
+    (
+        "pill-arrow-up",
+        include_str!("../../../assets/icons/pill-arrow-up.svg"),
+    ),
     ("arrow-down", include_str!("../../../assets/icons/arrow-down.svg")),
     ("arrow-up", include_str!("../../../assets/icons/arrow-up.svg")),
     ("clone", include_str!("../../../assets/icons/clone.svg")),

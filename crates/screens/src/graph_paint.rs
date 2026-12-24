@@ -1,10 +1,11 @@
 //! The geometry of the revision grid's graph column, as shapes in a row's own coordinates (x from the column's left edge,
 //! y from the row's top). Nothing is drawn here: `revision_grid` turns the shapes into egui strokes. Ported: $SRC
 //! `apps/desktop/src/renderer/browse/revision-grid/graph-cell.tsx` (mac skin) and the pseudo-row derivations of
-//! `revision-grid.tsx` (`getPseudoLane`, `getBridges`, `getHeadPassThrough`, `getJoinLanesFromAbove`).
-//! Not ported yet: the spans that spread wide lane changes over several rows (`GraphRowSpans`).
+//! `revision-grid.tsx` (`getPseudoLane`, `getBridges`, `getHeadPassThrough`, `getJoinLanesFromAbove`, `getSpanSlices`).
 
-use gx_graph::{GraphRow, GraphRowHighlight};
+use gx_graph::{
+    GraphRow, GraphRowHighlight, GraphRowSpans, GraphSpan, GraphSpanGap, GraphSpanKind, GraphSpanLayout,
+};
 
 /// Distance between two lanes' centres.
 pub const LANE_WIDTH: f32 = 18.0;
@@ -108,6 +109,39 @@ pub struct Bridge {
     pub offset: usize,
 }
 
+/// This row's slice of a lane change that is spread over rows (`GraphSpanSlice`): one curve from (`from_lane`, the centre of the row
+/// `from_offset` rows from this one) to (`to_lane`, `to_offset`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SpanSlice {
+    pub from_lane: usize,
+    pub to_lane: usize,
+    pub from_offset: f32,
+    pub to_offset: f32,
+    pub color: usize,
+    pub relative: bool,
+}
+
+/// The spread lane changes of the loaded page, with what is needed to draw them.
+#[derive(Clone, Copy)]
+pub struct Spans<'a> {
+    pub layout: &'a GraphSpanLayout,
+    /// The pseudo rows above HEAD, which the curves cross.
+    pub gap: Option<GraphSpanGap>,
+    /// The highlight of every layout row, when HEAD is loaded.
+    pub highlights: &'a [GraphRowHighlight],
+}
+
+/// A row that no spread lane change crosses.
+static NO_SPANS: GraphRowSpans = GraphRowSpans {
+    spans: Vec::new(),
+    held_edges: Vec::new(),
+    held_arrivals: Vec::new(),
+    held_joins: Vec::new(),
+    hidden_lanes: Vec::new(),
+    top_cut_lanes: Vec::new(),
+    bottom_cut_lanes: Vec::new(),
+};
+
 /// The layout row directly above, when it is a commit row.
 #[derive(Clone, Copy)]
 pub struct Previous<'a> {
@@ -133,6 +167,9 @@ pub struct Cell<'a> {
     pub hold_bends: bool,
     pub bridges: &'a [Bridge],
     pub join_lanes_from_above: Option<&'a [usize]>,
+    /// What this row leaves to the curves that cross it.
+    pub spans: &'a GraphRowSpans,
+    pub slices: &'a [SpanSlice],
 }
 
 /// The shapes of one row's graph, in drawing order (lines first, the node last).
@@ -141,14 +178,15 @@ pub fn cell_shapes(cell: &Cell<'_>, height: f32) -> Vec<Shape> {
     let own_lane = cell.graph.map_or(cell.fallback_lane, |g| g.lane);
     let own_x = lane_x(own_lane);
     let own_color = cell.graph.map_or(cell.fallback_color, |g| g.node_color);
-    // The draw order of the original: pass-through lines, the line in, arrivals, joins, bridges, the pseudo connector's
-    // arrival, the lines out, the node on top.
+    // The draw order of the original: pass-through lines, the line in, arrivals, joins, bridges, spread curves, the pseudo
+    // connector's arrival, the lines out, the node on top.
     let mut shapes = Vec::new();
     pass_through(cell, height, &mut shapes);
     incoming(cell, own_x, center_y, own_color, &mut shapes);
     arrivals(cell, center_y, height, &mut shapes);
     joins(cell, own_x, center_y, &mut shapes);
     bridges(cell, center_y, height, &mut shapes);
+    span_slices(cell, center_y, height, &mut shapes);
     forced_arrival(cell, own_x, center_y, own_color, height, &mut shapes);
     outgoing(cell, own_x, center_y, own_color, height, &mut shapes);
     shapes.push(node(cell, own_x, center_y, own_color));
@@ -191,31 +229,70 @@ fn line_start_y(previous: Option<&Previous<'_>>, lane: usize, height: f32) -> f3
     0.0
 }
 
+/// The ink of a pass-through lane of `graph` (`getPassThroughColor`).
+fn pass_ink(graph: &GraphRow, highlight: Option<&GraphRowHighlight>, index: usize) -> Ink {
+    Ink {
+        slot: graph.pass_through_colors.get(index).copied().unwrap_or(0),
+        relative: highlight.is_none_or(|h| h.pass_through_relative.get(index).copied().unwrap_or(true)),
+    }
+}
+
+/// The ink the line in `lane` had just above a curve that lands in it at this row's centre, when it differs (`getLandingColorAbove`).
+fn landing_ink_above(cell: &Cell<'_>, lane: usize, ink: Ink) -> Option<Ink> {
+    // Only a curve that started in an earlier row ends here.
+    let landing = cell
+        .slices
+        .iter()
+        .any(|s| s.to_lane == lane && s.to_offset == 0.0 && s.from_offset < 0.0);
+    let above = cell.previous.as_ref().filter(|_| landing)?;
+    let index = above.graph.pass_through_lanes.iter().position(|&l| l == lane)?;
+    Some(pass_ink(above.graph, above.highlight, index)).filter(|above| *above != ink)
+}
+
 fn pass_through(cell: &Cell<'_>, height: f32, out: &mut Vec<Shape>) {
     // 1. A real row: the layout's own pass-through lanes, each in its own colour.
     if let Some(graph) = cell.graph {
         for (index, &lane) in graph.pass_through_lanes.iter().enumerate() {
-            let y1 = line_start_y(cell.previous.as_ref(), lane, height);
-            if y1 >= height {
+            // A curve that lands in the lane at this row's centre starts its line there, one that leaves it ends it there.
+            let y1 = if cell.spans.top_cut_lanes.contains(&lane) {
+                height / 2.0
+            } else {
+                line_start_y(cell.previous.as_ref(), lane, height)
+            };
+            let y2 = if cell.spans.bottom_cut_lanes.contains(&lane) {
+                height / 2.0
+            } else {
+                height
+            };
+            // A curve carries the line across this row instead.
+            if cell.spans.hidden_lanes.contains(&lane) || y1 >= y2 {
                 continue;
             }
-            let relative = cell
-                .highlight
-                .is_none_or(|h| h.pass_through_relative.get(index).copied().unwrap_or(true));
-            out.push(Shape::Line {
-                from: [lane_x(lane), y1],
-                to: [lane_x(lane), height],
-                ink: Ink {
-                    slot: graph.pass_through_colors.get(index).copied().unwrap_or(0),
-                    relative,
-                },
-                clip: false,
-            });
+            let ink = pass_ink(graph, cell.highlight, index);
+            let mut line = |from: f32, to: f32, ink: Ink| {
+                out.push(Shape::Line {
+                    from: [lane_x(lane), from],
+                    to: [lane_x(lane), to],
+                    ink,
+                    clip: false,
+                });
+            };
+            // A curve merges into the line at the centre: above it the line is still the one that came down the lane.
+            match landing_ink_above(cell, lane, ink) {
+                Some(above) if y1 < height / 2.0 && y2 > height / 2.0 => {
+                    line(y1, height / 2.0, above);
+                    line(height / 2.0, y2, ink);
+                }
+                _ => line(y1, y2, ink),
+            }
         }
         return;
     }
     // 2. A pseudo row: the lanes borrowed from HEAD, straight and full height.
     for lane in cell.pass_through {
+        if cell.spans.hidden_lanes.contains(&lane.lane) {
+            continue;
+        }
         out.push(Shape::Line {
             from: [lane_x(lane.lane), 0.0],
             to: [lane_x(lane.lane), height],
@@ -229,10 +306,13 @@ fn pass_through(cell: &Cell<'_>, height: f32, out: &mut Vec<Shape>) {
 }
 
 fn incoming(cell: &Cell<'_>, own_x: f32, center_y: f32, own_color: usize, out: &mut Vec<Shape>) {
-    // A branch tip, or a lane the row above only just opened with a bend, has nothing coming straight down it.
-    let has_incoming = cell
-        .graph
-        .is_some_and(|g| !g.is_branch_tip && has_straight_from_above(cell.previous.as_ref(), g.lane));
+    // A branch tip, or a lane the row above only just opened with a bend, has nothing coming straight down it; a curve that lands on the
+    // node brings the line itself.
+    let has_incoming = cell.graph.is_some_and(|g| {
+        !g.is_branch_tip
+            && has_straight_from_above(cell.previous.as_ref(), g.lane)
+            && !cell.spans.top_cut_lanes.contains(&g.lane)
+    });
     if !has_incoming && !cell.force_incoming {
         return;
     }
@@ -306,8 +386,8 @@ fn arrivals(cell: &Cell<'_>, center_y: f32, height: f32, out: &mut Vec<Shape>) {
     let from_x = lane_x(previous.graph.lane);
     let relative = node_relative(previous.highlight);
     for (index, &parent_lane) in previous.graph.parent_lanes.iter().enumerate() {
-        // Only edges that change lane bend into this row.
-        if parent_lane == previous.graph.lane {
+        // Only edges that change lane bend into this row, unless a spread curve draws them.
+        if parent_lane == previous.graph.lane || cell.spans.held_arrivals.contains(&index) {
             continue;
         }
         let slot = previous
@@ -343,8 +423,8 @@ fn joins(cell: &Cell<'_>, own_x: f32, center_y: f32, out: &mut Vec<Shape>) {
         return;
     };
     for (index, &lane) in graph.join_lanes.iter().enumerate() {
-        // A lane the row above only just bent into already lands on the node (its arrival curve).
-        if !is_join_from_above(cell, lane) {
+        // A lane the row above only just bent into already lands on the node (its arrival curve); a spread curve brings its own.
+        if !is_join_from_above(cell, lane) || cell.spans.held_joins.contains(&lane) {
             continue;
         }
         let from_x = lane_x(lane);
@@ -398,6 +478,24 @@ fn bridges(cell: &Cell<'_>, center_y: f32, height: f32, out: &mut Vec<Shape>) {
     }
 }
 
+/// This row's slice of each spread curve: one S-curve over all its rows, vertical at both ends, bent halfway (`getSpanPath`).
+fn span_slices(cell: &Cell<'_>, center_y: f32, height: f32, out: &mut Vec<Shape>) {
+    for slice in cell.slices {
+        let (from_x, to_x) = (lane_x(slice.from_lane), lane_x(slice.to_lane));
+        let start_y = center_y + slice.from_offset * height;
+        let end_y = center_y + slice.to_offset * height;
+        let mid_y = (start_y + end_y) / 2.0;
+        out.push(Shape::Curve {
+            points: [[from_x, start_y], [from_x, mid_y], [to_x, mid_y], [to_x, end_y]],
+            ink: Ink {
+                slot: slice.color,
+                relative: slice.relative,
+            },
+            clip: true,
+        });
+    }
+}
+
 fn forced_arrival(
     cell: &Cell<'_>,
     own_x: f32,
@@ -442,6 +540,10 @@ fn outgoing(cell: &Cell<'_>, own_x: f32, center_y: f32, own_color: usize, height
     for (index, &parent_lane) in graph.parent_lanes.iter().enumerate() {
         // The commit above the pseudo rows leaves its lane-changing edges to the bridge curve.
         if cell.hold_bends && parent_lane != graph.lane {
+            continue;
+        }
+        // An edge that is spread over rows is a curve of its own.
+        if cell.spans.held_edges.contains(&index) {
             continue;
         }
         let slot = graph.parent_colors.get(index).copied().unwrap_or(own_color);
@@ -504,6 +606,8 @@ fn node(cell: &Cell<'_>, own_x: f32, center_y: f32, own_color: usize) -> Shape {
 #[derive(Clone, Copy)]
 pub struct RowGraph<'a> {
     pub kind: NodeKind,
+    /// The commit's place in the layout; none for a pseudo row.
+    pub layout_index: Option<usize>,
     pub graph: Option<&'a GraphRow>,
     pub highlight: Option<&'a GraphRowHighlight>,
     pub has_refs: bool,
@@ -611,8 +715,76 @@ pub fn lanes_needed(layout_lanes: usize, has_pseudo_rows: bool, head: &HeadLine<
     pseudo.max(layout_lanes)
 }
 
+/// The pseudo rows as extra rows right above HEAD, which the spread curves cross like any other row (`getSpanGap`).
+pub fn span_gap(rows: &[RowGraph<'_>], head: &HeadLine<'_>) -> Option<GraphSpanGap> {
+    let pseudo = rows.iter().filter(|r| r.kind != NodeKind::Commit).count();
+    let before_row = rows.get(head.row_index?)?.layout_index?;
+    (pseudo > 0 && head.graph.is_some()).then_some(GraphSpanGap {
+        before_row,
+        rows: pseudo,
+        lane: head.pseudo_lane,
+    })
+}
+
+/// What the spread curves mean for grid row `index`: the parts of its own drawing they replace, and its slice of each
+/// (`getRowSpans`, `getSpanSlices`, `getPseudoSpanSlices`).
+fn row_spans<'a>(
+    rows: &[RowGraph<'_>],
+    head: &HeadLine<'_>,
+    spans: Option<Spans<'a>>,
+    index: usize,
+) -> (&'a GraphRowSpans, Vec<SpanSlice>) {
+    let nothing = (&NO_SPANS, Vec::new());
+    let Some(spans) = spans else {
+        return nothing;
+    };
+    // 1. A layout row is drawn lower by the pseudo rows above it.
+    let y_of = |row: usize| match spans.gap {
+        Some(gap) if row >= gap.before_row => row + gap.rows,
+        _ => row,
+    };
+    // 2. A pseudo row's place is counted up from HEAD's, which it sits right above.
+    let (own, y) = match (
+        rows.get(index).and_then(|r| r.layout_index),
+        spans.gap,
+        head.row_index,
+    ) {
+        (Some(row), _, _) => match spans.layout.rows.get(row) {
+            Some(own) => (own, y_of(row)),
+            None => return nothing,
+        },
+        (None, Some(gap), Some(head_index)) if index < head_index => {
+            (&spans.layout.gap, y_of(gap.before_row) - (head_index - index))
+        }
+        _ => return nothing,
+    };
+    // 3. An edge is dimmed with the commit it leaves, a join with the line it ends.
+    let relative = |span: &GraphSpan| match span.kind {
+        GraphSpanKind::Edge => spans.highlights.get(span.from_row).is_none_or(|h| h.is_relative),
+        GraphSpanKind::Join => spans
+            .highlights
+            .get(span.to_row)
+            .is_none_or(|h| h.join_relative.get(span.index).copied().unwrap_or(true)),
+    };
+    let slices = own.spans.iter().map(|span| SpanSlice {
+        from_lane: span.from_lane,
+        to_lane: span.to_lane,
+        from_offset: span.from_y as f32 - y as f32,
+        to_offset: span.to_y as f32 - y as f32,
+        color: span.color,
+        relative: relative(span),
+    });
+    (own, slices.collect())
+}
+
 /// The shapes of grid row `index` (`renderGraphNode`).
-pub fn row_shapes(rows: &[RowGraph<'_>], head: &HeadLine<'_>, index: usize, height: f32) -> Vec<Shape> {
+pub fn row_shapes(
+    rows: &[RowGraph<'_>],
+    head: &HeadLine<'_>,
+    spans: Option<Spans<'_>>,
+    index: usize,
+    height: f32,
+) -> Vec<Shape> {
     let Some(row) = rows.get(index) else {
         return Vec::new();
     };
@@ -630,6 +802,7 @@ pub fn row_shapes(rows: &[RowGraph<'_>], head: &HeadLine<'_>, index: usize, heig
             })
         });
     let bridges = bridges_for(head, index, rows);
+    let (own_spans, slices) = row_spans(rows, head, spans, index);
     // 1. A commit row.
     if row.kind == NodeKind::Commit {
         let below_uncommitted = has_pseudo && row.is_head;
@@ -656,6 +829,8 @@ pub fn row_shapes(rows: &[RowGraph<'_>], head: &HeadLine<'_>, index: usize, heig
                 hold_bends: head.above.is_some_and(|(above_index, _)| above_index == index),
                 bridges: &bridges,
                 join_lanes_from_above: join_from_above.as_deref(),
+                spans: own_spans,
+                slices: &slices,
             },
             height,
         );
@@ -690,6 +865,8 @@ pub fn row_shapes(rows: &[RowGraph<'_>], head: &HeadLine<'_>, index: usize, heig
             hold_bends: false,
             bridges: &bridges,
             join_lanes_from_above: None,
+            spans: own_spans,
+            slices: &slices,
         },
         height,
     )
@@ -798,7 +975,10 @@ fn head_pass_through(head: &HeadLine<'_>) -> Vec<PassLane> {
 mod tests {
     use super::*;
     use gx_git_model::models::refs::RefKind;
-    use gx_graph::{layout_revision_graph, GraphCommit, GraphLayoutOptions, DEFAULT_GRAPH_COLOR_COUNT};
+    use gx_graph::{
+        compute_graph_spans, layout_revision_graph, GraphCommit, GraphLayoutOptions, GraphSpanOptions,
+        DEFAULT_GRAPH_COLOR_COUNT,
+    };
     use std::sync::Arc;
 
     const H: f32 = 32.0;
@@ -837,6 +1017,8 @@ mod tests {
             hold_bends: false,
             bridges: &[],
             join_lanes_from_above: None,
+            spans: &NO_SPANS,
+            slices: &[],
         }
     }
 
@@ -1096,6 +1278,7 @@ mod tests {
         // Grid order: S, I, working-tree row, then H and the rest.
         let commit = |i: usize, has_refs: bool, is_head: bool| RowGraph {
             kind: NodeKind::Commit,
+            layout_index: Some(i),
             graph: Some(layout[i].as_ref()),
             highlight: None,
             has_refs,
@@ -1106,6 +1289,7 @@ mod tests {
             commit(1, false, false),
             RowGraph {
                 kind: NodeKind::Worktree,
+                layout_index: None,
                 graph: None,
                 highlight: None,
                 has_refs: false,
@@ -1140,7 +1324,7 @@ mod tests {
         let layout = demo_layout();
         let rows = demo_rows(&layout);
         let head = head_line(&rows);
-        let shapes = row_shapes(&rows, &head, 2, H);
+        let shapes = row_shapes(&rows, &head, None, 2, H);
         // 1. The dot: hollow, in HEAD's lane and colour.
         let dot = shapes.iter().find_map(|s| match s {
             Shape::Node {
@@ -1166,6 +1350,70 @@ mod tests {
         );
     }
 
+    // Spec `computeGraphSpans`, `getSpanPath`, picture `mac-light-browse`: the stash entry's line (lane 1) leaves its lane at the centre of
+    // the index commit's row and reaches HEAD (lane 0) in one curve across the working-tree row; no row keeps a straight line or a hook.
+    #[test]
+    fn a_line_that_joins_head_is_one_curve_across_the_pseudo_row() {
+        let layout = demo_layout();
+        let rows = demo_rows(&layout);
+        let head = head_line(&rows);
+        let gap = span_gap(&rows, &head);
+        assert_eq!(
+            gap,
+            Some(GraphSpanGap {
+                before_row: 2,
+                rows: 1,
+                lane: 0
+            })
+        );
+        let spread = compute_graph_spans(
+            &layout,
+            &GraphSpanOptions {
+                gap,
+                ..GraphSpanOptions::default()
+            },
+        );
+        let spans = Some(Spans {
+            layout: &spread,
+            gap,
+            highlights: &[],
+        });
+        let shapes = |index: usize| row_shapes(&rows, &head, spans, index, H);
+        let from_lane_1 = |index: usize| -> Vec<Shape> {
+            let starts = |s: &Shape| match s {
+                Shape::Line { from, .. } => from[0] == 35.0,
+                Shape::Curve { points, .. } => points[0][0] == 35.0,
+                Shape::Node { .. } => false,
+            };
+            shapes(index).into_iter().filter(starts).collect()
+        };
+        // The curve is 64 px high: from the centre of grid row 1 to that of row 3.
+        let curve = |top: f32| Shape::Curve {
+            points: [
+                [35.0, top],
+                [35.0, top + 32.0],
+                [17.0, top + 32.0],
+                [17.0, top + 64.0],
+            ],
+            ink: Ink {
+                slot: layout[2].join_colors[0],
+                relative: true,
+            },
+            clip: true,
+        };
+        // 1. The index commit's row: straight to its centre, then the curve.
+        let row_1 = from_lane_1(1);
+        assert!(row_1.contains(&curve(16.0)), "{row_1:?}");
+        let line_end = row_1.iter().find_map(|s| match s {
+            Shape::Line { from, to, .. } => Some((from[1], to[1])),
+            _ => None,
+        });
+        assert_eq!(line_end, Some((0.0, 16.0)));
+        // 2. The working-tree row and HEAD's row: the curve only.
+        assert_eq!(from_lane_1(2), [curve(-16.0)]);
+        assert_eq!(from_lane_1(3), [curve(-48.0)]);
+    }
+
     // Spec `getHeadPassThrough`: the lanes the pseudo rows borrow from HEAD keep HEAD's own highlight flags, so the stash
     // entry's line that runs through them (a join into HEAD from a lane outside the active branch) stays dim grey, while HEAD's
     // own connector keeps its colour (HEAD is a branch tip in this layout, so there is no line above the dot).
@@ -1182,7 +1430,7 @@ mod tests {
         };
         rows[3].highlight = Some(&head_highlight);
         let head = head_line(&rows);
-        let shapes = row_shapes(&rows, &head, 2, H);
+        let shapes = row_shapes(&rows, &head, None, 2, H);
         let lane_one = shapes.iter().find_map(|s| match s {
             Shape::Line { from, to, ink, .. } if from[0] == 35.0 && to[0] == 35.0 => Some(*ink),
             _ => None,
@@ -1207,7 +1455,7 @@ mod tests {
         let layout = demo_layout();
         let rows = demo_rows(&layout);
         let head = head_line(&rows);
-        let shapes = row_shapes(&rows, &head, 3, H);
+        let shapes = row_shapes(&rows, &head, None, 3, H);
         let ink = Ink {
             slot: layout[2].node_color,
             relative: true,

@@ -27,7 +27,7 @@ const ROW_LEAD: f32 = 4.0;
 const TWISTY: f32 = 12.0;
 const ROW_GAP: f32 = 6.0;
 const ROW_ICON: f32 = 14.0;
-const TWISTY_ICON: f32 = 10.0;
+const TWISTY_ICON: f32 = 9.0;
 /// `.file-stat-add`, `.file-stat-del`: 11 px, weight 500.
 const STAT_FONT: f32 = 11.0;
 /// `.file-stats { gap: 8px }`: between the footer's two totals.
@@ -91,8 +91,12 @@ pub(crate) fn paint_row(ui: &mut Ui, d: &Design, rect: Rect, row: &Row, extra: E
     let cy = rect.center().y;
     let content = inset.min.x + ROW_LEAD + depth as f32 * ROW_INDENT;
     if let Some(open) = expanded {
-        let icon = if open { "chevron-down" } else { "chevron-right" };
-        paint_icon_at(ui, icon, Pos2::new(content + 1.0, cy), TWISTY_ICON, d.label_3);
+        let icon = if open {
+            "chevron-down-thick"
+        } else {
+            "chevron-right-thick"
+        };
+        paint_icon_at(ui, icon, Pos2::new(content + 1.5, cy), TWISTY_ICON, d.label_3);
     }
     let icon_x = content + TWISTY + ROW_GAP;
     let tint = if extra.selected { d.label_2 } else { d.label_3 };

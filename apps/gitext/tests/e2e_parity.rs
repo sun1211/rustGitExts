@@ -242,9 +242,25 @@ fn photograph_the_reference_states() {
         }
     }
 
+    // 037, 039, 041: the menu bar's New Repository…, Clone Repository… and Keyboard Shortcuts….
+    for (item, dialog, id) in [
+        ("new", "init-dialog", "037-menu-file-new-repository"),
+        ("clone", "clone-dialog", "039-menu-file-clone-repository"),
+        ("shortcuts", "settings-dialog", "041-menu-help-keyboard-shortcuts"),
+    ] {
+        app.call("app.menuChoose", json!({ "id": item })).unwrap();
+        app.wait_for_id(dialog).unwrap();
+        app.wait_idle().unwrap();
+        // A dialog fades in; its picture is taken when it is all there.
+        std::thread::sleep(std::time::Duration::from_millis(250));
+        capture(&mut app, id);
+        app.key("Escape", false, false, false).unwrap();
+        app.wait_settled().unwrap();
+    }
+
     // 040: Window > Show Dashboard (here the repository pill's "Open Dashboard…", the native layout's way back) with the demo
-    // repository listed under Recent repositories. The reference menu items 034-039 and 041-042 are native menus or dialogs that
-    // are not built; 040 is a screen that exists.
+    // repository listed under Recent repositories. The reference pictures 034-036, 038 and 042 show a
+    // native menu, a folder picker, a deferred feature or a screen that another picture has.
     if app.has_id("toolbar-repo").unwrap() {
         app.click_id("toolbar-repo").unwrap();
         app.click_id("repo-popover-dashboard").unwrap();

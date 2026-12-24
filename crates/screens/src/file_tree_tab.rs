@@ -250,7 +250,7 @@ fn put(ui: &Ui, x: f32, cy: f32, text: &str, font: FontId, color: Color32) -> f3
     width
 }
 
-/// The bar: the commit's short id in monospace, then the selected file's folders and name; a rule under it.
+/// The bar: the commit's short id, then the selected file's folders and name; a rule under it.
 fn breadcrumb(ui: &Ui, d: &Design, bar: Rect, revision: &str, selected: Option<&str>) {
     let rule = Rect::from_min_size(Pos2::new(bar.min.x, bar.max.y - 1.0), Vec2::new(bar.width(), 1.0));
     ui.painter().rect_filled(rule, 0.0, d.separator);
@@ -258,7 +258,7 @@ fn breadcrumb(ui: &Ui, d: &Design, bar: Rect, revision: &str, selected: Option<&
     let short: String = revision.chars().take(7).collect();
     let galley = ui
         .painter()
-        .layout_no_wrap(short, FontId::monospace(12.0), d.label_2);
+        .layout_no_wrap(short, FontId::new(12.0, weight_family(400)), d.label_2);
     let mut x = bar.min.x + 10.0;
     let width = galley.size().x;
     ui.painter()
@@ -387,11 +387,11 @@ fn tree_row(
     let twisty = Rect::from_min_size(Pos2::new(x, rect.min.y), Vec2::new(12.0, ROW_HEIGHT));
     if row.is_dir {
         let icon = if row.expanded {
-            "chevron-down"
+            "chevron-down-thick"
         } else {
-            "chevron-right"
+            "chevron-right-thick"
         };
-        paint_icon_at(ui, icon, Pos2::new(x + 1.0, cy), 10.0, d.label_3);
+        paint_icon_at(ui, icon, Pos2::new(x + 1.5, cy), 9.0, d.label_3);
     }
     x += 14.0;
     // 2. The glyph and the name.

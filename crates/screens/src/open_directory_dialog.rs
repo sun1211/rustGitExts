@@ -198,7 +198,7 @@ fn draw(ui: &mut Ui, open: &mut Open, recent: &[String], out: &mut Vec<Intent>) 
     );
     let browse = action_spec(
         "Browse…",
-        Some("folder-open"),
+        Some("folder-search"),
         Tone::Default,
         true,
         "open-directory-browse",

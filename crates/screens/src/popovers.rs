@@ -317,7 +317,7 @@ pub fn more_entries(level: u8) -> Vec<Entry> {
             "command-log",
             3,
         ),
-        ("settings", "more-menu-settings", "Settings", "settings", 2),
+        ("settings", "more-menu-settings", "Settings", "settings-gear", 2),
     ]
     .into_iter()
     .filter(|(_, _, _, _, inline_from)| level < *inline_from)

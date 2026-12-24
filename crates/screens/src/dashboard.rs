@@ -96,13 +96,13 @@ const START_LINKS: [(&str, &str, &str, Start); 3] = [
     (
         "dashboard-open",
         "Open Repository…",
-        "folder",
+        "repo-open",
         Start::OpenDirectory,
     ),
     (
         "dashboard-clone",
         "Clone Repository…",
-        "folder-down",
+        "clone",
         Start::CloneDialog,
     ),
     (

@@ -90,8 +90,8 @@ impl PillIcon {
     fn name(self) -> Option<&'static str> {
         match self {
             PillIcon::None => None,
-            PillIcon::Tag => Some("tag"),
-            PillIcon::Arrow => Some("arrow-up"),
+            PillIcon::Tag => Some("pill-tag"),
+            PillIcon::Arrow => Some("pill-arrow-up"),
         }
     }
 }

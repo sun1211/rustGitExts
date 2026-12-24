@@ -275,11 +275,13 @@ pub const TEXT_NUDGE_Y: f32 = -1.0;
 pub const DIALOG_LABEL_DY: f32 = -1.0;
 
 /// Width of an icon in a button.
-pub const ICON_SIZE: f32 = 14.0;
+pub const ICON_SIZE: f32 = 16.0;
 /// Size of an icon drawn inside a toggle chip (the reference's ✦ is 7 px of ink).
 const CHIP_ICON_SIZE: f32 = 9.0;
-/// Size of the trailing chevron.
+/// Room of the trailing chevron.
 const TRAILING_ICON_SIZE: f32 = 12.0;
+/// Size of its glyph (`.ui-toolstrip-caret::after`).
+const TRAILING_GLYPH: f32 = 10.0;
 /// Space between an icon and the label.
 const ICON_GAP: f32 = 8.0;
 /// Horizontal padding of a button with a label.
@@ -504,7 +506,9 @@ fn paint_button(ui: &mut Ui, rect: Rect, response: &Response, spec: &NativeButto
         x += pill.width() + spec.gap;
     }
     if let Some(icon) = spec.trailing_icon {
-        paint_icon(ui, icon, egui::pos2(x, cy), spec.trailing_size, d.label_3);
+        // The glyph ends where its room does.
+        let left = x + spec.trailing_size - TRAILING_GLYPH;
+        paint_icon(ui, icon, egui::pos2(left, cy), TRAILING_GLYPH, d.label_3);
     }
 }
 
@@ -734,8 +738,8 @@ pub fn split_button(
     paint_icon(
         ui,
         "chevron-down",
-        egui::pos2(menu.center().x - TRAILING_ICON_SIZE / 2.0, menu.center().y),
-        TRAILING_ICON_SIZE,
+        egui::pos2(menu.center().x - TRAILING_GLYPH / 2.0, menu.center().y),
+        TRAILING_GLYPH,
         d.label_3,
     );
     (main_response, menu_response)

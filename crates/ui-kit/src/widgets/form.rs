@@ -469,13 +469,18 @@ pub fn select_box(ui: &mut Ui, rect: Rect, value: &str, enabled: bool, test_id: 
         galley,
         ink(&d, d.label, enabled),
     );
-    // 2. The chevron (`select-chevron.svg`: rgb(60,60,67)).
+    // 2. The chevron (`select-chevron.svg`, `select-chevron-dark.svg`).
+    let chevron = if ui.visuals().dark_mode {
+        Color32::from_rgb(235, 235, 245)
+    } else {
+        Color32::from_rgb(60, 60, 67)
+    };
     paint_icon_at(
         ui,
         "select-chevron",
         Pos2::new(rect.max.x - 1.0 - CHEVRON_RIGHT - CHEVRON_SIZE, rect.center().y),
         CHEVRON_SIZE,
-        ink(&d, Color32::from_rgb(60, 60, 67), enabled),
+        ink(&d, chevron, enabled),
     );
     // 3. The keyboard is on it: accent border and ring.
     crate::widgets::a11y::draws_own_ring(ui.ctx(), &response);

@@ -1668,3 +1668,22 @@ The new pictures were put beside the original's, all light dialogs and the main 
   widths; "No submodules." stands 8 px further in; suggestion fields show no arrow.
 - Checked: a11y 7, settings 43, menu_dialogs 8, revision_dialogs 32, browse_layout `ftm` 2, parity 3, gx-screens 794, gx-ui-kit 101, gx-feature-revisions 48,
   clippy 0, layers 0. The full run of all suites comes after the next card.
+
+## P8-04 Comparing every picture: the graph, icons and dark mode (2026-12-25)
+
+- **Lane changes that cross rows are one smooth curve**, as in the original (`computeGraphSpans`, `getSpanPath`); they were a bend and a straight line in
+  each row. The rows of uncommitted changes count too: the curve into HEAD passes over them. The first test takes its curve from `getSpanPath`:
+  `a_line_that_joins_head_is_one_curve_across_the_pseudo_row`.
+- The other branches' grey is #707070 in dark mode (`GraphNonRelativeBranch`), was the light one. A select's arrow is light in dark mode; it could not be seen.
+- Icons: 9 are now the original's own drawings, 24 have its line width; Open, Clone, Fetch, Push, the branch pill, Settings and Delete tag use the original's
+  picture. Sizes from `mac.css`: 16 px in a button with a word, 15 px in a toolbar square, 10 px for a small arrow, 9 px for a tree arrow.
+- The File tree heading is in the normal font.
+- These were checked by eye on the pictures; only the curve has a test of its own.
+- All pictures that have a counterpart are now compared, light and dark. Of the other eleven, 018, 022, 023, 035 and 042 show no more than the window (a native
+  menu or another window), 036 is the same screen as 024, 034 (Find bar) is deferred by the owner, 038 is the folder picker. 037, 039 and 041 (New
+  repository, Clone, Hotkeys) had no new picture and are now taken and compared.
+- Left as they are: boxes of several lines are as high as their source asks, the original's style sheet squeezes some of them (Archive, Cleanup, Sparse,
+  Create tag); pictures of people are initials (owner); text looks slightly heavier because the toolkit draws fonts its own way.
+- Checked: parity 3, toolbar_widths 3, browse_layout 12, grid_columns 5, layout `ui_s1` `ui_s3` `ui_s5` 55, gx-screens 795, gx-ui-kit 101, clippy 0, layers 0.
+  The full run of all suites comes after the next card.
+- Found while going through the tests, for the next card: **the grid never loads more than the first 1,000 commits**; scrolling to the end does nothing.
