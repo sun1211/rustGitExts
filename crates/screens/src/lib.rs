@@ -20,6 +20,7 @@ pub mod clone_dialog;
 pub mod command_log_window;
 pub mod commit_context;
 pub mod commit_dialog;
+pub mod commit_hover;
 pub mod commit_info_menu;
 pub mod commit_keys;
 pub mod commit_messages;

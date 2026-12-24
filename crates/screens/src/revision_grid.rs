@@ -1038,6 +1038,7 @@ fn draw_rows(ui: &mut Ui, d: &Design, dark: bool, grid: Rect, data: &GridData<'_
     let mut clicked: Option<(usize, egui::Modifiers)> = None;
     let mut context_clicked: Option<usize> = None;
     let mut menu_at: Option<Pos2> = None;
+    let hovered = std::cell::Cell::new(None);
     egui::ScrollArea::vertical()
         .id_salt("revision-grid-scroll")
         .auto_shrink([false, false])
@@ -1069,6 +1070,7 @@ fn draw_rows(ui: &mut Ui, d: &Design, dark: bool, grid: Rect, data: &GridData<'_
                     row_graphs: &row_graphs,
                     head: &head,
                     state: &*state,
+                    hovered: &hovered,
                 };
                 match draw_row(ui, &cell, index, rect) {
                     Some(RowClick::Primary(modifiers)) => clicked = Some((index, modifiers)),
@@ -1080,6 +1082,13 @@ fn draw_rows(ui: &mut Ui, d: &Design, dark: bool, grid: Rect, data: &GridData<'_
                 }
             }
         });
+    // 2b. The commit the pointer rests on shows its card.
+    let under = hovered.get().map(|(index, at)| (&data.page.revisions[index], at));
+    let due = crate::commit_hover::is_due(ui.ctx(), under.map(|(r, _)| r.object_id.as_str()));
+    if let (true, Some((revision, at))) = (due, under) {
+        let refs = data.refs_by_object.get(revision.object_id.as_str());
+        crate::commit_hover::show(ui.ctx(), revision, refs.map_or(&[], Vec::as_slice), at);
+    }
     // 3. A click changes the selection; a right click selects the row it lands on unless it is already selected; the arrow keys
     //    move it.
     if let Some((index, modifiers)) = clicked {
@@ -1448,6 +1457,8 @@ struct RowContext<'a> {
     row_graphs: &'a [RowGraph<'a>],
     head: &'a crate::graph_paint::HeadLine<'a>,
     state: &'a GridState,
+    /// The commit whose message the pointer is on this frame, and where that is.
+    hovered: &'a std::cell::Cell<Option<(usize, Rect)>>,
 }
 
 /// A press on a row.
@@ -1685,6 +1696,10 @@ fn draw_commit_message(
     let response = ui.interact(node, ui.id().with(("row-commit", index)), Sense::hover());
     tag(ui.ctx(), &response, Some("row-commit"));
     name(ui.ctx(), &response, &revision.subject);
+    // A menu or a sheet above the row takes the pointer: `contains_pointer` is false then.
+    if response.contains_pointer() {
+        cx.hovered.set(Some((index, node)));
+    }
 }
 
 /// Width of a pill or badge on the row.

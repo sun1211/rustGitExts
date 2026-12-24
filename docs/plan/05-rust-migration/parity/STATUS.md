@@ -1549,3 +1549,14 @@ Before: "Delete…" on a branch opened the list of branches, and a merged branch
 - Fixed with it: the icon of every confirmation sat 8.5 px right of its badge's centre; `choice_in` ignored the label colour it was given.
 - `p6` layout cases that opened the list from one branch's menu now open it from the header; the grid menu's case expects the question.
 - Checked: delete_branch 2, repo_tabs 4, user_flows 4, settings_effects 12, hotkeys 5, layout 116, gx-screens 787, gx-ui-kit 97, clippy 0, layers 0.
+
+## P8-04e the commit hover card (2026-12-25)
+
+Resting half a second on a commit's message shows title, author and date, up to five lines of the description with simple markup, and the short id with its
+branches and tags (`commit-hover-card.tsx`, `markdown-line.tsx`). 360 px wide, 6 px under the row or above it when there is no room.
+
+- Found by `hc_02`: the card's nodes took the clicks meant for the rows behind it; they are now left out of hit testing (`pointer-events: none`).
+- Different from the original: in dark mode code has the control's ground (the original's light grey makes light text unreadable); code has square corners and
+  no side padding.
+- Checked: commit_hover 2, browse_layout 9, window_details 4, smart_search 5, hotkeys 5, revision_dialogs 32, bisect 10, notes 13, perf_counts 1,
+  idle_release 1, user_flows 4, menu_bar 5, layout 116, gx-screens 790, clippy 0, layers 0. Placement above a low row: unit test only. Dark mode not seen.
