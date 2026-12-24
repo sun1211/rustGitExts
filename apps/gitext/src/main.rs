@@ -26,6 +26,9 @@ struct GitExtApp {
     native: bool,
     /// Whether the design's dark tokens are installed now (the window starts light; the theme setting changes it).
     dark: bool,
+    /// The git calls made so far, and the window that lists them.
+    log: gx_feature_command_log::SharedCommandLog,
+    command_log: gx_screens::command_log_window::CommandLogState,
     /// The control channel exists only in e2e builds.
     #[cfg(feature = "e2e")]
     control: Option<(gx_control::ControlServer, gitext::e2e::Pump)>,
@@ -105,6 +108,17 @@ impl eframe::App for GitExtApp {
                 gx_ui_kit::theme::design::apply(ctx, dark);
                 self.dark = dark;
             }
+        }
+        // The Command log is a window of its own, over whatever the main one shows.
+        if std::mem::take(&mut self.browse.toolbar.command_log_asked) {
+            self.command_log.ask();
+        }
+        gx_screens::command_log_window::show(ctx, &self.log, &mut self.command_log);
+        let log_window = gx_shell::viewports::ViewportKind::Utility("command-log".to_owned());
+        if self.command_log.is_open() {
+            self.shell.viewports.open(log_window);
+        } else {
+            self.shell.viewports.close(&log_window);
         }
         // 1. The shell polls the kernel and draws banners.
         self.shell.update(ctx);
@@ -331,6 +345,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     let control = gitext::e2e::start_from_env(&cc.egui_ctx, &env);
                     #[cfg(not(feature = "e2e"))]
                     let _ = cc;
+                    #[cfg(feature = "e2e")]
+                    let control = control.map(|(server, mut pump)| {
+                        pump.command_log = Some(composed.command_log.clone());
+                        (server, pump)
+                    });
+                    // A window of its own gets none of the control channel's input, so under test it is drawn inside the main one
+                    // (`GITEXT_E2E_OS_WINDOWS=1` keeps the real window, for the case that counts windows).
+                    #[cfg(feature = "e2e")]
+                    cc.egui_ctx.set_embed_viewports(
+                        control.is_some() && env("GITEXT_E2E_OS_WINDOWS").as_deref() != Some("1"),
+                    );
                     // 2. "Open last working directory on startup": the newest repository opens before the first frame, quietly.
                     let mut kernel = composed.kernel;
                     if let Some(open) = gitext::session::restore_intent(&kernel.view(), invoked_with_path) {
@@ -347,6 +372,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         pick: Default::default(),
                         credential: Default::default(),
                         open_directory: Default::default(),
+                        log: composed.command_log,
+                        command_log: Default::default(),
                         exit_after_first_frame: smoke_exit,
                         native: env("GITEXT_INTERFACE_STYLE").as_deref() != Some("classic"),
                         // The window starts with the light tokens installed above; the first frame switches when the setting says dark.

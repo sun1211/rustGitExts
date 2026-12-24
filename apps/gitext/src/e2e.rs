@@ -18,7 +18,8 @@ use serde_json::{json, Value};
 const CALL_TIMEOUT: Duration = Duration::from_secs(60);
 
 /// Calls that only read state: they neither change the UI nor restart the settling countdown.
-const READ_ONLY_METHODS: [&str; 5] = [
+const READ_ONLY_METHODS: [&str; 6] = [
+    "app.commandLog",
     "ui.inspect",
     "ui.window",
     "app.metrics",
@@ -131,6 +132,8 @@ pub struct Pump {
     screenshots: Vec<(Reply, PathBuf)>,
     /// State of the harness widgets drawn in e2e builds.
     pub harness: HarnessState,
+    /// The app's git calls, for `app.commandLog`.
+    pub command_log: Option<gx_feature_command_log::SharedCommandLog>,
     /// Whether the harness widgets are drawn (`GITEXT_E2E_HARNESS=1`, the harness suite only).
     pub show_harness: bool,
     /// Whether the window reports itself focused (always, unless a test says the window lost the focus: `ui.focus`).
@@ -160,6 +163,7 @@ impl Pump {
             last_save_name: None,
             screenshots: Vec::new(),
             harness: HarnessState::default(),
+            command_log: None,
             show_harness: false,
             focused: true,
         }
@@ -317,6 +321,12 @@ impl Pump {
                     shell.kernel.dispatch(command).map_err(|e| format!("{e:?}"))
                 }
             },
+            // Every git call so far, as the Command log holds it (already redacted).
+            "app.commandLog" => Ok(json!(self
+                .command_log
+                .as_ref()
+                .map(|log| log.changes(0).entries)
+                .unwrap_or_default())),
             "state.inspect" => Ok(
                 json!({ "pendingJobs": shell.kernel.pending_jobs(), "sessions": shell.kernel.sessions().len() }),
             ),

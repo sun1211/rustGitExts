@@ -51,6 +51,8 @@ impl ComposeOptions {
 /// The running pieces.
 pub struct Composed {
     pub kernel: Kernel,
+    /// Every git call the app made, for the Command log window.
+    pub command_log: SharedCommandLog,
     pub paths: Paths,
     pub inbox: InboxHandle,
 }
@@ -170,7 +172,7 @@ pub fn compose(options: &ComposeOptions) -> Result<Composed, ComposeError> {
         broker: Arc::clone(&broker),
     });
     services.insert(host.clone());
-    services.insert(log);
+    services.insert(log.clone());
     // 4. The kernel and the features.
     let mut kernel = Kernel::new(KernelConfig {
         clock,
@@ -195,5 +197,10 @@ pub fn compose(options: &ComposeOptions) -> Result<Composed, ComposeError> {
     let inbox = kernel.inbox();
     host.bind(inbox.clone());
     broker.set_notifier(credential_notifier(inbox.clone()));
-    Ok(Composed { kernel, paths, inbox })
+    Ok(Composed {
+        kernel,
+        command_log: log,
+        paths,
+        inbox,
+    })
 }

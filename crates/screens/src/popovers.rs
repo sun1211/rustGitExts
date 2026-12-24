@@ -57,6 +57,8 @@ pub struct PopoverState {
     pub pull: Option<crate::pull_menu::Choice>,
     /// A row of the funnel's menu that the window carries out; the window takes it.
     pub filter: Option<FilterChoice>,
+    /// The Command Log row was chosen; the toolbar takes it.
+    pub command_log: bool,
 }
 
 impl PopoverState {
@@ -126,7 +128,9 @@ pub enum Action {
     ResetPath,
     /// "Reset revision filters" and "Advanced filter…", carried out by the window (see [`FilterChoice`]).
     Filter(FilterChoice),
-    /// Opens a dialog of a later card (command log) or a program (terminal).
+    /// "Command Log": the window opens, asked for through [`PopoverState::command_log`].
+    CommandLog,
+    /// Runs a program (terminal), not built yet.
     NotYet,
 }
 
@@ -365,6 +369,7 @@ pub fn action_of(id: &str) -> Action {
         "filter:reset-path" => Action::ResetPath,
         "filter:reset-all" => Action::Filter(FilterChoice::ResetAll),
         "filter:advanced" => Action::Filter(FilterChoice::Advanced),
+        "more:command-log" => Action::CommandLog,
         _ => Action::NotYet,
     }
 }
@@ -450,6 +455,7 @@ pub fn apply(
         // The dialog is opened by the caller (it owns the dialogs' state); the popover only closes.
         Action::Filter(FilterChoice::Advanced)
         | Action::NotYet
+        | Action::CommandLog
         | Action::NewBranch
         | Action::CheckoutDialog
         | Action::StashDialog => Applied {
@@ -581,6 +587,9 @@ pub fn show_open(
                     source: crate::checkout_dialog::Source::Local,
                 },
             ));
+        }
+        if action == Action::CommandLog {
+            popover.command_log = true;
         }
         // "Stash…" asks for the Stash dialog.
         if action == Action::StashDialog {

@@ -2356,6 +2356,7 @@ dependencies = [
  "gx-contracts",
  "gx-desktop-model",
  "gx-diff-model",
+ "gx-feature-command-log",
  "gx-feature-commit",
  "gx-feature-files",
  "gx-feature-history-ops",

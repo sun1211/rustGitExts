@@ -89,6 +89,8 @@ pub enum Target {
     OpenRepository,
     /// The toolbar's gear.
     Settings,
+    /// The Command log window.
+    CommandLog,
     /// The toolbar's Commit button.
     Commit,
     /// The toolbar's Fetch button.
@@ -154,7 +156,7 @@ pub fn target(command: HotkeyCommand) -> Target {
         C::CloneRepository => {
             Target::Absent("the browse window has no place for the Clone dialog, which the Dashboard hosts")
         }
-        C::CommandLog => Target::Absent("the Command log dialog is not built (P7-11)"),
+        C::CommandLog => Target::CommandLog,
         C::FileExplorer => Target::Absent("the toolbar's File explorer button runs nothing yet"),
         C::OpenTerminal => Target::Absent("Open in Terminal runs nothing yet"),
         C::FindInList => Target::Absent("the find bar of the revision grid is not built"),
@@ -250,6 +252,7 @@ pub fn run(
         Target::Settings => {
             crate::settings_dialog::open(&mut state.toolbar.settings, view, repo_path.as_deref(), out)
         }
+        Target::CommandLog => state.toolbar.command_log_asked = true,
         Target::Commit => crate::commit_dialog::open(
             &mut state.toolbar.commit_dialog,
             repo_path.as_deref(),
@@ -590,6 +593,7 @@ mod tests {
             C::RevertCommit,
             C::CheckoutRevision,
             C::OpenRepository,
+            C::CommandLog,
         ];
         for command in runs {
             assert!(!matches!(target(command), Target::Absent(_)), "{command:?}");
@@ -598,7 +602,6 @@ mod tests {
             C::PopStash,
             C::NewRepository,
             C::CloneRepository,
-            C::CommandLog,
             C::FileExplorer,
             C::OpenTerminal,
             C::FindInList,

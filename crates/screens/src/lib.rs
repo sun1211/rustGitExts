@@ -15,6 +15,7 @@ pub mod checkout_revision_dialog;
 pub mod cherry_pick_dialog;
 pub mod choose_commit_dialog;
 pub mod clone_dialog;
+pub mod command_log_window;
 pub mod commit_context;
 pub mod commit_dialog;
 pub mod commit_info_menu;

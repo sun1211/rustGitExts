@@ -1354,6 +1354,12 @@ Known residual differences (not fixed, by design or by lack of a source):
 - The reference buttons have a faint shadow under them (rows 179-181); not drawn yet.
 - Light theme only: no dark Electron pictures exist.
 
+## P7-11 command log
+
+Built as the original's macOS window (640 x 420, oldest first, green/red by exit code, output below, Copy command, Clear). No reference
+picture of this window exists in `electron-native`. Under test it is drawn inside the main window; `cl_06` checks only that the real
+system window opens once. **Not seen on screen** as a system window.
+
 ## Findings outside the cards (not caused by this work)
 
 On the baseline commit `6d6c73a` (before this session) and on `rust_migrate` alike, `cargo test --workspace --no-fail-fast` on this Mac has

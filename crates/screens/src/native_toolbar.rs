@@ -167,6 +167,8 @@ pub fn focus_within(was: bool, text_focused: bool, pressed_inside: bool, pressed
 pub struct ToolbarState {
     /// Text in the filter field.
     pub query: String,
+    /// The Command log was asked for (a key, the More menu); the app takes it and opens the window.
+    pub command_log_asked: bool,
     /// The Smart search panel under the field's ✦ mode.
     pub search_panel: crate::search_panel::SearchPanelState,
     /// The filter field had the keyboard in the last frame (Escape takes it away before the field is drawn).
@@ -451,6 +453,7 @@ pub fn native_toolbar(
         out,
     );
     // 6b. A row of the popover asked for a dialog.
+    state.command_log_asked |= std::mem::take(&mut state.popover.command_log);
     if let Some(request) = state.popover.request.take() {
         state.branch_dialogs.open(request);
     }

@@ -16,6 +16,7 @@ regex = { version = "1", default-features = false, features = ["std", "perf", "u
 gx-kernel = { path = "../kernel" }
 gx-git-model = { path = "../../libs/git-model" }
 gx-feature-search = { path = "../../features/domain/search" }
+gx-feature-command-log = { path = "../../features/core/command-log" }
 gx-diff-model = { path = "../../libs/diff-model" }
 gx-repo-model = { path = "../../libs/repo-model" }
 gx-revision-filter = { path = "../../libs/revision-filter" }

@@ -6391,8 +6391,7 @@ fn answer_login(app: &mut App, user: &str, password: &str) {
 /// P6-02 (port of the original's `credential-helper.test.ts`, cases 1 to 3): with a scripted git credential helper configured for the
 /// repository, git asks the helper first; with nothing stored it asks the person in the dialog and the helper stores what the server
 /// accepted; the next fetch asks nothing; a stored login the server rejects is erased by git and the next fetch asks again. The helper
-/// script records every call, so each claim is read from what git did, not from what the screen shows. (Case 4, "never lets the secret
-/// reach the command log", waits for the command log, P7-11.)
+/// script records every call, so each claim is read from what git did, not from what the screen shows. Case 4: it never reaches the command log.
 #[test]
 fn p6_02_02_a_credential_helper_stores_erases_and_is_asked_again() {
     const SECRET: &str = "s3cret-pass";
@@ -6513,6 +6512,19 @@ fn p6_02_02_a_credential_helper_stores_erases_and_is_asked_again() {
     assert_eq!(process_ends(&mut app), "Done");
     assert_eq!(repo.git(&["rev-parse", &tracking(3)]).unwrap().trim(), third);
     app.click_id("dialog-ok").unwrap();
+    // 6. "never lets the secret reach the command log": no command and no output of the whole run holds it.
+    let log = app.call("app.commandLog", serde_json::json!({})).unwrap();
+    let entries = log.as_array().unwrap();
+    assert!(
+        entries
+            .iter()
+            .any(|e| e["command"].as_str().unwrap().contains(" fetch")),
+        "the fetches were logged"
+    );
+    assert!(
+        !log.to_string().contains(SECRET),
+        "the secret reached the command log"
+    );
     app.quit().unwrap();
 }
 
