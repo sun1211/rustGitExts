@@ -621,11 +621,25 @@ fn git_dir(module: &GitModule, cwd: &Path) -> Result<PathBuf, String> {
     })
 }
 
+/// Where git itself reads `name` (`rev-parse --git-path`): for a linked worktree some files are shared with the main one.
+fn git_path(module: &GitModule, cwd: &Path, name: &str) -> Result<PathBuf, String> {
+    let command = gx_git_commands::read_command(["rev-parse", "--git-path", name].map(String::from).to_vec());
+    let out = module
+        .execute(&command, &ExecuteOptions::default())
+        .map_err(|e| e.to_string())?;
+    let line = out.stdout_text().trim().to_owned();
+    if line.is_empty() {
+        return Err(format!("Could not locate {name} in the git directory."));
+    }
+    // The answer is relative to the folder git ran in; joining an absolute one replaces the folder.
+    Ok(cwd.join(line))
+}
+
 fn repo_file_path(module: &GitModule, cwd: &Path, file: RepoFile) -> Result<PathBuf, String> {
     Ok(match file {
         RepoFile::Gitignore => cwd.join(".gitignore"),
         RepoFile::Mailmap => cwd.join(".mailmap"),
-        RepoFile::Exclude => git_dir(module, cwd)?.join("info").join("exclude"),
+        RepoFile::Exclude => git_path(module, cwd, "info/exclude")?,
     })
 }
 
@@ -724,7 +738,10 @@ fn write(env: &gx_kernel::JobEnv<'_>, cwd: &Path, request: &Write) -> Result<Val
         }
         Write::DeleteIndexLock { .. } => {
             let lock = git_dir(&module, cwd)?.join("index.lock");
+            // The answer says whether there was one (removing a missing file is not an error).
+            let existed = fs.stat(&lock).is_some();
             fs.remove(&lock, false).map_err(|e| e.to_string())?;
+            return Ok(json!(existed));
         }
     }
     Ok(Value::Null)

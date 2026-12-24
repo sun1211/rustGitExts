@@ -673,3 +673,60 @@ fn only_a_job_may_post_an_answer() {
     .unwrap_err();
     assert_eq!(err, CommandError::Forbidden);
 }
+
+// Spec (`$SRC` `service-map.ts`: `rev-parse --git-path info/exclude`): a linked worktree edits the exclude file git reads, which is the
+// shared one, not one in the worktree's own git folder.
+#[test]
+fn the_exclude_file_of_a_linked_worktree_is_the_one_git_reads() {
+    let repo = repo();
+    let parent = tempfile::tempdir().unwrap();
+    let linked = parent.path().join("linked");
+    repo.git(&["worktree", "add", "-b", "side", linked.to_str().unwrap()])
+        .unwrap();
+    let mut k = kernel();
+    k.run("workspace.open", json!({ "path": linked.to_string_lossy() }))
+        .unwrap();
+    let id = k.kernel.view().active_session().unwrap();
+    write(
+        &mut k,
+        id,
+        json!({ "kind": "repoFile", "file": "exclude", "content": "secret.txt\n" }),
+    )
+    .unwrap();
+    std::fs::write(linked.join("secret.txt"), "s").unwrap();
+    assert_eq!(
+        std::fs::read_to_string(repo.path().join(".git/info/exclude")).unwrap(),
+        "secret.txt\n"
+    );
+    let status = std::process::Command::new("git")
+        .args(["status", "--porcelain"])
+        .current_dir(&linked)
+        .output()
+        .unwrap();
+    assert_eq!(String::from_utf8_lossy(&status.stdout), "");
+}
+
+// Spec (`commands.tsx`: `removed ? "index.lock deleted" : "There is no index.lock file."`): the answer says whether one was there.
+#[test]
+fn deleting_the_index_lock_says_whether_there_was_one() {
+    let repo = repo();
+    let mut k = kernel();
+    let id = open(&mut k, &repo);
+    let lock = repo.path().join(".git/index.lock");
+    std::fs::write(&lock, "").unwrap();
+    write(
+        &mut k,
+        id,
+        json!({ "kind": "deleteIndexLock", "confirmed": true }),
+    )
+    .unwrap();
+    assert_eq!(answer(&k, id, "write").unwrap(), json!(true));
+    assert!(!lock.exists());
+    write(
+        &mut k,
+        id,
+        json!({ "kind": "deleteIndexLock", "confirmed": true }),
+    )
+    .unwrap();
+    assert_eq!(answer(&k, id, "write").unwrap(), json!(false));
+}
