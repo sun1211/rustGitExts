@@ -27,7 +27,7 @@
 //! During a bisect (P7-05) four rows lead the menu, ahead of "Copy to clipboard" and a rule: "Mark revision as bad" and "Mark revision as
 //! good" (one commit), "Skip revision" and "Stop bisect".
 //!
-//! Left out because what they open is not built yet (`parity/STATUS.md`): "Archive…" and "Select in left panel".
+//! "Select in left panel" is there when the commit has a ref; it selects one row, where the original selects every ref of the commit.
 
 use gx_ui_kit::widgets::popover_menu::{Entry, Lead, Row};
 

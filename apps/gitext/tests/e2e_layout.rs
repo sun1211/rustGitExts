@@ -8145,6 +8145,7 @@ fn p5_05_01_the_grid_menu_offers_what_git_has_on_the_clicked_commit() {
             "Compare",
             "-",
             "Navigate",
+            "Select in left panel",
             "View",
         ]
     );
@@ -8183,6 +8184,7 @@ fn p5_05_01_the_grid_menu_offers_what_git_has_on_the_clicked_commit() {
             "Compare",
             "-",
             "Navigate",
+            "Select in left panel",
             "View",
         ]
     );
@@ -8212,6 +8214,7 @@ fn p5_05_01_the_grid_menu_offers_what_git_has_on_the_clicked_commit() {
             "Compare",
             "-",
             "Navigate",
+            "Select in left panel",
             "View",
         ]
     );
