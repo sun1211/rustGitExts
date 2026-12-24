@@ -247,6 +247,7 @@ const ICONS: &[(&str, &str)] = &[
         "information",
         include_str!("../../../assets/icons/information.svg"),
     ),
+    ("commit", include_str!("../../../assets/icons/commit.svg")),
     ("key", include_str!("../../../assets/icons/key.svg")),
     ("warning", include_str!("../../../assets/icons/warning.svg")),
     // The original's "Lock" (`mac-design-icons.mjs`: a 14×9 body under a shackle, stroke 1.8).

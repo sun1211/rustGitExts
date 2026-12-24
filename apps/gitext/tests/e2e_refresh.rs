@@ -293,3 +293,51 @@ fn refresh_04_regaining_focus_looks_at_the_repository_once_per_interval() {
     }
     assert!(app.quit().unwrap());
 }
+
+/// `getIconButtonTooltip` ("Refreshing…" while it runs) and `refreshAndFocusHead` (a fetch that fails is told in a notice, no dialog, and the
+/// local state is read all the same). The remote's transport waits three seconds and then fails, so both can be seen.
+#[test]
+fn refresh_05_the_button_says_it_is_refreshing_and_a_failed_fetch_is_told() {
+    let data = temp_dir("refresh-notice-data").unwrap();
+    let w = with_remote("gitext-e2e-refresh-notice");
+    w.repo
+        .git(&["remote", "set-url", "origin", "ssh://nobody@localhost/none.git"])
+        .unwrap();
+    w.repo
+        .git(&["config", "core.sshCommand", "sleep 3; false"])
+        .unwrap();
+    let mut app = launch(&data, w.repo.env());
+    open_repository(&mut app, w.repo.path());
+    wait_for_selected(&mut app, &w.second, "HEAD is selected on open");
+    // The client's own click waits until nothing runs, which would be after the fetch: the press and the looks are sent without waiting.
+    for (method, id) in [
+        ("ui.clickId", "toolbar-refresh"),
+        // A press puts a tooltip away until the pointer comes back.
+        ("ui.hoverId", "toolbar-commit"),
+        ("ui.hoverId", "toolbar-refresh"),
+    ] {
+        app.call(method, json!({ "id": id })).unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    let busy = (0..50).any(|_| {
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        let (nodes, _, _) = app.inspect().unwrap();
+        nodes
+            .iter()
+            .any(|x| x.id == "tooltip" && x.label.as_deref() == Some("Refreshing…"))
+    });
+    assert!(busy, "the busy tooltip");
+    app.wait_for("the notice", |n| {
+        n.iter().any(|x| {
+            x.id == "toast"
+                && x.label.as_deref() == Some("Couldn't fetch from the remotes; showing the local state.")
+        })
+    })
+    .unwrap();
+    app.wait_for("the plain tooltip again", |n| {
+        n.iter()
+            .any(|x| x.id == "tooltip" && x.label.as_deref() == Some("Refresh"))
+    })
+    .unwrap();
+    assert!(app.quit().unwrap());
+}

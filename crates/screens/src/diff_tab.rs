@@ -1132,7 +1132,10 @@ fn file_viewer(
             return;
         }
         Some(Err(error)) => {
-            hint(ui, error);
+            // Retry forgets what was asked, so the next frame asks again.
+            if crate::loading::load_error(ui, d, body, error) {
+                state.diff_for = None;
+            }
             return;
         }
         _ => {

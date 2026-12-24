@@ -319,14 +319,25 @@ fn draw_hunks(
         .auto_shrink([false, false])
         .show_viewport(&mut inner, |ui, viewport| {
             let (origin, _) = ui.allocate_exact_size(Vec2::new(width, total), Sense::hover());
+            // 2a. Where each hunk starts, and the header that stays at the top of the pane while its hunk's lines scroll under it, until
+            //     the hunk's end takes it away (`position: sticky` inside `.diff-hunk-group`).
+            let (tops, headers, end) = hunk_places(&rows, &heights);
+            let stuck = stuck_header(&tops, &headers, end, viewport.min.y);
+            let whole = ui.clip_rect();
+            let under = stuck.map(|(_, at)| Rect {
+                min: Pos2::new(whole.min.x, origin.min.y + at + HEADER_HEIGHT),
+                max: whole.max,
+            });
             let mut y = 0.0;
-            let mut tops = Vec::new();
             for (row, height) in rows.iter().zip(&heights) {
-                // A hunk starts at its gap row, when it has one (`.diff-hunk-group`).
-                match *row {
-                    Row::Gap(h) | Row::Header(h) if tops.len() == h => tops.push(y),
-                    _ => {}
-                }
+                // A line under the held header is neither seen nor pressed.
+                let covered = match *row {
+                    Row::Line(h, _) | Row::Pair(h, ..) => {
+                        under.filter(|_| stuck.is_some_and(|(s, _)| s == h))
+                    }
+                    _ => None,
+                };
+                ui.set_clip_rect(covered.map_or(whole, |rest| rest.intersect(whole)));
                 // Only the rows in view are drawn.
                 if y + height >= viewport.min.y && y <= viewport.max.y {
                     let rect = Rect::from_min_size(
@@ -338,6 +349,8 @@ fn draw_hunks(
                             let gap = unchanged_gap(&hunks[h - 1], &hunks[h]);
                             out.expand |= draw_gap(ui, d, rect, h, gap);
                         }
+                        // The held one is drawn in its other place, below.
+                        Row::Header(h) if stuck.is_some_and(|(s, _)| s == h) => {}
                         Row::Header(h) => draw_header(ui, d, &colours, rect, &body.diff, h, look, out),
                         Row::Hidden => draw_hidden(ui, d, rect, body.hidden),
                         Row::Line(h, l) => {
@@ -379,6 +392,14 @@ fn draw_hunks(
                 }
                 y += height;
             }
+            ui.set_clip_rect(whole);
+            if let Some((h, at)) = stuck {
+                let rect = Rect::from_min_size(
+                    Pos2::new(origin.min.x, origin.min.y + at),
+                    Vec2::new(width, HEADER_HEIGHT),
+                );
+                draw_header(ui, d, &colours, rect, &body.diff, h, look, out);
+            }
             // 3. Alt+Down and Alt+Up: the neighbour hunk's top goes to the top of the pane.
             if let Some(top) = look.jump.and_then(|way| neighbour(&tops, viewport.min.y, way)) {
                 let at = Pos2::new(ui.clip_rect().min.x, origin.min.y + top);
@@ -390,6 +411,37 @@ fn draw_hunks(
                 );
             }
         });
+}
+
+/// Where every hunk starts (its gap row, when it has one: `.diff-hunk-group`), where its header is, and where the last one ends.
+fn hunk_places(rows: &[Row], heights: &[f32]) -> (Vec<f32>, Vec<f32>, f32) {
+    let (mut tops, mut headers) = (Vec::new(), Vec::new());
+    let (mut y, mut end) = (0.0, 0.0);
+    for (row, height) in rows.iter().zip(heights) {
+        match *row {
+            Row::Gap(_) => tops.push(y),
+            Row::Header(h) => {
+                // A hunk without a gap row starts at its header.
+                if tops.len() == h {
+                    tops.push(y);
+                }
+                headers.push(y);
+            }
+            _ => {}
+        }
+        y += height;
+        if !matches!(row, Row::Hidden) {
+            end = y;
+        }
+    }
+    (tops, headers, end)
+}
+
+/// The hunk whose header has scrolled past `offset` while some of the hunk is still in view, and where the header is held.
+fn stuck_header(tops: &[f32], headers: &[f32], end: f32, offset: f32) -> Option<(usize, f32)> {
+    let hunk = headers.iter().rposition(|top| *top < offset)?;
+    let group_end = tops.get(hunk + 1).copied().unwrap_or(end);
+    (group_end > offset).then(|| (hunk, offset.min(group_end - HEADER_HEIGHT)))
 }
 
 /// The top of the next hunk below `offset`, or of the last one above it.
@@ -733,6 +785,32 @@ fn draw_bar(ui: &mut Ui, d: &Design, row: Rect, look: Look, count: usize) -> boo
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// `position: sticky; top: 0` in a `.diff-hunk-group`: held at the top while the hunk is in view, pushed out by the hunk's end.
+    #[test]
+    fn a_header_is_held_until_its_hunk_ends() {
+        let rows = [
+            Row::Header(0),
+            Row::Line(0, 0),
+            Row::Gap(1),
+            Row::Header(1),
+            Row::Line(1, 0),
+            Row::Hidden,
+        ];
+        let (tops, headers, end) = hunk_places(&rows, &[24.0, 100.0, 20.0, 24.0, 100.0, 30.0]);
+        assert_eq!(
+            (&tops[..], &headers[..], end),
+            (&[0.0, 124.0][..], &[0.0, 144.0][..], 268.0)
+        );
+        let at = |offset: f32| stuck_header(&tops, &headers, end, offset);
+        assert_eq!(at(0.0), None);
+        assert_eq!(at(50.0), Some((0, 50.0)));
+        assert_eq!(at(124.0 - 10.0), Some((0, 124.0 - HEADER_HEIGHT)));
+        // On the gap between the two nothing is held.
+        assert_eq!(at(130.0), None);
+        assert_eq!(at(150.0), Some((1, 150.0)));
+        assert_eq!(at(270.0), None);
+    }
 
     /// Spec (`scrollToNeighbourHunk`): the first hunk more than 4 px below the top, or the last one more than 4 px above it.
     #[test]

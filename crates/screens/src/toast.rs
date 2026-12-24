@@ -21,6 +21,7 @@ const RADIUS: u8 = 10;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Tone {
     Info,
+    Warning,
     Error,
 }
 
@@ -59,6 +60,7 @@ pub fn show(ctx: &Context, toasts: &mut Toasts) {
             for (index, (message, tone, _)) in toasts.0.iter().enumerate().rev() {
                 let (color, icon) = match tone {
                     Tone::Info => (d.accent, "information"),
+                    Tone::Warning => (d.warning, "warning"),
                     Tone::Error => (d.danger, "status-badge-error"),
                 };
                 let font = FontId::new(13.0, weight_family(400));

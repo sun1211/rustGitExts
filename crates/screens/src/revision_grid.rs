@@ -1071,7 +1071,7 @@ pub fn native_grid(
         state.clear_filter_asked = draw_empty_state(ui, &d, grid, title, message, "grid-filter-error");
         return;
     }
-    // 2. Without a page there is only the header.
+    // 2. Without a page there are placeholder rows under the header: "loading", not "this is an empty repository".
     let Some(data) = read_data(view, session) else {
         draw_header(
             ui,
@@ -1079,6 +1079,8 @@ pub fn native_grid(
             grid,
             &state.sizing.rects(grid, column_width(1), &state.columns),
         );
+        let body = Rect::from_min_max(Pos2::new(grid.min.x, grid.min.y + HEADER_HEIGHT), grid.max);
+        crate::loading::grid_skeleton(ui, &d, body);
         return;
     };
     refresh_decorations(state, &data);
@@ -1184,19 +1186,17 @@ fn draw_empty_state(ui: &mut Ui, d: &Design, grid: Rect, title: &str, line: &str
     } else {
         0.0
     };
-    let icon = if clears { 34.0 + 10.0 } else { 0.0 };
+    let icon = 34.0 + 10.0;
     let mut y = body.center().y - (icon + title_text.size().y + below) / 2.0;
     let middle = body.center().x;
     let top = y;
-    if clears {
-        gx_ui_kit::widgets::native::paint_icon_at(
-            ui,
-            "search",
-            Pos2::new(middle - 17.0, y + 17.0),
-            34.0,
-            d.label_3,
-        );
-    }
+    gx_ui_kit::widgets::native::paint_icon_at(
+        ui,
+        if clears { "search" } else { "commit" },
+        Pos2::new(middle - 17.0, y + 17.0),
+        34.0,
+        d.label_3,
+    );
     y += icon;
     let mut end = y + title_text.size().y;
     ui.painter().galley(

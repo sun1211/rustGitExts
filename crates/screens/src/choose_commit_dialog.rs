@@ -5,7 +5,7 @@
 //!
 //! The list comes from `revisions.recent`, a read of its own (the history grid's page is not touched).
 //!
-//! Not built: the "Retry" button of a failed read (opening the chooser again reads again), the skeleton rows (a line says "Loading…").
+//! Not built: the skeleton rows (a line says "Loading…").
 
 use egui::{
     Align2, CornerRadius, FontFamily, FontId, Pos2, Rect, Sense, Stroke, StrokeKind, Ui, UiBuilder, Vec2,
@@ -273,7 +273,12 @@ fn draw(
         }
     }
     // 3. What the list says when it has no rows: the read is on its way, it failed, or the filter matches nothing.
-    if rows.is_empty() {
+    if let (true, Some(Some(error))) = (rows.is_empty(), answer) {
+        // Retry asks for the history again.
+        if crate::loading::load_error(ui, &d, inner, error) {
+            st.asked = false;
+        }
+    } else if rows.is_empty() {
         let words = empty_words(answer);
         ui.painter().text(
             Pos2::new(inner.min.x + ROW_PAD, inner.min.y + ROW / 2.0 + TEXT_NUDGE_Y),

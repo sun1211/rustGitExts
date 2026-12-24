@@ -295,3 +295,68 @@ fn dt_06_the_uncommitted_rows_say_how_many_files_changed() {
     }
     assert!(app.quit().unwrap());
 }
+
+fn top_of(app: &mut App, id: &str) -> Option<f64> {
+    let (nodes, _, _) = app.inspect().unwrap();
+    nodes.iter().find(|n| n.id == id).map(|n| n.rect[1].round())
+}
+
+/// `.diff-hunk-header { position: sticky; top: 0 }` inside its `.diff-hunk-group`: the header stays at the top while its hunk's lines
+/// scroll, and the end of the hunk takes it away.
+#[test]
+fn dt_07_a_hunks_header_stays_while_its_lines_scroll() {
+    let repo = TempRepo::in_folder("gitext-e2e-dt-sticky").unwrap();
+    let text = |mark: &str| -> String {
+        (1..=400)
+            .map(|n| {
+                let changed = (100..200).contains(&n) || n > 300;
+                format!("line {n}{}\n", if changed { mark } else { "" })
+            })
+            .collect()
+    };
+    repo.commit_file("a.txt", &text(""), "First").unwrap();
+    repo.commit_file("a.txt", &text(" changed"), "Second").unwrap();
+    let mut app = launch(&repo);
+    open_file(&mut app, "row-commit", "a.txt");
+    app.wait_for_id("diff-hunk-0").unwrap();
+    let top = top_of(&mut app, "diff-hunk-0").unwrap();
+    // 1. Far inside the first hunk its header is where it was.
+    app.scroll_id("diff-hunk-0", 1500.0).unwrap();
+    app.wait_settled().unwrap();
+    assert_eq!(top_of(&mut app, "diff-hunk-0"), Some(top));
+    assert_eq!(top_of(&mut app, "diff-hunk-1"), None);
+    // 2. In the second hunk only that one's header is there, in the same place.
+    app.scroll_id("diff-hunk-0", 3500.0).unwrap();
+    gone(&mut app, "diff-hunk-0");
+    app.wait_settled().unwrap();
+    assert_eq!(top_of(&mut app, "diff-hunk-1"), Some(top));
+    assert!(app.quit().unwrap());
+}
+
+/// `LoadError` of the viewer: git's reason and Retry, which reads the same file again.
+#[test]
+fn dt_08_a_diff_that_cannot_be_read_offers_to_try_again() {
+    let repo = TempRepo::in_folder("gitext-e2e-dt-retry").unwrap();
+    repo.commit_file("a.txt", "one\n", "First").unwrap();
+    repo.commit_file("a.txt", "two\n", "Second").unwrap();
+    // The new text is damaged on disk: git cannot make the diff, neither with the parent nor with the empty tree.
+    let blob = repo.git(&["rev-parse", "HEAD:a.txt"]).unwrap();
+    let blob = blob.trim();
+    let object = repo.path().join(".git/objects").join(&blob[..2]).join(&blob[2..]);
+    let away = repo.path().join(".git/away");
+    std::fs::rename(&object, &away).unwrap();
+    std::fs::write(&object, "damaged").unwrap();
+    let mut app = launch(&repo);
+    open_file(&mut app, "row-commit", "a.txt");
+    app.wait_for_id("load-error-retry").unwrap();
+    assert_eq!(
+        app.label_of("load-error").unwrap().as_deref(),
+        Some("git diff exited with code 128")
+    );
+    // Whole again, Retry shows it.
+    std::fs::rename(&away, &object).unwrap();
+    app.click_id("load-error-retry").unwrap();
+    app.wait_for_id("diff-hunk-0").unwrap();
+    gone(&mut app, "load-error");
+    assert!(app.quit().unwrap());
+}

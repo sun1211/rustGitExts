@@ -4,8 +4,7 @@
 //! or moves the current branch or the working tree.
 //!
 //! This module is the waiting rule: the fetch is an operation that runs on a job, so the window follows it the way the process sheet
-//! follows its operation (`OperationsState` ids), and reloads when it ended, however it ended. Not built: the toast that says "Couldn't
-//! fetch from the remotes; showing the local state." (the window has no toasts yet).
+//! follows its operation (`OperationsState` ids), and reloads when it ended, however it ended; a fetch that failed is told in a notice.
 
 use std::collections::BTreeSet;
 
@@ -31,15 +30,23 @@ pub enum Step {
     Reload,
 }
 
+/// What the notice after a failed fetch says.
+pub const FETCH_FAILED: &str = "Couldn't fetch from the remotes; showing the local state.";
+
 impl PendingRefresh {
     /// A Refresh pressed at `now` while operations `known` exist.
     pub fn begin(known: BTreeSet<String>, now: f64) -> Self {
         Self { known, started: now }
     }
 
+    /// Whether the operation `id` began after the press.
+    pub fn is_new(&self, id: &str) -> bool {
+        !self.known.contains(id)
+    }
+
     /// Decides from the operations there are now (`running` ids, `finished` ids) at `now`.
     pub fn step(&self, running: &[String], finished: &[String], now: f64) -> Step {
-        let is_new = |id: &String| !self.known.contains(id);
+        let is_new = |id: &String| self.is_new(id);
         // 1. An operation that began after the press and has ended is the fetch (any outcome): reload.
         if finished.iter().any(is_new) {
             return Step::Reload;

@@ -490,7 +490,9 @@ fn file_detail(
             hint(ui, detail, "The file is too large to show.");
         }
         Some(Err(error)) => {
-            hint(ui, detail, error);
+            if crate::loading::load_error(ui, d, detail, error) {
+                state.content_for = None;
+            }
         }
         _ => {
             hint(ui, detail, "Loading…");

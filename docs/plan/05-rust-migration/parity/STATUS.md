@@ -1704,3 +1704,18 @@ Spec: `revision-grid.tsx` `handleVisibleRange`, `viewport-limit.ts`, the HEAD ju
   and case 1 of `idle-release.test.ts`, which was BLOCKED.
 - Not covered: the Advanced limit and Refresh with a deep HEAD have no app test; the time per frame with tens of thousands of rows was not measured
   (resource track).
+
+## P5-04d Loading, failure and busy states (2026-12-25)
+
+Spec: `app/loading-ui.tsx`, `file-viewer.tsx`, `.diff-hunk-header`, `getGridEmptyMessage`, `getIconButtonTooltip`, `refreshAndFocusHead`.
+
+- A diff or a file that cannot be read shows git's reason and **Retry** (Diff tab, File tree, File history, Choose a commit). Test `dt_08`.
+- A hunk's header stays at the top of the pane until its hunk ends; a line under it cannot be pressed. Test `dt_07`.
+- Refresh shows a spinner and "Refreshing…" while it fetches; a fetch that fails is told in a notice and the local state is read. Test `refresh_05`.
+- The commit list shows placeholder rows before its first page, and "No commits." has its glyph. No app test: neither was seen on screen.
+- Not built: the shimmer of the placeholder rows; Retry and placeholder rows in the lists of Stash, Compare, Rebase, Reset changes, Remotes,
+  Worktrees (opening the dialog again reads again).
+- **Finding, same in the original (`service-map.ts` `getCommitFileDiff`):** when the diff with the parent fails for any reason, the commit is compared
+  with an empty tree, as if it were the first one. With a damaged old version of a file the Diff tab then shows the whole file as added, without
+  a word. Owner to decide.
+- `hotkey_dispatch.rs` marks New and Clone repository as absent: on macOS their keys (⌘N, ⌥⌘N) belong to the menu bar, which runs them.

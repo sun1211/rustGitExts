@@ -298,6 +298,8 @@ pub struct ToolbarState {
     pub query: String,
     /// The Command log was asked for (a key, the More menu); the app takes it and opens the window.
     pub command_log_asked: bool,
+    /// A Refresh is fetching: its button shows a spinner.
+    pub refreshing: bool,
     /// The notices at the bottom right.
     pub toasts: crate::toast::Toasts,
     /// "Delete index.lock" was sent: the write answer before it.
@@ -494,9 +496,12 @@ pub fn native_toolbar(
     // 4. The elements, left to right.
     let mut clicked: Vec<&str> = Vec::new();
     let repo_tip = format!("{} — click to switch repos", info.repo);
+    let refreshing = state.refreshing;
     let mut press = |response: egui::Response, id: &'static str| {
         let words = if id == "toolbar-repo" {
             repo_tip.as_str()
+        } else if id == "toolbar-refresh" && refreshing {
+            "Refreshing…"
         } else {
             button_tip(id)
         };
@@ -595,7 +600,17 @@ pub fn native_toolbar(
         (at.more, "ellipsis", "toolbar-more"),
     ] {
         if let Some(rect) = rect {
-            press(native_button_at(ui, rect, &icon_button(icon, id)), id);
+            // The spinner takes the icon's place while Refresh fetches.
+            let busy = id == "toolbar-refresh" && refreshing;
+            let mut spec = icon_button(icon, id);
+            if busy {
+                spec.icon = None;
+            }
+            press(native_button_at(ui, rect, &spec), id);
+            if busy {
+                let ring = Rect::from_center_size(rect.center(), Vec2::splat(14.0));
+                ui.put(ring, egui::Spinner::new().size(14.0));
+            }
         }
     }
     press(

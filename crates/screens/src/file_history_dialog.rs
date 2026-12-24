@@ -20,7 +20,6 @@ use gx_ui_kit::fonts::{designed_width, weight_family};
 use gx_ui_kit::theme::design::Design;
 use gx_ui_kit::widgets::a11y::{name, tag};
 use gx_ui_kit::widgets::form::{choice, underline_tabs_with_icons, TabSpec, TAB_HEIGHT};
-use gx_ui_kit::widgets::native::{native_button_at, NativeButton};
 use gx_ui_kit::widgets::panel::{show_panel_with_footer, PanelSpec};
 use gx_ui_kit::widgets::popover_menu::{self, Entry, Lead, Row};
 use gx_ui_kit::widgets::sheet::{FooterButton, BUTTON_HEIGHT};
@@ -664,7 +663,13 @@ fn draw_grid(
     // 4. Under the header: the rows, or the message.
     match shown_now {
         Shown::Loading => draw_skeleton(ui, d, body),
-        Shown::Failed(error) => draw_failed(ui, d, body, error, st),
+        Shown::Failed(error) => {
+            // Retry asks for the history again.
+            if crate::loading::load_error(ui, d, body, error) {
+                st.asked = None;
+                st.reset_for = None;
+            }
+        }
         Shown::Empty => {
             let response = ui.interact(
                 Rect::from_min_size(body.min, Vec2::new(body.width(), ROW_HEIGHT)),
@@ -742,48 +747,6 @@ fn draw_skeleton(ui: &mut Ui, d: &Design, body: Rect) {
             Vec2::new((body.width() - 16.0) * share, 10.0),
         );
         ui.painter().rect_filled(bar, CornerRadius::same(3), d.separator);
-    }
-}
-
-/// The failure of the read, in the danger ink, with a Retry button after it (`LoadError`).
-fn draw_failed(ui: &mut Ui, d: &Design, body: Rect, error: &str, st: &mut FileHistoryState) {
-    let width = put(
-        ui,
-        body.min.x + 10.0,
-        body.min.y + 18.0,
-        error,
-        FontId::new(SUBJECT_FONT, weight_family(400)),
-        d.danger,
-    );
-    let response = ui.interact(
-        Rect::from_min_size(
-            Pos2::new(body.min.x + 10.0, body.min.y + 6.0),
-            Vec2::new(width, 24.0),
-        ),
-        ui.id().with("file-history-error"),
-        Sense::hover(),
-    );
-    tag(ui.ctx(), &response, Some("file-history-error"));
-    name(ui.ctx(), &response, error);
-    let retry = native_button_at(
-        ui,
-        Rect::from_min_size(
-            Pos2::new(body.min.x + 10.0 + width + 10.0, body.min.y + 6.0),
-            Vec2::new(56.0, 24.0),
-        ),
-        &NativeButton {
-            label: Some("Retry"),
-            width: Some(56.0),
-            height: 24.0,
-            font_size: 12.0,
-            test_id: Some("file-history-retry"),
-            ..NativeButton::default()
-        },
-    );
-    // Retry asks for the history again.
-    if retry.clicked() {
-        st.asked = None;
-        st.reset_for = None;
     }
 }
 
@@ -1045,7 +1008,7 @@ fn commit_tab(
     // 4. The viewer takes what is left.
     let viewer_top = body_rect.max.y + COMMIT_GAP;
     let viewer = Rect::from_min_max(Pos2::new(inner.min.x, viewer_top.min(inner.max.y)), inner.max);
-    viewer_area(
+    let again = viewer_area(
         ui,
         view,
         session,
@@ -1055,6 +1018,9 @@ fn commit_tab(
         &st.path,
         &mut st.commit_view,
     );
+    if again {
+        st.diff_asked = None;
+    }
 }
 
 /// The Diff tab: the file's change in the commit, in the viewer, edge to edge.
@@ -1071,10 +1037,13 @@ fn diff_tab(
         message(ui, d, page, "Select a revision.", "history-select-revision");
         return;
     };
-    viewer_area(ui, view, session, d, page, revision, &st.path, &mut st.diff_view);
+    if viewer_area(ui, view, session, d, page, revision, &st.path, &mut st.diff_view) {
+        st.diff_asked = None;
+    }
 }
 
-/// A file viewer (`FileViewer mode="readonly"`): the toolbar, then the patch of `revision`'s change to `path`, or "Loading…".
+/// A file viewer (`FileViewer mode="readonly"`): the toolbar, then the patch of `revision`'s change to `path`, or "Loading…". Whether
+/// "Retry" was pressed on a patch that could not be read.
 #[allow(clippy::too_many_arguments)]
 fn viewer_area(
     ui: &mut Ui,
@@ -1085,7 +1054,7 @@ fn viewer_area(
     revision: &GitRevision,
     path: &str,
     options: &mut DiffState,
-) {
+) -> bool {
     let node = ui.interact(viewer, ui.id().with("history-file-viewer"), Sense::hover());
     tag(ui.ctx(), &node, Some("history-file-viewer"));
     viewer_toolbar(ui, d, viewer, TOOLBAR_PAD, 0.0, options, None);
@@ -1117,9 +1086,10 @@ fn viewer_area(
         }
         Some(Ok(Output::TooLarge { .. })) => hint(ui, "The change is too large to show."),
         Some(Ok(_)) => hint(ui, "No changes."),
-        Some(Err(error)) => hint(ui, error),
+        Some(Err(error)) => return crate::loading::load_error(ui, d, body, error),
         None => hint(ui, "Loading…"),
     }
+    false
 }
 
 /// The View tab: the file as it was in the commit, or "The file does not exist at this revision.".

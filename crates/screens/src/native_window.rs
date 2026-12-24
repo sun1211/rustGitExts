@@ -251,6 +251,21 @@ fn follow_refresh(
         ctx.request_repaint_after(std::time::Duration::from_millis(100));
         return;
     }
+    // The fetch failed: said in a notice, without a dialog (`silentFailure`).
+    let failed = view
+        .session::<gx_feature_operations::OperationsState>(session)
+        .is_some_and(|ops| {
+            ops.finished()
+                .iter()
+                .any(|f| pending.is_new(&f.id) && f.outcome == gx_feature_operations::Outcome::Failed)
+        });
+    if failed {
+        let tone = crate::toast::Tone::Warning;
+        state
+            .toolbar
+            .toasts
+            .notify(crate::refresh::FETCH_FAILED, tone, now);
+    }
     state.refresh = None;
     // `refresh()`: the history, the refs, the overview and the status are read again; a manual reason is "anything may differ".
     let on_repo = |id: &str, params: serde_json::Value| Intent::Run {
@@ -450,6 +465,7 @@ pub fn native_window(
     child.set_clip_rect(child.clip_rect().intersect(grid));
     crate::diff_tab::take_hunk_keys(child.ctx(), view, &mut state.lower.diff);
     state.grid.filter_in_use = state.toolbar.in_use();
+    state.toolbar.refreshing = state.refresh.is_some();
     state.grid.limited = state.toolbar.filter.advanced.max_count.is_some();
     native_grid(&mut child, view, session, grid, &mut state.grid, out);
     if let Some(words) = state.grid.notice.take() {
