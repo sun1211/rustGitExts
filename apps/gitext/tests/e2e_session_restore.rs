@@ -213,6 +213,26 @@ fn restore_03_restores_the_windows_size_and_position() {
     );
 }
 
+/// `fitWindowState`: a saved place that is on no display any more (an unplugged monitor) is dropped, the size stays.
+#[test]
+fn restore_06_a_window_saved_on_a_display_that_is_gone_opens_on_one_that_is_there() {
+    let w = world("restore06");
+    let file = data_files(&w.data).join("window-state.json");
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    let far = r#"{"x":90000,"y":90000,"width":1010,"height":690,"isMaximized":false,"isFullScreen":false}"#;
+    std::fs::write(&file, far).unwrap();
+    let mut app = w.start();
+    app.wait_for_id("dashboard").unwrap();
+    app.wait_idle().unwrap();
+    let place = app.window().unwrap();
+    assert!(
+        place.outer[0] < 20_000.0 && place.outer[1] < 20_000.0,
+        "still off every display: {place:?}"
+    );
+    assert_eq!((place.inner[2], place.inner[3]), (1010.0, 690.0));
+    assert!(app.quit().unwrap());
+}
+
 /// `index.ts`: "The folder is no longer a repository: start on the Dashboard instead". A folder that is gone is the same: the Dashboard,
 /// and no alert for a repository the person did not ask to open.
 #[test]
