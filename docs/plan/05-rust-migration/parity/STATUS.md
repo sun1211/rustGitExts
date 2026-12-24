@@ -1687,3 +1687,20 @@ The new pictures were put beside the original's, all light dialogs and the main 
 - Checked: parity 3, toolbar_widths 3, browse_layout 12, grid_columns 5, layout `ui_s1` `ui_s3` `ui_s5` 55, gx-screens 795, gx-ui-kit 101, clippy 0, layers 0.
   The full run of all suites comes after the next card.
 - Found while going through the tests, for the next card: **the grid never loads more than the first 1,000 commits**; scrolling to the end does nothing.
+
+## P5-02 / P7-16 Histories longer than 1,000 commits (2026-12-25)
+
+**What was wrong.** The grid showed the newest 1,000 commits and stopped there, without a word; a checked-out commit older than that was not selected.
+Spec: `revision-grid.tsx` `handleVisibleRange`, `viewport-limit.ts`, the HEAD jump of `browse-window.tsx`.
+
+- Within 60 rows of the end the next 1,000 commits are read. A limit typed in the Advanced filter is kept.
+- After a change of the history only the rows on screen, one page below them and the selection are read back (new core command `revisions.viewport`);
+  Refresh and coming back to the window read all that was loaded.
+- HEAD beyond the page is looked for in five more pages, selected and brought into view: at the start, after a checkout, after Refresh. Not found: the
+  newest commit is selected at the start, nothing is said. A row picked meanwhile stays picked. Refresh and a new HEAD now also scroll to the row.
+- **A paused `git log` was not paused.** The runner's channel had no limit, so git wrote the whole history into the app's memory. It now holds two pieces
+  of 64 KB (`a_sink_that_does_not_return_makes_git_wait`, red before).
+- Tests: `e2e_long_history` 3 (all red before): the four cases of `long-history.test.ts` that have a counterpart (the fifth is one IPC reply), a deep HEAD,
+  and case 1 of `idle-release.test.ts`, which was BLOCKED.
+- Not covered: the Advanced limit and Refresh with a deep HEAD have no app test; the time per frame with tens of thousands of rows was not measured
+  (resource track).

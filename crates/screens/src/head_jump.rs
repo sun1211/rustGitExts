@@ -3,8 +3,7 @@
 //! another row after the change. Pure, so it is unit-testable.
 //!
 //! Spec: `browse/head-jump-guard.ts` (`HeadJumpGuard`), the HEAD-key effect of `browse-window.tsx` (`getHeadKey`, `lastHeadKeyRef`,
-//! `headJumpGuard`). Not built here: the scroll to the row (the grid has no scroll-to-row yet), the widening of the loaded page for a HEAD
-//! beyond it (`locateRevision`), and the "That revision is not in the list" notice.
+//! `headJumpGuard`). The scroll to the row and the search beyond the loaded page are the grid's (`revision_grid::follow_head`).
 
 use std::collections::BTreeSet;
 

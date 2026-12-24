@@ -450,6 +450,7 @@ pub fn native_window(
     child.set_clip_rect(child.clip_rect().intersect(grid));
     crate::diff_tab::take_hunk_keys(child.ctx(), view, &mut state.lower.diff);
     state.grid.filter_in_use = state.toolbar.in_use();
+    state.grid.limited = state.toolbar.filter.advanced.max_count.is_some();
     native_grid(&mut child, view, session, grid, &mut state.grid, out);
     if let Some(words) = state.grid.notice.take() {
         let now = ui.input(|i| i.time);

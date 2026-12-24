@@ -427,6 +427,38 @@ fn cancel_lets_git_remove_the_folder_a_half_made_clone_started() {
     );
 }
 
+// Contract (`log_stream.rs`: "to prove git blocks"): a history read is paused by not taking its output, so what git writes while nobody
+// takes it must not pile up in the app.
+#[cfg(unix)]
+#[test]
+fn a_sink_that_does_not_return_makes_git_wait() {
+    let dir = tempfile::tempdir().unwrap();
+    let done = dir.path().join("done");
+    let alias = format!(
+        "alias.big=!head -c 4000000 /dev/zero && touch '{}'",
+        done.display()
+    );
+    let (mut total, mut finished_early) = (0, None);
+    runner()
+        .stream(
+            &request(&["-c", &alias, "big"], dir.path().to_path_buf()),
+            &CancelToken::new(),
+            &mut |chunk| {
+                // Long enough for `head` to write 4 MB if anything took it.
+                if finished_early.is_none() {
+                    std::thread::sleep(Duration::from_millis(500));
+                    finished_early = Some(done.exists());
+                }
+                if let GitChunk::Stdout(bytes) = chunk {
+                    total += bytes.len();
+                }
+            },
+        )
+        .unwrap();
+    assert_eq!(finished_early, Some(false));
+    assert_eq!(total, 4_000_000);
+}
+
 #[cfg(unix)]
 #[test]
 fn cancel_while_streaming_stops_the_stream_and_keeps_the_chunks_already_delivered() {

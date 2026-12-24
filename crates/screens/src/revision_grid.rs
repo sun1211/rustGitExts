@@ -368,6 +368,8 @@ pub struct GridState {
     decorations: Option<Decorations>,
     /// Sessions whose HEAD row was selected when their history first arrived.
     head_selected: BTreeSet<u64>,
+    /// Sessions whose HEAD was looked for beyond the first page.
+    head_looked_for: BTreeSet<u64>,
     /// What each session remembers to follow HEAD (`crate::head_jump`).
     follow: std::collections::BTreeMap<u64, crate::head_jump::HeadFollow>,
     /// The open right-click menu: where it opened (the pointer).
@@ -378,6 +380,13 @@ pub struct GridState {
     pub go_to: Option<String>,
     /// "Go to Merge Base": the two commits whose merge base core was asked for.
     pub merge_base_of: Option<(String, String)>,
+    /// The window's own jump to a checked-out commit beyond the loaded page: the commit, and the selection when it was asked for. It
+    /// tells nothing when it fails, and a pick made meanwhile ends it.
+    quiet_jump: Option<(String, BTreeSet<String>)>,
+    /// The row after the last one drawn.
+    drawn_to: usize,
+    /// The Advanced filter has a limit of its own: the page never grows past it (the window keeps it up to date).
+    pub limited: bool,
     /// The commit `go_to` named is not on the loaded page: what is being waited for.
     widen: Option<Widen>,
     /// Something to tell the person; the window shows it as an error notice.
@@ -664,6 +673,13 @@ fn refresh_decorations(state: &mut GridState, data: &GridData<'_>) {
     });
 }
 
+/// HEAD's row among the drawn ones.
+fn head_slot(data: &GridData<'_>) -> Option<usize> {
+    data.slots
+        .iter()
+        .position(|slot| matches!(slot, RowSlot::Commit(i) if Some(*i) == data.head_index))
+}
+
 /// Starts a Refresh's jump to HEAD: remembers the selection and the page on screen.
 pub fn request_head_jump(state: &mut GridState, view: &ReadView<'_>, session: SessionId) {
     let seq = read_data(view, session).map_or(0, |data| data.page.seq);
@@ -671,7 +687,7 @@ pub fn request_head_jump(state: &mut GridState, view: &ReadView<'_>, session: Se
 }
 
 /// Runs a waiting Refresh once its reload has arrived: selects HEAD's row, or drops the request.
-fn apply_head_jump(state: &mut GridState, data: &GridData<'_>) {
+fn apply_head_jump(held: Option<&RevisionsState>, state: &mut GridState, data: &GridData<'_>) {
     let Some(jump) = state.head_jump.clone() else {
         return;
     };
@@ -683,8 +699,15 @@ fn apply_head_jump(state: &mut GridState, data: &GridData<'_>) {
         JumpOutcome::Select(id) => {
             state.head_jump = None;
             state.selected = BTreeSet::from([id]);
+            state.reveal = head_slot(data);
         }
-        JumpOutcome::Drop => state.head_jump = None,
+        JumpOutcome::Drop => {
+            state.head_jump = None;
+            // The reload is here and HEAD is not on it: a pick made meanwhile is the only other reason.
+            if head_row.is_none() && state.selected == jump.selection_at_start {
+                jump_beyond_page(held, state, data);
+            }
+        }
     }
 }
 
@@ -699,6 +722,70 @@ enum Widen {
     Locating { id: String, before: u64 },
     /// A longer page was asked for; the number of the page before.
     Loading { id: String, before: u64 },
+}
+
+/// How close to the last loaded row the drawn rows come before the next page is read.
+const LOAD_AHEAD: usize = 60;
+
+/// The page is full, so there may be older commits beyond it (`hasMoreRows`): how long it is. A limit the person typed is the end.
+fn full_page(held: &RevisionsState, state: &GridState, data: &GridData<'_>) -> Option<u64> {
+    let limit = held.last_request()?.filter.max_count?;
+    let is_full = data.page.revisions.len() as u64 >= limit;
+    (is_full && !state.limited && !held.is_loading()).then_some(limit)
+}
+
+/// How many rows to read back when the history changes: the drawn ones and one page below them, and every selected row, in whole pages
+/// (`rowsNeededAfterChange`).
+fn rows_needed(drawn_to: usize, deepest_selected: Option<usize>) -> u64 {
+    let wanted = (drawn_to as u64 + PAGE_SIZE).max(deepest_selected.map_or(0, |index| index as u64 + 1));
+    wanted.div_ceil(PAGE_SIZE) * PAGE_SIZE
+}
+
+/// Reads the next page when the drawn rows come near the end of the loaded ones, and tells core which rows a change must bring back.
+fn page_as_drawn(
+    held: &RevisionsState,
+    session: SessionId,
+    state: &GridState,
+    data: &GridData<'_>,
+    out: &mut Vec<Intent>,
+) {
+    let mut run = |id: &str, params: serde_json::Value| {
+        out.push(Intent::Run {
+            id: id.to_owned(),
+            params,
+            repo: Some(session.0),
+        });
+    };
+    // 1. The same query, one page longer. Its `git log` waits where it stopped, so only the new rows are read.
+    if let Some(limit) =
+        full_page(held, state, data).filter(|_| state.drawn_to + LOAD_AHEAD >= data.slots.len())
+    {
+        let mut query = held.last_request().cloned().unwrap_or_default();
+        query.filter.max_count = Some(limit + PAGE_SIZE);
+        run("revisions.load", serde_json::json!(query));
+    }
+    // 2. Said only when it changes, which is once per page scrolled.
+    let deepest = data
+        .slots
+        .iter()
+        .rposition(|slot| state.selected.contains(&row_id(data, *slot)));
+    let needed = (!state.limited).then(|| rows_needed(state.drawn_to, deepest));
+    if held.needed_rows() != needed {
+        run("revisions.viewport", serde_json::json!({ "rows": needed }));
+    }
+}
+
+/// Starts the window's own jump to HEAD when its row is not on the loaded page; false when there is nothing more to look in.
+fn jump_beyond_page(held: Option<&RevisionsState>, state: &mut GridState, data: &GridData<'_>) -> bool {
+    let (Some(held), Some(head)) = (held, data.page.head_id.clone()) else {
+        return false;
+    };
+    if full_page(held, state, data).is_none() {
+        return false;
+    }
+    state.quiet_jump = Some((head.clone(), state.selected.clone()));
+    state.go_to = Some(head);
+    true
 }
 
 /// The page size that holds the row `index`, in whole pages.
@@ -746,8 +833,15 @@ fn widen_for_go_to(
         repo: Some(session.0),
     };
     let not_there = |state: &mut GridState| {
+        let quiet = state
+            .quiet_jump
+            .take()
+            .is_some_and(|(target, _)| state.go_to.as_ref() == Some(&target));
         state.go_to = None;
         state.widen = None;
+        if quiet {
+            return;
+        }
         state.notice = Some("That revision is not in the list with the current filter.");
     };
     let answered = held.located().map_or(0, |a| a.seq);
@@ -759,7 +853,7 @@ fn widen_for_go_to(
             let Some(index) = answer.index else {
                 return not_there(state);
             };
-            query.filter.max_count = Some(pages_for(index));
+            query.filter.max_count = Some(pages_for(index).max(limit.unwrap_or(0)));
             out.push(run("revisions.load", serde_json::json!(query)));
             state.widen = Some(Widen::Loading {
                 id,
@@ -773,8 +867,12 @@ fn widen_for_go_to(
             }
         }
         _ => {
+            // A longer page is on its way: look at that one.
+            if held.is_loading() {
+                return;
+            }
             // A page that is not full is the whole history of this filter.
-            let Some(limit) = limit.filter(|limit| data.page.revisions.len() as u64 >= *limit) else {
+            let Some(limit) = full_page(held, state, data) else {
                 return not_there(state);
             };
             let params = serde_json::json!({
@@ -884,7 +982,12 @@ pub fn run_key(state: &mut GridState, view: &ReadView<'_>, session: SessionId, k
 
 /// Once the checked-out branch or commit changes (a checkout, a commit, a reset, a fetch that moved the branch, in the app or in a
 /// terminal), the new HEAD's row is selected a single time, unless the person picked another row after the change (`HeadJumpGuard`).
-fn follow_head(state: &mut GridState, session: SessionId, data: &GridData<'_>) {
+fn follow_head(
+    held: Option<&RevisionsState>,
+    state: &mut GridState,
+    session: SessionId,
+    data: &GridData<'_>,
+) {
     // 1. HEAD's key is the branch and the commit: wait until the overview has told the branch, or the key would "change" when it arrives.
     if !data.settled {
         return;
@@ -893,18 +996,39 @@ fn follow_head(state: &mut GridState, session: SessionId, data: &GridData<'_>) {
     if !follow.observe(data.current_branch, data.page.head_id.as_deref()) {
         return;
     }
-    // 2. The jump: HEAD's row, when the page has it.
+    // 2. The jump: HEAD's row, brought into view; further pages are looked through when this one does not have it.
     if let Some(index) = data.head_index {
         state.selected = BTreeSet::from([data.page.revisions[index].object_id.as_str().to_owned()]);
+        state.reveal = head_slot(data);
+    } else if state.go_to.is_none() {
+        jump_beyond_page(held, state, data);
     }
 }
 
 /// The first time a session's history arrives, HEAD's row is selected (the original jumps to and selects HEAD).
-fn select_head_once(state: &mut GridState, session: SessionId, data: &GridData<'_>) {
+fn select_head_once(
+    held: Option<&RevisionsState>,
+    state: &mut GridState,
+    session: SessionId,
+    data: &GridData<'_>,
+) {
     if state.head_selected.contains(&session.0) || !state.selected.is_empty() {
         return;
     }
     let Some(index) = data.head_index else {
+        // HEAD may stand beyond the page: it is looked for once, and the newest commit is selected when it is not there.
+        if state.go_to.is_some() || held.is_some_and(RevisionsState::is_loading) {
+            return;
+        }
+        if !state.head_looked_for.insert(session.0) || !jump_beyond_page(held, state, data) {
+            state.head_selected.insert(session.0);
+            state.selected.extend(
+                data.page
+                    .revisions
+                    .first()
+                    .map(|r| r.object_id.as_str().to_owned()),
+            );
+        }
         return;
     };
     state.head_selected.insert(session.0);
@@ -958,9 +1082,27 @@ pub fn native_grid(
         return;
     };
     refresh_decorations(state, &data);
+    let held = view.session::<RevisionsState>(session);
+    // A row picked while HEAD was looked for keeps the selection.
+    if state
+        .quiet_jump
+        .as_ref()
+        .is_some_and(|(_, before)| *before != state.selected)
+    {
+        let (target, _) = state.quiet_jump.take().unwrap_or_default();
+        state.go_to = state.go_to.take().filter(|id| *id != target);
+    }
     // 2a0. A "go to" the person asked for selects that commit like a click does (so no automatic jump takes it back).
     take_merge_base(view, session, state);
     apply_go_to(state, &data);
+    if state.go_to.is_none() && state.quiet_jump.take().is_some() {
+        // The window's own jump is no pick of the person's.
+        state
+            .follow
+            .entry(session.0)
+            .or_default()
+            .leave_selection(&state.selected);
+    }
     widen_for_go_to(view, session, state, &data, out);
     // 2a. A selection other than the one the last frame left is the person's pick.
     state
@@ -969,9 +1111,9 @@ pub fn native_grid(
         .or_default()
         .note_selection(&state.selected);
     // 2b. The grid's own moves: the opening's pick of HEAD, a Refresh's return to it, and the follow of a HEAD that changed.
-    select_head_once(state, session, &data);
-    apply_head_jump(state, &data);
-    follow_head(state, session, &data);
+    select_head_once(held, state, session, &data);
+    apply_head_jump(held, state, &data);
+    follow_head(held, state, session, &data);
     state
         .follow
         .entry(session.0)
@@ -980,6 +1122,9 @@ pub fn native_grid(
     settle_selection(state, &data);
     // 3. The rows with their graphs, and the column widths they need.
     draw_rows(ui, &d, dark, grid, &data, state, out);
+    if let Some(held) = held {
+        page_as_drawn(held, session, state, &data, out);
+    }
     // 3a. No row at all: say why, and offer to clear the filter when there is one.
     if data.slots.is_empty() {
         let (title, line) = empty_words(&state.filter_in_use);
@@ -1205,6 +1350,7 @@ fn draw_rows(
     let mut context_clicked: Option<usize> = None;
     let mut menu_at: Option<Pos2> = None;
     let hovered = std::cell::Cell::new(None);
+    let mut drawn_to = 0;
     egui::ScrollArea::vertical()
         .id_salt("revision-grid-scroll")
         .auto_shrink([false, false])
@@ -1232,6 +1378,7 @@ fn draw_rows(
             }
             let first = (viewport.min.y / ROW_HEIGHT).floor().max(0.0) as usize;
             let last = ((viewport.max.y / ROW_HEIGHT).ceil() as usize + 1).min(data.slots.len());
+            drawn_to = last;
             for index in first..last {
                 let rect = Rect::from_min_size(
                     Pos2::new(grid.min.x, origin.y + index as f32 * ROW_HEIGHT),
@@ -1272,6 +1419,7 @@ fn draw_rows(
         crate::commit_hover::show(ui.ctx(), revision, refs.map_or(&[], Vec::as_slice), at);
     }
     state.sizing = sizing;
+    state.drawn_to = drawn_to;
     // 3. A click changes the selection; a right click selects the row it lands on unless it is already selected; the arrow keys
     //    move it.
     if let Some((index, modifiers)) = clicked {
@@ -2268,6 +2416,17 @@ mod tests {
             "isAutostash": false, "reflogSelector": null
         }))
         .unwrap()
+    }
+
+    // Spec `viewport-limit.ts` `rowsNeededAfterChange`: the drawn rows, one page below them and every selected row, in whole pages.
+    #[test]
+    fn a_change_brings_back_the_drawn_rows_a_page_more_and_the_selection() {
+        assert_eq!(rows_needed(0, None), 1000);
+        assert_eq!(rows_needed(15, Some(3)), 2000);
+        assert_eq!(rows_needed(1000, None), 2000);
+        assert_eq!(rows_needed(1001, None), 3000);
+        assert_eq!(rows_needed(15, Some(4999)), 5000);
+        assert_eq!(rows_needed(15, Some(5000)), 6000);
     }
 
     /// Spec `goToParent` / `goToChild` / `goToCurrentRevision` (`browse/commands.tsx`): the parent is the commit's FIRST parent; the child

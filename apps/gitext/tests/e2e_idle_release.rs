@@ -1,5 +1,4 @@
-//! Port of `idle-release.test.ts` case 2. Case 1 (a paused `git log` stops, scrolling reads the next page) is BLOCKED: the grid reads
-//! one page, so no paused read exists to release.
+//! Port of `idle-release.test.ts` case 2. Case 1 (a paused `git log` stops, scrolling reads on) is `lh_03` of `e2e_long_history.rs`.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use std::time::Duration;

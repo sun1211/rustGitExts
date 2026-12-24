@@ -504,6 +504,31 @@ fn locate_answers_none_for_a_commit_outside_the_search_window() {
     assert_eq!(state(&k, id).located().cloned().unwrap().index, None);
 }
 
+// Spec `viewport-limit.ts`, `browse-window.tsx` `onRepoChanged`: a change of the history reads back what the grid needs, not every row
+// ever scrolled past; Refresh and focus read all of it again.
+#[test]
+fn a_changed_history_is_read_back_only_as_far_as_the_grid_needs() {
+    let repo = repo_with(8);
+    let mut k = kernel();
+    let id = open(&mut k, &repo);
+    load(&mut k, id, json!({ "maxCount": 6 }));
+    // 1. Nothing was said about the grid: the whole request again.
+    changed(&mut k, id, "watcher");
+    assert_eq!(subjects(&k, id).len(), 6);
+    // 2. The grid needs four rows.
+    on(&mut k, id, "revisions.viewport", json!({ "rows": 4 })).unwrap();
+    changed(&mut k, id, "manual");
+    assert_eq!(subjects(&k, id).len(), 6);
+    changed(&mut k, id, "focus");
+    assert_eq!(subjects(&k, id).len(), 6);
+    changed(&mut k, id, "watcher");
+    assert_eq!(subjects(&k, id).len(), 4);
+    // 3. Never more than was loaded.
+    on(&mut k, id, "revisions.viewport", json!({ "rows": 8 })).unwrap();
+    changed(&mut k, id, "watcher");
+    assert_eq!(subjects(&k, id).len(), 4);
+}
+
 // ---------------------------------------------------------------- ported: firstPageServed, release, dispose
 
 #[test]

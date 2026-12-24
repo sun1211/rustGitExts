@@ -32,7 +32,7 @@ use gx_kernel::{
     Command, CommandError, CommandMeta, CommandRequest, Ctx, Feature, FeatureKind, InstallError, Installer,
     JobKey, JobSpec, Pool, SessionId, Slice,
 };
-use gx_repo_model::reasons::{is_history_affecting, to_repo_changed_reason};
+use gx_repo_model::reasons::{is_history_affecting, to_repo_changed_reason, RepoChangedReason};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
@@ -65,6 +65,7 @@ impl Feature for RevisionsFeature {
         installer.command::<PageReady>()?;
         installer.command::<Invalidate>()?;
         installer.command::<ReleaseStreams>()?;
+        installer.command::<Viewport>()?;
         installer.command::<Locate>()?;
         installer.command::<Located>()?;
         installer.command::<Resolve>()?;
@@ -89,7 +90,11 @@ impl Feature for RevisionsFeature {
                 // Only the tab on screen reads again; a parked one reads when it is back (it is told then).
                 let is_current = view.active_session() == Some(repo);
                 vec![CommandRequest::new(Invalidate::ID, Origin::Event)
-                    .with_params(json!({ "reload": is_current }))
+                    // Refresh and coming back to the window are asks for everything that is loaded.
+                    .with_params(json!({
+                        "reload": is_current,
+                        "everything": matches!(reason, Some(RepoChangedReason::Manual | RepoChangedReason::Focus)),
+                    }))
                     .on_repo(repo)]
             }),
         );
@@ -230,6 +235,8 @@ pub struct RevisionsState {
     seq: u64,
     /// The newest request, loaded again after a history change.
     last: Option<LoadParams>,
+    /// How many rows the window needs back when the history changes under it (none: all that were asked for).
+    needed: Option<u64>,
     error: Option<String>,
     first_page_served: bool,
     /// The first commit-graph check was scheduled (once per session).
@@ -294,6 +301,14 @@ impl RevisionsState {
     /// The request that is loaded again after a history change.
     pub fn last_request(&self) -> Option<&LoadParams> {
         self.last.as_ref()
+    }
+    /// True while a newer page than the one shown is on its way.
+    pub fn is_loading(&self) -> bool {
+        self.error.is_none() && self.page.as_ref().map_or(0, |page| page.seq) != self.seq
+    }
+    /// What `revisions.viewport` was told last.
+    pub fn needed_rows(&self) -> Option<u64> {
+        self.needed
     }
 }
 
@@ -530,6 +545,8 @@ impl Command for PageReady {
 struct InvalidateParams {
     /// Load the last request again (the tab is on screen).
     reload: bool,
+    /// All of it, not only the rows the window needs.
+    everything: bool,
 }
 
 /// `revisions.invalidate`: history may have changed; forget what was read.
@@ -550,7 +567,11 @@ impl Command for Invalidate {
         let state = ctx.session_mut::<RevisionsState>(id)?;
         // 1. Every open `git log` is stopped and HEAD is resolved again with the next page.
         state.cache.close_all();
-        let last = state.last.clone();
+        let mut last = state.last.clone();
+        // Rows far below the ones on screen are read again when the person scrolls to them (`rowsNeededAfterChange`).
+        if let (false, Some(last), Some(needed)) = (p.everything, last.as_mut(), state.needed) {
+            last.filter.max_count = last.filter.max_count.map(|count| count.min(needed));
+        }
         ctx.emit(INVALIDATED_EVENT, Some(id), Value::Null);
         // 2. The tab on screen shows fresh history: it loads its last request again.
         if let (true, Some(last)) = (p.reload, last) {
@@ -560,6 +581,30 @@ impl Command for Invalidate {
                     .on_repo(id),
             );
         }
+        Ok(())
+    }
+}
+
+/// What `revisions.viewport` takes.
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+struct ViewportParams {
+    rows: Option<u64>,
+}
+
+/// `revisions.viewport`: how many rows the grid needs back after a change of the history (none: all of them).
+struct Viewport;
+
+impl Command for Viewport {
+    const ID: &'static str = "revisions.viewport";
+    type Params = ViewportParams;
+    type Output = ();
+    fn metadata() -> CommandMeta {
+        scoped("revisions.viewport")
+    }
+    fn run(ctx: &mut Ctx<'_>, p: ViewportParams) -> Result<(), CommandError> {
+        let id = session(ctx)?;
+        ctx.session_mut::<RevisionsState>(id)?.needed = p.rows;
         Ok(())
     }
 }

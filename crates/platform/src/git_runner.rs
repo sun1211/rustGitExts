@@ -124,7 +124,8 @@ impl StdGitRunner {
             });
         }
         // 5. One reader thread per stream sends chunks to the channel
-        let (sender, receiver) = mpsc::channel::<GitChunk>();
+        //    A full channel makes the reader wait, then git itself: output nobody takes does not pile up here.
+        let (sender, receiver) = mpsc::sync_channel::<GitChunk>(CHUNKS_AHEAD);
         let mut readers = Vec::new();
         if let Some(mut stdout) = child.stdout.take() {
             let sender = sender.clone();
@@ -187,8 +188,11 @@ fn prepend_path(env: &mut Vec<(OsString, OsString)>, folders: &[String]) {
     set_env(env, &key, OsString::from(parts.join(PATH_DELIMITER)));
 }
 
+/// How many pieces of output may wait for the sink.
+const CHUNKS_AHEAD: usize = 2;
+
 /// Copies a pipe into the channel in 64 KiB pieces until end-of-file.
-fn pump(reader: &mut dyn Read, sender: &mpsc::Sender<GitChunk>, is_stderr: bool) {
+fn pump(reader: &mut dyn Read, sender: &mpsc::SyncSender<GitChunk>, is_stderr: bool) {
     let mut buffer = vec![0_u8; 64 * 1024];
     while let Ok(count) = reader.read(&mut buffer) {
         if count == 0 {
