@@ -51,7 +51,7 @@ mod tests {
             None,
             Some(BrowseField::CloneFrom),
             Some(BrowseField::CloneTo),
-            Some(BrowseField::Locate),
+            Some(BrowseField::OpenDirectory),
             Some(BrowseField::WorktreeDirectory),
         ] {
             assert!(!wants_file(folder), "{folder:?}");

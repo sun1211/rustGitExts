@@ -96,7 +96,7 @@ fn fake_repos(count: usize) -> PathBuf {
 fn open_folder(app: &mut App, folder: &Path) {
     app.wait_for_id("dashboard").unwrap();
     app.fake_pick_folder(folder).unwrap();
-    app.click_id("dashboard-open").unwrap();
+    app.open_picked("dashboard-open").unwrap();
 }
 
 /// The label of the one node `id`.

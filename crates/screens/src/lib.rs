@@ -57,6 +57,7 @@ pub mod merge_dialog;
 pub mod native_toolbar;
 pub mod native_window;
 pub mod notes_dialog;
+pub mod open_directory_dialog;
 pub mod operation_dialog;
 pub mod patch_apply;
 pub mod pick_dialog;
@@ -101,8 +102,8 @@ pub enum BrowseField {
     CloneFrom,
     /// The Clone dialog's "Destination".
     CloneTo,
-    /// The Dashboard's "Locate…": where a repository whose folder moved lives now.
-    Locate,
+    /// The "Open local repository" dialog's "Browse…".
+    OpenDirectory,
     /// The Create worktree sheet's "New worktree directory".
     WorktreeDirectory,
     /// A Browse button of the Settings dialog's pages (the path settings and the merge and diff tool rows): a file, not a folder.
@@ -120,6 +121,8 @@ pub enum Intent {
     },
     /// Ask the user for a folder, then run `command` with `{ "path": <folder> }`.
     PickFolder { command: String },
+    /// Open the "Open local repository" dialog; `locate` when "Locate…" asked, whose answer goes to the Dashboard.
+    OpenDirectory { locate: bool },
     /// Ask the user for a folder and hand it back to a box of the dialog that asked (the dialog's "Browse" buttons).
     Browse { field: BrowseField },
     /// Ask the user for a file to write, suggesting `name`; the answer (`None` when cancelled) goes back to the dialog that asked (the

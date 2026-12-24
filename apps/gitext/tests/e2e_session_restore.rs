@@ -95,7 +95,7 @@ fn poll(what: &str, mut check: impl FnMut() -> bool) {
 fn open_repository(app: &mut App, repo: &Path) {
     app.wait_for_id("dashboard").unwrap();
     app.fake_pick_folder(repo).unwrap();
-    app.click_id("dashboard-open").unwrap();
+    app.open_picked("dashboard-open").unwrap();
     app.wait_for_id("toolbar-commit").unwrap();
     app.wait_idle().unwrap();
 }
@@ -253,6 +253,6 @@ fn restore_05_a_folder_that_is_no_longer_a_repository_starts_on_the_dashboard_wi
     );
     // An open the person asks for is still refused out loud: the quiet flag was only the restore's.
     app.fake_pick_folder(&repo).unwrap();
-    app.click_id("dashboard-open").unwrap();
+    app.open_picked("dashboard-open").unwrap();
     app.wait_for_id("alert-dialog").unwrap();
 }

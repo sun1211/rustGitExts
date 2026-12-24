@@ -87,7 +87,7 @@ fn photograph_the_reference_states() {
 
     // 002: the demo repository open, nothing selected.
     app.fake_pick_folder(repo.path()).unwrap();
-    app.click_id("dashboard-open").unwrap();
+    app.open_picked("dashboard-open").unwrap();
     app.wait_for("the history of the demo repository", |nodes| {
         nodes.iter().any(|n| n.id == "row-commit")
     })

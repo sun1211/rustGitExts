@@ -847,6 +847,10 @@ Owner decision: follow the plan (the Electron app never runs them); rules taken 
 
 `apps/gitext/src/dialogs.rs`: folder for every picker except the Settings dialog's Browse (a file); save dialog for Archive "Save as…". macOS and Windows; Linux still answers "cancelled". This replaces the "BLOCKED: native file / folder / save dialog" notes above and below (P7-05, P7-08b2, P6): before it, a normal build answered every picker "cancelled", "Open repository" included. e2e builds keep the fake queues. **NOT VERIFIED:** the panels themselves on screen (the e2e harness cannot drive a system panel): needs a person to press Open repository, Settings ▸ Browse and Archive ▸ Save as… in a normal build. **Checks:** unit `only_the_settings_browse_wants_a_file`; `compose` 7/7 (run from a copy outside `target/`, known Mac hang); e2e `archive` 9/9, `settings` 43/43, `dashboard` 16/16; clippy both variants.
 
+## P7-07 open directory (owner decision 2026-12-24)
+
+`crates/screens/src/open_directory_dialog.rs` (`OpenDirectoryDialog`): Dashboard "Open Repository…", "Locate…", "Open another repo…". ⌘O is the system folder picker (the original's `repo.open` on macOS); the classic menu's Open keeps the picker. **Adaptation:** the datalist popup is a list of rows under the box. **NOT BUILT:** the rest of P7-07 (add files, gitignore, edit repo file, gc, index.lock). Checks: e2e `open_directory` 4/4, `dashboard` 16/16, `hotkeys_defaults` 24/24, `open_parent_folder` 6/6, `session_restore` 5/5; 5 break-its red; real screenshot.
+
 ## Owner decisions (2026-12-24)
 
 1. Scripts run on Before/After events as the plan says (the original app does not run them). 2. The `rfd` crate may be added for the system open and save dialogs. 3. Open directory (P7-07) is to be built and the affected tests updated. 4. A double click must be two clicks on the same row (egui counts any two clicks within 0.3 s).

@@ -463,9 +463,7 @@ fn draw_tabs(
         state.asks.push(LeftAsk::CloseRepository(name.clone()));
     }
     if add_chip(ui, layout.add, "Open another repo…", "repo-tab-add").clicked() {
-        out.push(Intent::PickFolder {
-            command: "workspace.open".to_owned(),
-        });
+        out.push(Intent::OpenDirectory { locate: false });
     }
     // The filter field: a child UI at the exact rectangle, so its frame lands on the reference's pixels.
     let mut child = ui.new_child(

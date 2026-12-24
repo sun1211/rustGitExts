@@ -556,7 +556,7 @@ fn dash_12_a_repository_that_was_opened_and_closed_is_listed_as_recent() {
     // 1. Nothing is listed yet; open the repository from the Dashboard.
     assert!(list_paths(&app.inspect().unwrap().0).is_empty());
     app.fake_pick_folder(repo.path()).unwrap();
-    app.click_id("dashboard-open").unwrap();
+    app.open_picked("dashboard-open").unwrap();
     app.wait_for_id("toolbar-commit").unwrap();
     app.wait_idle().unwrap();
     // 2. Closing its tab asks first; a yes returns to the Dashboard.
@@ -675,9 +675,9 @@ fn dash_15_locate_replaces_the_stale_entry_with_the_folder_picked_and_opens_it()
     app.wait("the warning row", |n| {
         n.iter().any(|x| x.id == "dashboard-repo-missing")
     });
-    // 2. Locate… and the folder picker (answered by the e2e build) says where: it opens, and the stale entry is gone.
+    // 2. Locate… and the dialog's folder picker (answered by the e2e build) says where: it opens, and the stale entry is gone.
     app.fake_pick_folder(&moved).unwrap();
-    app.click_id("dashboard-locate").unwrap();
+    app.open_picked("dashboard-locate").unwrap();
     app.wait_for_id("toolbar-commit").unwrap();
     app.wait_idle().unwrap();
     assert_eq!(app.label_of("repo-tab").unwrap().as_deref(), Some("beta-moved"));
@@ -690,7 +690,7 @@ fn dash_15_locate_replaces_the_stale_entry_with_the_folder_picked_and_opens_it()
     assert!(!app.has_id("dashboard-repo-missing").unwrap());
 }
 
-/// "Locate…" with the picker cancelled changes nothing: the warning row stays and the stale entry is kept.
+/// "Locate…" with its dialog cancelled changes nothing: the warning row stays and the stale entry is kept.
 #[test]
 fn dash_16_a_cancelled_locate_changes_nothing() {
     let mut s = launch("dash16", &["alpha-repo", "beta-repo"]);
@@ -703,8 +703,9 @@ fn dash_16_a_cancelled_locate_changes_nothing() {
     app.wait("the warning row", |n| {
         n.iter().any(|x| x.id == "dashboard-repo-missing")
     });
-    // No folder is queued for the picker: it is cancelled.
     app.click_id("dashboard-locate").unwrap();
+    app.wait_for_id("open-directory-dialog").unwrap();
+    app.click_id("dialog-cancel").unwrap();
     app.wait_idle().unwrap();
     assert!(app.has_id("dashboard").unwrap(), "still on the Dashboard");
     assert_eq!(

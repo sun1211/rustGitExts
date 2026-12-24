@@ -42,7 +42,7 @@ fn menu_strip_and_toolbar() {
     }
     // 2. Open a repository: the repository menus appear and the toolbar shows its buttons.
     app.fake_pick_folder(repo.path()).unwrap();
-    app.click_id("dashboard-open").unwrap();
+    app.open_picked("dashboard-open").unwrap();
     app.wait_for_id("row-commit").unwrap();
     for id in [
         "menu-top-repository",

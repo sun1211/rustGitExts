@@ -49,6 +49,8 @@ pub fn apply_intents(
             }
             // A question for a file to write is the window's own (it answers the dialog that asked, no command runs).
             Intent::SaveFile { .. } => continue,
+            // The window's own dialog; it runs `workspace.open` when it closes.
+            Intent::OpenDirectory { .. } => continue,
             Intent::PickFolder { command } => match pick(None) {
                 Some(path) => (command, json!({ "path": path }), None),
                 None => {

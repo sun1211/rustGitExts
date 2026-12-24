@@ -45,7 +45,7 @@ fn walking_skeleton() {
         assert!(app.labels_of_all("dashboard-repo").unwrap().is_empty());
         // 2. Open a picked folder: the browse window shows exactly the recipe's subjects, newest first.
         app.fake_pick_folder(repo.path()).unwrap();
-        app.click_id("dashboard-open").unwrap();
+        app.open_picked("dashboard-open").unwrap();
         app.wait_for("the history of the opened repository", |nodes| {
             nodes.iter().filter(|n| n.id == "row-commit").count() == SUBJECTS.len()
         })

@@ -38,7 +38,7 @@ fn launch(data: &Path) -> App {
 /// Opens the demo repository through the Dashboard and waits until its refs are on screen.
 fn open_demo(app: &mut App, repo: &TempRepo) {
     app.fake_pick_folder(repo.path()).unwrap();
-    app.click_id("dashboard-open").unwrap();
+    app.open_picked("dashboard-open").unwrap();
     app.wait_for_id("toolbar-commit").unwrap();
     app.wait_for_id("tag:v1.0").unwrap();
     app.wait_idle().unwrap();
@@ -269,7 +269,7 @@ fn blay_07_the_panel_being_hidden_is_remembered_after_a_restart() {
 /// Opens the demo repository when the left panel is hidden (its refs are not on screen to wait for).
 fn open_demo_without_refs(app: &mut App, repo: &TempRepo) {
     app.fake_pick_folder(repo.path()).unwrap();
-    app.click_id("dashboard-open").unwrap();
+    app.open_picked("dashboard-open").unwrap();
     app.wait_for_id("toolbar-commit").unwrap();
     app.wait_for_id("revision-grid").unwrap();
     app.wait_idle().unwrap();
@@ -353,7 +353,7 @@ fn blay_09_the_category_toggles_are_remembered_after_a_restart() {
 /// Opens the demo repository when the Tags section is hidden (the tag rows are not on screen to wait for).
 fn open_demo_without_tags(app: &mut App, repo: &TempRepo) {
     app.fake_pick_folder(repo.path()).unwrap();
-    app.click_id("dashboard-open").unwrap();
+    app.open_picked("dashboard-open").unwrap();
     app.wait_for_id("toolbar-commit").unwrap();
     app.wait_for_id("root:branches").unwrap();
     app.wait_idle().unwrap();

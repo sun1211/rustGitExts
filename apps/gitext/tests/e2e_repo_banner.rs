@@ -65,7 +65,7 @@ fn launch(label: &str, repo: &TempRepo) -> App {
         .unwrap();
     app.wait_for_id("dashboard").unwrap();
     app.fake_pick_folder(repo.path()).unwrap();
-    app.click_id("dashboard-open").unwrap();
+    app.open_picked("dashboard-open").unwrap();
     app.wait_for_id("toolbar-commit").unwrap();
     // The window reads the repository's state when it opens it; Refresh makes sure of it.
     app.click_id("toolbar-refresh").unwrap();

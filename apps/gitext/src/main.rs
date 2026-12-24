@@ -15,6 +15,7 @@ struct GitExtApp {
     pick: gx_screens::pick_dialog::PickState,
     /// The question git asks while an operation waits for a password; also the window's, whatever screen shows.
     credential: gx_screens::credential_dialog::CredentialState,
+    open_directory: gx_screens::open_directory_dialog::OpenDirectoryState,
     exit_after_first_frame: bool,
     /// Where the window's place is kept (`window-state.json`), and when it is written.
     paths: gx_platform::paths::Paths,
@@ -121,6 +122,7 @@ impl eframe::App for GitExtApp {
             gx_screens::credential_dialog::take_keys(ctx, &self.shell.kernel.view(), &mut self.credential);
         let script_keys = gx_screens::script_question::take_keys(ctx, &self.shell.kernel.view());
         let alert_keys = gx_screens::alert_dialog::take_keys(ctx, &mut self.alert);
+        let directory_keys = gx_screens::open_directory_dialog::take_keys(ctx, &self.open_directory);
         // 3. The central area shows the browse window of the current repository, or the dashboard.
         // The native layout draws edge to edge; the classic one keeps egui's panel margin.
         let frame = if self.native {
@@ -168,6 +170,35 @@ impl eframe::App for GitExtApp {
                 }
             });
         // 4. The credential question and the alert are drawn above the screens; an answer is applied with the screens' intents.
+        // "Open local repository": what it ends with runs below with the screens' intents.
+        if let Some(ended) = gx_screens::open_directory_dialog::show(
+            ctx,
+            &self.shell.kernel.view(),
+            &mut self.open_directory,
+            directory_keys,
+            &mut intents,
+        ) {
+            if ended.locate {
+                intents.extend(gx_screens::dashboard::located(
+                    &mut self.dashboard,
+                    ended.path.as_deref(),
+                ));
+            } else if let Some(path) = ended.path {
+                intents.push(gx_screens::Intent::run(
+                    "workspace.open",
+                    serde_json::json!({ "path": path }),
+                ));
+            }
+        }
+        // A screen that asked for that dialog gets it from the next frame.
+        intents.retain(|intent| match intent {
+            gx_screens::Intent::OpenDirectory { locate } => {
+                self.open_directory.ask(*locate);
+                ctx.request_repaint();
+                false
+            }
+            _ => true,
+        });
         gx_screens::pick_dialog::show(ctx, &mut self.pick);
         gx_screens::credential_dialog::show(ctx, &mut self.credential, credential_keys, &mut intents);
         gx_screens::alert_dialog::show(ctx, &mut self.alert, alert_keys);
@@ -225,10 +256,9 @@ impl eframe::App for GitExtApp {
             let gitext::intents::Applied::Browsed { field, path } = answer else {
                 continue;
             };
-            // "Locate…" of the Dashboard: the stale entry goes, the folder picked opens (a cancelled picker forgets the question).
-            if *field == gx_screens::BrowseField::Locate {
-                let follow = gx_screens::dashboard::located(&mut self.dashboard, path.as_deref());
-                gitext::intents::apply_intents(&mut self.shell.kernel, follow, &mut |_| None);
+            // "Browse…" of the "Open local repository" dialog: the folder goes into its box.
+            if *field == gx_screens::BrowseField::OpenDirectory {
+                self.open_directory.deliver(path.clone());
                 ctx.request_repaint();
                 continue;
             }
@@ -316,6 +346,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         alert: Default::default(),
                         pick: Default::default(),
                         credential: Default::default(),
+                        open_directory: Default::default(),
                         exit_after_first_frame: smoke_exit,
                         native: env("GITEXT_INTERFACE_STYLE").as_deref() != Some("classic"),
                         // The window starts with the light tokens installed above; the first frame switches when the setting says dark.

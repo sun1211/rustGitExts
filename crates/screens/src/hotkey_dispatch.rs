@@ -85,6 +85,8 @@ pub fn decide(
 pub enum Target {
     /// The toolbar's Refresh.
     Refresh,
+    /// The system folder picker, then the folder opens ("Open…").
+    OpenRepository,
     /// The toolbar's gear.
     Settings,
     /// The toolbar's Commit button.
@@ -145,7 +147,7 @@ pub fn target(command: HotkeyCommand) -> Target {
         C::RevertCommit => Target::Grid(KeyCommand::Revert),
         C::CheckoutRevision => Target::Grid(KeyCommand::CheckoutRevision),
         C::PopStash => Target::Absent("Pop stash has no entry without a stash name (P7-02)"),
-        C::OpenRepository => Target::Absent("the Open directory dialog is not built (P7-07)"),
+        C::OpenRepository => Target::OpenRepository,
         C::NewRepository => Target::Absent(
             "the browse window has no place for the New repository dialog, which the Dashboard hosts",
         ),
@@ -241,6 +243,10 @@ pub fn run(
     let repo_path = gx_feature_workspace::current_path(view);
     match target(command) {
         Target::Refresh => state.toolbar.refresh_pressed = true,
+        // `repo.open` on macOS is the system folder picker, not the app's own dialog (`app-commands.tsx`).
+        Target::OpenRepository => out.push(Intent::PickFolder {
+            command: "workspace.open".to_owned(),
+        }),
         Target::Settings => {
             crate::settings_dialog::open(&mut state.toolbar.settings, view, repo_path.as_deref(), out)
         }
@@ -583,13 +589,13 @@ mod tests {
             C::CherryPick,
             C::RevertCommit,
             C::CheckoutRevision,
+            C::OpenRepository,
         ];
         for command in runs {
             assert!(!matches!(target(command), Target::Absent(_)), "{command:?}");
         }
         let absent = [
             C::PopStash,
-            C::OpenRepository,
             C::NewRepository,
             C::CloneRepository,
             C::CommandLog,

@@ -163,7 +163,7 @@ fn ui_s5_02_dashboard_button_labels() {
 fn open_demo(app: &mut App, repo: &TempRepo) {
     app.wait_for_id("dashboard").unwrap();
     app.fake_pick_folder(repo.path()).unwrap();
-    app.click_id("dashboard-open").unwrap();
+    app.open_picked("dashboard-open").unwrap();
     app.wait_for_id("toolbar-commit").unwrap();
     app.wait_idle().unwrap();
 }
@@ -1025,7 +1025,7 @@ fn ui_s6_06_repo_popover_switches_between_recent_repositories() {
     open_demo_with_refs(&mut app, &demo);
     // 1. Open the second repository through the left panel's "Open another repo…" chip.
     app.fake_pick_folder(second.path()).unwrap();
-    app.click_id("repo-tab-add").unwrap();
+    app.open_picked("repo-tab-add").unwrap();
     app.wait_for("the pill names the second repository", |n| {
         n.iter()
             .any(|x| x.id == "toolbar-repo" && x.label.as_deref() == Some("second-repo"))
@@ -2476,7 +2476,7 @@ fn ui_s12_03_init_dialog_form_and_modal() {
     );
     // 2. The scrim takes the press: Open Repository under it must not run (its folder picker would open the demo repository).
     app.fake_pick_folder(repo.path()).unwrap();
-    app.click_id("dashboard-open").unwrap();
+    app.open_picked("dashboard-open").unwrap();
     app.wait_idle().unwrap();
     assert!(
         absent(&app.inspect().unwrap().0, "toolbar-push"),
@@ -2848,7 +2848,7 @@ fn ui_s13_03_clone_dialog_form_and_modal() {
     );
     // 2. The scrim takes the press meant for Open Repository.
     app.fake_pick_folder(repo.path()).unwrap();
-    app.click_id("dashboard-open").unwrap();
+    app.open_picked("dashboard-open").unwrap();
     app.wait_idle().unwrap();
     assert!(
         absent(&app.inspect().unwrap().0, "toolbar-push"),
@@ -5998,7 +5998,7 @@ fn p6_01_01_a_refused_open_is_told_in_an_alert() {
     );
     // 1. A folder that is not a repository: the alert states it in the original's words.
     app.fake_pick_folder(&plain).unwrap();
-    app.click_id("dashboard-open").unwrap();
+    app.open_picked("dashboard-open").unwrap();
     app.wait_for_id("alert-dialog").unwrap();
     app.wait_idle().unwrap();
     assert_eq!(only_label(&mut app, "alert-dialog"), "Open repository");
@@ -6042,7 +6042,7 @@ fn p6_01_01_a_refused_open_is_told_in_an_alert() {
     // through, the alert would now name it.
     let other = temp_dir("layout-alert-other").unwrap();
     app.fake_pick_folder(&other).unwrap();
-    app.click_id("dashboard-open").unwrap();
+    app.open_picked("dashboard-open").unwrap();
     std::thread::sleep(std::time::Duration::from_millis(500));
     app.wait_idle().unwrap();
     assert_eq!(
@@ -6054,7 +6054,7 @@ fn p6_01_01_a_refused_open_is_told_in_an_alert() {
     app.click_id("dialog-ok").unwrap();
     app.wait_for("the alert closed", |n| absent(n, "alert-dialog"))
         .unwrap();
-    app.click_id("dashboard-open").unwrap();
+    app.open_picked("dashboard-open").unwrap();
     app.wait_for_id("alert-dialog").unwrap();
     assert_eq!(
         only_label(&mut app, "alert-message"),
@@ -6065,7 +6065,7 @@ fn p6_01_01_a_refused_open_is_told_in_an_alert() {
         .unwrap();
     // The same folder refused again is told again.
     app.fake_pick_folder(&plain).unwrap();
-    app.click_id("dashboard-open").unwrap();
+    app.open_picked("dashboard-open").unwrap();
     app.wait_for_id("alert-dialog").unwrap();
     assert_eq!(
         only_label(&mut app, "alert-message"),
@@ -6077,7 +6077,7 @@ fn p6_01_01_a_refused_open_is_told_in_an_alert() {
         .unwrap();
     // 5. A folder that is gone: the other message; Enter closes it.
     app.fake_pick_folder(&gone).unwrap();
-    app.click_id("dashboard-open").unwrap();
+    app.open_picked("dashboard-open").unwrap();
     app.wait_for_id("alert-dialog").unwrap();
     assert_eq!(
         only_label(&mut app, "alert-message"),
@@ -6088,7 +6088,7 @@ fn p6_01_01_a_refused_open_is_told_in_an_alert() {
         .unwrap();
     // 6. The close control closes it.
     app.fake_pick_folder(&plain).unwrap();
-    app.click_id("dashboard-open").unwrap();
+    app.open_picked("dashboard-open").unwrap();
     app.wait_for_id("alert-dialog").unwrap();
     app.click_id("dialog-close").unwrap();
     app.wait_for("the alert closed", |n| absent(n, "alert-dialog"))
@@ -6096,11 +6096,11 @@ fn p6_01_01_a_refused_open_is_told_in_an_alert() {
     // 7. Over a browse window: open the demo repository, refuse a folder from the tab strip's "Open another repo…", Escape closes only
     // the alert.
     app.fake_pick_folder(repo.path()).unwrap();
-    app.click_id("dashboard-open").unwrap();
+    app.open_picked("dashboard-open").unwrap();
     app.wait_for_id("toolbar-commit").unwrap();
     app.wait_idle().unwrap();
     app.fake_pick_folder(&plain).unwrap();
-    app.click_id("repo-tab-add").unwrap();
+    app.open_picked("repo-tab-add").unwrap();
     app.wait_for_id("alert-dialog").unwrap();
     app.key("Escape", false, false, false).unwrap();
     app.wait_for("the alert closed", |n| absent(n, "alert-dialog"))

@@ -83,8 +83,8 @@ const CHEVRON_POINTS: [(f32, f32); 3] = [(-0.35, -4.60), (4.24, 0.00), (-0.35, 4
 /// What a start link does when pressed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Start {
-    /// Ask for a folder, then run this command with it.
-    Pick(&'static str),
+    /// Open the "Open local repository" dialog.
+    OpenDirectory,
     /// Open the "Clone" dialog.
     CloneDialog,
     /// Open the "Create new repository" dialog.
@@ -97,7 +97,7 @@ const START_LINKS: [(&str, &str, &str, Start); 3] = [
         "dashboard-open",
         "Open Repository…",
         "folder",
-        Start::Pick("workspace.open"),
+        Start::OpenDirectory,
     ),
     (
         "dashboard-clone",
@@ -665,9 +665,7 @@ fn render_missing_row(
     // 5. "Locate…" asks for the folder the repository lives in now; a right click opens the repository's menu.
     if locate.clicked() {
         menu.locating = Some(row.path.clone());
-        out.push(Intent::Browse {
-            field: crate::BrowseField::Locate,
-        });
+        out.push(Intent::OpenDirectory { locate: true });
         return;
     }
     if let (true, Some(at)) = (response.secondary_clicked(), response.interact_pointer_pos()) {
@@ -851,9 +849,7 @@ fn render_start(ui: &mut Ui, state: &mut DashboardState, out: &mut Vec<Intent>) 
 /// What pressing a start link does: a folder picker, or the Create dialog.
 fn press_start(action: Start, state: &mut DashboardState, out: &mut Vec<Intent>) {
     match action {
-        Start::Pick(command) => out.push(Intent::PickFolder {
-            command: command.to_owned(),
-        }),
+        Start::OpenDirectory => out.push(Intent::OpenDirectory { locate: false }),
         Start::CloneDialog => crate::clone_dialog::open(&mut state.clone),
         Start::CreateDialog => crate::init_dialog::open(&mut state.init),
     }

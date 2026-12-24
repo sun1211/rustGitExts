@@ -57,7 +57,7 @@ fn launch_on_page(repo: &TempRepo, data: &Path) -> App {
         .unwrap();
     app.wait_for_id("dashboard").unwrap();
     app.fake_pick_folder(repo.path()).unwrap();
-    app.click_id("dashboard-open").unwrap();
+    app.open_picked("dashboard-open").unwrap();
     app.wait_for_id("toolbar-commit").unwrap();
     app.wait_idle().unwrap();
     open_page(&mut app);
@@ -658,7 +658,7 @@ fn sc_13_the_strip_holds_only_enabled_menu_bar_scripts_and_the_banner_is_under_i
         .unwrap();
     app.wait_for_id("dashboard").unwrap();
     app.fake_pick_folder(repo.path()).unwrap();
-    app.click_id("dashboard-open").unwrap();
+    app.open_picked("dashboard-open").unwrap();
     app.wait_for_id("toolbar-script-shown").unwrap();
     app.wait_for_id("banner-resolve").unwrap();
     app.wait_idle().unwrap();
@@ -684,7 +684,7 @@ fn launch_on_repo(repo: &TempRepo, data: &Path) -> App {
         .unwrap();
     app.wait_for_id("dashboard").unwrap();
     app.fake_pick_folder(repo.path()).unwrap();
-    app.click_id("dashboard-open").unwrap();
+    app.open_picked("dashboard-open").unwrap();
     app.wait_for_id("toolbar-commit").unwrap();
     app.wait_idle().unwrap();
     app

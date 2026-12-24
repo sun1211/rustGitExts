@@ -431,6 +431,18 @@ impl App {
             .map(|_| ())
     }
 
+    /// Presses `opener` (the Dashboard's "Open Repository…", a "Locate…"), then in "Open local repository" presses "Browse…" (the
+    /// fake picker answers) and "Open".
+    pub fn open_picked(&mut self, opener: &str) -> Result<(), String> {
+        self.click_id(opener)?;
+        self.wait_for_id("open-directory-dialog")?;
+        self.click_id("open-directory-browse")?;
+        self.wait_for("Open to come on", |nodes| {
+            nodes.iter().any(|n| n.id == "dialog-ok" && n.enabled)
+        })?;
+        self.click_id("dialog-ok")
+    }
+
     /// Makes the next folder picker answer with `path`.
     pub fn fake_pick_folder(&mut self, path: &Path) -> Result<(), String> {
         self.call(
