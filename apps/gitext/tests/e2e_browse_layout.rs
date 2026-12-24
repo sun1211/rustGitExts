@@ -421,3 +421,22 @@ fn ftm_01_a_file_in_the_tree_has_a_menu_and_a_folder_has_none() {
     app.wait_for_id("blame-dialog").unwrap();
     assert!(app.quit().unwrap());
 }
+
+/// Spec `file-tree-tab.tsx` `getRevisionSpec`: the uncommitted row shows the files of the checked-out commit, headed "HEAD".
+#[test]
+fn ftm_02_the_uncommitted_row_shows_the_tree_of_head() {
+    let data = temp_dir("ftm02").unwrap();
+    let (repo, _remote) = TempRepo::demo().unwrap();
+    let mut app = launch(&data);
+    open_demo(&mut app, &repo);
+    app.click_id("row-worktree").unwrap();
+    app.click_id("tab-tree").unwrap();
+    app.wait_for("the files of HEAD", |n| {
+        n.iter()
+            .any(|x| x.id == "file-tree-row" && x.label.as_deref() == Some("README.md"))
+    })
+    .unwrap();
+    app.click_id_with_label("file-tree-row", "README.md").unwrap();
+    app.wait_for_id("file-tree-file-header").unwrap();
+    assert!(app.quit().unwrap());
+}

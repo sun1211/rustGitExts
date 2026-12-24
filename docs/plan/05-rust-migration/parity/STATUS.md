@@ -1649,3 +1649,22 @@ Found by going through the original's `lower-pane` cases. Spec: `diff-tab.tsx`, 
 - Cases of the original that had no app test: Assume unchanged, Skip worktree and Stop tracking (`dt_05`, against git's own answer), the changed-files
   sentence (`dt_06`; it is now a node a screen reader can reach), "Checkout after create" (`ad_05`).
 - Checked: all 53 app suites once, all green; gx-screens 794, gx-ui-kit 100, clippy 0, layers 0.
+
+## P8-04 / P8-05 Comparing every picture: the first differences fixed (2026-12-25)
+
+The new pictures were put beside the original's, all light dialogs and the main window states. Fixed, each with a test unless marked:
+
+- A dialog that opens has the keyboard in its first field (`dialog.tsx` `focusFirstField`). As in the original, Settings and a box whose text is still being
+  read get none. A dialog without a field has the keyboard nowhere here, on its main button in the original; Enter presses that button in both.
+- **Format patch listed the commits of every branch, stashes too.** Several picked commits become the range from the oldest to the newest, so a pick across
+  branches could write patches nobody chose. It lists the checked-out branch only, as the original (`revisions.recent` with `currentBranch`).
+- The File tree tab on "Uncommitted changes" shows the files of `HEAD`; it was empty.
+- A disabled red button is faded; it was solid red with dark text. A disabled button has no shadow (no test).
+- A new remote's colour is the theme's blue, was dark red; lines of a text box are 1.4 times the font; Archive has its own icon (seen in the pictures, no test).
+- Found, for the next card: wide lane changes in the graph are not spread over rows (the calculation exists, the painter does not use it); the grey of other
+  branches' lines is too bright in dark mode; many icons are stock ones where the original draws its own; the drop-down arrows are too thin; the File tree
+  heading is in the wrong font.
+- Left as they are: a tab in a text box is 4 characters wide (8 in the original, fixed in the toolkit); empty tables of Recover and Rebase have other column
+  widths; "No submodules." stands 8 px further in; suggestion fields show no arrow.
+- Checked: a11y 7, settings 43, menu_dialogs 8, revision_dialogs 32, browse_layout `ftm` 2, parity 3, gx-screens 794, gx-ui-kit 101, gx-feature-revisions 48,
+  clippy 0, layers 0. The full run of all suites comes after the next card.

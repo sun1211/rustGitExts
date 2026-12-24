@@ -201,10 +201,16 @@ fn md_05_format_patch_writes_one_file_per_chosen_commit() {
     let repo = repo("format-patch");
     repo.commit_file("b.txt", "b\n", "Add b").unwrap();
     repo.commit_file("c.txt", "c\n", "Add c file").unwrap();
+    // A commit of another branch: a range of the list would not be a range of this branch (`getRevisions` without `allBranches`).
+    repo.git(&["checkout", "-q", "-b", "side"]).unwrap();
+    repo.commit_file("s.txt", "s\n", "Only on side").unwrap();
+    repo.git(&["checkout", "-q", "main"]).unwrap();
     let mut app = launch(&repo);
     // 1. Without a commit, then without a folder, it says what is missing.
     choose(&mut app, "patch-format", "format-patch-dialog");
     let c = row_with(&mut app, "format-patch-row", "Add c file");
+    let rows = app.labels_of_all("format-patch-row").unwrap();
+    assert!(rows.iter().all(|row| !row.contains("Only on side")), "{rows:?}");
     app.click_id("dialog-ok").unwrap();
     says(
         &mut app,

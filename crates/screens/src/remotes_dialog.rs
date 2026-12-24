@@ -81,8 +81,6 @@ const PULL_ROW_GAP: f32 = 8.0;
 const PULL_BOX_WIDTH: f32 = 164.0;
 const PULL_BOX_GAP: f32 = 8.0;
 const PULL_SAVE_WIDTH: f32 = 143.42;
-/// What Chromium's colour well shows when no colour is set (`pickColorValue`'s fallback).
-pub const DEFAULT_COLOR: &str = "#8b0009";
 /// The original's message for a save without a name or a URL.
 pub const NEEDS_NAME_AND_URL: &str = "A remote needs a name and a URL.";
 /// The delete question's token: the dialog is told how it ended.
@@ -850,9 +848,14 @@ fn draw_remotes_tab(
     }
 }
 
+/// The colour of the form, or the theme's colour of remote branches while none is set (`pickColorValue`).
+fn shown_color(d: &Design, state: &RemotesState) -> egui::Color32 {
+    state.form.color.as_deref().map_or(d.branch_remote, parse_color)
+}
+
 /// The colour well (`<input type="color">`, 40 x 22): the colour in an inset swatch; a press opens the picker.
 fn draw_swatch(ui: &mut Ui, d: &Design, rect: Rect, state: &mut RemotesState) {
-    let colour = parse_color(state.form.color.as_deref().unwrap_or(DEFAULT_COLOR));
+    let colour = shown_color(d, state);
     ui.painter().rect_stroke(
         rect,
         CornerRadius::same(4),
@@ -908,7 +911,7 @@ fn show_picker(ctx: &Context, state: &mut RemotesState) {
         state.picking = false;
         return;
     }
-    let mut colour = parse_color(state.form.color.as_deref().unwrap_or(DEFAULT_COLOR));
+    let mut colour = shown_color(&Design::of(ctx.style().visuals.dark_mode), state);
     let shown = egui::Area::new(egui::Id::new("remotes-colour-picker"))
         .order(egui::Order::Debug)
         .fixed_pos(Pos2::new(swatch.min.x, swatch.max.y + 4.0))

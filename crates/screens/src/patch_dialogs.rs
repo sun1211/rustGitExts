@@ -195,11 +195,16 @@ pub fn show_format(
     process: &mut SheetState,
     out: &mut Vec<Intent>,
 ) -> bool {
-    // 1. It opens with the remembered folder and asks for the newest commits.
+    // 1. It opens with the remembered folder and asks for the newest commits of the current branch: several picked commits become the
+    //    range from the oldest to the newest, which commits of other branches would break.
     let first = !st.asked;
     if first {
         st.asked = true;
-        out.push(run_on(session, "revisions.recent", json!({})));
+        out.push(run_on(
+            session,
+            "revisions.recent",
+            json!({ "currentBranch": true }),
+        ));
         let kept = view
             .slice::<UiPrefsState>()
             .and_then(|prefs| prefs.get(OUTPUT_KEY));

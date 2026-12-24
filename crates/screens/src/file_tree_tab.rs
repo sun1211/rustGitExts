@@ -91,9 +91,10 @@ pub fn file_tree_tab(
     out: &mut Vec<Intent>,
 ) {
     let d = Design::of(ui.visuals().dark_mode);
-    // 1. Only a commit has a tree.
+    // 1. A commit has its tree, the uncommitted and the staged row show the checked-out commit's (`getRevisionSpec`).
     let revision = match primary {
         Some(Primary::Commit { revision, .. }) => Some(revision.object_id.as_str().to_owned()),
+        Some(Primary::Worktree(_) | Primary::Index(_)) => Some("HEAD".to_owned()),
         _ => None,
     };
     let Some(revision) = revision else {

@@ -913,7 +913,8 @@ impl Command for Ranged {
 /// How many commits the commit chooser lists at most (`maxCount: 1000` of the original's `ChooseCommitDialog`).
 const RECENT_LIMIT: u64 = 1000;
 
-/// `revisions.recent`: the newest commits of every branch, in git's topological order, for the commit chooser. A read of its own: the page the history
+/// `revisions.recent`: the newest commits of every branch, in git's topological order, for the commit chooser; with `currentBranch` those of
+/// the checked-out branch only, for Format patch. A read of its own: the page the history
 /// grid shows is not touched (the original's `getRevisions` has no state).
 struct Recent;
 
@@ -924,9 +925,16 @@ impl Command for Recent {
     fn metadata() -> CommandMeta {
         scoped("revisions.recent")
     }
-    fn run(ctx: &mut Ctx<'_>, _p: Value) -> Result<(), CommandError> {
+    fn run(ctx: &mut Ctx<'_>, p: Value) -> Result<(), CommandError> {
         let id = session(ctx)?;
         let cwd = working_dir(ctx, id)?;
+        // Without a ref `git log` walks HEAD; `--all` is every ref (`allBranches`).
+        let every_branch = p.get("currentBranch").and_then(Value::as_bool) != Some(true);
+        let refs = if every_branch {
+            vec!["--all".to_owned()]
+        } else {
+            Vec::new()
+        };
         // 1. The answer of an earlier request goes away now, so a chooser that opens again never shows the old list as the new one.
         ctx.session_mut::<RevisionsState>(id)?.recent = None;
         ctx.spawn(JobSpec {
@@ -935,10 +943,10 @@ impl Command for Recent {
             name: "revisions-recent",
             run: Box::new(move |env| {
                 let module = GitModule::new(Arc::clone(env.git), cwd);
-                // 2. Every ref (`--all`), in topological order (`buildLogOptionsFromFilter` sets `topoOrder` for a walk that is not a reflog),
+                // 2. The chosen refs, in topological order (`buildLogOptionsFromFilter` sets `topoOrder` for a walk that is not a reflog),
                 //    at most RECENT_LIMIT of them.
                 let options = LogOptions {
-                    extra_args: vec!["--all".to_owned()],
+                    extra_args: refs,
                     max_count: Some(RECENT_LIMIT),
                     topo_order: true,
                     ..LogOptions::default()

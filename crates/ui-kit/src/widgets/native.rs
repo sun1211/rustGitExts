@@ -42,16 +42,16 @@ pub fn over(base: Color32, layer: Rgba) -> Color32 {
     )
 }
 
-/// `mac.css` `.ui-button-primary:disabled`: the accent mixed 45 % into the control fill, no border, white text at 70 % (over that
+/// `mac.css` `.ui-button-primary:disabled` and `.ui-button-danger:disabled`: the tone's colour (the accent, the danger red) mixed 45 % into the control fill, no border, white text at 70 % (over that
 /// fill, as the browser composes it). Whole-number percentages keep the rounding exact: 45 % of 105 and 55 % of 255 is 187.5.
-fn disabled_primary(d: &Design) -> ButtonColors {
+fn disabled_filled(d: &Design, tone: Color32) -> ButtonColors {
     let mix = |top: u8, below: u8, percent: u16| {
         ((u16::from(top) * percent + u16::from(below) * (100 - percent) + 50) / 100) as u8
     };
     let fill = Color32::from_rgb(
-        mix(d.accent.r(), d.control.r(), 45),
-        mix(d.accent.g(), d.control.g(), 45),
-        mix(d.accent.b(), d.control.b(), 45),
+        mix(tone.r(), d.control.r(), 45),
+        mix(tone.g(), d.control.g(), 45),
+        mix(tone.b(), d.control.b(), 45),
     );
     ButtonColors {
         fill,
@@ -113,9 +113,11 @@ pub fn button_colors(
             fill = over(base, rgba);
         }
     }
-    // 3. A disabled button keeps its shape and loses its ink.
-    if !enabled && tone == Tone::Primary {
-        return disabled_primary(d);
+    // 3. A disabled filled button fades; any other keeps its shape and loses its ink.
+    match tone {
+        Tone::Primary if !enabled => return disabled_filled(d, d.accent),
+        Tone::Danger if !enabled => return disabled_filled(d, d.danger),
+        _ => {}
     }
     let text = if enabled { text } else { d.label_3 };
     // The danger button's border follows its fill on hover.
@@ -459,8 +461,8 @@ fn paint_button(ui: &mut Ui, rect: Rect, response: &Response, spec: &NativeButto
         )
     };
     let radius = CornerRadius::same(RADIUS_CONTROL);
-    // 2. Shadow, fill, border.
-    if let Some(shadow) = button_shadow(&d, spec.tone) {
+    // 2. Shadow (`.ui-button:disabled { box-shadow: none }`), fill, border.
+    if let Some(shadow) = button_shadow(&d, spec.tone).filter(|_| spec.enabled) {
         ui.painter().add(shadow.as_shape(rect, radius));
     }
     ui.painter().rect_filled(rect, radius, colors.fill);
@@ -884,10 +886,16 @@ pub fn search_input_boxed(
         .hint_text(egui::RichText::new(hint).color(d.label_3))
         .margin(egui::Margin::ZERO)
         .vertical_align(egui::Align::Center);
+    // Why: egui counts what was drawn before a field into its id, so rows that load above it would take the keyboard away.
+    let edit = match test_id {
+        Some(id) => edit.id(ui.id().with(("search", id))),
+        None => edit,
+    };
     // Why: `ui.put` would move the parent's cursor to the edit's bottom (22 px), above the frame's own 26 px; a child
     // UI leaves the layout where the frame allocation put it.
     let mut child = ui.new_child(egui::UiBuilder::new().max_rect(edit_rect));
     let response = child.add_sized(edit_rect.size(), edit);
+    super::a11y::field_drawn(ui.ctx(), &response);
     tag(ui.ctx(), &response, test_id);
     // 3. With the keyboard in it the field shows the accent border and a ring outside (`.ui-search:focus-within`); text that is not
     //    valid shows the danger border and ring instead, with or without the keyboard (`.ui-search-invalid`).
@@ -932,6 +940,28 @@ mod tests {
         assert_eq!((hover.fill, hover.stroke), (want, want));
         assert_ne!(want, d.danger);
         assert_eq!(button_shadow(&d, Tone::Danger), button_shadow(&d, Tone::Default));
+    }
+
+    /// `skins/mac.css` `.ui-button-danger:disabled`: `--c-danger` mixed 45 % into the control fill, no border, white ink at 70 % over it.
+    #[test]
+    fn a_disabled_danger_button_is_faded_red() {
+        let d = light();
+        let off = button_colors(&d, false, Tone::Danger, false, false, false);
+        let mix = |top: u8, below: u8, part: f32| {
+            (f32::from(top) * part + f32::from(below) * (1.0 - part)).round() as u8
+        };
+        let (red, under) = (d.danger, d.control);
+        let fill = Color32::from_rgb(
+            mix(red.r(), under.r(), 0.45),
+            mix(red.g(), under.g(), 0.45),
+            mix(red.b(), under.b(), 0.45),
+        );
+        assert_eq!((off.fill, off.stroke), (fill, Color32::TRANSPARENT));
+        let ink = |c: u8| mix(255, c, 0.7);
+        assert_eq!(
+            off.text,
+            Color32::from_rgb(ink(fill.r()), ink(fill.g()), ink(fill.b()))
+        );
     }
 
     /// `styles.css` `.ui-search-toggle-on`: an on chip has a 1 px accent border (picture `016`: (9,105,218) on all four edges of

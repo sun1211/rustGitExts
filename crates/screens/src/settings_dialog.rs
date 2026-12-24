@@ -895,6 +895,8 @@ fn draw_body(ui: &mut Ui, state: &mut SettingsDialogState, config: &ConfigView) 
         Some("settings-search"),
         "Type to find",
     );
+    // The original shows a loading dialog first, whose place this one takes, so its `focusFirstField` finds no field.
+    gx_ui_kit::widgets::a11y::no_first_field(ui.ctx());
     let tree_rect = Rect::from_min_max(
         at(PANE_PAD_X, TREE_TOP),
         Pos2::new(search_rect.max.x, area.max.y - PANE_PAD_Y),

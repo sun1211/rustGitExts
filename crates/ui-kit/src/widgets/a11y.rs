@@ -128,13 +128,89 @@ pub(crate) fn dialog_drawn(ctx: &Context, id: Id) {
         let open = d.get_temp_mut_or_default::<OpenDialogs>(Id::NULL);
         match open.0.iter_mut().find(|dialog| dialog.id == id) {
             Some(dialog) => dialog.pass = pass,
-            None => open.0.push(OpenDialog {
-                id,
-                before: focused,
-                pass,
-            }),
+            None => {
+                open.0.push(OpenDialog {
+                    id,
+                    before: focused,
+                    pass,
+                });
+                // The dialog's fields are drawn after this, some only when what they need was read.
+                d.insert_temp(
+                    Id::NULL,
+                    FirstField {
+                        opened: pass,
+                        field: None,
+                        before: focused,
+                    },
+                );
+            }
         }
     });
+}
+
+/// A dialog that opened in the pass `opened` looks for its first field until the person does something; `before` had the keyboard when it opened.
+#[derive(Clone, Copy, Default)]
+struct FirstField {
+    opened: u64,
+    field: Option<Id>,
+    before: Option<Id>,
+}
+
+/// A box of several lines counts only in the pass its dialog opens in: one that waits for its text comes too late (`edit-repo-file-dialog`).
+pub(crate) fn area_drawn(ctx: &Context, area: &Response) {
+    let opening = ctx
+        .data(|d| d.get_temp::<FirstField>(Id::NULL))
+        .is_some_and(|first| ctx.cumulative_pass_nr() == first.opened);
+    if opening {
+        field_drawn(ctx, area);
+    }
+}
+
+/// Every text field and select says that it is drawn: the first one of a dialog that opens gets the keyboard (`focusFirstField`).
+pub(crate) fn field_drawn(ctx: &Context, field: &Response) {
+    // What lies in the window itself is behind the dialog.
+    if !field.enabled() || field.layer_id.order == egui::Order::Background {
+        return;
+    }
+    ctx.data_mut(|d| {
+        if let Some(mut first) = d.get_temp::<FirstField>(Id::NULL) {
+            if first.field.is_none() {
+                first.field = Some(field.id);
+                d.insert_temp(Id::NULL, first);
+            }
+        }
+    });
+}
+
+/// The dialog that opens gives the keyboard to none of its fields.
+pub fn no_first_field(ctx: &Context) {
+    ctx.data_mut(|d| d.remove_temp::<FirstField>(Id::NULL));
+}
+
+/// At the end of a pass: the first field of a dialog that opened gets the keyboard, unless the dialog gave it to something itself.
+fn focus_first_field(ctx: &Context) {
+    let Some(first) = ctx.data(|d| d.get_temp::<FirstField>(Id::NULL)) else {
+        return;
+    };
+    let focused = ctx.memory(|m| m.focused());
+    let taken = focused.is_some() && focused != first.before;
+    if let (Some(field), false) = (first.field, taken) {
+        ctx.memory_mut(|m| m.request_focus(field));
+    }
+    // The key or press that opened the dialog is in its first pass.
+    let acted = ctx.cumulative_pass_nr() > first.opened
+        && ctx.input(|i| {
+            i.events.iter().any(|event| {
+                matches!(
+                    event,
+                    egui::Event::Key { pressed: true, .. } | egui::Event::PointerButton { pressed: true, .. }
+                )
+            })
+        });
+    let closed = ctx.data_mut(|d| d.get_temp_mut_or_default::<OpenDialogs>(Id::NULL).0.is_empty());
+    if taken || acted || closed || first.field.is_some() {
+        ctx.data_mut(|d| d.remove_temp::<FirstField>(Id::NULL));
+    }
 }
 
 /// At the end of a pass: a dialog that was not drawn any more is closed, and the keyboard goes back to where it was before it.
@@ -201,6 +277,7 @@ pub fn install_focus_ring(ctx: &Context) {
     );
     // 1b. A closed dialog gives the keyboard back, before the ring is drawn.
     ctx.on_end_pass("focus-back", std::sync::Arc::new(give_focus_back));
+    ctx.on_end_pass("focus-first-field", std::sync::Arc::new(focus_first_field));
     // 2. Once everything is drawn, the ring goes round the widget that has the keyboard, cut where the widget itself is cut.
     ctx.on_end_pass(
         "focus-ring",

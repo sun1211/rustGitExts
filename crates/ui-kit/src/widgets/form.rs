@@ -328,6 +328,7 @@ fn edit_box_in(
         .vertical_align(egui::Align::Center);
     let mut child = ui.new_child(egui::UiBuilder::new().max_rect(rect));
     let response = child.add_sized(rect.size(), edit);
+    crate::widgets::a11y::field_drawn(ui.ctx(), &response);
     // egui's response leaves the margin out; the test id names the whole field. The field's text is its node's label, as a select's;
     // a secret's node carries its fixed name instead, so the typed text is in no node.
     // A box that is switched off says so in its node.
@@ -377,6 +378,9 @@ pub fn text_area_mono(
     text_area_in(ui, rect, text, enabled, test_id, FontId::monospace(FIELD_FONT))
 }
 
+/// The height of a line of a multi-line box, in font sizes.
+const AREA_LINE_HEIGHT: f32 = 1.4;
+
 /// The multi-line box in `font`.
 fn text_area_in(
     ui: &mut Ui,
@@ -391,11 +395,21 @@ fn text_area_in(
     // 1. The edit sits inside the border and is at least as big as the room, so the empty part of the box is part of it.
     let inner = rect.shrink(1.0);
     let mut child = ui.new_child(egui::UiBuilder::new().max_rect(inner));
+    let color = ink(&d, d.label, enabled);
+    let mut layout = |ui: &Ui, text: &str, width: f32| {
+        // `.ui-textarea { line-height: 1.4 }`.
+        let format = egui::TextFormat {
+            line_height: Some(font.size * AREA_LINE_HEIGHT),
+            ..egui::TextFormat::simple(font.clone(), color)
+        };
+        let mut job = egui::text::LayoutJob::single_section(text.to_owned(), format);
+        job.wrap.max_width = width;
+        ui.fonts(|f| f.layout_job(job))
+    };
     let edit = egui::TextEdit::multiline(text)
         .frame(false)
         .interactive(enabled)
-        .font(font)
-        .text_color(ink(&d, d.label, enabled))
+        .layouter(&mut layout)
         .margin(egui::Margin::symmetric(FIELD_PAD as i8, 5))
         .desired_width(inner.width())
         .min_size(inner.size());
@@ -404,6 +418,7 @@ fn text_area_in(
         .auto_shrink([false, false])
         .show(&mut child, |ui| ui.add(edit))
         .inner;
+    crate::widgets::a11y::area_drawn(ui.ctx(), &response);
     // 2. The test id names the whole field (a switched-off one says so); the keyboard in it gives the accent border and ring.
     tag_with(ui.ctx(), &response, rect, test_id, enabled && response.enabled());
     if test_id.is_some() {
@@ -430,6 +445,9 @@ pub fn select_box(ui: &mut Ui, rect: Rect, value: &str, enabled: bool, test_id: 
     );
     name(ui.ctx(), &response, value);
     crate::widgets::a11y::role(ui.ctx(), &response, Role::ComboBox);
+    if enabled {
+        crate::widgets::a11y::field_drawn(ui.ctx(), &response);
+    }
     paint_field(ui, rect, &d, enabled);
     // 1. The value, 13 px in the label colour, from the padding.
     let galley = ui.painter().layout_no_wrap(

@@ -442,3 +442,39 @@ fn keyboard_paths_a_closed_dialog_gives_the_keyboard_back() {
     }
     assert!(app.quit().unwrap());
 }
+
+/// Spec `dialog.tsx` `focusFirstField`: a dialog that opens has the keyboard in its first field (the names are those of the original's
+/// pictures); one without a usable field has it in none.
+#[test]
+fn keyboard_paths_a_dialog_opens_in_its_first_field() {
+    let data = temp_dir("a11y-first").unwrap();
+    let (repo, _remote) = TempRepo::demo().unwrap();
+    let mut app = launch(&repo, &data);
+    app.wait_for_id("dashboard").unwrap();
+    app.fake_pick_folder(repo.path()).unwrap();
+    app.open_picked("dashboard-open").unwrap();
+    app.wait_for_id("row-commit").unwrap();
+    for (item, field) in [
+        ("patch-view", Some("view-patch-path")),
+        ("history.reflog", Some("reflog-ref")),
+        ("stash-manage", Some("stash-file-filter")),
+        ("remotes", Some("remote-url")),
+        ("sub-manage", Some("submodule-name")),
+        ("archive", Some("archive-revision")),
+        // Its text is read after it opened.
+        ("config", None),
+        // A loading dialog without fields opened first.
+        ("settings", None),
+        ("worktrees", None),
+    ] {
+        app.call("app.menuChoose", json!({ "id": item })).unwrap();
+        app.wait_for("the dialog", |n| n.iter().any(|x| x.id == "dialog-close"))
+            .unwrap();
+        app.wait_idle().unwrap();
+        assert_eq!(focused(&mut app), Vec::from_iter(field), "{item}");
+        app.key("Escape", false, false, false).unwrap();
+        app.wait_for("no dialog", |n| n.iter().all(|x| x.id != "dialog-close"))
+            .unwrap();
+    }
+    assert!(app.quit().unwrap());
+}

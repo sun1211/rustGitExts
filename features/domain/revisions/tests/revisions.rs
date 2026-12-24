@@ -1115,6 +1115,24 @@ fn recent_lists_the_commits_of_every_branch_newest_first_with_their_author() {
     );
 }
 
+/// Spec: `FormatPatchDialog` reads `getRevisions({ maxCount: 500 })`, without `allBranches`: only the commits of the checked-out branch.
+#[test]
+fn recent_of_the_current_branch_leaves_other_branches_out() {
+    let repo = TempRepo::new().unwrap();
+    let script = [
+        import_commit("main", None, 1_700_000_100, "commit 1"),
+        import_commit("side", Some("refs/heads/main"), 1_700_000_300, "only on side"),
+    ]
+    .concat();
+    import(&repo, &script);
+    let mut k = kernel();
+    let id = open(&mut k, &repo);
+    on(&mut k, id, "revisions.recent", json!({ "currentBranch": true })).unwrap();
+    let answer = state(&k, id).recent().cloned().expect("an answer");
+    let subjects: Vec<&str> = answer.entries.iter().map(|e| e.subject.as_str()).collect();
+    assert_eq!(subjects, ["commit 1"]);
+}
+
 /// Spec: `getRevisions({ allBranches: true, ... })` goes through `buildLogOptionsFromFilter`, which sets `topoOrder` (`filter.ts:95`,
 /// `filter.test.ts:43`), so git runs with `--topo-order`: the lines of history are not interleaved by date. The expected order is what git
 /// itself prints with that flag; the history is made so that the default order (by date) differs from it.

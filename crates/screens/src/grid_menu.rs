@@ -284,7 +284,7 @@ pub fn build(target: &Target) -> Menu {
     // "Archive this commit…" (`hidden: !isSingle`) follows Cherry pick, still in the revision group.
     if target.single {
         groups[3].push((
-            row("archive", "Archive this commit…", Lead::Icon("archive")),
+            row("archive", "Archive this commit…", Lead::Icon("file-archive")),
             Pick::Archive,
         ));
     }

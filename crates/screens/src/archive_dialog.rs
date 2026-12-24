@@ -455,7 +455,7 @@ pub fn show(
     let spec = PanelSpec {
         test_id: "archive-dialog",
         title: "Archive revision",
-        icon: "archive",
+        icon: "file-archive",
         width: WIDTH,
         height: HEIGHT,
         buttons: &buttons,
