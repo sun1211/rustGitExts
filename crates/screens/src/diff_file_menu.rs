@@ -1,5 +1,5 @@
 //! The right-click menu of a file in the Diff tab (`diff-tab.tsx` `buildFileMenu`), with the entries the app can run. Not built:
-//! Quick Look, Open working directory file. The list selects one file, so the menu acts on that one.
+//! Quick Look. The list selects one file, so the menu acts on that one.
 
 use egui::{Context, Pos2, Rect, Vec2};
 use gx_ui_kit::widgets::popover_menu::{self, menu_origin, popover_size, Entry, Lead, Row};
@@ -22,6 +22,7 @@ pub enum Pick {
     Reset,
     CopyPath,
     Reveal,
+    Open,
     Difftool,
     History,
     Blame,
@@ -38,12 +39,13 @@ pub enum Outcome {
     Picked(Pick),
 }
 
-const ALL: [(Pick, &str, &str); 12] = [
+const ALL: [(Pick, &str, &str); 13] = [
     (Pick::Stage, "stage", "Stage selected"),
     (Pick::Unstage, "unstage", "Unstage selected"),
     (Pick::Reset, "reset", "Reset file(s)…"),
     (Pick::CopyPath, "copy-path", "Copy path(s)"),
     (Pick::Reveal, "show-in-folder", "Show in folder"),
+    (Pick::Open, "open", "Open working directory file"),
     (Pick::Difftool, "difftool", "Open in difftool"),
     (Pick::History, "history", "File history"),
     (Pick::Blame, "blame", "Blame"),
@@ -66,7 +68,7 @@ fn shown(pick: Pick, source: Source<'_>, change: Change) -> bool {
     match pick {
         Pick::Stage | Pick::Reset | Pick::Assume | Pick::Skip => worktree,
         Pick::Unstage => source == Source::Index,
-        Pick::Blame => !change.deleted,
+        Pick::Blame | Pick::Open => !change.deleted,
         Pick::Ignore => change.new,
         Pick::StopTracking => worktree || source == Source::Index,
         Pick::CopyPath | Pick::Reveal | Pick::Difftool | Pick::History => true,
@@ -160,6 +162,7 @@ mod tests {
             [
                 "Copy path(s)",
                 "Show in folder",
+                "Open working directory file",
                 "-",
                 "Open in difftool",
                 "File history",

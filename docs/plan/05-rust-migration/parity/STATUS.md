@@ -1627,3 +1627,17 @@ original's `aria-*` attributes, `tree-view.tsx` `handleTreeKey`, `dialog.tsx`.
   "increase contrast" are not checked. (5) `keyboard_paths_the_main_window…` failed once with "Tab never reached toolbar-refresh"; not explained, not seen again.
 - Checked: all 53 app suites once (one failure, Enter in Settings: fixed; its case, settings 43, revision_dialogs 32, file_list 4 and the keyboard cases run
   again), a11y 3 times, gx-ui-kit 100, gx-screens 793, clippy 0, layers 0.
+
+## P8-04k Dividers of the tabs, the tree's file menu, opening a file (2026-12-25)
+
+Found by going through the original's `lower-pane` cases. Spec: `diff-tab.tsx`, `file-tree-tab.tsx` (`showMenu`), `commit-info.tsx` (`mailLink`, `renderEmail`),
+`service-map.ts` `openPath`.
+
+- The Diff and File tree tabs have a divider that moves (list at least 140 px, viewer 200), remembered as `diff.listWidth` and `filetree.width`.
+- A right click on a file in the tree: Copy path, File history, Blame; a folder has no menu.
+- "Open working directory file" (new core command `external.openPath`, only for paths inside the repository). A file that is gone says "Could not open the file."
+- The author's name is a mail link; a committer that differs is shown with the address.
+- Not covered: a file no application can open gives no notice (the original says the same sentence); "Copy path" is not pressed in a test, it would
+  overwrite the clipboard; the committer's address is only unit-tested.
+- Checked: browse_layout 11, external_tools 5, file_history_blame 28, a11y 5, diff_tab 4, file_list 4, diff_options 5, window_details 4, grid_columns 5, layout
+  `ui_s1`, `ui_s3`, `ui_s4`, `ui_s7` 12, gx-screens 794, gx-feature-external 9, clippy 0, layers 0. The other suites run at the end of P8.

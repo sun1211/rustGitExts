@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use egui::{Color32, CornerRadius, FontId, Pos2, Rect, ScrollArea, Sense, Ui, UiBuilder, Vec2};
 use gx_feature_files::{FilesState, Output, Request};
+use gx_feature_ui_prefs::UiPrefsState;
 use gx_git_parsers::tree::TreeEntryKind;
 use gx_kernel::{ReadView, SessionId};
 use gx_ui_kit::fonts::{designed_width, weight_family};
@@ -20,6 +21,8 @@ use crate::Intent;
 /// The breadcrumb bar's height and the tree column's width (the split's default size).
 const TOOLBAR_HEIGHT: f32 = 32.0;
 const TREE_WIDTH: f32 = 300.0;
+/// Where that width is remembered (`usePersistedState("filetree.width", 300)`).
+const TREE_PREF: &str = "filetree.width";
 /// A tree row's height, the indent per level and the twisty's column.
 const ROW_HEIGHT: f32 = 24.0;
 const INDENT: f32 = 16.0;
@@ -49,6 +52,10 @@ pub struct TreeState {
     pub blame: Option<crate::blame_dialog::BlameState>,
     /// The File history dialog opened from the header's History button.
     pub history: Option<crate::file_history_dialog::FileHistoryState>,
+    /// The tree column's width; the tab's own too.
+    column: crate::splits::Column,
+    /// The file whose menu is open, and where.
+    menu: Option<(String, Pos2)>,
 }
 
 /// A `files.read` intent.
@@ -106,6 +113,7 @@ pub fn file_tree_tab(
             revision: Some(revision.clone()),
             blame: state.blame.take(),
             history: state.history.take(),
+            column: state.column,
             ..TreeState::default()
         };
         state.requested.insert(ROOT.to_owned());
@@ -117,15 +125,90 @@ pub fn file_tree_tab(
     let node = ui.interact(bar, ui.id().with("file-tree-toolbar"), Sense::hover());
     tag(ui.ctx(), &node, Some("file-tree-toolbar"));
     breadcrumb(ui, &d, bar, &revision, state.selected.as_deref());
+    let stored = view.slice::<UiPrefsState>().and_then(|p| p.get(TREE_PREF));
+    let width = state
+        .column
+        .fitted(stored, TREE_WIDTH, body.width(), crate::diff_tab::COLUMN_MINS);
     let tree = Rect::from_min_size(
         Pos2::new(body.min.x, bar.max.y),
-        Vec2::new(TREE_WIDTH, body.height() - TOOLBAR_HEIGHT),
+        Vec2::new(width, body.height() - TOOLBAR_HEIGHT),
     );
     let divider = Rect::from_min_size(tree.right_top(), Vec2::new(1.0, tree.height()));
     ui.painter().rect_filled(divider, 0.0, d.separator);
     let detail = Rect::from_min_max(divider.right_top(), body.max);
     tree_rows(ui, &d, session, &revision, tree, state, out);
     file_detail(ui, view, session, &d, &revision, detail, state, out);
+    tree_menu(ui, &revision, state);
+    // 4. The divider between them, over both.
+    let split = Rect::from_min_max(tree.min, body.max);
+    crate::splits::column_splitter(
+        ui,
+        &d,
+        "file-tree-split",
+        divider,
+        split,
+        &mut state.column.width,
+        &mut state.column.resize,
+        crate::diff_tab::COLUMN_MINS,
+        TREE_PREF,
+        out,
+    );
+}
+
+/// The rows of a file's menu (`showMenu`): id and words.
+const MENU: [(&str, &str); 3] = [
+    ("copy-path", "Copy path"),
+    ("history", "File history"),
+    ("blame", "Blame"),
+];
+
+/// The menu of the right-clicked file, and what its chosen row does.
+fn tree_menu(ui: &Ui, revision: &str, state: &mut TreeState) {
+    use gx_ui_kit::widgets::popover_menu::{self, menu_origin, popover_size, Entry, Lead};
+    let Some((path, at)) = state.menu.clone() else {
+        return;
+    };
+    // 1. The three rows, in a box that stays inside the window.
+    let entries: Vec<Entry> = MENU
+        .iter()
+        .map(|(id, label)| {
+            Entry::Row(popover_menu::Row {
+                id: (*id).to_owned(),
+                test_id: format!("file-tree-menu-{id}"),
+                label: (*label).to_owned(),
+                lead: Lead::Check(false),
+                shortcut: None,
+                enabled: true,
+                tooltip: None,
+            })
+        })
+        .collect();
+    let ctx = ui.ctx();
+    let width = crate::commit_dialog::menu_width(ctx, &entries);
+    let origin = menu_origin(at, popover_size(width, &entries), ctx.screen_rect().size(), None);
+    let shown = popover_menu::show_placed(
+        ctx,
+        "file-tree-menu",
+        origin,
+        Rect::from_min_size(at, Vec2::ZERO),
+        width,
+        &entries,
+        &mut [],
+        false,
+        egui::Order::Foreground,
+    );
+    if shown.close || shown.chosen.is_some() {
+        state.menu = None;
+    }
+    // 2. The chosen row. History and Blame are the header's two buttons.
+    match shown.chosen.as_deref() {
+        Some("copy-path") => ctx.copy_text(path),
+        Some("history") => {
+            state.history = Some(crate::file_history_dialog::FileHistoryState::new(&path));
+        }
+        Some("blame") => state.blame = Some(crate::blame_dialog::BlameState::new(&path, Some(revision))),
+        _ => {}
+    }
 }
 
 /// Files the newest `tree` answer into the listings when it is for this commit.
@@ -216,6 +299,7 @@ fn tree_rows(
     }
     let mut toggled: Option<String> = None;
     let mut picked: Option<String> = None;
+    let mut menu = None;
     let mut inner = ui.new_child(UiBuilder::new().id_salt("file-tree-inner").max_rect(tree));
     // Rows are exactly 24 px apart: no item spacing between them.
     inner.spacing_mut().item_spacing.y = 0.0;
@@ -226,9 +310,21 @@ fn tree_rows(
             for index in range {
                 let row = &rows[index];
                 let selected = state.selected.as_deref() == Some(row.path.as_str());
-                tree_row(ui, d, tree.width(), row, selected, &mut toggled, &mut picked);
+                tree_row(
+                    ui,
+                    d,
+                    tree.width(),
+                    row,
+                    selected,
+                    &mut toggled,
+                    &mut picked,
+                    &mut menu,
+                );
             }
         });
+    if menu.is_some() {
+        state.menu = menu;
+    }
     // 1. A selection of a file (or folder) is remembered; a toggle opens or closes the folder.
     if toggled.is_some() || picked.is_some() {
         // A press on a row gives the tree the keyboard.
@@ -266,6 +362,7 @@ fn tree_rows(
 }
 
 /// One row: twisty, folder or file glyph, name.
+#[allow(clippy::too_many_arguments)]
 fn tree_row(
     ui: &mut Ui,
     d: &Design,
@@ -274,6 +371,7 @@ fn tree_row(
     selected: bool,
     toggled: &mut Option<String>,
     picked: &mut Option<String>,
+    menu: &mut Option<(String, Pos2)>,
 ) {
     let (rect, response) = ui.allocate_exact_size(Vec2::new(width, ROW_HEIGHT), Sense::CLICK);
     gx_ui_kit::widgets::a11y::role(ui.ctx(), &response, egui::accesskit::Role::TreeItem);
@@ -319,6 +417,10 @@ fn tree_row(
         } else {
             *picked = Some(row.path.clone());
         }
+    }
+    // 4. A right click on a file asks for its menu; a folder has none, and the selection stays.
+    if response.secondary_clicked() && !row.is_dir {
+        *menu = response.interact_pointer_pos().map(|at| (row.path.clone(), at));
     }
     if gx_ui_kit::widgets::click::double_clicked_here(&response) && row.is_dir {
         *toggled = Some(row.path.clone());

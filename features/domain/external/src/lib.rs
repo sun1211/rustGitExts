@@ -45,6 +45,7 @@ impl Feature for ExternalFeature {
         installer.command::<Launch>()?;
         installer.command::<OpenTerminal>()?;
         installer.command::<Reveal>()?;
+        installer.command::<OpenPath>()?;
         installer.command::<OpenExternal>()?;
         installer.strings(&[("external.invalid", "That input is not valid")]);
         Ok(())
@@ -362,6 +363,54 @@ struct PathParams {
     path: String,
 }
 
+/// The file or folder a path names: a relative one is inside the open repository and cannot climb out of it.
+fn target_path(ctx: &Ctx<'_>, path: &str) -> Result<PathBuf, CommandError> {
+    check_program(path)?;
+    let target = PathBuf::from(path);
+    if !target.is_relative() {
+        return Ok(target);
+    }
+    let id = ctx
+        .repo()
+        .ok_or_else(|| invalid("a relative path needs an open repository"))?;
+    let climbs = target
+        .components()
+        .any(|c| matches!(c, std::path::Component::ParentDir));
+    if climbs {
+        return Err(invalid(path));
+    }
+    Ok(working_dir(ctx, id)?.join(target))
+}
+
+/// `external.openPath`: a file of the open repository in the application the system has for it (`openPath`).
+struct OpenPath;
+
+impl Command for OpenPath {
+    const ID: &'static str = "external.openPath";
+    type Params = PathParams;
+    type Output = ();
+    fn metadata() -> CommandMeta {
+        CommandMeta {
+            origins: ORIGINS,
+            ..CommandMeta::basic("external.openPath")
+        }
+    }
+    fn run(ctx: &mut Ctx<'_>, p: PathParams) -> Result<(), CommandError> {
+        // Only the repository's own files are opened from here.
+        if std::path::Path::new(&p.path).is_absolute() {
+            return Err(invalid(&p.path));
+        }
+        let target = target_path(ctx, &p.path)?;
+        ctx.effect("open-path", move |services| {
+            if let Some(os) = services.get::<Arc<dyn OsIntegration>>() {
+                let _ = os.open_external(&target.to_string_lossy());
+            }
+            None
+        });
+        Ok(())
+    }
+}
+
 /// `external.reveal`: shows a path in the file manager. A relative path is relative to the working folder and must not
 /// leave it.
 struct Reveal;
@@ -377,21 +426,7 @@ impl Command for Reveal {
         }
     }
     fn run(ctx: &mut Ctx<'_>, p: PathParams) -> Result<(), CommandError> {
-        check_program(&p.path)?;
-        let mut target = PathBuf::from(&p.path);
-        // 1. A relative path means "inside the open repository"; it cannot climb out of it.
-        if target.is_relative() {
-            let id = ctx
-                .repo()
-                .ok_or_else(|| invalid("a relative path needs an open repository"))?;
-            if target
-                .components()
-                .any(|c| matches!(c, std::path::Component::ParentDir))
-            {
-                return Err(invalid(&p.path));
-            }
-            target = working_dir(ctx, id)?.join(target);
-        }
+        let target = target_path(ctx, &p.path)?;
         ctx.effect("reveal", move |services| {
             if let Some(os) = services.get::<Arc<dyn OsIntegration>>() {
                 let _ = os.reveal_in_file_manager(&target);

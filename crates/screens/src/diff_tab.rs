@@ -42,6 +42,9 @@ use crate::Intent;
 
 /// The file list's width; the viewer takes the rest after the 1 px divider.
 pub const LIST_WIDTH: f32 = 280.0;
+/// Where it is remembered (`usePersistedState("diff.listWidth", 280)`), and how narrow the two columns may get (`minFirst`, `minSecond`).
+const LIST_PREF: &str = "diff.listWidth";
+pub(crate) const COLUMN_MINS: (f32, f32) = (140.0, 200.0);
 /// The viewer's toolbar: 8 px padding around 32 px buttons, a 1 px rule under it.
 pub(crate) const TOOLBAR_HEIGHT: f32 = 48.0;
 pub(crate) const TOOLBAR_PAD: f32 = 8.0;
@@ -80,6 +83,8 @@ pub struct DiffState {
     /// Delay those two requests while the selection keeps moving.
     files_burst: crate::load_burst::LoadBurst,
     diff_burst: crate::load_burst::LoadBurst,
+    /// The list's width.
+    column: crate::splits::Column,
     /// Where the file menu is open, and the file it is for.
     pub menu: Option<(String, Pos2)>,
     /// How the list is grouped (the preferences', read every frame) and its folders folded away, by id.
@@ -118,6 +123,7 @@ impl Default for DiffState {
             diff_for: None,
             files_burst: Default::default(),
             diff_burst: Default::default(),
+            column: Default::default(),
             menu: None,
             grouping: Grouping::default(),
             collapsed: BTreeSet::new(),
@@ -245,7 +251,10 @@ pub fn diff_tab(
     out: &mut Vec<Intent>,
 ) {
     let d = Design::of(ui.visuals().dark_mode);
-    let list = Rect::from_min_size(body.min, Vec2::new(LIST_WIDTH, body.height()));
+    let prefs = view.slice::<UiPrefsState>();
+    let stored = prefs.and_then(|p| p.get(LIST_PREF));
+    let width = state.column.fitted(stored, LIST_WIDTH, body.width(), COLUMN_MINS);
+    let list = Rect::from_min_size(body.min, Vec2::new(width, body.height()));
     let divider = Rect::from_min_size(list.right_top(), Vec2::new(1.0, body.height()));
     let viewer = Rect::from_min_max(divider.right_top(), body.max);
     ui.painter().rect_filled(divider, 0.0, d.separator);
@@ -311,6 +320,19 @@ pub fn diff_tab(
         entry,
         &entries,
         state,
+        out,
+    );
+    // 3. The divider between them, over both.
+    crate::splits::column_splitter(
+        ui,
+        &d,
+        "diff-split",
+        divider,
+        body,
+        &mut state.column.width,
+        &mut state.column.resize,
+        COLUMN_MINS,
+        LIST_PREF,
         out,
     );
 }
@@ -464,7 +486,7 @@ fn file_menu(
             }
         }
         Pick::CopyPath => ui.ctx().copy_text(path),
-        Pick::Difftool | Pick::Reset | Pick::History | Pick::Blame | Pick::Ignore => {
+        Pick::Open | Pick::Difftool | Pick::Reset | Pick::History | Pick::Blame | Pick::Ignore => {
             state.asked = Some((pick, path, commit))
         }
     }

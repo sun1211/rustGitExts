@@ -358,3 +358,66 @@ fn open_demo_without_tags(app: &mut App, repo: &TempRepo) {
     app.wait_for_id("root:branches").unwrap();
     app.wait_idle().unwrap();
 }
+
+/// The tabs' own dividers (`diff.listWidth` 280, `filetree.width` 300): they move, keep 140 px for the list, and are remembered.
+#[test]
+fn blay_10_the_tabs_dividers_move_and_are_remembered() {
+    let data = temp_dir("blay10").unwrap();
+    let (repo, _remote) = TempRepo::demo().unwrap();
+    let mut app = launch(&data);
+    open_demo(&mut app, &repo);
+    let width = |app: &mut App, id: &str| rect_in(app, id)[2];
+    // 1. The Diff tab.
+    app.click_id("tab-diff").unwrap();
+    app.wait_for_id("diff-split").unwrap();
+    assert_eq!(width(&mut app, "diff-file-list"), 280.0);
+    app.drag_id("diff-split", 60.0, 0.0).unwrap();
+    assert_eq!(width(&mut app, "diff-file-list"), 338.0, "280.5 + 60 - 2.5");
+    // 2. The File tree tab.
+    app.click_id("tab-tree").unwrap();
+    app.wait_for_id("file-tree-split").unwrap();
+    assert_eq!(width(&mut app, "file-tree"), 300.0);
+    app.drag_id("file-tree-split", -400.0, 0.0).unwrap();
+    assert_eq!(width(&mut app, "file-tree"), 140.0);
+    wait_remembered(&data, "filetree.width");
+    assert!(app.quit().unwrap());
+    // 3. After a restart.
+    let mut app = launch(&data);
+    open_demo(&mut app, &repo);
+    app.click_id("tab-diff").unwrap();
+    app.wait_for_id("diff-split").unwrap();
+    assert_eq!(width(&mut app, "diff-file-list"), 338.0);
+    app.click_id("tab-tree").unwrap();
+    app.wait_for_id("file-tree-split").unwrap();
+    assert_eq!(width(&mut app, "file-tree"), 140.0);
+    assert!(app.quit().unwrap());
+}
+
+/// Spec `file-tree-tab.tsx` `showMenu`: a file has Copy path, File history and Blame; a folder has no menu.
+#[test]
+fn ftm_01_a_file_in_the_tree_has_a_menu_and_a_folder_has_none() {
+    let data = temp_dir("ftm01").unwrap();
+    let (repo, _remote) = TempRepo::demo().unwrap();
+    let mut app = launch(&data);
+    open_demo(&mut app, &repo);
+    app.click_id("tab-tree").unwrap();
+    app.wait_for_id("file-tree-row").unwrap();
+    // 1. The folder.
+    app.right_click_id_with_label("file-tree-row", "src").unwrap();
+    app.wait_idle().unwrap();
+    assert!(!shown(&mut app, "file-tree-menu-blame"));
+    // 2. The file: its menu does not choose it, and opens the two dialogs.
+    app.right_click_id_with_label("file-tree-row", "README.md")
+        .unwrap();
+    app.wait_for_id("file-tree-menu-copy-path").unwrap();
+    assert!(!shown(&mut app, "file-tree-file-header"));
+    app.click_id("file-tree-menu-history").unwrap();
+    app.wait_for_id("file-history-dialog").unwrap();
+    app.key("Escape", false, false, false).unwrap();
+    app.wait_idle().unwrap();
+    app.right_click_id_with_label("file-tree-row", "README.md")
+        .unwrap();
+    app.click_id("file-tree-menu-blame").unwrap();
+    app.wait_for_id("blame-dialog").unwrap();
+    assert!(app.quit().unwrap());
+}

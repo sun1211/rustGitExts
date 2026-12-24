@@ -345,6 +345,22 @@ fn reveal_stays_inside_the_repository_for_relative_paths() {
     assert_eq!(s.os.calls.lock().unwrap().len(), 2);
 }
 
+// Spec `openPath` of the file menu: a file inside the working folder, never one outside it.
+#[test]
+fn open_path_opens_only_files_of_the_repository() {
+    let mut s = setup();
+    on(&mut s, "external.openPath", json!({ "path": "sub/-a.txt" })).unwrap();
+    assert_eq!(
+        s.os.calls.lock().unwrap()[0],
+        format!("open {}/sub/-a.txt", s.repo.path().display())
+    );
+    for path in ["../outside", "/etc/hosts", ""] {
+        let err = on(&mut s, "external.openPath", json!({ "path": path })).unwrap_err();
+        assert!(invalid(&err), "{path}: {err:?}");
+    }
+    assert_eq!(s.os.calls.lock().unwrap().len(), 1);
+}
+
 #[test]
 fn hostile_revisions_and_paths_never_reach_git() {
     let mut s = setup();

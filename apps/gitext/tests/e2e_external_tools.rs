@@ -169,6 +169,42 @@ fn xt_03_the_file_menu_runs_the_difftool_and_opens_history() {
     assert!(app.quit().unwrap());
 }
 
+/// The Diff tab's "Open working directory file" and the author's mail link both go to the system; a file that is gone is said.
+#[test]
+fn xt_05_a_working_file_and_the_authors_address_open_in_the_system() {
+    let repo = TempRepo::in_folder("openfile").unwrap();
+    repo.commit_file("sub/a.txt", "a\n", "First").unwrap();
+    let dir = temp_dir("openfile-opener").unwrap();
+    let (log, script) = (dir.join("opened"), dir.join("open.sh"));
+    std::fs::write(
+        &script,
+        format!("#!/bin/sh\necho \"$*\" >> \"{}\"\n", log.display()),
+    )
+    .unwrap();
+    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let mut app = launch("xt05", &repo, &script);
+    // 1. The author's name in the commit's header.
+    app.click_id("commit-info-author").unwrap();
+    assert_eq!(recorded(&log, 1)[0], "mailto:e2e@example.com");
+    // 2. The file on disk.
+    app.click_id("tab-diff").unwrap();
+    app.right_click_id("diff-file-row").unwrap();
+    app.click_id("diff-file-menu-open").unwrap();
+    let line = recorded(&log, 2).remove(1);
+    assert!(line.starts_with('/') && line.ends_with("/sub/a.txt"), "{line}");
+    // 3. The commit still lists the file after it was removed from disk.
+    std::fs::remove_file(repo.path().join("sub/a.txt")).unwrap();
+    app.right_click_id("diff-file-row").unwrap();
+    app.click_id("diff-file-menu-open").unwrap();
+    app.wait_for("the notice", |n| {
+        n.iter()
+            .any(|x| x.label.as_deref() == Some("Could not open the file."))
+    })
+    .unwrap();
+    assert_eq!(recorded(&log, 2).len(), 2, "nothing more was opened");
+    assert!(app.quit().unwrap());
+}
+
 /// A built-in tool name with a chosen path runs that program; a configured tool that is not installed says so.
 #[test]
 fn xt_04_a_built_in_tool_with_a_path_runs_and_a_missing_tool_is_reported() {

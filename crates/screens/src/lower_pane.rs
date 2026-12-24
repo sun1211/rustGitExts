@@ -337,6 +337,7 @@ fn commit_info_content(
             let loaded = details.and_then(|details| details.revision.as_ref());
             let message = full_message(revision, loaded);
             let mut pressed = None;
+            let mut mail = false;
             let bottom = commit_header_and_message(
                 ui,
                 &d,
@@ -346,7 +347,15 @@ fn commit_info_content(
                 details,
                 revision.author.clone().unwrap_or_default(),
                 &mut pressed,
+                &mut mail,
             );
+            // The author's name is a mail link (`mailLink`); the command allows web and mail addresses only.
+            if let (true, Some(email)) = (mail, &revision.author_email) {
+                out.push(Intent::run(
+                    "external.openExternal",
+                    serde_json::json!({ "url": format!("mailto:{email}") }),
+                ));
+            }
             // The chips show short ids; the commit is the parent or child that starts with it.
             if let Some(short) = pressed {
                 let parents = revision.parent_ids.iter().flatten().map(|id| id.as_str());
@@ -598,6 +607,7 @@ fn commit_header_and_message(
     details: Option<&CommitDetails>,
     author: String,
     pressed: &mut Option<String>,
+    mail: &mut bool,
 ) -> f32 {
     let top = body.min.y + INFO_PAD_Y;
     let left = body.min.x + INFO_PAD_X;
@@ -618,7 +628,15 @@ fn commit_header_and_message(
         cy: top + 10.0,
     };
     let caption = FontId::new(13.0, weight_family(400));
-    line.text(ui, &head.author, &FontId::new(14.0, weight_family(600)), d.accent);
+    let rect = line.text(ui, &head.author, &FontId::new(14.0, weight_family(600)), d.accent);
+    if head.email.is_some() {
+        let link = ui
+            .interact(rect, ui.id().with("commit-author"), Sense::click())
+            .on_hover_cursor(egui::CursorIcon::PointingHand);
+        tag(ui.ctx(), &link, Some("commit-info-author"));
+        gx_ui_kit::widgets::a11y::speak(ui.ctx(), &link, egui::accesskit::Role::Link, &head.author);
+        *mail = link.clicked();
+    }
     if let Some(email) = &head.email {
         let text = format!("<{email}>");
         let rect = line.text(ui, &text, &caption, d.label_2);

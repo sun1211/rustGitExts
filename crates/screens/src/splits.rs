@@ -330,6 +330,34 @@ pub fn column_splitter(
     }
 }
 
+/// The first column's width of a tab, read from the preferences and moved with [`column_splitter`].
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Column {
+    /// The width chosen last, before it is fitted into the tab.
+    pub width: f32,
+    /// The width while the pointer holds the divider.
+    pub resize: Option<f32>,
+    /// The preference as last read: only a new value replaces the width.
+    read: Option<Option<f32>>,
+}
+
+impl Column {
+    /// The width to draw with in a tab `total` wide: the remembered one, `default` before anything was remembered.
+    pub fn fitted(&mut self, stored: Option<&Value>, default: f32, total: f32, minimums: (f32, f32)) -> f32 {
+        // 1. A width is a positive number; the stored one is rounded (the original stores whole pixels).
+        let stored = stored
+            .and_then(Value::as_f64)
+            .filter(|n| *n > 0.0 && n.is_finite())
+            .map(|n| (n as f32).round());
+        if self.read != Some(stored) {
+            self.read = Some(stored);
+            self.width = stored.unwrap_or(default);
+        }
+        // 2. What is being dragged goes first; both columns keep their minimum.
+        clamp_first(self.resize.unwrap_or(self.width), total, minimums.0, minimums.1)
+    }
+}
+
 /// The horizontal splitter of a dialog's two rows (`.ui-splitter`, `SplitContainer direction="column"`): a 1 px `line` with a 4 px grab area
 /// above and below it, accent while hovered, dragged or holding the keyboard. `size` is the first row's height and `resize` the height
 /// being dragged; it is remembered under `pref` when the pointer lets go, or at once for an arrow key. `page` is the container the two rows
@@ -466,6 +494,27 @@ impl Splits {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // Spec `usePersistedState` + `SplitContainer`: the default, then what was remembered; a drag is not undone by the older preference.
+    #[test]
+    fn a_columns_width_follows_the_preference_and_keeps_both_minimums() {
+        let mut column = Column::default();
+        let fit = |c: &mut Column, stored: Option<f64>| {
+            let stored = stored.map(Value::from);
+            c.fitted(stored.as_ref(), 280.0, 1000.0, (140.0, 200.0))
+        };
+        assert_eq!(fit(&mut column, None), 280.0);
+        column.width = 400.0;
+        assert_eq!(
+            fit(&mut column, None),
+            400.0,
+            "the preference has not caught up yet"
+        );
+        assert_eq!(fit(&mut column, Some(399.6)), 400.0);
+        assert_eq!(fit(&mut column, Some(20.0)), 140.0);
+        assert_eq!(fit(&mut column, Some(5000.0)), 795.0, "1000 - 200 - 5");
+        assert_eq!(fit(&mut column, Some(-1.0)), 280.0);
+    }
     use serde_json::json;
 
     /// Spec (`usePersistedState` initial values).

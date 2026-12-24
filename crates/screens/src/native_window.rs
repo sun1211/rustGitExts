@@ -542,6 +542,22 @@ pub fn native_window(
                     repo: Some(session.0),
                 });
             }
+            // The file as it is on disk; one that is not there any more is said (`notify("Could not open the file.", "error")`).
+            Pick::Open => {
+                let there = gx_feature_workspace::current_path(view)
+                    .is_some_and(|repo| std::path::Path::new(&repo).join(&path).exists());
+                if there {
+                    out.push(Intent::Run {
+                        id: "external.openPath".to_owned(),
+                        params: serde_json::json!({ "path": path }),
+                        repo: Some(session.0),
+                    });
+                } else {
+                    let now = ui.input(|i| i.time);
+                    let words = "Could not open the file.".to_owned();
+                    state.toolbar.toasts.notify(words, crate::toast::Tone::Error, now);
+                }
+            }
             Pick::Reset => state
                 .toolbar
                 .branch_dialogs

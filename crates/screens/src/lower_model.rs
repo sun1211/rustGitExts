@@ -123,7 +123,14 @@ pub fn header(revision: &GitRevision, children: &[String], offset_seconds: i32) 
         email: revision.author_email.clone(),
         caption: if differs { "authored" } else { "committed" },
         when: format_full_date(revision.author_unix_time, offset_seconds),
-        committer: differs.then(|| revision.committer.clone().unwrap_or_default()),
+        committer: differs.then(|| {
+            let name = revision.committer.clone().unwrap_or_default();
+            // Its address follows the name, when the commit has one (`renderEmail`).
+            match revision.committer_email.as_deref().filter(|e| !e.is_empty()) {
+                Some(email) => format!("{name} <{email}>"),
+                None => name,
+            }
+        }),
         committer_when: format_full_date(revision.commit_unix_time, offset_seconds),
         hash: short_id(revision.object_id.as_str(), CHIP_HASH_LENGTH),
         parents: revision
@@ -336,7 +343,7 @@ mod tests {
         let other = revision('a', &[], "Demo Dev", "Release Bot", 100, 200);
         let h = header(&other, &[], 0);
         assert_eq!(h.caption, "authored");
-        assert_eq!(h.committer.as_deref(), Some("Release Bot"));
+        assert_eq!(h.committer.as_deref(), Some("Release Bot <dev@example.com>"));
         assert_eq!(h.committer_when, "1/1/1970, 12:03:20 AM");
     }
 
