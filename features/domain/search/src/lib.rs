@@ -46,6 +46,8 @@ pub struct SearchState {
     seq: u64,
     response: Option<SearchResponse>,
     error: Option<String>,
+    /// The `seq` of the newest search that answered; behind `seq` while one runs.
+    answered: u64,
 }
 
 impl Slice for SearchState {}
@@ -54,6 +56,10 @@ impl SearchState {
     /// The answer of the newest finished search.
     pub fn response(&self) -> Option<&SearchResponse> {
         self.response.as_ref()
+    }
+    /// Whether the newest search has not answered yet (what is shown is then the previous answer).
+    pub fn is_searching(&self) -> bool {
+        self.answered != self.seq
     }
     /// Why the newest search failed; cleared by the next good one.
     pub fn error(&self) -> Option<&str> {
@@ -204,6 +210,7 @@ impl Command for Done {
         } else {
             return Ok(());
         }
+        state.answered = p.seq;
         ctx.emit(DONE_EVENT, Some(id), Value::Null);
         Ok(())
     }

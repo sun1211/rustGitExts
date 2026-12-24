@@ -167,6 +167,10 @@ pub fn focus_within(was: bool, text_focused: bool, pressed_inside: bool, pressed
 pub struct ToolbarState {
     /// Text in the filter field.
     pub query: String,
+    /// The Smart search panel under the field's ✦ mode.
+    pub search_panel: crate::search_panel::SearchPanelState,
+    /// The filter field had the keyboard in the last frame (Escape takes it away before the field is drawn).
+    pub field_typing: bool,
     pub match_case: bool,
     pub whole_word: bool,
     pub regex: bool,
@@ -688,7 +692,27 @@ fn draw_search(ui: &mut Ui, d: &Design, at: &Slots, state: &mut ToolbarState) {
             ),
         );
     }
+    // In Smart mode with something typed, the arrows and Enter drive the hit list and Escape clears the text (`smart-search.tsx`
+    // `handleKey`); they are taken before the field reads them. A plain filter field keeps its keys.
+    if state.field_typing && crate::search_panel::is_active(state.smart, &state.query) {
+        use crate::search_panel::ListKey;
+        let pressed = |ui: &Ui, key| ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, key));
+        for (key, ask) in [
+            (egui::Key::ArrowDown, ListKey::Down),
+            (egui::Key::ArrowUp, ListKey::Up),
+            (egui::Key::Enter, ListKey::Enter),
+        ] {
+            if pressed(ui, key) {
+                state.search_panel.keys.push(ask);
+            }
+        }
+        if pressed(ui, egui::Key::Escape) {
+            state.query.clear();
+            ui.memory_mut(|m| m.request_focus(egui::Id::new("toolbar-search-field")));
+        }
+    }
     let edit = egui::TextEdit::singleline(&mut state.query)
+        .id(egui::Id::new("toolbar-search-field"))
         .frame(false)
         .hint_text(egui::RichText::new(filter_hint(state.smart)).color(d.label_3))
         .font(FontId::new(13.0, weight_family(400)))
@@ -711,6 +735,7 @@ fn draw_search(ui: &mut Ui, d: &Design, at: &Slots, state: &mut ToolbarState) {
             )));
         edit_state.store(ui.ctx(), response.id);
     }
+    state.field_typing = response.has_focus();
     // The field is named by what it holds, as every text box is (so a test, and a screen reader, can read it).
     gx_ui_kit::widgets::a11y::name(ui.ctx(), &response, &state.query);
     // The ring and the accent border while the focus is inside the field; the press positions decide when it leaves.

@@ -855,6 +855,10 @@ Owner decision: follow the plan (the Electron app never runs them); rules taken 
 
 egui counts any two clicks within 0.3 s as a double click wherever they land. `gx_ui_kit::widgets::click::double_clicked_here` needs both on the same widget (both in one frame included) and is used by all seven double-click places (grid, list box, file tree, commit chooser, worktrees, left panel, Commit file list). The 350 ms and 700 ms waits in `e2e_worktrees` that worked around it are gone; `wt_15` is new. Checks: unit test, e2e `worktrees` 15/15 ×3, break-it red.
 
+## P7-13 smart search (2026-12-24)
+
+`crates/screens/src/search_panel.rs` over the core's `search.run`: the ✦ field lists hits above the grid (180 ms debounce, status, notices, highlights, badges, click/arrows/Enter jump, Escape, ⌘K). `SearchState::is_searching` added. **NOT BUILT:** the plain filter still narrows nothing; toggle tooltips; the Find bar button; badge hover text on screen (it is the node's name only). No reference picture; sizes from `styles.css`, not measured in Chromium. Checks: unit 759, e2e `smart_search` 3/3 ×3, `hotkeys_defaults` 24, `hotkeys` 5, `browse_layout` 9, `menu_toolbar`, `walking_skeleton`; 4 break-its red; screenshot (the selected row's tint fixed after it).
+
 ## Sweep 19 (2026-12-24, at `c70e1a4`)
 
 fmt, clippy (with and without `gitext/e2e`), layers 54/0. E2E: 28 suites pass (most x3); `layout` 113/116, then 116/116 after correcting three tests (and `screens.rs`) that predated the Open dialog. Parity unchanged: 5 of 31 captured states. Unit tests failing, known from before: `a_graph_just_under_a_day_old_is_still_fresh`, `at_open_a_day_old_graph_gets_a_split_write_never_a_full_rewrite`, `clone_over_http_asks_for_the_password_and_a_wrong_one_fails`. Not run: compose and watcher tests (they hang on this Mac).

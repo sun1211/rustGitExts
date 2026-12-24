@@ -255,6 +255,14 @@ pub fn native_window(
             ui.ctx().request_repaint();
         }
     }
+    // ⌘K turns Smart search on and takes the field, unless a binding of the person's used the press or a dialog is open
+    // (`use-search-chord.ts`).
+    if !gx_ui_kit::widgets::sheet::dialog_is_open(ui.ctx())
+        && ui.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::K))
+    {
+        state.toolbar.smart = true;
+        state.toolbar.focus_filter = true;
+    }
     native_toolbar(ui, view, session, &mut state.toolbar, out);
     // The Go to commit sheet found its commit: the grid selects it and brings it into view.
     if let Some(id) = state.toolbar.branch_dialogs.go_to_target.take() {
@@ -327,9 +335,31 @@ pub fn native_window(
     ui.painter().rect_filled(split.content, 0.0, d.content);
     // 5. The revision grid takes what the lower pane leaves, at the top of the content; the lower pane is as high as it was dragged to.
     let bottom = state.layout.size(Split::BrowseBottom, split.content.height());
+    // The Smart search hits lie above the grid and take their room from it; a picked hit is selected there.
+    let toolbar = &mut state.toolbar;
+    let field = crate::search_panel::Field {
+        query: &toolbar.query,
+        smart: toolbar.smart,
+        match_case: toolbar.match_case,
+        whole_word: toolbar.whole_word,
+        branches: toolbar.filter.branches,
+    };
+    let (panel, picked) = crate::search_panel::show(
+        ui,
+        view,
+        session,
+        &mut toolbar.search_panel,
+        &field,
+        split.content,
+        out,
+    );
+    if picked.is_some() {
+        state.grid.go_to = picked;
+    }
+    let grid_room = grid_height(split.content.height(), bottom);
     let grid = Rect::from_min_size(
-        split.content.min,
-        Vec2::new(split.content.width(), grid_height(split.content.height(), bottom)),
+        split.content.min + Vec2::new(0.0, panel),
+        Vec2::new(split.content.width(), (grid_room - panel).max(0.0)),
     );
     let mut child = ui.new_child(
         egui::UiBuilder::new()

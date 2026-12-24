@@ -79,6 +79,7 @@ pub mod revision_filter_dialog;
 pub mod revision_grid;
 pub mod script_question;
 pub mod scripts_strip;
+pub mod search_panel;
 pub mod settings_dialog;
 pub mod settings_draft;
 pub mod settings_git;

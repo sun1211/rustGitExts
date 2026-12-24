@@ -2366,6 +2366,7 @@ dependencies = [
  "gx-feature-repo-tools",
  "gx-feature-revisions",
  "gx-feature-scripts",
+ "gx-feature-search",
  "gx-feature-settings",
  "gx-feature-stash",
  "gx-feature-status",
