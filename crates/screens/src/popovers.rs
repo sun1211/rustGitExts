@@ -61,6 +61,8 @@ pub struct PopoverState {
     pub command_log: bool,
     /// The Open in Terminal row was chosen; the toolbar takes it.
     pub terminal: bool,
+    /// A row that stands for a toolbar button that has no room: the toolbar presses it.
+    pub press: Option<&'static str>,
 }
 
 impl PopoverState {
@@ -89,6 +91,8 @@ pub struct Anchors {
     pub repo: Rect,
     pub branch: Rect,
     pub more: Rect,
+    /// How much of the toolbar fits: the other actions are the "More" popover's rows.
+    pub level: u8,
     /// The whole Fetch split button: the original anchors its drop-down to it, not to the arrow.
     pub fetch: Rect,
     /// The funnel button.
@@ -291,31 +295,32 @@ pub fn branch_entries(
     entries
 }
 
-/// The "more" popover: the actions the toolbar has no room for.
-pub fn more_entries() -> Vec<Entry> {
-    vec![
-        row(
-            "more:stash",
-            "more-menu-stash",
-            "Stash…",
-            Lead::Icon("stash"),
-            None,
+/// The "More" popover: the actions the toolbar has no room for at `level` (`buildMacMainItems`), in this order.
+pub fn more_entries(level: u8) -> Vec<Entry> {
+    [
+        ("stash", "more-menu-stash", "Stash…", "stash", 3),
+        ("refresh", "more-menu-refresh", "Refresh", "rotate-cw", 1),
+        (
+            "file-explorer",
+            "more-menu-file-explorer",
+            "Open in Finder",
+            "folder-search",
+            2,
         ),
-        row(
-            "more:terminal",
-            "more-menu-terminal",
-            "Open in Terminal",
-            Lead::Icon("console"),
-            None,
-        ),
-        row(
-            "more:command-log",
+        ("terminal", "more-menu-terminal", "Open in Terminal", "console", 3),
+        (
+            "command-log",
             "more-menu-command-log",
             "Command Log",
-            Lead::Icon("command-log"),
-            None,
+            "command-log",
+            3,
         ),
+        ("settings", "more-menu-settings", "Settings", "settings", 2),
     ]
+    .into_iter()
+    .filter(|(_, _, _, _, inline_from)| level < *inline_from)
+    .map(|(id, test_id, label, icon, _)| row(&format!("more:{id}"), test_id, label, Lead::Icon(icon), None))
+    .collect()
 }
 
 /// The funnel's menu (spec `buildFilterOptionsItem`): "Reset path filter", "Reset revision filters", a rule, "Advanced filter…". The
@@ -531,7 +536,7 @@ pub fn show_open(
             );
             (entries, anchors.branch, BRANCH_WIDTH, "branch-popover")
         }
-        Which::More => (more_entries(), anchors.more, MORE_WIDTH, "more-menu"),
+        Which::More => (more_entries(anchors.level), anchors.more, MORE_WIDTH, "more-menu"),
         Which::Filter => {
             let entries = filter_entries();
             let width = crate::commit_dialog::menu_width(ctx, &entries);
@@ -597,6 +602,12 @@ pub fn show_open(
         if action == Action::Terminal {
             popover.terminal = true;
         }
+        popover.press = match row.as_str() {
+            "more:refresh" => Some("toolbar-refresh"),
+            "more:file-explorer" => Some("toolbar-file-explorer"),
+            "more:settings" => Some("toolbar-settings"),
+            _ => None,
+        };
         if action == Action::CommandLog {
             popover.command_log = true;
         }
@@ -752,13 +763,36 @@ mod tests {
         assert!(on.contains(&Entry::Search(1)));
     }
 
-    /// Dump `025`: Stash…, Open in Terminal, Command Log.
+    /// Dump `025` (the standard state): Stash…, Open in Terminal, Command Log. Spec `ToolbarLevel`: 1 adds Finder and Settings, 0 Refresh;
+    /// at 3 nothing is folded.
     #[test]
-    fn the_more_popover_lists_three_actions() {
+    fn the_more_popover_lists_what_the_toolbar_has_no_room_for() {
         assert_eq!(
-            labels(&more_entries()),
+            labels(&more_entries(2)),
             ["Stash…", "Open in Terminal", "Command Log"]
         );
+        assert_eq!(
+            labels(&more_entries(1)),
+            [
+                "Stash…",
+                "Open in Finder",
+                "Open in Terminal",
+                "Command Log",
+                "Settings"
+            ]
+        );
+        assert_eq!(
+            labels(&more_entries(0)),
+            [
+                "Stash…",
+                "Refresh",
+                "Open in Finder",
+                "Open in Terminal",
+                "Command Log",
+                "Settings"
+            ]
+        );
+        assert!(more_entries(3).is_empty());
     }
 
     /// Spec: choosing another recent opens it; "Open Dashboard…" closes the session; the open repo only closes the popover.

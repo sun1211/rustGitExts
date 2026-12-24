@@ -1498,3 +1498,15 @@ diff views have them now, View patch too (without a toolbar, as in the original)
 - Checked: `diff_options` 5, `diff_tab` 4, `file_list` 4, menu_dialogs 8, perf_counts 1, `rv_2x` 10, layout `p6_05` 4, diff 2, `ui_s15` 26,
   browse_layout 9, hotkeys_defaults 24, file_history_blame 28; units gx-screens 785, gx-ui-kit 97, gx-diff-model 24.
 - Not tested in the app: the sentence under a cut diff, the options in dark mode, whitespace and wrap inside the Stash, Compare and File history dialogs.
+
+## P8-04b the toolbar at every width (2026-12-25)
+
+Before: one layout made for 1280 px, so at 1080 px the icon buttons covered Push and Commit, and Fetch, Push and the branch pill had no counts.
+
+- Spec: `parity/electron-native/toolbar-widths.json`, the old app measured on macOS at 12 widths and states. The unit test holds every button to within
+  1 px of it; it replaces the unit test that used the dump `003` alone. The app test `ui_s1_01` still holds the toolbar to `003`, unchanged.
+- Same as the original: below about 920 px (with counts, 1000 px) the last button is cut by the window's edge.
+- Checked: `toolbar_widths` 3, layout `ui_s1_` 2 and popover 6, browse_layout 9, menu_toolbar 1, refresh 4, command_log 2, external_tools 4, hotkeys 5,
+  user_flows 4, repo_banner 12, perf_counts 1, menu_bar 5, settings_effects 12, scripts 19, conflicts 8, rebase 13, bisect 10; units gx-screens 784,
+  gx-ui-kit 97. All but `toolbar_widths`, `ui_s1_` and the units ran before the last change (three widths, less than half a pixel).
+- Not tested: a repository name too long for its pill (cut with "…"), dark mode, the inline Terminal and Command Log buttons being pressed.

@@ -220,7 +220,9 @@ pub struct NativeButton<'a> {
     /// Colour of the leading icon when it is not the text colour (the branch pill's green).
     pub icon_color: Option<Color32>,
     /// A count drawn as a pill after the label (the Commit button's changed-files count).
-    pub badge: Option<u32>,
+    pub badge: Option<&'a str>,
+    /// The count is a small accent pill (the branch pill's commits ahead) instead of the grey one.
+    pub badge_accent: bool,
     pub enabled: bool,
     /// Extra vertical shift of the label, in points, added to the standard placement (0 except in dialogs, see [`DIALOG_LABEL_DY`]).
     pub label_dy: f32,
@@ -249,6 +251,7 @@ impl Default for NativeButton<'_> {
             trailing_size: TRAILING_ICON_SIZE,
             icon_color: None,
             badge: None,
+            badge_accent: false,
             enabled: true,
             label_dy: 0.0,
             held: false,
@@ -283,6 +286,8 @@ const PADDING_X: f32 = 12.0;
 const BADGE_ALPHA: f32 = 0.275;
 /// Horizontal padding of the count pill inside a button.
 const BADGE_PADDING: f32 = 10.0;
+/// Space before the count pill of a split button (`.ui-toolstrip-button { gap: 6px }`).
+const BADGE_GAP: f32 = 6.0;
 /// Distance from the left edge to the content of a start-aligned button (reference: icon at x + 16).
 const START_PADDING: f32 = 16.0;
 
@@ -294,6 +299,57 @@ struct Content {
     width: f32,
 }
 
+/// The text of a count pill: on the primary button as measured on the reference, else `.ui-toolstrip-badge` (10 px bold) or the branch pill's
+/// `.branch-ahead-badge` (9 px).
+fn badge_galley(ui: &Ui, text: &str, tone: Tone, accent: bool) -> std::sync::Arc<egui::Galley> {
+    let font = match (tone, accent) {
+        (Tone::Primary, _) => FontId::new(11.0, weight_family(600)),
+        (_, true) => FontId::new(9.0, weight_family(700)),
+        _ => FontId::new(10.0, weight_family(700)),
+    };
+    ui.painter()
+        .layout_no_wrap(text.to_owned(), font, Color32::PLACEHOLDER)
+}
+
+/// A pill is at least as wide as it is high (`min-width: 16px`).
+fn pill_width(text: &egui::Galley) -> f32 {
+    (text.size().x + BADGE_PADDING).max(16.0)
+}
+
+/// The width of the count pill `text` in a button of `tone`.
+pub fn badge_width(ui: &Ui, text: &str, tone: Tone) -> f32 {
+    pill_width(&badge_galley(ui, text, tone, false))
+}
+
+/// Paints a count pill with its left edge at `x`; returns its width.
+fn paint_badge(
+    ui: &Ui,
+    x: f32,
+    cy: f32,
+    text: std::sync::Arc<egui::Galley>,
+    tone: Tone,
+    accent: bool,
+) -> Rect {
+    let d = Design::of(ui.visuals().dark_mode);
+    let height = if accent { 14.0 } else { 16.0 };
+    let pill = Rect::from_min_size(
+        egui::pos2(x, cy - height / 2.0),
+        Vec2::new(pill_width(&text), height),
+    );
+    let (fill, ink) = match (tone, accent) {
+        (Tone::Primary, _) => (css_color(255, 255, 255, BADGE_ALPHA), Color32::WHITE),
+        (_, true) => (d.accent, Color32::WHITE),
+        _ => (d.label_4, d.label_2),
+    };
+    ui.painter().rect_filled(pill, CornerRadius::same(8), fill);
+    let at = egui::pos2(
+        pill.center().x - text.size().x / 2.0,
+        cy - text.size().y / 2.0 + TEXT_NUDGE_Y,
+    );
+    ui.painter().galley(at, text, ink);
+    pill
+}
+
 /// Lays out the text of `spec` and sums the content width.
 fn measure(ui: &Ui, spec: &NativeButton<'_>) -> Content {
     let font = FontId::new(spec.font_size, weight_family(spec.weight));
@@ -303,14 +359,10 @@ fn measure(ui: &Ui, spec: &NativeButton<'_>) -> Content {
         ui.painter()
             .layout_no_wrap(text.to_owned(), font, Color32::PLACEHOLDER)
     });
-    let badge = spec.badge.map(|n| {
-        ui.painter().layout_no_wrap(
-            n.to_string(),
-            FontId::new(11.0, weight_family(600)),
-            Color32::PLACEHOLDER,
-        )
-    });
-    // 1. Parts in order: icon, label, trailing icon, badge; a gap between neighbours.
+    let badge = spec
+        .badge
+        .map(|n| badge_galley(ui, n, spec.tone, spec.badge_accent));
+    // 1. Parts in order: icon, label, badge, trailing icon; a gap between neighbours.
     let mut parts = Vec::new();
     if spec.icon.is_some() {
         parts.push(spec.icon_size);
@@ -318,11 +370,11 @@ fn measure(ui: &Ui, spec: &NativeButton<'_>) -> Content {
     if let Some(label) = &label {
         parts.push(label.size().x);
     }
+    if let Some(badge) = &badge {
+        parts.push(pill_width(badge));
+    }
     if spec.trailing_icon.is_some() {
         parts.push(spec.trailing_size);
-    }
-    if let Some(badge) = &badge {
-        parts.push(badge.size().x + BADGE_PADDING);
     }
     let gaps = parts.len().saturating_sub(1) as f32 * spec.gap;
     Content {
@@ -419,7 +471,7 @@ fn paint_button(ui: &mut Ui, rect: Rect, response: &Response, spec: &NativeButto
             egui::StrokeKind::Inside,
         );
     }
-    // 3. Content: icon, label, trailing icon, badge, left to right.
+    // 3. Content: icon, label, badge, trailing icon, left to right.
     let mut x = content_origin(rect, content.width, spec.align);
     let cy = rect.center().y;
     if let Some(icon) = spec.icon {
@@ -438,33 +490,18 @@ fn paint_button(ui: &mut Ui, rect: Rect, response: &Response, spec: &NativeButto
         ui.painter().galley(pos, galley, colors.text);
         x += width + spec.gap;
     }
-    if let Some(icon) = spec.trailing_icon {
-        paint_icon(ui, icon, egui::pos2(x, cy), spec.trailing_size, d.label_3);
-        x += spec.trailing_size + spec.gap;
-    }
     if let Some(badge) = content.badge {
-        let pill = Rect::from_min_size(
-            egui::pos2(x, cy - 8.0),
-            Vec2::new(badge.size().x + BADGE_PADDING, 16.0),
-        );
+        let pill = paint_badge(ui, x, cy, badge, spec.tone, spec.badge_accent);
         // The count is its own node so tests (and screen readers) can read it: `<test id>-badge`.
-        if let Some(test_id) = spec.test_id {
+        if let (Some(test_id), Some(n)) = (spec.test_id, spec.badge) {
             let count = ui.interact(pill, response.id.with("badge"), Sense::hover());
             tag(ui.ctx(), &count, Some(&format!("{test_id}-badge")));
-            if let Some(n) = spec.badge {
-                name(ui.ctx(), &count, &n.to_string());
-            }
+            name(ui.ctx(), &count, n);
         }
-        ui.painter()
-            .rect_filled(pill, CornerRadius::same(8), css_color(255, 255, 255, BADGE_ALPHA));
-        ui.painter().galley(
-            egui::pos2(
-                pill.min.x + BADGE_PADDING / 2.0,
-                cy - badge.size().y / 2.0 + TEXT_NUDGE_Y,
-            ),
-            badge,
-            colors.text,
-        );
+        x += pill.width() + spec.gap;
+    }
+    if let Some(icon) = spec.trailing_icon {
+        paint_icon(ui, icon, egui::pos2(x, cy), spec.trailing_size, d.label_3);
     }
 }
 
@@ -589,7 +626,10 @@ pub fn toggle_chip_enabled(
 /// Everything a split button (main action + menu arrow in one frame) draws from.
 #[derive(Clone, Debug)]
 pub struct SplitButton<'a> {
+    /// The accessible name, and the word beside the icon unless `icon_only`.
     pub label: &'a str,
+    pub icon_only: bool,
+    pub badge: Option<&'a str>,
     pub icon: &'a str,
     pub main_id: &'a str,
     pub menu_id: &'a str,
@@ -666,18 +706,27 @@ pub fn split_button(
     );
     // 4. Main content: icon + label centred in the main half; the chevron centred in the menu half.
     let font = FontId::new(14.0, weight_family(500));
-    let galley = ui.painter().layout_no_wrap(spec.label.to_owned(), font, d.label);
-    let width = ICON_SIZE + ICON_GAP + galley.size().x;
-    let x = main.center().x - width / 2.0;
-    paint_icon(ui, spec.icon, egui::pos2(x, main.center().y), ICON_SIZE, d.label);
-    ui.painter().galley(
-        egui::pos2(
-            x + ICON_SIZE + ICON_GAP,
-            main.center().y - galley.size().y / 2.0 + TEXT_NUDGE_Y,
-        ),
-        galley,
-        d.label,
-    );
+    let word = (!spec.icon_only).then(|| ui.painter().layout_no_wrap(spec.label.to_owned(), font, d.label));
+    let count = spec.badge.map(|n| badge_galley(ui, n, Tone::Default, false));
+    let width = ICON_SIZE
+        + word.as_ref().map_or(0.0, |w| ICON_GAP + w.size().x)
+        + count.as_ref().map_or(0.0, |c| BADGE_GAP + pill_width(c));
+    let cy = main.center().y;
+    let mut x = main.center().x - width / 2.0;
+    paint_icon(ui, spec.icon, egui::pos2(x, cy), ICON_SIZE, d.label);
+    x += ICON_SIZE;
+    if let Some(word) = word {
+        let after = x + ICON_GAP + word.size().x;
+        let at = egui::pos2(x + ICON_GAP, cy - word.size().y / 2.0 + TEXT_NUDGE_Y);
+        ui.painter().galley(at, word, d.label);
+        x = after;
+    }
+    if let (Some(count), Some(text)) = (count, spec.badge) {
+        let pill = paint_badge(ui, x + BADGE_GAP, cy, count, Tone::Default, false);
+        let node = ui.interact(pill, main_response.id.with("badge"), Sense::hover());
+        tag(ui.ctx(), &node, Some(&format!("{}-badge", spec.main_id)));
+        name(ui.ctx(), &node, text);
+    }
     paint_icon(
         ui,
         "chevron-down",
@@ -1234,6 +1283,8 @@ mod tests {
                     menu,
                     &SplitButton {
                         label: "Fetch",
+                        icon_only: false,
+                        badge: None,
                         icon: "arrow-down",
                         main_id: "m",
                         menu_id: "n",

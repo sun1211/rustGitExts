@@ -5,14 +5,15 @@
 
 use egui::{Color32, CornerRadius, FontId, Pos2, Rect, Sense, Stroke, Ui, Vec2};
 use gx_contracts::RepoSessionInfo;
+use gx_feature_refs::RefsState;
 use gx_feature_status::StatusState;
 use gx_kernel::{ReadView, SessionId};
 use gx_ui_kit::fonts::weight_family;
 use gx_ui_kit::theme::design::Design;
-use gx_ui_kit::widgets::a11y::tag;
+use gx_ui_kit::widgets::a11y::{name, tag};
 use gx_ui_kit::widgets::native::{
-    button_auto_width, native_button_at, search_focus_colors, split_button, toggle_chip_enabled, ChipContent,
-    NativeButton, SplitButton, Tone, FOCUS_RING_WIDTH,
+    badge_width, button_auto_width, native_button_at, search_focus_colors, split_button, toggle_chip_enabled,
+    ChipContent, NativeButton, SplitButton, Tone, FOCUS_RING_WIDTH,
 };
 
 use crate::browse_filter::BrowseFilter;
@@ -54,42 +55,164 @@ pub struct Slots {
     pub commit: Rect,
     /// x of the 1 px divider before the icon buttons.
     pub divider_2: f32,
-    pub refresh: Rect,
-    pub file_explorer: Rect,
     pub filter: Rect,
-    pub settings: Rect,
-    pub more: Rect,
+    /// The actions that have no room are `None`: they are rows of the "More" popover.
+    pub stash: Option<Rect>,
+    pub refresh: Option<Rect>,
+    pub file_explorer: Option<Rect>,
+    pub terminal: Option<Rect>,
+    pub command_log: Option<Rect>,
+    pub settings: Option<Rect>,
+    /// Only while something is folded into it.
+    pub more: Option<Rect>,
+    /// `ToolbarLevel`: 3 everything inline, 2 standard, 1 without Finder and Settings, 0 without Refresh too.
+    pub level: u8,
+    /// Fetch, Push and Commit show their icons only.
+    pub icon_only: bool,
 }
 
-/// Where everything sits in a strip `width` wide, with pills `repo_width` and `branch_width` wide.
-pub fn slots(width: f32, repo_width: f32, branch_width: f32) -> Slots {
+/// What the places depend on: the strip's width, the pills' widths and the count pills' widths (0 without a count).
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Measures {
+    pub width: f32,
+    pub repo: f32,
+    pub branch: f32,
+    pub behind: f32,
+    pub ahead: f32,
+    pub changed: f32,
+}
+
+/// Space between two elements of the strip.
+const GAP: f32 = 8.0;
+/// From this width everything may be inline (`WIDE_MIN_WIDTH`).
+const WIDE_MIN_WIDTH: f32 = 1360.0;
+/// The filter field: wanted and least width (`flex: 0 6 320px; min-width: 250px`).
+const SEARCH_WIDTH: f32 = 320.0;
+const SEARCH_MIN: f32 = 250.0;
+/// Widths without a count, measured on the original (`toolbar-widths.json`): Fetch without its arrow and frame, Push, Commit, Stash. Push
+/// (84.8 there) and Commit (103.5) are the fraction of a pixel wider that also puts every button on its pixel of the dump `003`.
+const FETCH: f32 = 87.2;
+const PUSH: f32 = 85.2;
+const COMMIT: f32 = 103.75;
+const STASH: f32 = 89.5;
+/// The arrow half of Fetch, and the frame around both halves.
+const FETCH_MENU: f32 = 26.0;
+const FRAME: f32 = 2.0;
+/// `.ui-toolstrip-pill { max-width: 280px }`.
+const PILL_MAX: f32 = 280.0;
+
+/// A labelled button's width with a count pill of `badge` (0 = none) beside the word, or beside the icon alone.
+fn action_width(word: f32, badge: f32, icon_only: bool) -> f32 {
+    match (icon_only, badge > 0.0) {
+        (false, false) => word,
+        (false, true) => word + 6.0 + badge,
+        (true, false) => 32.0,
+        // 9 px of padding on each side, the border, the 15 px glyph and the 6 px gap.
+        (true, true) => 41.0 + badge,
+    }
+}
+
+/// Where everything sits: the most the width may show that still fits. "Fits" lets the filter field shrink to its least width first; one more
+/// action folds away per step, then the words of Fetch, Push and Commit go (`useToolbarLevel`).
+pub fn slots(m: &Measures) -> Slots {
+    let most = if m.width >= WIDE_MIN_WIDTH { 3 } else { 2 };
+    let steps = (0..=most).rev().map(|level| (level, false));
+    for (level, icon_only) in steps {
+        let (slots, end) = place(m, level, icon_only);
+        if end <= m.width + 1.0 {
+            return slots;
+        }
+    }
+    place(m, 0, true).0
+}
+
+/// The places at one level, and the right end of the last element with the filter field at its narrowest.
+fn place(m: &Measures, level: u8, icon_only: bool) -> (Slots, f32) {
     let r = |x: f32, y: f32, w: f32, h: f32| Rect::from_min_size(Pos2::new(x, y), Vec2::new(w, h));
-    // 1. Left group, left to right with the reference's gaps.
+    let fetch_width = action_width(FETCH, m.behind, icon_only)
+        // Its half has no border of its own: the frame around both halves is counted below.
+        - if icon_only && m.behind > 0.0 { FRAME } else { 0.0 };
+    let push_width = action_width(PUSH, m.ahead, icon_only);
+    let commit_width = action_width(COMMIT, m.changed, icon_only);
+    // 1. How wide everything is with a filter field of no width and dividers of none: the field gets what is left.
+    let icons: f32 = [
+        level >= 1,
+        level >= 2,
+        level >= 3,
+        level >= 3,
+        level >= 2,
+        level < 3,
+    ]
+    .iter()
+    .map(|shown| if *shown { 32.0 + GAP } else { 0.0 })
+    .sum();
+    let stash_room = if level >= 3 { STASH + GAP } else { 0.0 };
+    let fixed = LEADING_INSET
+        + 32.0
+        + 24.0
+        + m.repo
+        + GAP
+        + m.branch
+        + 3.0 * GAP
+        + GAP
+        + (fetch_width + FETCH_MENU + FRAME)
+        + GAP
+        + push_width
+        + GAP
+        + commit_width
+        + GAP
+        + stash_room
+        + 16.0
+        + icons
+        + 37.0;
+    let room = m.width - TRAILING_INSET - fixed;
+    // 2. The two dividers are 1 px wide until even the narrowest field leaves no room for them.
+    let rule = if room - 2.0 >= SEARCH_MIN { 1.0 } else { 0.0 };
+    let search_width = (room - 2.0 * rule).clamp(SEARCH_MIN, SEARCH_WIDTH);
+    let spare = (room - 2.0 * rule - search_width).max(0.0);
+    // 3. Left to right; the space that is left is before the field.
     let toggle_left = r(LEADING_INSET, 10.0, 32.0, 32.0);
-    let repo = r(135.0, 11.0, repo_width, 30.0);
-    let branch = r(repo.max.x + 8.0, 11.0, branch_width, 30.0);
-    let search_frame = r(branch.max.x + 24.0, 10.0, 298.0, 32.0);
-    let search = r(search_frame.min.x + 26.0, 11.0, 170.0, 30.0);
+    let divider_1 = toggle_left.max.x + 12.0;
+    let repo = r(divider_1 + rule + 12.0, 11.0, m.repo, 30.0);
+    let branch = r(repo.max.x + GAP, 11.0, m.branch, 30.0);
+    let search_frame = r(branch.max.x + 3.0 * GAP + spare, 10.0, search_width, 32.0);
+    let search = r(search_frame.min.x + 26.0, 11.0, search_width - 127.7, 30.0);
     let match_case = r(search.max.x + 6.0, 15.0, 21.0, 22.0);
     let whole_word = r(match_case.max.x + 2.0, 15.0, 20.0, 22.0);
     let regex = r(whole_word.max.x + 2.0, 15.0, 20.0, 22.0);
     let smart = r(regex.max.x + 2.0, 15.0, 20.0, 22.0);
-    let fetch_frame = r(search_frame.max.x + 8.0, 10.0, 115.0, 32.0);
-    let fetch = r(fetch_frame.min.x + 1.0, 11.0, 87.0, 30.0);
-    let fetch_menu = r(fetch.max.x, 11.0, 26.0, 30.0);
-    let push = r(fetch_frame.max.x + 8.0, 10.0, 85.0, 32.0);
-    let commit = r(push.max.x + 9.0, 10.0, 126.0, 32.0);
-    // 2. Right group, hugging the right edge.
-    let right = width - TRAILING_INSET;
-    let more = r(right - 32.0, 10.0, 32.0, 32.0);
-    let settings = r(more.min.x - 8.0 - 32.0, 10.0, 32.0, 32.0);
-    let filter = r(settings.min.x - 8.0 - 37.0, 10.0, 37.0, 32.0);
-    let file_explorer = r(filter.min.x - 8.0 - 32.0, 10.0, 32.0, 32.0);
-    let refresh = r(file_explorer.min.x - 8.0 - 32.0, 10.0, 32.0, 32.0);
-    Slots {
-        bar: r(0.0, 0.0, width, BAR_HEIGHT),
+    let fetch_frame = r(
+        search_frame.max.x + GAP,
+        10.0,
+        fetch_width + FETCH_MENU + FRAME,
+        32.0,
+    );
+    let fetch = r(fetch_frame.min.x + 1.0, 11.0, fetch_width, 30.0);
+    let fetch_menu = r(fetch.max.x, 11.0, FETCH_MENU, 30.0);
+    let push = r(fetch_frame.max.x + GAP, 10.0, push_width, 32.0);
+    let commit = r(push.max.x + GAP, 10.0, commit_width, 32.0);
+    let mut x = commit.max.x + GAP;
+    let mut next = |shown: bool, width: f32| {
+        shown.then(|| {
+            let at = r(x, 10.0, width, 32.0);
+            x = at.max.x + GAP;
+            at
+        })
+    };
+    let stash = next(level >= 3, STASH);
+    let divider_2 = stash.unwrap_or(commit).max.x + 12.0;
+    let _ = next(true, 8.0 + rule - GAP + 8.0);
+    let refresh = next(level >= 1, 32.0);
+    let file_explorer = next(level >= 2, 32.0);
+    let terminal = next(level >= 3, 32.0);
+    let command_log = next(level >= 3, 32.0);
+    let filter = next(true, 37.0).unwrap_or(Rect::NOTHING);
+    let settings = next(level >= 2, 32.0);
+    let more = next(level < 3, 32.0);
+    let slots = Slots {
+        bar: r(0.0, 0.0, m.width, BAR_HEIGHT),
         toggle_left,
-        divider_1: 122.0,
+        divider_1,
         repo,
         branch,
         search_frame,
@@ -103,13 +226,19 @@ pub fn slots(width: f32, repo_width: f32, branch_width: f32) -> Slots {
         fetch_menu,
         push,
         commit,
-        divider_2: refresh.min.x - 13.0,
+        divider_2,
+        filter,
+        stash,
         refresh,
         file_explorer,
-        filter,
+        terminal,
+        command_log,
         settings,
         more,
-    }
+        level,
+        icon_only,
+    };
+    (slots, fixed + SEARCH_MIN)
 }
 
 /// The count shown on Commit: the changed files; none changed shows no badge.
@@ -297,9 +426,16 @@ pub fn native_toolbar(
     tag(ui.ctx(), &bar_response, Some("toolbars"));
     // 2. What the strip shows.
     let info = ToolbarInfo::read(view, session);
+    let count = |n: u32, words: String| (n > 0).then_some(words);
+    let behind = count(info.behind, format!("↓{}", info.behind));
+    let ahead = count(info.ahead, info.ahead.to_string());
+    let branch_ahead = count(info.ahead, format!("{}↑", info.ahead));
+    let changed = commit_badge(info.changed).map(|n| n.to_string());
+    let repo_text = fitted(ui, &info.repo, 13.5);
+    let branch_text = fitted(ui, &info.branch, 14.0);
     let repo_spec = pill(
         "folder",
-        &info.repo,
+        &repo_text,
         13.5,
         REPO_PAD,
         Some(d.label_3),
@@ -307,7 +443,7 @@ pub fn native_toolbar(
     );
     let mut branch_spec = pill(
         "git-branch",
-        &info.branch,
+        &branch_text,
         14.0,
         BRANCH_PAD,
         Some(d.branch_local),
@@ -315,12 +451,22 @@ pub fn native_toolbar(
     );
     // While its popover is open the branch pill stays in the pressed look (`.toolbar-pill-pressed`).
     branch_spec.held = state.popover.open == Some(Which::Branch);
-    let at = slots(
-        bar.width(),
-        button_auto_width(ui, &repo_spec),
-        button_auto_width(ui, &branch_spec),
-    )
+    branch_spec.badge = branch_ahead.as_deref();
+    branch_spec.badge_accent = true;
+    let pill_of = |text: &Option<String>, tone: Tone| text.as_ref().map_or(0.0, |t| badge_width(ui, t, tone));
+    let at = slots(&Measures {
+        width: bar.width(),
+        repo: button_auto_width(ui, &repo_spec),
+        branch: button_auto_width(ui, &branch_spec),
+        behind: pill_of(&behind, Tone::Default),
+        ahead: pill_of(&ahead, Tone::Default),
+        changed: pill_of(&changed, Tone::Primary),
+    })
     .translated(bar.min.to_vec2());
+    // A window that grew has no "More" button any more: its popover goes with it.
+    if at.more.is_none() && state.popover.open == Some(Which::More) {
+        state.popover.close();
+    }
     // 3. Background and the bottom hairline.
     ui.painter().rect_filled(at.bar, 0.0, d.window);
     ui.painter().line_segment(
@@ -346,8 +492,15 @@ pub fn native_toolbar(
         "toolbar-toggle-left",
     );
     divider(ui, &d, at.divider_1, at.bar.min.y + 8.0, at.bar.min.y + 43.0);
-    press(native_button_at(ui, at.repo, &repo_spec), "toolbar-repo");
-    press(native_button_at(ui, at.branch, &branch_spec), "toolbar-branch");
+    for (rect, spec, full, id) in [
+        (at.repo, &repo_spec, &info.repo, "toolbar-repo"),
+        (at.branch, &branch_spec, &info.branch, "toolbar-branch"),
+    ] {
+        let response = native_button_at(ui, rect, spec);
+        // The whole name, also when the pill cuts it.
+        name(ui.ctx(), &response, full);
+        press(response, id);
+    }
     draw_search(ui, &d, &at, state);
     let (fetch, fetch_menu) = split_button(
         ui,
@@ -356,6 +509,8 @@ pub fn native_toolbar(
         at.fetch_menu,
         &SplitButton {
             label: "Fetch",
+            icon_only: at.icon_only,
+            badge: behind.as_deref(),
             icon: "arrow-down",
             main_id: "toolbar-pull",
             menu_id: "toolbar-pull-menu",
@@ -363,45 +518,57 @@ pub fn native_toolbar(
     );
     press(fetch, "toolbar-pull");
     press(fetch_menu, "toolbar-pull-menu");
-    press(
-        native_button_at(
+    for (rect, word, icon, tone, badge, id) in [
+        (at.push, "Push", "arrow-up", Tone::Default, &ahead, "toolbar-push"),
+        (
+            at.commit,
+            "Commit",
+            "check",
+            Tone::Primary,
+            &changed,
+            "toolbar-commit",
+        ),
+    ] {
+        let response = native_button_at(
             ui,
-            at.push,
+            rect,
             &NativeButton {
-                label: Some("Push"),
-                icon: Some("arrow-up"),
+                label: (!at.icon_only).then_some(word),
+                icon: Some(icon),
+                tone,
                 font_size: 14.0,
                 height: 32.0,
-                test_id: Some("toolbar-push"),
+                badge: badge.as_deref(),
+                test_id: Some(id),
                 ..Default::default()
             },
-        ),
-        "toolbar-push",
-    );
-    press(
-        native_button_at(
-            ui,
-            at.commit,
-            &NativeButton {
-                label: Some("Commit"),
-                icon: Some("check"),
-                tone: Tone::Primary,
-                font_size: 14.0,
-                badge: commit_badge(info.changed),
-                test_id: Some("toolbar-commit"),
-                ..Default::default()
-            },
-        ),
-        "toolbar-commit",
-    );
+        );
+        name(ui.ctx(), &response, word);
+        press(response, id);
+    }
+    if let Some(rect) = at.stash {
+        let spec = NativeButton {
+            label: Some("Stash"),
+            icon: Some("stash"),
+            font_size: 14.0,
+            height: 32.0,
+            test_id: Some("toolbar-stash"),
+            ..Default::default()
+        };
+        press(native_button_at(ui, rect, &spec), "toolbar-stash");
+    }
     divider(ui, &d, at.divider_2, at.bar.min.y + 8.0, at.bar.min.y + 43.0);
     for (rect, icon, id) in [
         (at.refresh, "rotate-cw", "toolbar-refresh"),
         (at.file_explorer, "folder-search", "toolbar-file-explorer"),
+        (at.terminal, "console", "toolbar-terminal"),
+        (at.command_log, "command-log", "toolbar-command-log"),
         (at.settings, "settings", "toolbar-settings"),
         (at.more, "ellipsis", "toolbar-more"),
     ] {
-        press(native_button_at(ui, rect, &icon_button(icon, id)), id);
+        if let Some(rect) = rect {
+            press(native_button_at(ui, rect, &icon_button(icon, id)), id);
+        }
     }
     press(
         native_button_at(
@@ -417,7 +584,24 @@ pub fn native_toolbar(
         "toolbar-filter-options",
     );
     // 5. Each click becomes the intents of its button; the sidebar toggle is UI state, not a command.
+    //    A row of the "More" popover presses the button it stands for.
+    clicked.extend(state.popover.press.take());
     for id in clicked {
+        match id {
+            "toolbar-stash" => {
+                state.branch_dialogs.open(crate::branch_dialogs::Request::Stash);
+                continue;
+            }
+            "toolbar-terminal" => {
+                out.push(terminal_intent(view, session));
+                continue;
+            }
+            "toolbar-command-log" => {
+                state.command_log_asked = true;
+                continue;
+            }
+            _ => {}
+        }
         if id == "toolbar-toggle-left" {
             toggle_left_panel(state, out);
         }
@@ -473,7 +657,8 @@ pub fn native_toolbar(
     let anchors = crate::popovers::Anchors {
         repo: at.repo,
         branch: at.branch,
-        more: at.more,
+        more: at.more.unwrap_or(at.filter),
+        level: at.level,
         fetch: at.fetch_frame,
         filter: at.filter,
     };
@@ -644,12 +829,20 @@ struct ToolbarInfo {
     /// Checked-out branch, when there is one.
     branch_name: Option<String>,
     changed: usize,
+    /// Commits the checked-out branch is behind and ahead of its upstream.
+    behind: u32,
+    ahead: u32,
 }
 
 impl ToolbarInfo {
     fn read(view: &ReadView<'_>, session: SessionId) -> Self {
         let status = view.session::<StatusState>(session);
         let branch_name = status.and_then(|s| s.branch().map(str::to_owned));
+        let (behind, ahead) = view
+            .session::<RefsState>(session)
+            .and_then(RefsState::overview)
+            .and_then(|o| o.tracking.iter().find(|t| Some(&t.name) == branch_name.as_ref()))
+            .map_or((0, 0), |t| (t.behind, t.ahead));
         Self {
             repo: view
                 .session::<RepoSessionInfo>(session)
@@ -660,6 +853,8 @@ impl ToolbarInfo {
             changed: status
                 .and_then(|s| s.snapshot())
                 .map_or(0, |snap| snap.files.len()),
+            behind,
+            ahead,
         }
     }
 }
@@ -685,6 +880,28 @@ fn pill<'a>(
         icon_color,
         test_id: Some(id),
         ..Default::default()
+    }
+}
+
+/// A pill's text, cut with "…" where the pill would be wider than it may be; 70 px are its glyph, chevron, gaps and padding.
+fn fitted(ui: &Ui, text: &str, size: f32) -> String {
+    let wide = |t: &str| {
+        let font = FontId::new(size, weight_family(600));
+        ui.painter()
+            .layout_no_wrap(t.to_owned(), font, Color32::PLACEHOLDER)
+            .size()
+            .x
+    };
+    if wide(text) <= PILL_MAX - 70.0 {
+        return text.to_owned();
+    }
+    let mut kept: Vec<char> = text.chars().collect();
+    loop {
+        kept.pop();
+        let cut: String = kept.iter().chain(['…'].iter()).collect();
+        if kept.is_empty() || wide(&cut) <= PILL_MAX - 70.0 {
+            return cut;
+        }
     }
 }
 
@@ -899,12 +1116,22 @@ impl Slots {
             &mut self.fetch_menu,
             &mut self.push,
             &mut self.commit,
+            &mut self.filter,
+        ] {
+            *rect = rect.translate(by);
+        }
+        for rect in [
+            &mut self.stash,
             &mut self.refresh,
             &mut self.file_explorer,
-            &mut self.filter,
+            &mut self.terminal,
+            &mut self.command_log,
             &mut self.settings,
             &mut self.more,
-        ] {
+        ]
+        .into_iter()
+        .flatten()
+        {
             *rect = rect.translate(by);
         }
         self.divider_1 += by.x;
@@ -916,66 +1143,62 @@ impl Slots {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use egui::Rect;
     use serde_json::Value;
 
-    /// Rect `[x, y, w, h]` of a test id in the reference dump (the spec).
-    fn reference(id: &str) -> [f32; 4] {
+    /// Spec: `toolbar-widths.json`, the original measured at twelve widths with and without counts. The same buttons are there, each within
+    /// a pixel of its place and width; nothing else is.
+    #[test]
+    fn every_button_is_where_the_original_has_it_at_every_width() {
         let path = concat!(
             env!("CARGO_MANIFEST_DIR"),
-            "/../../docs/plan/05-rust-migration/parity/electron-native/003-browse-commit-selected.layout.json"
+            "/../../docs/plan/05-rust-migration/parity/electron-native/toolbar-widths.json"
         );
-        let dump: Vec<Value> =
-            serde_json::from_str(&std::fs::read_to_string(path).expect("dump")).expect("json");
-        let row = dump
-            .iter()
-            .find(|e| e["testid"] == id)
-            .unwrap_or_else(|| panic!("{id} is not in the reference"));
-        ["x", "y", "w", "h"].map(|k| row[k].as_f64().expect("number") as f32)
-    }
-
-    fn xywh(r: Rect) -> [f32; 4] {
-        [r.min.x, r.min.y, r.width(), r.height()]
-    }
-
-    /// Spec: at 1280 px, with pills as wide as in the picture (repo 135, branch 93), every element sits where Electron puts it.
-    #[test]
-    fn every_slot_equals_its_rect_in_the_reference() {
-        let s = slots(1280.0, 135.0, 93.0);
-        let cases = [
-            ("toolbars", s.bar),
-            ("toolbar-toggle-left", s.toggle_left),
-            ("toolbar-repo", s.repo),
-            ("toolbar-branch", s.branch),
-            ("toolbar-search", s.search),
-            ("toolbar-match-case", s.match_case),
-            ("toolbar-whole-word", s.whole_word),
-            ("toolbar-regex", s.regex),
-            ("toolbar-smart", s.smart),
-            ("toolbar-pull", s.fetch),
-            ("toolbar-pull-menu", s.fetch_menu),
-            ("toolbar-push", s.push),
-            ("toolbar-commit", s.commit),
-            ("toolbar-refresh", s.refresh),
-            ("toolbar-file-explorer", s.file_explorer),
-            ("toolbar-filter-options", s.filter),
-            ("toolbar-settings", s.settings),
-            ("toolbar-more", s.more),
-        ];
-        for (id, got) in cases {
-            assert_eq!(xywh(got), reference(id), "{id}");
+        let cases: Vec<Value> =
+            serde_json::from_str(&std::fs::read_to_string(path).expect("table")).expect("json");
+        assert_eq!(cases.len(), 12);
+        for case in cases {
+            let rects = case["rects"].as_object().expect("rects");
+            let of = |id: &str, k: usize| rects[id][k].as_f64().expect("number") as f32;
+            let counts = case["case"].as_str().expect("name").starts_with("badges");
+            let s = slots(&Measures {
+                width: case["width"].as_f64().expect("width") as f32,
+                repo: of("toolbar-repo", 2),
+                branch: of("toolbar-branch", 2),
+                behind: if counts { 23.5 } else { 0.0 },
+                ahead: if counts { 16.0 } else { 0.0 },
+                changed: 16.6,
+            });
+            let ours = [
+                ("toolbar-toggle-left", Some(s.toggle_left)),
+                ("toolbar-repo", Some(s.repo)),
+                ("toolbar-branch", Some(s.branch)),
+                ("toolbar-search", Some(s.search)),
+                ("toolbar-match-case", Some(s.match_case)),
+                ("toolbar-whole-word", Some(s.whole_word)),
+                ("toolbar-regex", Some(s.regex)),
+                ("toolbar-smart", Some(s.smart)),
+                ("ui-toolstrip-split", Some(s.fetch_frame)),
+                ("toolbar-pull", Some(s.fetch)),
+                ("toolbar-pull-menu", Some(s.fetch_menu)),
+                ("toolbar-push", Some(s.push)),
+                ("toolbar-commit", Some(s.commit)),
+                ("toolbar-stash", s.stash),
+                ("toolbar-refresh", s.refresh),
+                ("toolbar-file-explorer", s.file_explorer),
+                ("toolbar-terminal", s.terminal),
+                ("toolbar-command-log", s.command_log),
+                ("toolbar-filter-options", Some(s.filter)),
+                ("toolbar-settings", s.settings),
+                ("toolbar-more", s.more),
+            ];
+            for (id, rect) in ours {
+                let what = format!("{} {id}", case["case"]);
+                assert_eq!(rect.is_some(), rects.contains_key(id), "{what}");
+                let Some(rect) = rect else { continue };
+                assert!((rect.min.x - of(id, 0)).abs() < 1.0, "{what} x {rect:?}");
+                assert!((rect.width() - of(id, 2)).abs() < 1.0, "{what} width {rect:?}");
+            }
         }
-    }
-
-    /// The icon buttons keep their distance from the right edge when the window grows; the left group does not move.
-    #[test]
-    fn the_right_group_hugs_the_right_edge() {
-        let narrow = slots(1280.0, 135.0, 93.0);
-        let wide = slots(1600.0, 135.0, 93.0);
-        assert_eq!(wide.more.max.x, 1600.0 - 14.0);
-        assert_eq!(wide.refresh.min.x - narrow.refresh.min.x, 320.0);
-        assert_eq!(wide.commit, narrow.commit);
-        assert_eq!(wide.bar.width(), 1600.0);
     }
 
     /// Spec (native-toolbar e2e): Commit shows the number of changed files; none changed shows no badge.
