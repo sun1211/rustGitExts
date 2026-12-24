@@ -91,6 +91,10 @@ pub enum Target {
     Settings,
     /// The Command log window.
     CommandLog,
+    /// The repository folder is shown in Finder.
+    FileExplorer,
+    /// A terminal in the repository folder.
+    OpenTerminal,
     /// The toolbar's Commit button.
     Commit,
     /// The toolbar's Fetch button.
@@ -157,8 +161,8 @@ pub fn target(command: HotkeyCommand) -> Target {
             Target::Absent("the browse window has no place for the Clone dialog, which the Dashboard hosts")
         }
         C::CommandLog => Target::CommandLog,
-        C::FileExplorer => Target::Absent("the toolbar's File explorer button runs nothing yet"),
-        C::OpenTerminal => Target::Absent("Open in Terminal runs nothing yet"),
+        C::FileExplorer => Target::FileExplorer,
+        C::OpenTerminal => Target::OpenTerminal,
         C::FindInList => Target::Absent("the find bar of the revision grid is not built"),
         C::ToggleDetails => Target::Absent("the lower pane cannot be hidden yet"),
         // The Commit scope's two live in the Commit dialog (`commit_keys`), the FileViewer's two in the diff tab.
@@ -253,6 +257,12 @@ pub fn run(
             crate::settings_dialog::open(&mut state.toolbar.settings, view, repo_path.as_deref(), out)
         }
         Target::CommandLog => state.toolbar.command_log_asked = true,
+        Target::FileExplorer => {
+            if let Some(path) = &repo_path {
+                out.push(crate::native_toolbar::reveal_intent(path, session));
+            }
+        }
+        Target::OpenTerminal => out.push(crate::native_toolbar::terminal_intent(view, session)),
         Target::Commit => crate::commit_dialog::open(
             &mut state.toolbar.commit_dialog,
             repo_path.as_deref(),
@@ -594,6 +604,8 @@ mod tests {
             C::CheckoutRevision,
             C::OpenRepository,
             C::CommandLog,
+            C::FileExplorer,
+            C::OpenTerminal,
         ];
         for command in runs {
             assert!(!matches!(target(command), Target::Absent(_)), "{command:?}");
@@ -602,8 +614,6 @@ mod tests {
             C::PopStash,
             C::NewRepository,
             C::CloneRepository,
-            C::FileExplorer,
-            C::OpenTerminal,
             C::FindInList,
             C::ToggleDetails,
             C::CommitCurrent,

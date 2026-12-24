@@ -1492,6 +1492,11 @@ fn draw_commit_message(
     let top = rect.center().y - PILL_HEIGHT / 2.0;
     for (pill, x) in list.iter().zip(&layout.pill_x) {
         draw_pill(ui, cx, pill, Pos2::new(*x, top), alpha);
+        // Each tag is a node of its own (`row-ref`), so a test and a screen reader can read which refs sit on the row.
+        let at = Rect::from_min_size(Pos2::new(*x, top), egui::vec2(pill_extent(ui, pill), PILL_HEIGHT));
+        let node = ui.interact(at, ui.id().with(("row-ref", index, *x as i32)), Sense::hover());
+        tag(ui.ctx(), &node, Some("row-ref"));
+        name(ui.ctx(), &node, &pill.text);
     }
     // 2. The subject, cut with an ellipsis at the cell's edge.
     let font = FontId::proportional(14.0);

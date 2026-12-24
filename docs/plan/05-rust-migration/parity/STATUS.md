@@ -1374,6 +1374,12 @@ Objects, Delete index.lock, Show in Finder, Open in Terminal, Find in List, Colu
 Staged/Pop/Apply, Clean, Add Files, Patches, Fetch All, Fetch and Prune, Pull (Merge/Rebase), Go to Merge Base, File History, Blame,
 Show Reflog dialog, Bisect dialog and Start, Keyboard Shortcuts, Changelog.
 
+## P7-14 external tools
+
+Until this card the shipped build's OS integration was a stub: Show in Finder, Open in Terminal and web links did nothing. It now uses
+`/usr/bin/open`. Diff file menu **not built:** Quick Look, Open working directory file, Add file to .gitignore. Opening the real Finder,
+Terminal and browser was not tried (tests use a fake opener).
+
 ## Findings outside the cards (not caused by this work)
 
 On the baseline commit `6d6c73a` (before this session) and on `rust_migrate` alike, `cargo test --workspace --no-fail-fast` on this Mac has

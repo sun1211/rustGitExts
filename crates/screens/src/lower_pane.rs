@@ -4,6 +4,9 @@
 use egui::{Color32, FontId, Pos2, Rect, ScrollArea, Sense, Stroke, StrokeKind, Ui, UiBuilder, Vec2};
 use gx_feature_refs::{CommitDetails, RefsState};
 use gx_kernel::{ReadView, SessionId};
+use gx_links::links::{
+    find_revision_links, parse_link_definitions, LinkContext, RevisionLink, LINK_DEFINITIONS_SETTING_KEY,
+};
 use gx_ui_kit::fonts::{designed_width, weight_family};
 use gx_ui_kit::theme::design::Design;
 use gx_ui_kit::widgets::a11y::{name, tag};
@@ -285,6 +288,14 @@ fn commit_info_content(
             );
             state.show_all_branches |= refs.more_branches;
             state.show_all_tags |= refs.more_tags;
+            // "Links": what the person's revision link rules find in the message and in the branches holding the commit.
+            let links = revision_links(view, &message, details);
+            let link_top = if refs.bottom > next {
+                refs.bottom + PILL_GAP
+            } else {
+                next
+            };
+            let bottom = links_row(ui, &d, body, link_top, &links, out).unwrap_or(refs.bottom);
             // 5. The menu, over everything.
             if let Some(at) = state.menu {
                 match crate::commit_info_menu::show(
@@ -309,9 +320,75 @@ fn commit_info_content(
                     }
                 }
             }
-            refs.bottom
+            bottom
         }
     }
+}
+
+/// The links the "Revision links" rules find for one commit (`useRevisionLinks`).
+fn revision_links(view: &ReadView<'_>, message: &str, details: Option<&CommitDetails>) -> Vec<RevisionLink> {
+    let stored = view
+        .slice::<gx_feature_settings::SettingsState>()
+        .and_then(|state| {
+            state
+                .settings()
+                .values
+                .get(LINK_DEFINITIONS_SETTING_KEY)
+                .and_then(|value| value.as_str().map(str::to_owned))
+        });
+    let context = LinkContext {
+        message: message.to_owned(),
+        local_branches: details.map(|d| d.local_branches.clone()).unwrap_or_default(),
+        remote_branches: details.map(|d| d.remote_branches.clone()).unwrap_or_default(),
+    };
+    find_revision_links(&parse_link_definitions(stored.as_deref()), &context)
+}
+
+/// The "Links" row: a caption and one link per match, wrapping like the ref rows. `None` when there is no link to show.
+fn links_row(
+    ui: &Ui,
+    d: &Design,
+    body: Rect,
+    top: f32,
+    links: &[RevisionLink],
+    out: &mut Vec<Intent>,
+) -> Option<f32> {
+    if links.is_empty() {
+        return None;
+    }
+    let left = body.min.x + INFO_PAD_X;
+    let room = body.width() - 2.0 * INFO_PAD_X;
+    let font = FontId::new(13.0, weight_family(400));
+    let mut widths = vec![text_width(ui, "Links", &font)];
+    widths.extend(links.iter().map(|link| text_width(ui, &link.caption, &font)));
+    let placed = flow(&widths, room, PILL_GAP);
+    let at = |i: usize| {
+        let (line, x) = placed.items[i];
+        (left + x, top + line as f32 * (PILL_LINE + PILL_GAP))
+    };
+    let (cx, cy) = at(0);
+    put_text(ui, cx, cy + 10.0, "Links", font.clone(), d.label_2);
+    for (i, link) in links.iter().enumerate() {
+        let (x, y) = at(i + 1);
+        put_text(ui, x, y + 10.0, &link.caption, font.clone(), d.accent);
+        let rect = Rect::from_min_size(Pos2::new(x, y), Vec2::new(widths[i + 1], PILL_LINE));
+        let response = ui
+            .interact(rect, ui.id().with(("commit-link", i)), Sense::click())
+            // The address is shown before it is followed.
+            .on_hover_text(&link.url)
+            .on_hover_cursor(egui::CursorIcon::PointingHand);
+        tag(ui.ctx(), &response, Some("commit-info-link"));
+        name(ui.ctx(), &response, &link.caption);
+        if response.clicked() {
+            // The system's browser opens it; the command allows web and mail addresses only.
+            out.push(Intent::run(
+                "external.openExternal",
+                serde_json::json!({ "url": link.url }),
+            ));
+        }
+    }
+    let height = placed.lines as f32 * PILL_LINE + (placed.lines as f32 - 1.0) * PILL_GAP;
+    Some(top + height)
 }
 
 /// What a row of the menu does for the commit `id`.

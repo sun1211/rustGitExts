@@ -8,6 +8,7 @@ use gx_feature_command_log::{LoggingGitRunner, SharedCommandLog};
 use gx_feature_remote::credential_notifier;
 use gx_feature_status::RepoWatchHost;
 use gx_kernel::{InboxHandle, Kernel, KernelConfig, Services};
+use gx_platform::MacOsIntegration;
 use gx_platform::{
     discover_system_git, native_repo_watch_starter, AskpassSetup, Clock, CredentialBroker, FileSystem,
     HttpClient, JsonFileStore, KeyValueStore, KeyringSecureStore, Launcher, MemorySecureStore, OsIntegration,
@@ -57,16 +58,26 @@ pub struct Composed {
     pub inbox: InboxHandle,
 }
 
-/// The OS service: none of it exists yet, except that an e2e build with `GITEXT_E2E_REVEAL_LOG` set records what core asks the file
-/// manager to show, so a test sees "Show in folder" without a window of the real Finder opening on the developer's desk.
+/// The OS service: a Mac's Finder, terminal and browser. An e2e build never opens the real ones: `GITEXT_E2E_REVEAL_LOG` records what
+/// the file manager is asked to show, `GITEXT_E2E_OPEN_PROGRAM` replaces `/usr/bin/open` with a test's own script, and with neither
+/// set everything is unsupported.
 fn os_integration() -> Arc<dyn OsIntegration> {
     #[cfg(feature = "e2e")]
-    if let Some(log) = std::env::var_os("GITEXT_E2E_REVEAL_LOG") {
-        return Arc::new(RevealRecorder {
-            log: PathBuf::from(log),
-        });
+    {
+        if let Some(log) = std::env::var_os("GITEXT_E2E_REVEAL_LOG") {
+            return Arc::new(RevealRecorder {
+                log: PathBuf::from(log),
+            });
+        }
+        match std::env::var_os("GITEXT_E2E_OPEN_PROGRAM") {
+            Some(program) if cfg!(target_os = "macos") => Arc::new(MacOsIntegration::with_opener(program)),
+            _ => Arc::new(UnsupportedPlatform),
+        }
     }
-    Arc::new(UnsupportedPlatform)
+    #[cfg(all(not(feature = "e2e"), target_os = "macos"))]
+    return Arc::new(MacOsIntegration::default());
+    #[cfg(all(not(feature = "e2e"), not(target_os = "macos")))]
+    return Arc::new(UnsupportedPlatform);
 }
 
 /// E2E builds only: the OS service of [`os_integration`] that writes one line per reveal request into `log`; every other call is

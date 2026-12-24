@@ -40,7 +40,7 @@ pub enum Do {
 }
 
 /// The keys whose command runs in this window.
-const KEYS: [HotkeyCommand; 22] = {
+const KEYS: [HotkeyCommand; 24] = {
     use HotkeyCommand as C;
     [
         C::Refresh,
@@ -54,6 +54,8 @@ const KEYS: [HotkeyCommand; 22] = {
         C::GoToCommit,
         C::GoToCurrentRevision,
         C::CommandLog,
+        C::FileExplorer,
+        C::OpenTerminal,
         C::OpenRepository,
         C::CloseRepository,
         C::ShowDashboard,
@@ -235,7 +237,7 @@ mod tests {
             "changes.clean",
             "repo.gc",
             "patch.apply",
-            "repo.openTerminal",
+            "changes.addFiles",
             "app.about",
             "nothing",
         ] {

@@ -54,6 +54,10 @@ pub struct DiffState {
     /// Which source the file list was last requested for, and which file diff.
     files_for: Option<String>,
     diff_for: Option<String>,
+    /// Where the file menu is open, and the file it is for.
+    pub menu: Option<(String, Pos2)>,
+    /// A row of the menu that the window carries out (a dialog, or a run it reports on): the file and its commit.
+    pub asked: Option<(crate::diff_file_menu::Pick, String, Option<String>)>,
 }
 
 impl Default for DiffState {
@@ -65,6 +69,8 @@ impl Default for DiffState {
             layout: 0,
             files_for: None,
             diff_for: None,
+            menu: None,
+            asked: None,
         }
     }
 }
@@ -163,7 +169,76 @@ pub fn diff_tab(
     }
     // 2. The list on the left, the viewer on the right.
     file_list(ui, &d, list, &entries, "No file changes.", state, &DIFF_LIST);
+    file_menu(ui, view, session, primary, &entries, state, out);
     file_viewer(ui, view, session, &d, viewer, commit.as_deref(), state, out);
+}
+
+/// The menu of the right-clicked file, and what its chosen row does.
+fn file_menu(
+    ui: &Ui,
+    view: &ReadView<'_>,
+    session: SessionId,
+    primary: Option<&Primary>,
+    entries: &[Entry],
+    state: &mut DiffState,
+    out: &mut Vec<Intent>,
+) {
+    use crate::diff_file_menu::{Outcome, Pick, Source};
+    let Some((path, at)) = state.menu.clone() else {
+        return;
+    };
+    // The file is gone from the list (another commit, a refresh): so is its menu.
+    let (Some(entry), Some(primary)) = (entries.iter().find(|e| e.name == path), primary) else {
+        state.menu = None;
+        return;
+    };
+    let commit = match primary {
+        Primary::Commit { revision, .. } => Some(revision.object_id.as_str().to_owned()),
+        _ => None,
+    };
+    let source = match (primary, &commit) {
+        (Primary::Commit { .. }, Some(id)) => Source::Commit(id),
+        (Primary::Index(_), _) => Source::Index,
+        _ => Source::Worktree,
+    };
+    let deleted = entry.status.letter() == "D";
+    let outcome = crate::diff_file_menu::show(ui.ctx(), at, source, deleted);
+    if outcome == Outcome::Open {
+        return;
+    }
+    state.menu = None;
+    let Outcome::Picked(pick) = outcome else {
+        return;
+    };
+    let mut run = |id: &str, params: serde_json::Value| {
+        out.push(Intent::Run {
+            id: id.to_owned(),
+            params,
+            repo: Some(session.0),
+        });
+    };
+    let paths = serde_json::json!({ "paths": [path] });
+    let flagged = serde_json::json!({ "paths": [path], "value": true });
+    match pick {
+        Pick::Stage => run("commit.stageFiles", paths),
+        Pick::Unstage => run("commit.unstageFiles", paths),
+        Pick::Assume => run("commit.assumeUnchanged", flagged),
+        Pick::Skip => run("commit.skipWorktree", flagged),
+        Pick::StopTracking => run("commit.stopTracking", serde_json::json!({ "path": path })),
+        Pick::Reveal => {
+            if let Some(repo) = gx_feature_workspace::current_path(view) {
+                let file = std::path::Path::new(&repo).join(&path);
+                run(
+                    "external.reveal",
+                    serde_json::json!({ "path": file.to_string_lossy() }),
+                );
+            }
+        }
+        Pick::CopyPath => ui.ctx().copy_text(path),
+        Pick::Difftool | Pick::Reset | Pick::History | Pick::Blame => {
+            state.asked = Some((pick, path, commit))
+        }
+    }
 }
 
 /// A `files.read` intent.
@@ -331,6 +406,11 @@ fn file_row(
     let _ = position;
     if response.clicked() {
         state.selected = Some(entry.name.clone());
+    }
+    // A right click selects the file and asks for its menu where the pointer is.
+    if response.secondary_clicked() {
+        state.selected = Some(entry.name.clone());
+        state.menu = response.interact_pointer_pos().map(|at| (entry.name.clone(), at));
     }
 }
 

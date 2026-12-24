@@ -331,7 +331,10 @@ impl Command for OpenTerminal {
             if let Some(app) = p.app {
                 // The platform validates the app name again (option-like names, non-`.app` paths).
                 if let Some(os) = services.get::<Arc<dyn OsIntegration>>() {
-                    let _ = os.open_in_terminal(&app, &cwd);
+                    // A terminal that cannot be opened (a misspelt name) falls back to Terminal rather than doing nothing.
+                    if os.open_in_terminal(&app, &cwd) == Ok(false) && app != "Terminal" {
+                        let _ = os.open_in_terminal("Terminal", &cwd);
+                    }
                 }
             } else if let (Some(command), Some(launcher)) = (p.command, services.get::<Arc<dyn Launcher>>()) {
                 if launcher.supports(LaunchKind::Terminal) {

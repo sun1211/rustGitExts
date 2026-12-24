@@ -237,6 +237,28 @@ pub fn start_fetch(state: &mut ToolbarState, view: &ReadView<'_>, session: Sessi
 }
 
 /// The sidebar toggle's press, and the key's: the left panel hides or shows, and the window remembers it (`layout.showLeftPanel`).
+/// Shows the repository folder in the system's file manager.
+pub fn reveal_intent(path: &str, session: SessionId) -> Intent {
+    Intent::Run {
+        id: "external.reveal".to_owned(),
+        params: serde_json::json!({ "path": path }),
+        repo: Some(session.0),
+    }
+}
+
+/// A terminal in the repository folder: the application named in the settings, Terminal when none is.
+pub fn terminal_intent(view: &ReadView<'_>, session: SessionId) -> Intent {
+    let app = view.slice::<gx_feature_settings::SettingsState>().map_or_else(
+        || "Terminal".to_owned(),
+        |state| gx_settings_model::terminal_app_of(state.settings()),
+    );
+    Intent::Run {
+        id: "external.openTerminal".to_owned(),
+        params: serde_json::json!({ "app": app }),
+        repo: Some(session.0),
+    }
+}
+
 pub fn toggle_left_panel(state: &mut ToolbarState, out: &mut Vec<Intent>) {
     state.left_hidden = !state.left_hidden;
     out.push(crate::browse_layout::remember(
@@ -393,6 +415,12 @@ pub fn native_toolbar(
         if id == "toolbar-toggle-left" {
             toggle_left_panel(state, out);
         }
+        if id == "toolbar-file-explorer" {
+            if let Some(path) = gx_feature_workspace::current_path(view) {
+                out.push(reveal_intent(&path, session));
+            }
+            continue;
+        }
         // Fetch shows what git does in a sheet; it must be opened before the command starts, so the operation is its own.
         if id == "toolbar-pull" {
             start_fetch(state, view, session, out);
@@ -454,6 +482,9 @@ pub fn native_toolbar(
     );
     // 6b. A row of the popover asked for a dialog.
     state.command_log_asked |= std::mem::take(&mut state.popover.command_log);
+    if std::mem::take(&mut state.popover.terminal) {
+        out.push(terminal_intent(view, session));
+    }
     if let Some(request) = state.popover.request.take() {
         state.branch_dialogs.open(request);
     }

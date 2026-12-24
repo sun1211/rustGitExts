@@ -179,7 +179,7 @@ The UI cards (`UI-*`) are on `../parity/STATUS.md` and the resource cards (`RES-
 | P7-11 | Command log (dialog + utility window) | mac | P6-02 | **DONE** (2026-12-24): a window of its own (owner decision), not the dialog; e2e `command_log` 2 cases ×3, merge 8 cases as a unit test. The card's `app_dialogs` 8/8 (classic dialog) is not ported. The system window's own look was not seen on screen |
 | P7-12 | About, changelog, check for updates, small components | mac | P6-07 | TODO |
 | P7-13 | Smart search | mac | P6-07 | **DONE** (2026-12-24): smart search DONE (e2e `smart_search` 3 cases ×3, 4 break-its red); plain filter DONE; toggle tooltips DONE (e2e 5 cases ×3); Find bar button deferred (owner) |
-| P7-14 | Avatars, external links, external refs, external tools | mac | P6-07 | TODO |
+| P7-14 | Avatars, external links, external refs, external tools | mac | P6-07 | **DONE except avatar pictures** (2026-12-24, owner: no downloads, initials stay): Links row, Finder, Terminal, Diff file menu with difftool, external refs. The mergetool case is `conf_07`, the five Browse cases are under `settings` |
 | P7-15 | CLI verbs, single instance, open-file, drag and drop | mac | P6-07 | TODO |
 | P7-16 | Interface style switch, idle release, frame and process counts | mac | P6-07 | TODO |
 | P8-01 | Export `$SRC` screenshots of every screen state | mac | P7-16 | TODO |

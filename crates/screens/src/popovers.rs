@@ -59,6 +59,8 @@ pub struct PopoverState {
     pub filter: Option<FilterChoice>,
     /// The Command Log row was chosen; the toolbar takes it.
     pub command_log: bool,
+    /// The Open in Terminal row was chosen; the toolbar takes it.
+    pub terminal: bool,
 }
 
 impl PopoverState {
@@ -130,7 +132,9 @@ pub enum Action {
     Filter(FilterChoice),
     /// "Command Log": the window opens, asked for through [`PopoverState::command_log`].
     CommandLog,
-    /// Runs a program (terminal), not built yet.
+    /// "Open in Terminal": asked for through [`PopoverState::terminal`].
+    Terminal,
+    /// A row with nothing to run.
     NotYet,
 }
 
@@ -370,6 +374,7 @@ pub fn action_of(id: &str) -> Action {
         "filter:reset-all" => Action::Filter(FilterChoice::ResetAll),
         "filter:advanced" => Action::Filter(FilterChoice::Advanced),
         "more:command-log" => Action::CommandLog,
+        "more:terminal" => Action::Terminal,
         _ => Action::NotYet,
     }
 }
@@ -456,6 +461,7 @@ pub fn apply(
         Action::Filter(FilterChoice::Advanced)
         | Action::NotYet
         | Action::CommandLog
+        | Action::Terminal
         | Action::NewBranch
         | Action::CheckoutDialog
         | Action::StashDialog => Applied {
@@ -587,6 +593,9 @@ pub fn show_open(
                     source: crate::checkout_dialog::Source::Local,
                 },
             ));
+        }
+        if action == Action::Terminal {
+            popover.terminal = true;
         }
         if action == Action::CommandLog {
             popover.command_log = true;

@@ -401,6 +401,41 @@ pub fn native_window(
     let pane = Rect::from_min_max(egui::pos2(split.content.min.x, handle.max.y), split.content.max);
     let primary = state.grid.primary.clone();
     lower_pane(ui, view, session, pane, primary.as_ref(), &mut state.lower, out);
+    // A row of the Diff tab's file menu that opens a dialog of the window.
+    if let Some((pick, path, commit)) = state.lower.diff.asked.take() {
+        use crate::diff_file_menu::Pick;
+        match pick {
+            // Silent when it works; a tool that fails or is missing shows what git said.
+            Pick::Difftool => {
+                use crate::diff_file_menu::{difftool_params, Source};
+                let source = match (&commit, primary.as_ref()) {
+                    (Some(id), _) => Source::Commit(id),
+                    (None, Some(crate::revision_grid::Primary::Index(_))) => Source::Index,
+                    _ => Source::Worktree,
+                };
+                crate::process_sheet::begin_quiet(&mut state.toolbar.sheet, view, session, "Difftool");
+                out.push(Intent::Run {
+                    id: "external.difftool".to_owned(),
+                    params: difftool_params(source, &path),
+                    repo: Some(session.0),
+                });
+            }
+            Pick::Reset => state
+                .toolbar
+                .branch_dialogs
+                .open(crate::branch_dialogs::Request::ResetChanges {
+                    paths: Some(vec![path]),
+                }),
+            Pick::History => {
+                state.lower.tree.history = Some(crate::file_history_dialog::FileHistoryState::new(&path));
+            }
+            Pick::Blame => {
+                state.lower.tree.blame = Some(crate::blame_dialog::BlameState::new(&path, commit.as_deref()));
+            }
+            _ => {}
+        }
+        ui.ctx().request_repaint();
+    }
     // 7a. The File history dialog opened from the File tree's header lies over the window; it starts reverts and cherry picks through the
     //     window's process sheet.
     crate::file_history_dialog::show(
