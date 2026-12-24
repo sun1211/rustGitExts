@@ -1360,6 +1360,20 @@ Built as the original's macOS window (640 x 420, oldest first, green/red by exit
 picture of this window exists in `electron-native`. Under test it is drawn inside the main window; `cl_06` checks only that the real
 system window opens once. **Not seen on screen** as a system window.
 
+## macOS menu bar (owner decision 2026-12-24)
+
+Installed from the ported menu model with `muda`. Read on the running app with `osascript` (titles, greyed-out items). **Not checked:** a
+real click or shortcut press on the system menu (the e2e sends the item through the control channel). The first menu title reads
+`gitext` until the app is bundled.
+
+**Left out:** the Edit menu's Undo, Redo, Cut, Copy, Paste, Select All and the zoom items. They would take ⌘C, ⌘V and ⌘A before the
+app's text boxes see them.
+
+**Greyed out** (the window has nothing to run yet): About, Sparse Checkout, the Edit-file items, Compress Database, Recover Lost
+Objects, Delete index.lock, Show in Finder, Open in Terminal, Find in List, Columns, Details pane and position, Undo Last Commit, Stash
+Staged/Pop/Apply, Clean, Add Files, Patches, Fetch All, Fetch and Prune, Pull (Merge/Rebase), Go to Merge Base, File History, Blame,
+Show Reflog dialog, Bisect dialog and Start, Keyboard Shortcuts, Changelog.
+
 ## Findings outside the cards (not caused by this work)
 
 On the baseline commit `6d6c73a` (before this session) and on `rust_migrate` alike, `cargo test --workspace --no-fail-fast` on this Mac has

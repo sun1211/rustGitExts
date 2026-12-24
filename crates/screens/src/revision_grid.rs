@@ -993,6 +993,41 @@ fn copy_texts(revision: &GitRevision, refs: &[&GitRef]) -> crate::grid_menu::Cop
     }
 }
 
+/// `commit.copy` from the menu bar: the chosen text of the first selected commit goes to the clipboard.
+pub fn copy_from_menu(
+    state: &mut GridState,
+    ctx: &egui::Context,
+    session: SessionId,
+    what: &str,
+    out: &mut Vec<Intent>,
+) -> bool {
+    let Some(Primary::Commit { revision, .. }) = &state.primary else {
+        return false;
+    };
+    let texts = copy_texts(revision, &[]);
+    let text = match what {
+        "hash" => texts.hash,
+        "short" => texts.short,
+        "subject" => texts.subject,
+        "author" => texts.author,
+        "date" => texts.date,
+        // The whole message may still have to be read: the grid copies it when it has arrived.
+        "message" => {
+            state.copy_pending = Some(texts.hash.clone());
+            out.push(Intent::Run {
+                id: "refs.commitDetails".to_owned(),
+                params: serde_json::json!({ "objectId": texts.hash }),
+                repo: Some(session.0),
+            });
+            ctx.request_repaint();
+            return true;
+        }
+        _ => return false,
+    };
+    ctx.copy_text(text);
+    true
+}
+
 /// The revision of the loaded page with this id.
 fn revision_of<'a>(data: &GridData<'a>, id: &str) -> Option<&'a GitRevision> {
     data.page.revisions.iter().find(|r| r.object_id.as_str() == id)

@@ -441,6 +441,8 @@ pub fn columns(width: f32, actions_width: f32) -> Columns {
 /// What the banner remembers between frames.
 #[derive(Clone, Debug, Default)]
 pub struct BannerState {
+    /// A button the menu bar asked for; it is pressed when the banner shows it enabled.
+    pub menu_press: Option<Kind>,
     /// The button whose operation is still going: every button waits for it (`useBannerRunner`).
     running: Option<Kind>,
     /// The abort question is open for this operation.
@@ -696,6 +698,15 @@ pub fn show(
             pressed = Some(button.kind);
         }
         x += width + BUTTON_GAP;
+    }
+    // The menu bar's press: only a button that is there and enabled.
+    if let Some(kind) = state.menu_press.take() {
+        pressed = pressed.or_else(|| {
+            buttons
+                .iter()
+                .find(|b| b.kind == kind && b.enabled)
+                .map(|b| b.kind)
+        });
     }
     // 6. What the press asks for.
     if let Some(kind) = pressed.and_then(|k| press_of(&spec, state.running, k).map(|p| (k, p))) {

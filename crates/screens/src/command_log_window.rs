@@ -30,6 +30,8 @@ pub struct CommandLogState {
     entries: Vec<CommandLogEntry>,
     revision: u64,
     read_at: Option<f64>,
+    /// Whether the system window had the keyboard in the last frame.
+    focused: bool,
     selected: Option<u64>,
 }
 
@@ -42,6 +44,10 @@ impl CommandLogState {
 
     pub fn is_open(&self) -> bool {
         self.open
+    }
+
+    pub fn has_focus(&self) -> bool {
+        self.open && self.focused
     }
 }
 
@@ -139,6 +145,7 @@ pub fn show(ctx: &egui::Context, log: &SharedCommandLog, state: &mut CommandLogS
                 .show(ctx, |ui| body(ui, log, state));
             return;
         }
+        state.focused = ctx.input(|i| i.viewport().focused == Some(true));
         CentralPanel::default()
             .frame(panel)
             .show(ctx, |ui| body(ui, log, state));

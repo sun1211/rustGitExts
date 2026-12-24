@@ -29,6 +29,8 @@ struct GitExtApp {
     /// The git calls made so far, and the window that lists them.
     log: gx_feature_command_log::SharedCommandLog,
     command_log: gx_screens::command_log_window::CommandLogState,
+    /// The macOS menu bar.
+    menu: gitext::native_menu::MenuBar,
     /// The control channel exists only in e2e builds.
     #[cfg(feature = "e2e")]
     control: Option<(gx_control::ControlServer, gitext::e2e::Pump)>,
@@ -60,6 +62,67 @@ impl GitExtApp {
         }
         if let Some(wait) = self.bounds.wake_delay(now) {
             ctx.request_repaint_after(wait);
+        }
+    }
+}
+
+impl GitExtApp {
+    /// Runs what was chosen in the menu bar. While a dialog is open only Quit does anything.
+    fn run_menu(
+        &mut self,
+        ctx: &eframe::egui::Context,
+        chosen: gitext::native_menu::Chosen,
+        intents: &mut Vec<gx_screens::Intent>,
+    ) {
+        let (id, arg) = match chosen {
+            gitext::native_menu::Chosen::Quit => {
+                ctx.send_viewport_cmd(eframe::egui::ViewportCommand::Close);
+                return;
+            }
+            gitext::native_menu::Chosen::Command { id, arg } => (id, arg),
+        };
+        ctx.request_repaint();
+        // ⌘W belongs to the front window: with the Command log in front it closes that, not the repository.
+        if id == "repo.close" && self.command_log.has_focus() {
+            self.command_log = Default::default();
+            return;
+        }
+        if id == "app.commandLog" {
+            self.command_log.ask();
+            return;
+        }
+        if gx_ui_kit::widgets::sheet::dialog_is_open(ctx) {
+            return;
+        }
+        match (id.as_str(), arg.as_deref()) {
+            ("repo.openRecent" | "repo.openFavorite", Some(path)) => intents.push(gx_screens::Intent::run(
+                "workspace.open",
+                serde_json::json!({ "path": path }),
+            )),
+            _ => {
+                let view = self.shell.kernel.view();
+                match view.active_session() {
+                    Some(session) => {
+                        gx_screens::app_commands::run(
+                            &id,
+                            arg.as_deref(),
+                            &mut self.browse,
+                            &view,
+                            session,
+                            ctx,
+                            intents,
+                        );
+                    }
+                    None => match id.as_str() {
+                        "repo.open" => intents.push(gx_screens::Intent::PickFolder {
+                            command: "workspace.open".to_owned(),
+                        }),
+                        "repo.clone" => gx_screens::clone_dialog::open(&mut self.dashboard.clone),
+                        "repo.create" => gx_screens::init_dialog::open(&mut self.dashboard.init),
+                        _ => {}
+                    },
+                }
+            }
         }
     }
 }
@@ -109,6 +172,23 @@ impl eframe::App for GitExtApp {
                 self.dark = dark;
             }
         }
+        // The menu bar follows the window; what was chosen in it runs before the screens are drawn.
+        let mut from_menu = Vec::new();
+        {
+            let view = self.shell.kernel.view();
+            let context = gitext::native_menu::context(&view, &self.browse);
+            self.menu.show(gitext::native_menu::model(&view, &context));
+        }
+        #[cfg(feature = "e2e")]
+        if let Some((_, pump)) = self.control.as_mut() {
+            pump.menu = serde_json::to_value(self.menu.shown()).unwrap_or_default();
+            for node in std::mem::take(&mut pump.menu_choices) {
+                self.menu.choose(&node);
+            }
+        }
+        for chosen in self.menu.take() {
+            self.run_menu(ctx, chosen, &mut from_menu);
+        }
         // The Command log is a window of its own, over whatever the main one shows.
         if std::mem::take(&mut self.browse.toolbar.command_log_asked) {
             self.command_log.ask();
@@ -124,7 +204,7 @@ impl eframe::App for GitExtApp {
         self.shell.update(ctx);
         // 2. An alert takes Escape and Enter before any screen below it can; a new refusal of the workspace opens one, unless the folder
         //    holds repositories: then it is searched and the dialog offers them.
-        let mut intents = Vec::new();
+        let mut intents = from_menu;
         gx_screens::pick_dialog::watch(
             &self.shell.kernel.view(),
             &mut self.alert,
@@ -343,8 +423,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     // 1. The control channel (e2e builds only) needs the egui context to wake the UI.
                     #[cfg(feature = "e2e")]
                     let control = gitext::e2e::start_from_env(&cc.egui_ctx, &env);
-                    #[cfg(not(feature = "e2e"))]
-                    let _ = cc;
                     #[cfg(feature = "e2e")]
                     let control = control.map(|(server, mut pump)| {
                         pump.command_log = Some(composed.command_log.clone());
@@ -373,6 +451,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         credential: Default::default(),
                         open_directory: Default::default(),
                         log: composed.command_log,
+                        menu: gitext::native_menu::MenuBar::new(&cc.egui_ctx),
                         command_log: Default::default(),
                         exit_after_first_frame: smoke_exit,
                         native: env("GITEXT_INTERFACE_STYLE").as_deref() != Some("classic"),

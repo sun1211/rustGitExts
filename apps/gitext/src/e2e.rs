@@ -18,7 +18,8 @@ use serde_json::{json, Value};
 const CALL_TIMEOUT: Duration = Duration::from_secs(60);
 
 /// Calls that only read state: they neither change the UI nor restart the settling countdown.
-const READ_ONLY_METHODS: [&str; 6] = [
+const READ_ONLY_METHODS: [&str; 7] = [
+    "app.menu",
     "app.commandLog",
     "ui.inspect",
     "ui.window",
@@ -132,6 +133,9 @@ pub struct Pump {
     screenshots: Vec<(Reply, PathBuf)>,
     /// State of the harness widgets drawn in e2e builds.
     pub harness: HarnessState,
+    /// The menu bar as shown, for `app.menu`, and the items `app.menuChoose` asked for.
+    pub menu: serde_json::Value,
+    pub menu_choices: Vec<String>,
     /// The app's git calls, for `app.commandLog`.
     pub command_log: Option<gx_feature_command_log::SharedCommandLog>,
     /// Whether the harness widgets are drawn (`GITEXT_E2E_HARNESS=1`, the harness suite only).
@@ -164,6 +168,8 @@ impl Pump {
             screenshots: Vec::new(),
             harness: HarnessState::default(),
             command_log: None,
+            menu: serde_json::Value::Null,
+            menu_choices: Vec::new(),
             show_harness: false,
             focused: true,
         }
@@ -327,6 +333,11 @@ impl Pump {
                 .as_ref()
                 .map(|log| log.changes(0).entries)
                 .unwrap_or_default())),
+            "app.menu" => Ok(self.menu.clone()),
+            "app.menuChoose" => str_param("id").ok_or_else(|| "missing id".to_owned()).map(|id| {
+                self.menu_choices.push(id);
+                json!(true)
+            }),
             "state.inspect" => Ok(
                 json!({ "pendingJobs": shell.kernel.pending_jobs(), "sessions": shell.kernel.sessions().len() }),
             ),
