@@ -27,11 +27,11 @@ use crate::process_sheet::SheetState;
 use crate::{BrowseField, Intent};
 
 /// The sheet's borders and 20 px sides.
-const SIDES: f32 = 42.0;
-const LINE: f32 = 18.0;
+pub(crate) const SIDES: f32 = 42.0;
+pub(crate) const LINE: f32 = 18.0;
 const ROW: f32 = 26.0;
 /// A form row's caption above its box.
-const CAPTION: f32 = 22.0;
+pub(crate) const CAPTION: f32 = 22.0;
 const BROWSE: f32 = 80.0;
 /// A busy dialog looks for its answer this often.
 const POLL: std::time::Duration = std::time::Duration::from_millis(50);
@@ -56,7 +56,7 @@ fn short(id: &str) -> String {
     id.chars().take(8).collect()
 }
 
-fn button<'a>(label: &'a str, test_id: &'a str, primary: bool, enabled: bool) -> FooterButton<'a> {
+pub(crate) fn button<'a>(label: &'a str, test_id: &'a str, primary: bool, enabled: bool) -> FooterButton<'a> {
     FooterButton {
         label,
         test_id,
@@ -65,7 +65,7 @@ fn button<'a>(label: &'a str, test_id: &'a str, primary: bool, enabled: bool) ->
     }
 }
 
-fn sheet<'a>(
+pub(crate) fn sheet<'a>(
     test_id: &'a str,
     title: &'a str,
     icon: &'a str,
@@ -87,7 +87,7 @@ fn sheet<'a>(
     }
 }
 
-fn closed(outcome: &SheetOutcome) -> bool {
+pub(crate) fn closed(outcome: &SheetOutcome) -> bool {
     outcome.escape || outcome.close || outcome.pressed.as_deref() == Some("dialog-cancel")
 }
 
@@ -114,7 +114,7 @@ fn arrived(
 }
 
 /// One line of text; with an id it is a node of its own.
-fn line(ui: &mut Ui, at: Pos2, width: f32, text: &str, faint: bool, id: Option<&str>) -> f32 {
+pub(crate) fn line(ui: &mut Ui, at: Pos2, width: f32, text: &str, faint: bool, id: Option<&str>) -> f32 {
     let d = Design::of(ui.visuals().dark_mode);
     let color = if faint { d.label_2 } else { d.label };
     let font = FontId::new(13.0, weight_family(400));
@@ -157,7 +157,7 @@ fn path_row(ui: &mut Ui, at: Pos2, width: f32, label: &str, text: &mut String, o
 }
 
 /// A selectable row that fills the width of a list.
-fn list_row(ui: &mut Ui, width: f32, text: &str, selected: bool, id: &str) -> egui::Response {
+pub(crate) fn list_row(ui: &mut Ui, width: f32, text: &str, selected: bool, id: &str) -> egui::Response {
     let d = Design::of(ui.visuals().dark_mode);
     let (rect, response) = ui.allocate_exact_size(Vec2::new(width, ROW), Sense::click());
     if selected {
@@ -176,7 +176,7 @@ fn list_row(ui: &mut Ui, width: f32, text: &str, selected: bool, id: &str) -> eg
 }
 
 /// A list `height` high at the cursor.
-fn list(ui: &mut Ui, salt: &str, size: Vec2, count: usize, mut row: impl FnMut(&mut Ui, usize)) {
+pub(crate) fn list(ui: &mut Ui, salt: &str, size: Vec2, count: usize, mut row: impl FnMut(&mut Ui, usize)) {
     ui.allocate_ui(size, |ui| {
         ui.spacing_mut().item_spacing.y = 0.0;
         egui::ScrollArea::vertical()

@@ -76,6 +76,7 @@ pub mod pull_dialog;
 pub mod pull_menu;
 pub mod push_dialog;
 pub mod rebase_dialog;
+pub mod recent_settings_dialog;
 pub mod refresh;
 pub mod remotes_dialog;
 pub mod rename_dialog;

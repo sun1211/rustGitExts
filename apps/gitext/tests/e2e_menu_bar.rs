@@ -175,3 +175,59 @@ fn mb_04_about_and_changelog_open_with_and_without_a_repository() {
     assert_eq!(enabled(&mut app, "updates"), None);
     app.quit().unwrap();
 }
+
+/// Whether a row `id` names the folder `path`.
+fn listed(app: &mut App, id: &str, path: &str) -> bool {
+    let nodes = app.inspect().unwrap().0;
+    nodes
+        .iter()
+        .any(|x| x.id == id && x.label.as_deref().is_some_and(|l| l.contains(path)))
+}
+
+#[test]
+fn mb_05_the_recent_repositories_settings_pin_unpin_and_forget() {
+    let repo = TempRepo::in_folder("recent-settings").unwrap();
+    repo.commit_file("a.txt", "a\n", "First").unwrap();
+    let mut app = launch("mb05", &repo);
+    // 1. It opens over the Dashboard too; with nothing chosen the buttons are off.
+    choose(&mut app, "configure");
+    present(&mut app, "recent-settings-dialog");
+    app.click_id("dialog-ok").unwrap();
+    app.wait_for("closed", |n| n.iter().all(|x| x.id != "recent-settings-dialog"))
+        .unwrap();
+    app.fake_pick_folder(repo.path()).unwrap();
+    choose(&mut app, "open");
+    present(&mut app, "toolbar-more");
+    app.wait_idle().unwrap();
+    choose(&mut app, "configure");
+    present(&mut app, "recent-row");
+    for id in ["recent-anchor", "recent-unanchor", "recent-remove"] {
+        assert!(app.click_id(id).unwrap_err().contains("disabled"), "{id}");
+    }
+    // 2. Pinned it is a top repository, unpinned a recent one again, removed it is in neither list.
+    let name = "recent-settings";
+    app.click_id("recent-row").unwrap();
+    app.click_id("recent-anchor").unwrap();
+    present(&mut app, "recent-top-row");
+    assert!(listed(&mut app, "recent-top-row", name) && !listed(&mut app, "recent-row", name));
+    app.click_id("recent-unanchor").unwrap();
+    present(&mut app, "recent-row");
+    assert!(!app.has_id("recent-top-row").unwrap());
+    // 3. An option is kept: it is still set when the dialog opens again.
+    app.click_id("recent-max-top").unwrap();
+    app.call("ui.key", json!({ "key": "A", "cmd": true })).unwrap();
+    app.call("ui.text", json!({ "text": "7" })).unwrap();
+    app.wait_settled().unwrap();
+    app.click_id("recent-row").unwrap();
+    app.click_id("recent-remove").unwrap();
+    app.wait_for("forgotten", |n| n.iter().all(|x| x.id != "recent-row"))
+        .unwrap();
+    app.click_id("dialog-ok").unwrap();
+    app.wait_for("closed", |n| n.iter().all(|x| x.id != "recent-settings-dialog"))
+        .unwrap();
+    choose(&mut app, "configure");
+    present(&mut app, "recent-settings-dialog");
+    assert_eq!(app.label_of("recent-max-top").unwrap().as_deref(), Some("7"));
+    app.click_id("dialog-ok").unwrap();
+    assert!(app.quit().unwrap());
+}

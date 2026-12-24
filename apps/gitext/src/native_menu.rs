@@ -97,8 +97,16 @@ fn first_text(command: &AppCommand) -> Option<&str> {
 /// Whether choosing this command does something: with no repository open only the Dashboard's own do.
 fn runs(command: &AppCommand, has_repo: bool) -> bool {
     match command.id.as_str() {
-        "repo.open" | "repo.openRecent" | "repo.openFavorite" | "app.commandLog" | "app.about"
-        | "app.changelog" | "app.checkUpdates" | "repo.clone" | "repo.create" => true,
+        "repo.configureRecent"
+        | "repo.open"
+        | "repo.openRecent"
+        | "repo.openFavorite"
+        | "app.commandLog"
+        | "app.about"
+        | "app.changelog"
+        | "app.checkUpdates"
+        | "repo.clone"
+        | "repo.create" => true,
         id => has_repo && gx_screens::app_commands::action_of(id, first_text(command)).is_some(),
     }
 }
@@ -110,7 +118,17 @@ fn restrict(nodes: Vec<MenuModelNode>, has_repo: bool) -> Vec<MenuModelNode> {
             if node.role.is_some_and(|role| !kept_role(role)) {
                 return None;
             }
-            if let Some(children) = node.children.take() {
+            if let Some(mut children) = node.children.take() {
+                // The classic toolbar's repository menu ends with this entry; here it ends Open Recent.
+                if node.id == "recent" {
+                    let label = "Configure this menu…".to_owned();
+                    let mut configure = MenuModelNode::item("configure".to_owned(), label, true);
+                    configure.command = Some(AppCommand {
+                        id: "repo.configureRecent".to_owned(),
+                        args: None,
+                    });
+                    children.extend([MenuModelNode::separator("configure-rule"), configure]);
+                }
                 let children = restrict(children, has_repo);
                 if children.is_empty() {
                     return None;

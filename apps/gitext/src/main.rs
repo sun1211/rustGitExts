@@ -32,6 +32,8 @@ struct GitExtApp {
     command_log: gx_screens::command_log_window::CommandLogState,
     /// About, Changelog and Check for updates.
     about: gx_screens::about_dialogs::AboutState,
+    /// "Recent repositories settings", while it is open.
+    recent_settings: Option<gx_screens::recent_settings_dialog::RecentSettings>,
     /// The macOS menu bar.
     menu: gitext::native_menu::MenuBar,
     /// The one-instance lock and what later launches send (`None` when the lock could not be taken, and in a smoke run).
@@ -108,6 +110,7 @@ impl GitExtApp {
                 "workspace.open",
                 serde_json::json!({ "path": path }),
             )),
+            ("repo.configureRecent", _) => self.recent_settings = Some(Default::default()),
             ("app.about", _) => gx_screens::about_dialogs::open(&mut self.about, Which::About, intents),
             ("app.changelog", _) => {
                 gx_screens::about_dialogs::open(&mut self.about, Which::Changelog, intents)
@@ -348,6 +351,8 @@ impl eframe::App for GitExtApp {
             gx_screens::clone_dialog::show(ctx, &view, &mut self.dashboard.clone, &mut intents);
         }
         gx_screens::about_dialogs::show(ctx, &view, &mut self.about, &mut intents);
+        self.recent_settings
+            .take_if(|dialog| !gx_screens::recent_settings_dialog::show(ctx, &view, dialog, &mut intents));
         // 4. The credential question and the alert are drawn above the screens; an answer is applied with the screens' intents.
         // "Open local repository": what it ends with runs below with the screens' intents.
         if let Some(ended) = gx_screens::open_directory_dialog::show(
@@ -607,6 +612,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         menu: gitext::native_menu::MenuBar::new(&cc.egui_ctx),
                         command_log: Default::default(),
                         about: Default::default(),
+                        recent_settings: None,
                         instance,
                         pending,
                         stays_behind: cfg!(feature = "e2e")

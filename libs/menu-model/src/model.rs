@@ -59,7 +59,7 @@ pub struct MenuModelMenu {
 
 impl MenuModelNode {
     /// A bare item node (everything optional off).
-    fn item(id: String, label: String, enabled: bool) -> Self {
+    pub fn item(id: String, label: String, enabled: bool) -> Self {
         Self {
             kind: NodeKind::Item,
             id,
