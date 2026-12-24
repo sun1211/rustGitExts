@@ -3,11 +3,12 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use gx_contracts::Origin;
 use gx_feature_catalog::{install_all, CatalogDeps, PlatformName, UpdateConfig};
 use gx_feature_command_log::{LoggingGitRunner, SharedCommandLog};
 use gx_feature_remote::credential_notifier;
 use gx_feature_status::RepoWatchHost;
-use gx_kernel::{InboxHandle, Kernel, KernelConfig, Services};
+use gx_kernel::{CommandRequest, InboxHandle, Kernel, KernelConfig, Services};
 use gx_platform::MacOsIntegration;
 use gx_platform::{
     discover_system_git, native_repo_watch_starter, AskpassSetup, Clock, CredentialBroker, FileSystem,
@@ -34,6 +35,10 @@ pub struct ComposeOptions {
     pub config_dir: Option<PathBuf>,
     /// Keep passwords in memory only (`GITEXT_SECURE_STORE=memory`), for headless runs.
     pub memory_secure_store: bool,
+    /// `GITEXT_INTERFACE_STYLE`: beats the setting.
+    pub style_override: Option<gx_feature_appearance::InterfaceStyle>,
+    /// `GITEXT_IDLE_RELEASE_MS`: how long the app sits idle before the current tab gives memory back; 0 turns it off.
+    pub idle_release_ms: Option<i64>,
     /// Update feed.
     pub updates: Option<UpdateConfig>,
 }
@@ -52,6 +57,11 @@ impl ComposeOptions {
         Self {
             config_dir: env("GITEXT_CONFIG_DIR").map(PathBuf::from),
             memory_secure_store: env("GITEXT_SECURE_STORE").as_deref() == Some("memory"),
+            style_override: gx_feature_appearance::parse_interface_style_override(
+                env("GITEXT_INTERFACE_STYLE").as_deref(),
+            ),
+            // Empty or not a number means the default, as in the original.
+            idle_release_ms: env("GITEXT_IDLE_RELEASE_MS").and_then(|v| v.trim().parse().ok()),
             updates: None,
         }
     }
@@ -205,10 +215,17 @@ pub fn compose(options: &ComposeOptions) -> Result<Composed, ComposeError> {
         scripts: store(paths.scripts_file()),
         ui: store(paths.ui_file()),
         platform: current_platform_name(),
-        style_override: None,
+        style_override: options.style_override,
         updates: options.updates.clone(),
     };
     install_all(&mut kernel, &deps).map_err(|e| ComposeError::Install(format!("{e:?}")))?;
+    if let Some(ms) = options.idle_release_ms {
+        // The command exists and takes any number; a refusal would only mean the default stays.
+        let _ = kernel.dispatch(
+            CommandRequest::new("workspace.idleDelay", Origin::Launch)
+                .with_params(serde_json::json!({ "ms": ms })),
+        );
+    }
     // 5. Platform threads reach the dispatcher through the inbox.
     let inbox = kernel.inbox();
     host.bind(inbox.clone());

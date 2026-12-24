@@ -51,6 +51,8 @@ pub struct LowerState {
     pub diff: crate::diff_tab::DiffState,
     /// The File tree tab's listings, expanded folders and selection.
     pub tree: crate::file_tree_tab::TreeState,
+    /// Delays the details request while the selection keeps moving.
+    details_burst: crate::load_burst::LoadBurst,
     /// The commit whose details (describe and containing refs) were last requested.
     details_for: Option<String>,
     /// Where the Commit tab's context menu is open (its corner), if it is.
@@ -244,7 +246,7 @@ fn commit_info_content(
         // 4. A commit: ask for its details once, then draw what is known.
         Some(Primary::Commit { revision, children }) => {
             let id = revision.object_id.as_str();
-            if state.details_for.as_deref() != Some(id) {
+            if state.details_for.as_deref() != Some(id) && state.details_burst.pass(ui, id) {
                 state.details_for = Some(id.to_owned());
                 // Another commit: its own menu state, none of the last one's.
                 state.menu = None;

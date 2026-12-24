@@ -1192,3 +1192,19 @@ fn i18n_looks_up_formats_arguments_and_reports_missing_keys() {
         "a missing key shows the key, never an empty string"
     );
 }
+
+/// A post from another thread wakes an idle dispatcher, also through a handle given out before the waker was set.
+#[test]
+fn a_post_wakes_the_dispatcher() {
+    let k = kernel();
+    let inbox = k.kernel.inbox();
+    let woken = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let count = std::sync::Arc::clone(&woken);
+    k.kernel.wake_with(move || {
+        count.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    });
+    std::thread::spawn(move || inbox.post(CommandRequest::new("no.such", Origin::Event)))
+        .join()
+        .unwrap();
+    assert_eq!(woken.load(std::sync::atomic::Ordering::SeqCst), 1);
+}

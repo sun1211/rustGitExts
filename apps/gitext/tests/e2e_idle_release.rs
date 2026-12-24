@@ -1,0 +1,48 @@
+//! Port of `idle-release.test.ts` case 2. Case 1 (a paused `git log` stops, scrolling reads the next page) is BLOCKED: the grid reads
+//! one page, so no paused read exists to release.
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+
+use std::time::Duration;
+
+use gx_e2e_client::{launch_app, temp_dir, LaunchOptions, Node};
+use gx_test_support::TempRepo;
+
+#[test]
+fn ir_02_after_a_release_a_terminal_commit_still_shows_and_a_smart_search_still_answers() {
+    let repo = TempRepo::in_folder("idle").unwrap();
+    repo.commit_file("a.txt", "one\n", "First").unwrap();
+    let mut env = repo.env();
+    env.push(("GITEXT_IDLE_RELEASE_MS".to_owned(), "1000".to_owned()));
+    let mut app = launch_app(&LaunchOptions {
+        binary: env!("CARGO_BIN_EXE_gitext").into(),
+        env,
+        args: vec![repo.path().to_string_lossy().into_owned()],
+        data_dir: Some(temp_dir("idle").unwrap()),
+    })
+    .unwrap();
+    app.wait_for_id("row-commit").unwrap();
+    // Past the delay for the streams (1 s) and for the search index (3 s).
+    std::thread::sleep(Duration::from_secs(5));
+    repo.commit_file("a.txt", "idle release\n", "After the idle release")
+        .unwrap();
+    app.wait_for("the terminal's commit", |n: &[Node]| {
+        n.iter()
+            .any(|x| x.id == "row-commit" && x.label.as_deref() == Some("After the idle release"))
+    })
+    .unwrap();
+    std::thread::sleep(Duration::from_secs(5));
+    app.click_id("toolbar-smart").unwrap();
+    app.click_id("toolbar-search").unwrap();
+    app.call("ui.text", serde_json::json!({ "text": "idle release" }))
+        .unwrap();
+    app.wait_for("the search's hit", |n: &[Node]| {
+        n.iter().any(|x| {
+            x.id.starts_with("search-hit")
+                && x.label
+                    .as_deref()
+                    .is_some_and(|l| l.contains("After the idle release"))
+        })
+    })
+    .unwrap();
+    assert!(app.quit().unwrap());
+}

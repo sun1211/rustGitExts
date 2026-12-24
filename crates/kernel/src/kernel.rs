@@ -52,12 +52,22 @@ enum InboxMsg {
 
 /// Posts requests to the dispatcher from any thread. Cloneable.
 #[derive(Clone)]
-pub struct InboxHandle(Sender<InboxMsg>);
+pub struct InboxHandle {
+    sender: Sender<InboxMsg>,
+    waker: Waker,
+}
+
+/// What a post calls so an idle dispatcher looks into its inbox (the window's repaint). Set once, when the window exists.
+type Waker = Arc<std::sync::OnceLock<Box<dyn Fn() + Send + Sync>>>;
 
 impl InboxHandle {
     /// Queues a request; it runs through the same pipeline and policy as any other (invariant I3).
     pub fn post(&self, request: CommandRequest) {
-        let _ = self.0.send(InboxMsg::Command(request));
+        let _ = self.sender.send(InboxMsg::Command(request));
+        // An idle window draws no frames: without this the request waits for the next mouse move.
+        if let Some(wake) = self.waker.get() {
+            wake();
+        }
     }
 }
 
@@ -81,6 +91,7 @@ pub struct Kernel {
     io: ThreadPool,
     cpu: ThreadPool,
     inbox_tx: Sender<InboxMsg>,
+    waker: Waker,
     inbox_rx: Receiver<InboxMsg>,
     scheduler: Scheduler,
     running: HashMap<JobKey, RunningKey>,
@@ -108,6 +119,7 @@ impl Kernel {
             io: ThreadPool::new(config.io_threads, "gx-io"),
             cpu: ThreadPool::new(config.cpu_threads, "gx-cpu"),
             inbox_tx,
+            waker: Waker::default(),
             inbox_rx,
             scheduler: Scheduler::default(),
             running: HashMap::new(),
@@ -188,7 +200,15 @@ impl Kernel {
 
     /// A handle platform threads use to post requests.
     pub fn inbox(&self) -> InboxHandle {
-        InboxHandle(self.inbox_tx.clone())
+        InboxHandle {
+            sender: self.inbox_tx.clone(),
+            waker: Arc::clone(&self.waker),
+        }
+    }
+
+    /// Sets what every post calls, handles given out before included. The first call counts.
+    pub fn wake_with(&self, wake: impl Fn() + Send + Sync + 'static) {
+        let _ = self.waker.set(Box::new(wake));
     }
 
     // ---- timers ----

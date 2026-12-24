@@ -87,6 +87,7 @@ impl Feature for WorkspaceFeature {
         installer.command::<Close>()?;
         installer.command::<ClearCurrent>()?;
         installer.command::<Activity>()?;
+        installer.command::<IdleDelay>()?;
         installer.command::<ReleaseTimer>()?;
         installer.command::<IdleTimer>()?;
         installer.command::<Init>()?;
@@ -370,6 +371,31 @@ impl Command for Activity {
         let now = ctx.now_ms();
         let actions = ctx.slice_mut::<WorkspaceState>()?.parking.on_activity(now);
         apply_actions(ctx, actions);
+        Ok(())
+    }
+}
+
+/// What `workspace.idleDelay` carries.
+#[derive(Debug, Deserialize)]
+struct IdleDelayParams {
+    ms: i64,
+}
+
+/// `workspace.idleDelay`: the idle time before the current tab gives memory back, set once at launch (`GITEXT_IDLE_RELEASE_MS`).
+struct IdleDelay;
+
+impl Command for IdleDelay {
+    const ID: &'static str = "workspace.idleDelay";
+    type Params = IdleDelayParams;
+    type Output = ();
+    fn metadata() -> CommandMeta {
+        CommandMeta {
+            origins: &[Origin::Launch],
+            ..CommandMeta::basic("workspace.idleDelay")
+        }
+    }
+    fn run(ctx: &mut Ctx<'_>, p: IdleDelayParams) -> Result<(), CommandError> {
+        ctx.slice_mut::<WorkspaceState>()?.parking.set_idle_release(p.ms);
         Ok(())
     }
 }

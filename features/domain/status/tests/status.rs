@@ -4,6 +4,7 @@
 // Why: integration tests may unwrap; a failure should abort the test with the error shown.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+use gx_git_model::models::repo_state::RepoState;
 use std::path::Path;
 use std::sync::Arc;
 use std::thread::sleep;
@@ -753,4 +754,36 @@ fn the_periodic_read_respects_the_minimum_interval() {
     // At 30 s the snapshot is old enough.
     advance(&mut k, 10_000);
     assert_eq!(status_calls(&k), before + 1);
+}
+
+/// `repoStateDependencies`: a save on a clean repository reads the status only; during a merge the state is read again, never the branch.
+#[test]
+fn a_save_reads_the_repository_state_only_while_an_operation_is_in_progress() {
+    let repo = repo();
+    repo.commit_file("a.txt", "one\n", "First").unwrap();
+    let (mut k, _host) = kernel();
+    let id = open(&mut k, repo.path());
+    on(&mut k, id, "status.refresh", json!({ "force": true })).unwrap();
+    let branch = status(&k, id).branch().map(str::to_owned);
+    assert!(branch.is_some());
+    // 1. HEAD is detached behind the app's back: a save must not look, a watcher change must.
+    repo.git(&["checkout", "-q", "--detach"]).unwrap();
+    on(&mut k, id, "status.repoChanged", json!({ "reason": "worktree" })).unwrap();
+    assert_eq!(status(&k, id).branch().map(str::to_owned), branch);
+    on(&mut k, id, "status.repoChanged", json!({ "reason": "watcher" })).unwrap();
+    assert_eq!(status(&k, id).branch(), None);
+    // 2. A merge in progress: once it is known, a save reads the state again and sees it end.
+    let head = repo.git(&["rev-parse", "HEAD"]).unwrap().trim().to_owned();
+    let marker = repo.path().join(".git/MERGE_HEAD");
+    std::fs::write(&marker, format!("{head}\n")).unwrap();
+    on(&mut k, id, "status.repoChanged", json!({ "reason": "worktree" })).unwrap();
+    assert_eq!(status(&k, id).repo_state(), Some(RepoState::Clean));
+    on(&mut k, id, "status.repoChanged", json!({ "reason": "watcher" })).unwrap();
+    assert!(matches!(
+        status(&k, id).repo_state(),
+        Some(RepoState::Merging { .. })
+    ));
+    std::fs::remove_file(&marker).unwrap();
+    on(&mut k, id, "status.repoChanged", json!({ "reason": "worktree" })).unwrap();
+    assert_eq!(status(&k, id).repo_state(), Some(RepoState::Clean));
 }

@@ -53,6 +53,7 @@ pub mod hotkey_dispatch;
 pub mod init_dialog;
 pub mod left_menu;
 pub mod left_panel;
+pub mod load_burst;
 pub mod lower_model;
 pub mod lower_pane;
 pub mod menu;

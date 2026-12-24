@@ -1564,6 +1564,7 @@ dependencies = [
  "gx-control",
  "gx-desktop-model",
  "gx-e2e-client",
+ "gx-feature-appearance",
  "gx-feature-catalog",
  "gx-feature-command-log",
  "gx-feature-hotkeys",

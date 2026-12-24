@@ -36,6 +36,7 @@ serde_json = "1"
 gx-screens = { path = "../../crates/screens" }
 gx-feature-workspace = { path = "../../features/domain/workspace" }
 gx-hotkeys-model = { path = "../../libs/hotkeys-model" }
+gx-feature-appearance = { path = "../../features/core/appearance" }
 image = { version = "0.25", default-features = false, features = ["png"], optional = true }
 
 [dev-dependencies]

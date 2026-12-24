@@ -14,9 +14,10 @@ use gx_kernel::{
     Command, CommandError, CommandMeta, Ctx, Feature, FeatureKind, InstallError, Installer, Slice,
 };
 use gx_platform::KeyValueStore;
+pub use gx_settings_model::InterfaceStyle;
 use gx_settings_model::{
     decode_app_settings, default_app_settings, interface_style_of, theme_appearance_of, AppSettings,
-    InterfaceStyle, ThemeAppearance, ThemeName,
+    ThemeAppearance, ThemeName,
 };
 use serde_json::Value;
 

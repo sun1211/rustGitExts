@@ -1385,6 +1385,13 @@ Terminal and browser was not tried (tests use a fake opener).
 Until this card `gitext <path>` opened nothing and a second launch started a second app. **Not tried by hand:** a real drag from the
 Finder, and the running window coming to the front on a second launch (tests keep it behind).
 
+## P7-16 style, idle release, counts
+
+Two defects the count test found, both fixed: (1) a file change did not wake an idle window, so it stayed stale until the next input
+(`Kernel::wake_with`); (2) a save on a clean repository cost 5 git calls, now 1 (`repoStateDependencies`).
+**Open:** clippy and layers not run on this card; no e2e for the interface style *setting*; the status unit suite passes only from a copy
+outside `target/`, where `a_commit_made_in_a_terminal_becomes_a_watcher_change` failed once in the full run and passed 5 of 5 alone.
+
 ## Findings outside the cards (not caused by this work)
 
 On the baseline commit `6d6c73a` (before this session) and on `rust_migrate` alike, `cargo test --workspace --no-fail-fast` on this Mac has

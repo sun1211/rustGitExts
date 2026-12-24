@@ -54,6 +54,9 @@ pub struct DiffState {
     /// Which source the file list was last requested for, and which file diff.
     files_for: Option<String>,
     diff_for: Option<String>,
+    /// Delay those two requests while the selection keeps moving.
+    files_burst: crate::load_burst::LoadBurst,
+    diff_burst: crate::load_burst::LoadBurst,
     /// Where the file menu is open, and the file it is for.
     pub menu: Option<(String, Pos2)>,
     /// A row of the menu that the window carries out (a dialog, or a run it reports on): the file and its commit.
@@ -69,6 +72,8 @@ impl Default for DiffState {
             layout: 0,
             files_for: None,
             diff_for: None,
+            files_burst: Default::default(),
+            diff_burst: Default::default(),
             menu: None,
             asked: None,
         }
@@ -158,7 +163,7 @@ pub fn diff_tab(
     let (entries, commit) = primary.map_or((Vec::new(), None), |p| changed_files(view, session, p));
     if let Some(Primary::Commit { revision, .. }) = primary {
         let key = revision.object_id.as_str().to_owned();
-        if state.files_for.as_deref() != Some(&key) {
+        if state.files_for.as_deref() != Some(&key) && state.files_burst.pass(ui, &key) {
             state.files_for = Some(key.clone());
             state.selected = None;
             out.push(read_request(
@@ -478,7 +483,7 @@ fn file_viewer(
     };
     // 2. Ask for the diff once per file and context setting.
     let key = format!("{commit}|{path}|{}", state.context);
-    if state.diff_for.as_deref() != Some(&key) {
+    if state.diff_for.as_deref() != Some(&key) && state.diff_burst.pass(ui, &key) {
         state.diff_for = Some(key);
         out.push(read_request(
             session,

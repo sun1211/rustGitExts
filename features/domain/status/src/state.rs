@@ -31,6 +31,8 @@ pub struct StatusState {
     pub(crate) repo_state: Option<RepoState>,
     /// The checked-out branch as of the last read (`None`: detached or unknown).
     pub(crate) branch: Option<String>,
+    /// A full read was asked for and has not answered yet.
+    pub(crate) owes_full: bool,
 }
 
 impl Slice for StatusState {}

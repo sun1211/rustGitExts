@@ -86,6 +86,11 @@ impl Parking {
         }
     }
 
+    /// The current tab's idle time (0 turns it off); it counts from the next activity or tab change.
+    pub fn set_idle_release(&mut self, ms: i64) {
+        self.idle_release_ms = ms;
+    }
+
     /// The tab on screen.
     pub fn current(&self) -> Option<SessionId> {
         self.current

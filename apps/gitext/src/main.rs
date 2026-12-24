@@ -402,6 +402,13 @@ impl eframe::App for GitExtApp {
         };
         #[cfg(not(feature = "e2e"))]
         let mut pick = gitext::dialogs::pick;
+        // A request from the screens means the current tab is in use: its idle release starts counting again.
+        if !intents.is_empty() {
+            let _ = self.shell.kernel.dispatch(gx_kernel::CommandRequest::new(
+                "workspace.activity",
+                gx_contracts::Origin::Ui,
+            ));
+        }
         let applied = gitext::intents::apply_intents(&mut self.shell.kernel, intents, &mut pick);
         if applied
             .iter()
@@ -521,6 +528,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     cc.egui_ctx.set_embed_viewports(
                         control.is_some() && env("GITEXT_E2E_OS_WINDOWS").as_deref() != Some("1"),
                     );
+                    // A file change or another thread's request wakes an idle window.
+                    let waking = cc.egui_ctx.clone();
+                    composed.kernel.wake_with(move || waking.request_repaint());
                     if let Some(instance) = &instance {
                         instance.wake_with(&cc.egui_ctx);
                     }
@@ -540,6 +550,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                             )
                         })
                         .flatten();
+                    // The interface style in effect (the environment, else the setting); a change needs a restart.
+                    let native = kernel
+                        .view()
+                        .slice::<gx_feature_appearance::AppearanceState>()
+                        .is_none_or(|look| {
+                            look.interface_style() == gx_feature_appearance::InterfaceStyle::Native
+                        });
                     Ok(Box::new(GitExtApp {
                         shell: ShellApp::new(kernel),
                         bounds: gitext::session::BoundsSaver::new(stored),
@@ -559,7 +576,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         stays_behind: cfg!(feature = "e2e")
                             && env("GITEXT_E2E_BEHIND").as_deref() == Some("1"),
                         exit_after_first_frame: smoke_exit,
-                        native: env("GITEXT_INTERFACE_STYLE").as_deref() != Some("classic"),
+                        native,
                         // The window starts with the light tokens installed above; the first frame switches when the setting says dark.
                         dark: false,
                         #[cfg(feature = "e2e")]

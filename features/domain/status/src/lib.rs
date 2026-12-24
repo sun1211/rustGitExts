@@ -30,7 +30,7 @@ use gx_kernel::{
     JobKey, JobSpec, Pool, SessionId, Slice,
 };
 use gx_platform::strongest_reason;
-use gx_repo_model::reasons::RepoChangedReason;
+use gx_repo_model::reasons::{is_history_affecting, to_repo_changed_reason, RepoChangedReason};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
@@ -124,9 +124,14 @@ impl Feature for StatusFeature {
         installer.subscribe(
             REPO_CHANGED_EVENT,
             Arc::new(|_view, event| match event.repo {
-                Some(repo) => vec![CommandRequest::new(Refresh::ID, Origin::Event)
-                    .with_params(json!({ "force": true }))
-                    .on_repo(repo)],
+                Some(repo) => {
+                    // A save or a config change moves neither HEAD nor a merge that is not there.
+                    let light = to_repo_changed_reason(&event.payload["reason"])
+                        .is_some_and(|reason| !is_history_affecting(reason));
+                    vec![CommandRequest::new(Refresh::ID, Origin::Event)
+                        .with_params(json!({ "force": true, "light": light }))
+                        .on_repo(repo)]
+                }
                 None => Vec::new(),
             }),
         );
@@ -192,6 +197,10 @@ fn scoped(label: &'static str) -> CommandMeta {
 struct RefreshParams {
     #[serde(default)]
     force: bool,
+    /// Only files changed: the branch is not read again, and the repository state only while an operation is in progress (its
+    /// conflicts follow the index).
+    #[serde(default)]
+    light: bool,
 }
 
 /// `status.refresh`: re-reads the status unless `force` is false and the minimum interval has not passed.
@@ -216,6 +225,11 @@ impl Command for Refresh {
             return Ok(());
         }
         let cwd = PathBuf::from(&ctx.session::<RepoSessionInfo>(id)?.working_dir);
+        // A full read still running is about to be replaced: this one then has to be full too, or its news would be lost.
+        let state = ctx.session_mut::<StatusState>(id)?;
+        let light = p.light && !state.owes_full && state.repo_state.is_some();
+        let with_state = !light || !matches!(state.repo_state, Some(RepoState::Clean));
+        state.owes_full = !light;
         // 2. One read at a time per repository; a newer request replaces an older one still running.
         ctx.spawn(JobSpec {
             pool: Pool::Io,
@@ -230,8 +244,10 @@ impl Command for Refresh {
                 });
                 // The repository state (merge, rebase, ...) and the branch HEAD is on travel with the status: the
                 // window shows them together, so one job answers all three.
-                let repo_state = module.get_state().ok();
-                let branch = module.get_current_branch().ok().flatten();
+                let repo_state = with_state.then(|| module.get_state().ok()).flatten();
+                let branch = (!light)
+                    .then(|| module.get_current_branch().ok().flatten())
+                    .flatten();
                 let params = match result {
                     Ok(files) => RefreshedParams {
                         files,
@@ -239,6 +255,8 @@ impl Command for Refresh {
                         error: None,
                         repo_state,
                         branch,
+                        with_state,
+                        light,
                     },
                     Err(error) => RefreshedParams {
                         files: Vec::new(),
@@ -246,6 +264,8 @@ impl Command for Refresh {
                         error: Some(error.to_string()),
                         repo_state: None,
                         branch: None,
+                        with_state,
+                        light,
                     },
                 };
                 CommandRequest::new(Refreshed::ID, Origin::Job)
@@ -266,6 +286,10 @@ struct RefreshedParams {
     error: Option<String>,
     repo_state: Option<RepoState>,
     branch: Option<String>,
+    /// Whether the read looked at the state; without it the known one stands.
+    with_state: bool,
+    /// Whether the read left the branch out; the known one stands.
+    light: bool,
 }
 
 /// `status.refreshed`: the refresh job's answer.
@@ -291,8 +315,13 @@ impl Command for Refreshed {
         }
         // 2. A good read replaces the snapshot and clears the error.
         state.last_error = None;
-        state.repo_state = p.repo_state;
-        state.branch = p.branch;
+        if p.with_state {
+            state.repo_state = p.repo_state;
+        }
+        if !p.light {
+            state.branch = p.branch;
+            state.owes_full = false;
+        }
         state.snapshot = Some(StatusSnapshot {
             files: p.files,
             refreshed_at: p.refreshed_at,

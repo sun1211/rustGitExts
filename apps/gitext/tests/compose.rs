@@ -74,6 +74,8 @@ fn options(dir: &std::path::Path) -> ComposeOptions {
     ComposeOptions {
         config_dir: Some(dir.to_path_buf()),
         memory_secure_store: true,
+        style_override: None,
+        idle_release_ms: None,
         updates: None,
     }
 }
