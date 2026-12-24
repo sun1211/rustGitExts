@@ -108,17 +108,25 @@ fn take_left_asks(state: &mut BrowseState, view: &ReadView<'_>, session: Session
                     out.push(drop);
                 }
             }
-            crate::left_panel::LeftAsk::CloseRepository(name) => {
+            crate::left_panel::LeftAsk::CloseRepository(id) => {
+                let name = crate::left_panel::repo_name_of(view, id);
                 // `closeRepository`: always asks; a yes closes the repository's session.
                 let close = Intent::Run {
                     id: "workspace.close".to_owned(),
                     params: serde_json::Value::Null,
-                    repo: Some(session.0),
+                    repo: Some(id.0),
                 };
-                state
-                    .toolbar
-                    .confirm
-                    .ask(crate::confirm_dialog::close_repository_question(&name, close));
+                let mut asked = crate::confirm_dialog::close_repository_question(&name, close);
+                // Closing the current tab goes to the one opened last among those that stay; with none left the Dashboard shows.
+                let next = gx_feature_workspace::list_open(view)
+                    .into_iter()
+                    .rfind(|(other, _)| *other != id);
+                if let Some((_, path)) = next.filter(|_| id == session) {
+                    asked
+                        .on_ok
+                        .push(Intent::run("workspace.open", serde_json::json!({ "path": path })));
+                }
+                state.toolbar.confirm.ask(asked);
             }
             // `run(title, operation, true)`: the command runs in the process window, which stays up to say Done or the failure.
             crate::left_panel::LeftAsk::Tool { title, params } => {

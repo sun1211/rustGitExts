@@ -448,8 +448,8 @@ pub fn apply(
             close: true,
         },
         Action::OpenDashboard => Applied {
-            // Closing the session shows the Dashboard (the left panel's tab close does the same).
-            intents: vec![on_repo("workspace.close", serde_json::Value::Null)],
+            // Every tab stays open behind the Dashboard, so there is nothing to ask.
+            intents: vec![Intent::run("workspace.clearCurrent", serde_json::Value::Null)],
             close: true,
         },
         Action::Checkout(name) => Applied {
@@ -860,11 +860,7 @@ mod tests {
         let dashboard = apply(&action_of("dashboard"), 4, Some("main"), &mut filter);
         assert_eq!(
             dashboard.intents,
-            vec![Intent::Run {
-                id: "workspace.close".into(),
-                params: serde_json::Value::Null,
-                repo: Some(4)
-            }]
+            vec![Intent::run("workspace.clearCurrent", serde_json::Value::Null)]
         );
         assert_eq!(
             apply(&action_of("repo:current"), 4, None, &mut filter),

@@ -21,6 +21,7 @@ use gx_ui_kit::widgets::sidebar::{
 };
 
 use crate::dashboard::repo_name;
+use crate::native_toolbar::toggle_tip as tip;
 use crate::sidebar_model::{rows, Root, Row, RowKind, SidebarInput, SidebarState};
 use crate::Intent;
 
@@ -59,6 +60,7 @@ const EMPTY_GAP: f32 = 10.0;
 pub struct PanelLayout {
     pub panel: Rect,
     pub tab_list: Rect,
+    /// The first repository tab; the others follow it ([`PanelLayout::tab_at`]).
     pub tab: Rect,
     pub add: Rect,
     pub search: Rect,
@@ -68,11 +70,12 @@ pub struct PanelLayout {
 }
 
 /// Lays the panel's regions out inside `panel` (260 wide).
-pub fn panel_layout(panel: Rect) -> PanelLayout {
+pub fn panel_layout(panel: Rect, tabs: usize) -> PanelLayout {
     let width = panel.width();
-    // 1. The tab list: 6 px, the tab, 3 px, the chip, 10 px, under the panel's 10 px top padding.
+    // 1. The tab list: 6 px, the tabs and the chip 3 px apart, 10 px, under the panel's 10 px top padding.
     let list_top = panel.min.y + PAD_TOP;
-    let list_height = TAB_LIST_PAD_TOP + 2.0 * TAB_HEIGHT + TAB_GAP + TAB_LIST_PAD_BOTTOM;
+    let list_height =
+        TAB_LIST_PAD_TOP + tabs as f32 * (TAB_HEIGHT + TAB_GAP) + TAB_HEIGHT + TAB_LIST_PAD_BOTTOM;
     let tab_list = Rect::from_min_size(egui::pos2(panel.min.x, list_top), Vec2::new(width, list_height));
     let chip = |top: f32| {
         Rect::from_min_size(
@@ -81,7 +84,7 @@ pub fn panel_layout(panel: Rect) -> PanelLayout {
         )
     };
     let tab = chip(list_top + TAB_LIST_PAD_TOP);
-    let add = chip(tab.max.y + TAB_GAP);
+    let add = chip(tab.min.y + tabs as f32 * (TAB_HEIGHT + TAB_GAP));
     // 2. The filter field right under the list; the tree starts 6 px below it.
     let search = Rect::from_min_size(
         egui::pos2(panel.min.x + SEARCH_MARGIN_X, tab_list.max.y),
@@ -111,6 +114,14 @@ pub fn panel_layout(panel: Rect) -> PanelLayout {
         tree,
         footer,
         toggles,
+    }
+}
+
+impl PanelLayout {
+    /// The rectangle of repository tab `index`.
+    pub fn tab_at(&self, index: usize) -> Rect {
+        self.tab
+            .translate(Vec2::new(0.0, index as f32 * (TAB_HEIGHT + TAB_GAP)))
     }
 }
 
@@ -234,8 +245,8 @@ pub enum LeftAsk {
     Filter(String),
     /// "Drop stash…": the window asks first (it owns the question) and then drops this stash.
     DropStash(String),
-    /// The tab's close button: the window asks `Close "<name>"?` first (it owns the question) and then closes the repository.
-    CloseRepository(String),
+    /// A tab's close button: the window asks `Close "<name>"?` first (it owns the question) and then closes that repository.
+    CloseRepository(SessionId),
     /// Open the Commit dialog (the uncommitted rows' menu).
     Commit,
     /// A repository tool the window runs with its output in the process window (`run(title, operation, true)`): the title and the
@@ -321,7 +332,7 @@ pub fn left_panel(
     state: &mut LeftPanelState,
     out: &mut Vec<Intent>,
 ) {
-    let layout = panel_layout(panel);
+    let layout = panel_layout(panel, gx_feature_workspace::list_open(view).len().max(1));
     region(ui, layout.panel, "panel", "left-panel");
     region(ui, layout.tab_list, "tabs", "sidebar-repo-tabs");
     region(ui, layout.tree, "tree", "repo-tree");
@@ -489,7 +500,7 @@ fn stash_intent(session: SessionId, id: &str, params: serde_json::Value) -> Inte
     }
 }
 
-/// The repository tab, the dashed chip and the filter field.
+/// A tab per open repository (`renderRepoRow`), the dashed chip and the filter field.
 fn draw_tabs(
     ui: &mut Ui,
     view: &ReadView<'_>,
@@ -498,14 +509,22 @@ fn draw_tabs(
     state: &mut LeftPanelState,
     out: &mut Vec<Intent>,
 ) {
-    let name = view
-        .session::<RepoSessionInfo>(session)
-        .map(|info| repo_name(&info.working_dir))
-        .unwrap_or_default();
-    let tab = repo_tab(ui, layout.tab, &name, true, "repo-tab");
-    // Closing the tab asks first (`closeRepository`); a yes closes the session and, with no tab left, the Dashboard shows.
-    if tab.close.clicked() {
-        state.asks.push(LeftAsk::CloseRepository(name.clone()));
+    for (index, (id, path)) in gx_feature_workspace::list_open(view).into_iter().enumerate() {
+        let name = repo_name(&path);
+        let tab = ui
+            .push_id(("tab", id.0), |ui| {
+                repo_tab(ui, layout.tab_at(index), &name, id == session, "repo-tab")
+            })
+            .inner;
+        let close = tab.close.on_hover_ui(|ui| tip(ui, &format!("Close {name}")));
+        let row = tab.tab.on_hover_ui(|ui| tip(ui, &path));
+        // Closing a tab asks first (`closeRepository`).
+        if close.clicked() {
+            state.asks.push(LeftAsk::CloseRepository(id));
+        } else if row.clicked() && id != session {
+            // The repository is open already: opening it again only makes it the current one.
+            out.push(Intent::run("workspace.open", serde_json::json!({ "path": path })));
+        }
     }
     if add_chip(ui, layout.add, "Open another repo…", "repo-tab-add").clicked() {
         out.push(Intent::OpenDirectory { locate: false });
@@ -806,7 +825,7 @@ mod tests {
     /// Spec (dump): the tab list, the tree, the footer and the six footer toggles sit exactly where Electron puts them.
     #[test]
     fn the_panel_regions_equal_their_rects_in_the_reference() {
-        let l = panel_layout(panel());
+        let l = panel_layout(panel(), 1);
         assert_eq!(xywh(l.panel), reference("left-panel"));
         assert_eq!(xywh(l.tab_list), reference("sidebar-repo-tabs"));
         assert_eq!(xywh(l.tree), reference("repo-tree"));
@@ -821,7 +840,7 @@ mod tests {
     /// 103..135); the filter field spans x 10..250 and y 145..169 (its first and last border rows).
     #[test]
     fn tabs_and_filter_sit_where_the_picture_shows_them() {
-        let l = panel_layout(panel());
+        let l = panel_layout(panel(), 1);
         assert_eq!(xywh(l.tab), [8.0, 68.0, 244.0, 32.0]);
         assert_eq!(xywh(l.add), [8.0, 103.0, 244.0, 32.0]);
         assert_eq!(xywh(l.search), [10.0, 145.0, 240.0, 24.0]);
@@ -870,7 +889,7 @@ mod tests {
     /// starts at y=511 and the empty submodules one at y=572 (dump values are rounded, so 0.5 px).
     #[test]
     fn the_tree_flows_like_the_reference() {
-        let tree = panel_layout(panel()).tree;
+        let tree = panel_layout(panel(), 1).tree;
         let flow = tree_flow(tree, &reference_rows());
         let band = |id: &str| flow.bands[reference_rows().iter().position(|r| r.id == id).expect("row")];
         assert_eq!(xywh(band("root:branches")), [0.0, 183.0, 260.0, 24.0]);
@@ -893,7 +912,7 @@ mod tests {
     /// Dump: the worktrees message is cut and its 34×26 button sits at the row's right (x=204); both are 26 px high.
     #[test]
     fn the_empty_row_puts_its_button_at_the_right_edge() {
-        let tree = panel_layout(panel()).tree;
+        let tree = panel_layout(panel(), 1).tree;
         let flow = tree_flow(tree, &reference_rows());
         let index = reference_rows()
             .iter()
@@ -911,7 +930,7 @@ mod tests {
     /// Dump: the submodules message is short, so its button follows it by 10 px: the message is 92 px wide, 66 + 92 + 10 = 168.
     #[test]
     fn a_short_message_keeps_its_button_next_to_it() {
-        let tree = panel_layout(panel()).tree;
+        let tree = panel_layout(panel(), 1).tree;
         let flow = tree_flow(tree, &reference_rows());
         let index = reference_rows()
             .iter()
@@ -962,5 +981,17 @@ mod tests {
             }]
         );
         assert!(activation_intents("tag:v1.0", session).is_empty());
+    }
+
+    /// Spec `renderRepoRow`, `.repo-tab-list { gap: 3px }`: a second tab pushes the chip and everything under it down by 35 px.
+    #[test]
+    fn every_open_repository_has_a_row_of_its_own() {
+        let (one, two) = (panel_layout(panel(), 1), panel_layout(panel(), 2));
+        assert_eq!(two.tab_at(0), one.tab);
+        assert_eq!(two.tab_at(1), one.add);
+        for (a, b) in [(one.add, two.add), (one.search, two.search)] {
+            assert_eq!(b.min.y - a.min.y, 35.0);
+        }
+        assert_eq!(two.tree.max, one.tree.max);
     }
 }

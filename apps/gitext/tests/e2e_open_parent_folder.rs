@@ -284,8 +284,9 @@ fn opf_05_opens_the_chosen_repositories() {
     }
     s.app.wait_for_id("toolbar-commit").unwrap();
     s.app.wait_idle().unwrap();
-    // 3. The first listed (alpha) is the one on screen; beta, opened after it, is a recent repository; the unticked one was never opened.
-    assert_eq!(label(&mut s.app, "repo-tab"), "alpha");
+    // 3. Both have a tab, and the first listed (alpha) is the one on screen; beta, opened after it, is a recent repository; the unticked one was never opened.
+    assert_eq!(s.app.labels_of_all("repo-tab").unwrap(), ["alpha", "beta"]);
+    assert_eq!(label(&mut s.app, "toolbar-repo"), "alpha");
     s.app.click_id("toolbar-repo").unwrap();
     s.app.wait_for_id("repo-popover-dashboard").unwrap();
     let recents = s.app.labels_of_all("repo-popover-item").unwrap();

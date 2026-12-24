@@ -311,19 +311,15 @@ pub fn run(
             .toolbar
             .branch_dialogs
             .open(crate::branch_dialogs::Request::GoToCommit),
-        Target::Dashboard => out.push(Intent::Run {
-            id: "workspace.close".to_owned(),
-            params: serde_json::Value::Null,
-            repo: Some(session.0),
-        }),
+        // Every tab stays open behind the Dashboard.
+        Target::Dashboard => out.push(Intent::run("workspace.clearCurrent", serde_json::Value::Null)),
         Target::ToggleSidebar => crate::native_toolbar::toggle_left_panel(&mut state.toolbar, out),
         Target::FilterCommits => state.toolbar.focus_filter = true,
         Target::CloseRepository => {
-            let name = crate::left_panel::repo_name_of(view, session);
             state
                 .left
                 .asks
-                .push(crate::left_panel::LeftAsk::CloseRepository(name));
+                .push(crate::left_panel::LeftAsk::CloseRepository(session));
         }
         Target::Grid(key) => crate::revision_grid::run_key(&mut state.grid, view, session, key),
         Target::Absent(_) => return false,

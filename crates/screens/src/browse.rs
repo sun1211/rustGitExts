@@ -33,6 +33,40 @@ pub struct BrowseState {
     pub focus: crate::focus_check::FocusCheck,
 }
 
+/// The browse views of the repositories that are open but not shown. The original builds the view anew for each repository (`key={repoPath}`),
+/// so no filter, selection or menu of one repository is seen in another.
+#[derive(Default)]
+pub struct BrowseTabs {
+    shown: Option<u64>,
+    /// Views left with a dialog on screen: what was typed in it (a commit message) comes back with its repository.
+    parked: std::collections::BTreeMap<u64, BrowseState>,
+}
+
+impl BrowseTabs {
+    /// Makes `state` the view of the current repository; call it before anything reads `state` in a frame.
+    pub fn follow(&mut self, state: &mut BrowseState, view: &ReadView<'_>, dialog_open: bool) {
+        // 1. Nothing to do while the same repository (or the Dashboard) stays.
+        let current = view.active_session().map(|id| id.0);
+        if current == self.shown {
+            return;
+        }
+        let left = std::mem::replace(&mut self.shown, current);
+        self.parked.retain(|id, _| view.has_session(SessionId(*id)));
+        // 2. The view of the repository to show: as it was left with a dialog, else a new one.
+        let next = current.and_then(|id| self.parked.remove(&id)).unwrap_or_default();
+        let mut before = std::mem::replace(state, next);
+        // 3. What belongs to the window and not to the repository goes along.
+        state.toolbar.sheet = std::mem::take(&mut before.toolbar.sheet);
+        state.toolbar.toasts = std::mem::take(&mut before.toolbar.toasts);
+        state.toolbar.settings = std::mem::take(&mut before.toolbar.settings);
+        state.toolbar.command_log_asked |= before.toolbar.command_log_asked;
+        // 4. A dialog that is open waits for the person to come back.
+        if let Some(id) = left.filter(|id| dialog_open && view.has_session(SessionId(*id))) {
+            self.parked.insert(id, before);
+        }
+    }
+}
+
 impl BrowseState {
     /// The answer to a dialog's question for a file to write (`None`: the pick was cancelled).
     pub fn deliver_save_file(&mut self, path: Option<String>) {

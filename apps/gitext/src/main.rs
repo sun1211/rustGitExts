@@ -10,6 +10,8 @@ struct GitExtApp {
     shell: ShellApp,
     dashboard: gx_screens::dashboard::DashboardState,
     browse: gx_screens::browse::BrowseState,
+    /// The views of the other open repositories.
+    tabs: gx_screens::browse::BrowseTabs,
     /// The alert that tells the person an open was refused; it belongs to the window, not to a screen (the Dashboard has no toolbar).
     alert: gx_screens::alert_dialog::AlertState,
     /// The dialog that offers the repositories found in a folder that is not one itself, and the opening of the ones ticked.
@@ -50,6 +52,13 @@ struct GitExtApp {
 }
 
 impl GitExtApp {
+    /// The browse view is the current repository's own.
+    fn follow_tab(&mut self, ctx: &eframe::egui::Context) {
+        let dialog = gx_ui_kit::widgets::sheet::dialog_is_open(ctx);
+        self.tabs
+            .follow(&mut self.browse, &self.shell.kernel.view(), dialog);
+    }
+
     /// Remembers where the window is (`window-state.ts`): the place is written once it stopped changing for 400 ms.
     fn remember_window(&mut self, ctx: &eframe::egui::Context) {
         // 1. What the window system says about the window now.
@@ -256,6 +265,8 @@ impl eframe::App for GitExtApp {
             }
         }
         gx_ui_kit::widgets::sheet::read_cancel_chord(ctx);
+        // An intent of the last frame may have changed the repository.
+        self.follow_tab(ctx);
         let title = gitext::session::window_title(&self.shell.kernel.view());
         if title != self.title {
             ctx.send_viewport_cmd(eframe::egui::ViewportCommand::Title(title.clone()));
@@ -291,6 +302,8 @@ impl eframe::App for GitExtApp {
         }
         // 1. The shell polls the kernel and draws banners.
         self.shell.update(ctx);
+        // So may a job that ended now.
+        self.follow_tab(ctx);
         // 2. An alert takes Escape and Enter before any screen below it can; a new refusal of the workspace opens one, unless the folder
         //    holds repositories: then it is searched and the dialog offers them.
         let mut intents = from_menu;
@@ -612,6 +625,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         paths: composed.paths,
                         dashboard: Default::default(),
                         browse: Default::default(),
+                        tabs: Default::default(),
                         alert: Default::default(),
                         pick: Default::default(),
                         credential: Default::default(),

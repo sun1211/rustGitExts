@@ -994,7 +994,7 @@ fn button_tip(id: &str) -> &'static str {
 }
 
 /// A tooltip; its text is a node, so it can be read.
-fn toggle_tip(ui: &mut Ui, title: &str) {
+pub(crate) fn toggle_tip(ui: &mut Ui, title: &str) {
     ui.set_max_width(360.0);
     let shown = ui.label(title);
     tag(ui.ctx(), &shown, Some("tooltip"));

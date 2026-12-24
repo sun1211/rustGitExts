@@ -1524,3 +1524,16 @@ buttons, "No commits match …" with Clear Filter, the refused expression's own 
 - `ss_05` now rests the pointer on the filter field between two tooltips: Commit, where it rested before, has a tooltip of its own like the original.
 - BLOCKED (owner's choice): the Dock badge, the edited dot in the close button and Quick Look need `objc2`; the setting "Dock badge" does nothing yet.
 - Not built: "Refreshing…" as Refresh's tooltip while it runs; "No commits." has no glyph (the icon is not in our set).
+
+## P8-04d repository tabs (2026-12-25)
+
+Before: the left panel had one tab, "Open Dashboard…" closed the repository, and one repository's filter, selection and open dialog stayed on screen when
+another was opened. Now: a tab per open repository; the Dashboard closes none; closing the current one goes to the one opened last among those left; a
+repository's view starts anew when it is shown, like the original's (`key={repoPath}`).
+
+- On purpose different: a view left with a dialog open (only a second launch or a dropped folder can do that) is set aside and comes back with its
+  repository, so a half-written commit message is neither lost nor committed elsewhere. Break-it: without it only `rt_04` is red.
+- `opf_05` expected one tab after opening two repositories; it now expects both. Their order is the order they were opened in; the original's is reversed.
+- Checked: repo_tabs 4, worktrees 15, submodules 17, dashboard 16, open_directory 4, open_parent_folder 6, session_restore 6, walking_skeleton 1, user_flows 4,
+  app_dialogs 4, cli_and_instance 5, idle_release 1, perf_counts 1, browse_layout 9, menu_bar 5, hotkeys 5, window_details 4, layout `ui_s` 78.
+- Not tested: so many tabs that the panel is full; dark mode.
