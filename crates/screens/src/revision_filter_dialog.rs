@@ -177,6 +177,9 @@ impl Form {
                 max_count: parse_limit(limit),
                 hide_merges,
             },
+            // OK empties the typed text (`textFilter: ""`).
+            text_pattern: String::new(),
+            ignore_case: false,
         }
     }
 }
@@ -318,6 +321,7 @@ mod tests {
                 max_count: Some(25),
                 hide_merges: true,
             },
+            ..BrowseFilter::default()
         }
     }
 

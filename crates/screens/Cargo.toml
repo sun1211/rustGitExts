@@ -18,6 +18,7 @@ gx-git-model = { path = "../../libs/git-model" }
 gx-feature-search = { path = "../../features/domain/search" }
 gx-diff-model = { path = "../../libs/diff-model" }
 gx-repo-model = { path = "../../libs/repo-model" }
+gx-revision-filter = { path = "../../libs/revision-filter" }
 gx-menu-model = { path = "../../libs/menu-model" }
 gx-feature-recent = { path = "../../features/core/recent" }
 gx-feature-hotkeys = { path = "../../features/core/hotkeys" }

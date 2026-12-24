@@ -845,6 +845,7 @@ mod tests {
                 hide_merges: true,
                 ..Default::default()
             },
+            ..Default::default()
         };
         let applied = apply(&action_of("filter:reset-all"), 4, None, &mut filter);
         assert_eq!(filter, BrowseFilter::default());

@@ -1,7 +1,8 @@
 //! The branch part of the browse window's filter and the history query it makes (spec `browse-types.ts`
 //! `BrowseFilterState`, `to-revision-filter.ts`, `branch-popover.tsx`) and the path filter and the Advanced filter dialog's patterns
-//! (`misc-dialogs.tsx` `RevisionFilterDialog`). The filter field's own text is another card (it filters nothing yet).
+//! (`misc-dialogs.tsx` `RevisionFilterDialog`), and the toolbar field's own text in plain mode (Smart mode leaves the grid alone).
 
+use gx_revision_filter::{build_text_pattern, TextMatchOptions};
 use serde_json::{json, Value};
 
 /// Which branches feed the grid.
@@ -25,6 +26,19 @@ pub struct BrowseFilter {
     pub path_filter: String,
     /// What the Advanced filter dialog sets (`advanced`).
     pub advanced: Advanced,
+    /// The toolbar field's text as git's pattern; empty narrows nothing.
+    pub text_pattern: String,
+    /// Match case is off.
+    pub ignore_case: bool,
+}
+
+impl BrowseFilter {
+    /// Takes the toolbar field (spec `getFilterText` and `buildTextPattern`): in Smart mode the text filters nothing.
+    pub fn set_text(&mut self, query: &str, smart: bool, options: &TextMatchOptions) {
+        let text = if smart { "" } else { query.trim() };
+        self.text_pattern = build_text_pattern(text, options);
+        self.ignore_case = !self.text_pattern.is_empty() && !options.match_case;
+    }
 }
 
 /// The Advanced filter dialog's own part of the filter (the original's `advanced: RevisionFilter`): every field is unset until the
@@ -78,6 +92,12 @@ pub fn load_params(filter: &BrowseFilter) -> Value {
     if !filter.path_filter.is_empty() {
         query["paths"] = json!([filter.path_filter]);
     }
+    // The field's text searches the messages; its two flags are global to the walk, so the dialog's patterns are read under them too.
+    if !filter.text_pattern.is_empty() {
+        query["extendedRegexp"] = json!(true);
+        query["ignoreCase"] = json!(filter.ignore_case);
+        query["messagePattern"] = json!(filter.text_pattern);
+    }
     // The dialog's fields come last, so a set one replaces what was there (`...filter.advanced`).
     let advanced = &filter.advanced;
     let strings = [
@@ -117,6 +137,41 @@ mod tests {
             load_params(&BrowseFilter::default()),
             crate::browse::grid_load_params()
         );
+    }
+
+    // Spec `toRevisionFilter`: the plain field's text is git's message pattern, literal and case-insensitive by default; Smart mode and
+    // blank text narrow nothing; the Advanced dialog's message wins.
+    #[test]
+    fn the_plain_field_narrows_by_message() {
+        let plain = TextMatchOptions {
+            match_case: false,
+            whole_word: false,
+            regex: false,
+        };
+        let mut filter = BrowseFilter::default();
+        filter.set_text("  fix (a)  ", false, &plain);
+        let query = load_params(&filter)["filter"].clone();
+        assert_eq!(query["messagePattern"], json!("fix \\(a\\)"));
+        assert_eq!(
+            (&query["extendedRegexp"], &query["ignoreCase"]),
+            (&json!(true), &json!(true))
+        );
+        filter.set_text(
+            "fix",
+            false,
+            &TextMatchOptions {
+                match_case: true,
+                ..plain
+            },
+        );
+        assert_eq!(load_params(&filter)["filter"]["ignoreCase"], json!(false));
+        filter.advanced.message = Some("other".to_owned());
+        assert_eq!(load_params(&filter)["filter"]["messagePattern"], json!("other"));
+        filter.advanced.message = None;
+        for (query, smart) in [("fix", true), ("   ", false)] {
+            filter.set_text(query, smart, &plain);
+            assert_eq!(load_params(&filter), load_params(&BrowseFilter::default()));
+        }
     }
 
     /// Spec `toRevisionFilter`: "Current branch only" is not "all branches" and names no revisions.

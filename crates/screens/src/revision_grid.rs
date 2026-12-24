@@ -341,6 +341,8 @@ pub struct GridState {
     cascade: gx_ui_kit::widgets::popover_menu::Cascade,
     /// A commit the grid was asked to go to (`goToRevision`): it is selected and brought into view once its row is listed.
     pub go_to: Option<String>,
+    /// "Clear Filter" of the error view was pressed; the window takes it.
+    pub clear_filter_asked: bool,
     /// The row to scroll into view on the next frame.
     reveal: Option<usize>,
     /// What a row of the menu asked of the window (a dialog, Push); the window takes them.
@@ -734,6 +736,15 @@ pub fn native_grid(
     let node = ui.interact(grid, ui.id().with("revision-grid"), Sense::hover());
     tag(ui.ctx(), &node, Some("revision-grid"));
     ui.painter().rect_filled(grid, 0.0, d.content);
+    // 1a. Git refused the query (a regular expression it cannot compile, typically): say why instead of showing old rows.
+    let error = view
+        .session::<RevisionsState>(session)
+        .and_then(RevisionsState::error);
+    if let Some(message) = error {
+        draw_header(ui, &d, grid, &column_rects(grid, column_width(1), &state.widths));
+        state.clear_filter_asked = draw_filter_error(ui, &d, grid, message);
+        return;
+    }
     // 2. Without a page there is only the header.
     let Some(data) = read_data(view, session) else {
         draw_header(ui, &d, grid, &column_rects(grid, column_width(1), &state.widths));
@@ -764,6 +775,36 @@ pub fn native_grid(
     finish_pending_copy(ui.ctx(), &data, state);
     // 4. The relative dates change once a minute.
     ui.ctx().request_repaint_after(std::time::Duration::from_secs(60));
+}
+
+/// `renderGridError` of the macOS skin: what to check, git's line, and "Clear Filter". Returns whether that was pressed.
+fn draw_filter_error(ui: &mut Ui, d: &Design, grid: Rect, message: &str) -> bool {
+    const TITLE: &str = "The filter could not be applied.";
+    let middle = grid.center();
+    for (offset, text, size, color) in [(-28.0, TITLE, 13.0, d.label), (-6.0, message, 12.0, d.label_2)] {
+        let at = Pos2::new(middle.x, middle.y + offset);
+        let font = FontId::new(size, weight_family(400));
+        ui.painter()
+            .text(at, egui::Align2::CENTER_CENTER, text, font, color);
+    }
+    // The alert is one node named by both lines, so it can be read.
+    let area = Rect::from_center_size(
+        Pos2::new(middle.x, middle.y - 17.0),
+        Vec2::new((grid.width() - 16.0).max(0.0), 44.0),
+    );
+    let node = ui.interact(area, ui.id().with("grid-filter-error"), Sense::hover());
+    tag(ui.ctx(), &node, Some("grid-filter-error"));
+    name(ui.ctx(), &node, &format!("{TITLE} {message}"));
+    let spec = crate::submodules_dialog::action_spec(
+        "Clear Filter",
+        None,
+        gx_ui_kit::widgets::native::Tone::Default,
+        true,
+        "grid-clear-filter",
+    );
+    let width = gx_ui_kit::widgets::native::button_auto_width(ui, &spec);
+    let button = Rect::from_center_size(Pos2::new(middle.x, middle.y + 26.0), Vec2::new(width, 32.0));
+    gx_ui_kit::widgets::native::native_button_at(ui, button, &spec).clicked()
 }
 
 /// The header: titles, the cues between columns and the border below.

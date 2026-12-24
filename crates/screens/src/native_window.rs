@@ -264,6 +264,23 @@ pub fn native_window(
         state.toolbar.focus_filter = true;
     }
     native_toolbar(ui, view, session, &mut state.toolbar, out);
+    // A change of what the plain field asks for reads the history again (`toRevisionFilter`).
+    let toolbar = &mut state.toolbar;
+    let before = crate::browse_filter::load_params(&toolbar.filter);
+    let options = gx_revision_filter::TextMatchOptions {
+        match_case: toolbar.match_case,
+        whole_word: toolbar.whole_word,
+        regex: toolbar.regex,
+    };
+    toolbar.filter.set_text(&toolbar.query, toolbar.smart, &options);
+    let after = crate::browse_filter::load_params(&toolbar.filter);
+    if after != before {
+        out.push(Intent::Run {
+            id: "revisions.load".to_owned(),
+            params: after,
+            repo: Some(session.0),
+        });
+    }
     // The Go to commit sheet found its commit: the grid selects it and brings it into view.
     if let Some(id) = state.toolbar.branch_dialogs.go_to_target.take() {
         state.grid.go_to = Some(id);
@@ -367,6 +384,16 @@ pub fn native_window(
             .max_rect(split.content),
     );
     native_grid(&mut child, view, session, grid, &mut state.grid, out);
+    // "Clear Filter" of the grid's error view: every filter back to its start (`resetFilters`), and the history read again.
+    if std::mem::take(&mut state.grid.clear_filter_asked) {
+        state.toolbar.clear_field();
+        state.toolbar.filter = crate::browse_filter::BrowseFilter::default();
+        out.push(Intent::Run {
+            id: "revisions.load".to_owned(),
+            params: crate::browse_filter::load_params(&state.toolbar.filter),
+            repo: Some(session.0),
+        });
+    }
     // 6. The split's 1 px handle under the grid, in the same rule colour as the panel's divider.
     let handle = splitter_rect(split.content, bottom);
     ui.painter().rect_filled(handle, 0.0, d.separator);

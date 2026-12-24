@@ -2382,6 +2382,7 @@ dependencies = [
  "gx-menu-model",
  "gx-platform",
  "gx-repo-model",
+ "gx-revision-filter",
  "gx-scripts-model",
  "gx-settings-model",
  "gx-shell",

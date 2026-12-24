@@ -1,7 +1,7 @@
 //! Smart search on the real app (P7-13). Ported from the original `smart-search.test.ts` "Smart mode": the field's ✦ mode lists hits
-//! above the grid; the witnesses are the panel's own rows, the grid's rows and the commit panel's hash. Not ported here: the plain
-//! filter's four cases (the toolbar field does not narrow the grid yet), the toggles' tooltips (not built) and the Find bar's button
-//! (no Find bar).
+//! above the grid; the witnesses are the panel's own rows, the grid's rows and the commit panel's hash. `ss_04` is the plain filter
+//! (the same field with ✦ off, which narrows the grid). Not ported: the toggles' tooltips (not built) and the Find bar's button (no
+//! Find bar).
 
 #![cfg(feature = "e2e")]
 // Tests may panic with a message: that is how a failing case is reported.
@@ -247,5 +247,66 @@ fn ss_03_scope_click_enter_and_arrows() {
     app.call("ui.text", json!({ "text": "z" })).unwrap();
     app.wait_settled().unwrap();
     assert_eq!(app.label_of("toolbar-search").unwrap().as_deref(), Some("retryz"));
+    assert!(app.quit().unwrap());
+}
+
+fn wait_grid(app: &mut App, what: &str, done: impl Fn(&[String]) -> bool) {
+    app.wait_for(what, |n| {
+        let rows: Vec<String> = n
+            .iter()
+            .filter(|x| x.id == "row-commit")
+            .filter_map(|x| x.label.clone())
+            .collect();
+        done(&rows)
+    })
+    .unwrap();
+}
+
+fn type_filter(app: &mut App, text: &str) {
+    app.click_id("toolbar-search").unwrap();
+    app.call("ui.key", json!({ "key": "A", "cmd": true })).unwrap();
+    app.wait_settled().unwrap();
+    app.call("ui.text", json!({ "text": text })).unwrap();
+    app.wait_settled().unwrap();
+}
+
+/// The plain filter's four cases: case-insensitive and literal by default, Match case, Whole word, Regex (a half-written expression is
+/// explained, and "Clear Filter" recovers).
+#[test]
+fn ss_04_the_plain_filter_narrows_the_grid() {
+    let f = fixture();
+    let mut app = launch("ss04", &f.repo);
+    let has = |rows: &[String], subject: &str| rows.iter().any(|r| r == subject);
+    type_filter(&mut app, "RETRY");
+    wait_grid(&mut app, "both spellings, not the revert", |r| {
+        has(r, FETCH) && has(r, DOCS) && !r.iter().any(|t| t.starts_with("Revert"))
+    });
+    // A bracket is just a character.
+    type_filter(&mut app, "(");
+    wait_grid(&mut app, "no commit holds a bracket", |r| r.is_empty());
+    assert!(!app.has_id("grid-filter-error").unwrap());
+    type_filter(&mut app, "retry");
+    wait_grid(&mut app, "found again", |r| has(r, FETCH) && has(r, DOCS));
+    app.click_id("toolbar-match-case").unwrap();
+    wait_grid(&mut app, "the capital one is gone", |r| {
+        !has(r, FETCH) && has(r, DOCS)
+    });
+    app.click_id("toolbar-match-case").unwrap();
+    app.click_id("toolbar-whole-word").unwrap();
+    wait_grid(&mut app, "retrying is gone", |r| has(r, FETCH) && !has(r, DOCS));
+    app.click_id("toolbar-whole-word").unwrap();
+    type_filter(&mut app, "^(wip|perf):");
+    wait_grid(&mut app, "read literally", |r| r.is_empty());
+    app.click_id("toolbar-regex").unwrap();
+    wait_grid(&mut app, "the two prefixes", |r| {
+        r.len() == 2 && r.iter().all(|t| t.starts_with("wip:") || t.starts_with("perf:"))
+    });
+    type_filter(&mut app, "(wip");
+    app.wait_for_id("grid-filter-error").unwrap();
+    app.wait_idle().unwrap();
+    app.click_id("grid-clear-filter").unwrap();
+    wait_grid(&mut app, "everything again", |r| has(r, FETCH) && r.len() >= 5);
+    assert!(!app.has_id("grid-filter-error").unwrap());
+    assert_eq!(app.label_of("toolbar-search").unwrap().as_deref(), Some(""));
     assert!(app.quit().unwrap());
 }

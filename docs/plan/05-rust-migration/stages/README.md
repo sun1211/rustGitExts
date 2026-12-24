@@ -178,7 +178,7 @@ The UI cards (`UI-*`) are on `../parity/STATUS.md` and the resource cards (`RES-
 | P7-10 | Scripts page + running scripts | mac | P7-08 | **PARTIAL** (2026-12-24): **P7-10a** the Scripts page of the Settings dialog DONE (e2e `scripts` 11 cases, 16 break-its red); **P7-10b** script buttons under the toolbar DONE (e2e `scripts` 13 cases, 6 more break-its red); **P7-10c** Before/After event scripts DONE (e2e `scripts` 18 cases, 10 more break-its red); NOT BUILT: revision tokens in event scripts, cancelling a running script, run from menu |
 | P7-11 | Command log (dialog + utility window) | mac | P6-02 | TODO |
 | P7-12 | About, changelog, check for updates, small components | mac | P6-07 | TODO |
-| P7-13 | Smart search | mac | P6-07 | **PARTIAL** (2026-12-24): smart search DONE (e2e `smart_search` 3 cases ×3, 4 break-its red); plain filter, toggle tooltips, Find bar button TODO |
+| P7-13 | Smart search | mac | P6-07 | **PARTIAL** (2026-12-24): smart search DONE (e2e `smart_search` 3 cases ×3, 4 break-its red); plain filter DONE; toggle tooltips TODO; Find bar button deferred (owner) |
 | P7-14 | Avatars, external links, external refs, external tools | mac | P6-07 | TODO |
 | P7-15 | CLI verbs, single instance, open-file, drag and drop | mac | P6-07 | TODO |
 | P7-16 | Interface style switch, idle release, frame and process counts | mac | P6-07 | TODO |

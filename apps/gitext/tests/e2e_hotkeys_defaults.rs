@@ -480,7 +480,8 @@ fn hx_06_alt_cmd_f_focuses_the_filter_with_its_text_selected() {
     let (_fx, mut app) = fixture("hx-filter");
     app.type_into("toolbar-search", "first").unwrap();
     // 1. The keyboard leaves the field (a grid row is pressed), then the key brings it back.
-    focus_grid(&mut app, "Second");
+    // The filter narrows the grid to the commit it matches, so that row is the neutral place.
+    focus_grid(&mut app, "First");
     app.wait_for("the field has let go", |n| {
         n.iter().any(|x| x.id == "toolbar-search" && !x.focused)
     })
