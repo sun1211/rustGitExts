@@ -440,6 +440,7 @@ pub fn native_window(
     state.lower.info_beside = info.is_some();
     state.lower.hidden = !shown.details;
     state.grid.columns = shown.columns;
+    state.grid.sizing.read(view);
     let mut child = ui.new_child(
         egui::UiBuilder::new()
             .id_salt("browse-content")
@@ -453,6 +454,20 @@ pub fn native_window(
     if let Some(words) = state.grid.notice.take() {
         let now = ui.input(|i| i.time);
         state.toolbar.toasts.notify(words, crate::toast::Tone::Error, now);
+    }
+    // A double click (`activateRow`): the Commit dialog over the uncommitted rows, the Diff tab for a commit, with the details shown again
+    // when they are hidden.
+    match state.grid.activated.take() {
+        Some(crate::revision_grid::Activated::Uncommitted) => {
+            crate::hotkey_dispatch::run(gx_hotkeys_model::HotkeyCommand::Commit, state, view, session, out);
+        }
+        Some(crate::revision_grid::Activated::Commit) => {
+            state.lower.choose_tab(crate::lower_model::LowerTab::Diff, out);
+            if !state.layout.shown.details {
+                out.push(state.layout.shown.toggle_details());
+            }
+        }
+        None => {}
     }
     // "Clear Filter" of the grid's error view: every filter back to its start (`resetFilters`), and the history read again.
     if std::mem::take(&mut state.grid.clear_filter_asked) {
@@ -474,6 +489,10 @@ pub fn native_window(
     let primary = state.grid.primary.clone();
     if shown.details {
         lower_pane(ui, view, session, pane, primary.as_ref(), &mut state.lower, out);
+    }
+    // A parent or a child chip of the commit's details: the grid goes there in the next frame.
+    if state.lower.go_to.is_some() {
+        state.grid.go_to = state.lower.go_to.take();
     }
     crate::lower_pane::dialogs(ui, view, session, &mut state.lower, out);
     if let Some(info) = &info {

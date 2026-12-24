@@ -1587,3 +1587,14 @@ Spec: `layout-state.ts` (keys and defaults), `browse-window.tsx` (`renderRightSi
 - Checked: view_menu 3, menu_bar 9, browse_layout 9, hotkeys 5, hotkeys_defaults 24, notes 13, file_history_blame 28, external_tools 4, commit_hover 2,
   diff_tab 4, menu_toolbar 1, history_operations 9, toolbar_widths 3, window_details 4, repo_tabs 4, session_restore 6, layout 116, gx-screens 791,
   gitext lib 26, clippy 0, layers 0.
+
+## P8-04i Grid columns and row clicks (2026-12-25)
+
+Found by mapping `revision-grid.test.ts` and `lower-pane.test.ts` case by case: columns could not be resized, the grid did not scroll sideways, the Parents
+and Children chips were no links, and a double click on a row did nothing. Spec: `virtual-grid.tsx` `HeaderCell`, `revision-grid.tsx` (`storedWidths`,
+`graphScroll`, `getGraphContentMask`), `commands.tsx` `activateRow`, `commit-info.tsx` `renderMacChips`.
+
+- Widths are kept under the original's key `grid.widths.mac`. The graph follows its lanes until it is given a width.
+- Differences: hidden lanes fade by colour only (the original also blurs the edge); no scroll bar is drawn for the sideways scroll.
+- Checked: grid_columns 5, view_menu 3, commit_hover 2, browse_layout 9, diff_tab 4, notes 13, gx-screens 793, clippy 0, layers 0. The other grid suites and
+  the layout suite run together with P8-04j.

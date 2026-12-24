@@ -408,6 +408,13 @@ impl App {
         self.wait_settled()
     }
 
+    /// Scrolls sideways over the middle of the widget `id`: `dx` points right (negative: left).
+    pub fn scroll_sideways(&mut self, id: &str, dx: f64) -> Result<(), String> {
+        self.wait_for_id(id)?;
+        self.call("ui.scrollId", json!({ "id": id, "dx": dx }))?;
+        self.wait_settled()
+    }
+
     /// Turns the mouse wheel over the middle of the widget `id`: `dy` points down (negative: up).
     pub fn scroll_id(&mut self, id: &str, dy: f64) -> Result<(), String> {
         self.wait_for_id(id)?;

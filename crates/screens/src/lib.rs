@@ -50,6 +50,7 @@ pub mod focus_check;
 pub mod go_to_commit_dialog;
 pub mod graph_paint;
 pub mod grep_dialog;
+pub mod grid_columns;
 pub mod grid_menu;
 pub mod grid_model;
 pub mod head_jump;

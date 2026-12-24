@@ -412,12 +412,13 @@ impl Pump {
                 .ok_or_else(|| "missing id".to_owned())
                 .and_then(|id| {
                     let at = self.center_of(&id, None)?;
-                    let dy = params.get("dy").and_then(Value::as_f64).unwrap_or(0.0) as f32;
+                    let turn = |name: &str| params.get(name).and_then(Value::as_f64).unwrap_or(0.0) as f32;
+                    let (dx, dy) = (turn("dx"), turn("dy"));
                     self.queued.push(Event::PointerMoved(at));
                     // The wheel's own sign is the opposite of the scroll: a positive delta moves the content down.
                     self.queued.push(Event::MouseWheel {
                         unit: egui::MouseWheelUnit::Point,
-                        delta: egui::vec2(0.0, -dy),
+                        delta: egui::vec2(-dx, -dy),
                         modifiers: egui::Modifiers::NONE,
                     });
                     Ok(json!(true))

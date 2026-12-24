@@ -66,6 +66,8 @@ pub struct LowerState {
     /// belong to the selected commit (`RevisionInfo` remounts per commit), so choosing another commit resets them.
     show_all_branches: bool,
     show_all_tags: bool,
+    /// The parent or child whose chip was pressed: the grid goes there (the window takes it).
+    pub go_to: Option<String>,
     /// The Edit notes dialog, while it is open.
     pub notes: Option<crate::notes_dialog::NotesState>,
 }
@@ -78,6 +80,17 @@ impl LowerState {
             .selected
             .as_deref()
             .filter(|_| !self.hidden && self.shown_tab() == LowerTab::Diff)
+    }
+
+    /// Another tab was chosen; it is remembered (`layout.selectedTab`).
+    pub fn choose_tab(&mut self, tab: LowerTab, out: &mut Vec<Intent>) {
+        self.tab = tab;
+        // The Commit tab's menu belongs to the Commit tab.
+        self.menu = None;
+        out.push(crate::browse_layout::remember(
+            crate::browse_layout::TAB_KEY,
+            serde_json::json!(crate::browse_layout::tab_name(tab)),
+        ));
     }
 
     /// The tab on show: without a Commit tab the Diff tab stands in for it, and the choice is kept for when it is back.
@@ -148,14 +161,7 @@ pub fn lower_pane(
     let selected = offered.iter().position(|t| *t == shown).unwrap_or(0);
     let (clicked, _) = segmented_tabs(ui, Pos2::new(pane.min.x, pane.min.y + 1.0), &tabs, selected);
     if let Some(index) = clicked {
-        state.tab = offered[index];
-        // The Commit tab's menu belongs to the Commit tab.
-        state.menu = None;
-        // The selected tab is remembered (`layout.selectedTab`).
-        out.push(crate::browse_layout::remember(
-            crate::browse_layout::TAB_KEY,
-            serde_json::json!(crate::browse_layout::tab_name(state.tab)),
-        ));
+        state.choose_tab(offered[index], out);
     }
     // 3. The tab's content.
     let body = body_rect(pane);
@@ -201,15 +207,15 @@ fn put_text(ui: &Ui, x: f32, cy: f32, text: &str, font: FontId, color: Color32) 
 }
 
 /// A hash chip (`.chip-hash`) with its top-left corner at `min`; returns its rectangle.
-fn chip(ui: &Ui, d: &Design, min: Pos2, text: &str) -> Rect {
+fn chip(ui: &Ui, min: Pos2, text: &str, ink: Color32, ground: Color32) -> Rect {
     let font = FontId::monospace(13.0);
-    let galley = ui.painter().layout_no_wrap(text.to_owned(), font, d.label_2);
+    let galley = ui.painter().layout_no_wrap(text.to_owned(), font, ink);
     let rect = Rect::from_min_size(min, Vec2::new(galley.size().x + 2.0 * CHIP_PAD_X, CHIP_HEIGHT));
-    ui.painter().rect_filled(rect, 4.0, d.label_4);
+    ui.painter().rect_filled(rect, 4.0, ground);
     ui.painter().galley(
         Pos2::new(rect.min.x + CHIP_PAD_X, rect.center().y - galley.size().y / 2.0),
         galley,
-        d.label_2,
+        ink,
     );
     rect
 }
@@ -326,6 +332,7 @@ fn commit_info_content(
             let head = header(revision, children, offset);
             let loaded = details.and_then(|details| details.revision.as_ref());
             let message = full_message(revision, loaded);
+            let mut pressed = None;
             let bottom = commit_header_and_message(
                 ui,
                 &d,
@@ -334,7 +341,17 @@ fn commit_info_content(
                 &message,
                 details,
                 revision.author.clone().unwrap_or_default(),
+                &mut pressed,
             );
+            // The chips show short ids; the commit is the parent or child that starts with it.
+            if let Some(short) = pressed {
+                let parents = revision.parent_ids.iter().flatten().map(|id| id.as_str());
+                state.go_to = parents
+                    .chain(children.iter().map(String::as_str))
+                    .find(|id| id.starts_with(&short))
+                    .map(str::to_owned);
+                ui.ctx().request_repaint();
+            }
             // The note sits under the message card (nothing for a commit without one), then the refs.
             let mut next = bottom + INFO_GAP;
             if let Some(notes) = notes_of(loaded) {
@@ -567,6 +584,7 @@ fn chip_width(ui: &Ui, text: &str) -> f32 {
 }
 
 /// The header (avatar, author, times, chips) and the message card; returns the card's bottom edge.
+#[allow(clippy::too_many_arguments)]
 fn commit_header_and_message(
     ui: &Ui,
     d: &Design,
@@ -575,6 +593,7 @@ fn commit_header_and_message(
     message: &str,
     details: Option<&CommitDetails>,
     author: String,
+    pressed: &mut Option<String>,
 ) -> f32 {
     let top = body.min.y + INFO_PAD_Y;
     let left = body.min.x + INFO_PAD_X;
@@ -629,10 +648,27 @@ fn commit_header_and_message(
         for id in ids {
             // More chips than one line holds go on in the next.
             line.make_room(chip_width(ui, id));
-            let rect = chip(ui, d, Pos2::new(line.x, line.cy - CHIP_HEIGHT / 2.0), id);
-            if label == "Hash " {
+            let at = Pos2::new(line.x, line.cy - CHIP_HEIGHT / 2.0);
+            let rect = if label == "Hash " {
+                let rect = chip(ui, at, id, d.label_2, d.label_4);
                 node(ui, rect, "commit-info-hash", id);
-            }
+                rect
+            } else {
+                // A parent or a child is a link (`.chip-hash-link`): accent under the pointer, a click goes to the commit.
+                let rect = Rect::from_min_size(at, Vec2::new(chip_width(ui, id), CHIP_HEIGHT));
+                let response = ui.interact(rect, ui.id().with(("commit-info-go", label, id)), Sense::click());
+                tag(ui.ctx(), &response, Some("commit-info-go"));
+                name(ui.ctx(), &response, id);
+                if response.clicked() {
+                    *pressed = Some(id.clone());
+                }
+                let (ink, ground) = if response.hovered() {
+                    (d.accent, d.accent_tint)
+                } else {
+                    (d.label_2, d.label_4)
+                };
+                chip(ui, at, id, ink, ground)
+            };
             line.x = rect.max.x + 4.0;
         }
         line.x += LINE_GAP - 4.0;
@@ -909,7 +945,7 @@ fn commit_refs(
     // 4. "Derives from" and the describe chip.
     if let Some(describe) = &details.describe {
         let x = left + put_text(ui, left, y + 10.0, "Derives from", caption, d.label_2) + 6.0;
-        chip(ui, d, Pos2::new(x, y + 1.5), describe);
+        chip(ui, Pos2::new(x, y + 1.5), describe, d.label_2, d.label_4);
         node(
             ui,
             Rect::from_min_size(Pos2::new(left, y), Vec2::new(room, PILL_LINE)),

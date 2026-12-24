@@ -64,9 +64,11 @@ pub const MESSAGE_PAD: f32 = 2.0;
 /// Gap between the avatar and the author's name.
 pub const AUTHOR_GAP: f32 = 6.0;
 
-/// The widths of the columns that can be resized (the graph column follows its lanes).
+/// The widths of the columns.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ColumnWidths {
+    /// The graph follows its lanes until the person gives it a width.
+    pub graph: Option<f32>,
     pub message: f32,
     pub author: f32,
     pub date: f32,
@@ -77,6 +79,7 @@ impl Default for ColumnWidths {
     /// The design's widths (`MAC_DEFAULT_WIDTHS`: Author 110, Date 100, ID 70, message 500).
     fn default() -> Self {
         Self {
+            graph: None,
             message: 500.0,
             author: 110.0,
             date: 100.0,
@@ -110,20 +113,6 @@ pub fn column_rects(grid: Rect, graph_width: f32, widths: &ColumnWidths) -> Colu
         author: next(widths.author),
         date: next(widths.date),
         id: next(widths.id),
-    }
-}
-
-impl GridState {
-    /// [`column_rects`] without the hidden columns, which are 0 px wide: nothing is drawn for them.
-    fn column_rects(&self, grid: Rect, graph_width: f32) -> ColumnRects {
-        let shown = |on: bool, width: f32| if on { width } else { 0.0 };
-        let widths = ColumnWidths {
-            message: self.widths.message,
-            author: shown(self.columns.author, self.widths.author),
-            date: shown(self.columns.date, self.widths.date),
-            id: shown(self.columns.id, self.widths.id),
-        };
-        column_rects(grid, shown(self.columns.graph, graph_width), &widths)
     }
 }
 
@@ -343,8 +332,10 @@ pub struct GridState {
     pub selected: BTreeSet<String>,
     /// The row of the last plain click, where a shift-click range starts.
     anchor: Option<usize>,
-    /// The resizable columns' widths.
-    pub widths: ColumnWidths,
+    /// The columns' widths and where the grid is scrolled to sideways.
+    pub sizing: crate::grid_columns::Sizing,
+    /// The row that was double-clicked, until the window has done what that asks for.
+    pub activated: Option<Activated>,
     /// The columns the View menu shows (the window keeps it up to date).
     pub columns: gx_menu_model::MenuColumns,
     decorations: Option<Decorations>,
@@ -868,14 +859,24 @@ pub fn native_grid(
         .session::<RevisionsState>(session)
         .and_then(RevisionsState::error);
     if let Some(message) = error {
-        draw_header(ui, &d, grid, &state.column_rects(grid, column_width(1)));
+        draw_header(
+            ui,
+            &d,
+            grid,
+            &state.sizing.rects(grid, column_width(1), &state.columns),
+        );
         let title = error_title(&state.filter_in_use);
         state.clear_filter_asked = draw_empty_state(ui, &d, grid, title, message, "grid-filter-error");
         return;
     }
     // 2. Without a page there is only the header.
     let Some(data) = read_data(view, session) else {
-        draw_header(ui, &d, grid, &state.column_rects(grid, column_width(1)));
+        draw_header(
+            ui,
+            &d,
+            grid,
+            &state.sizing.rects(grid, column_width(1), &state.columns),
+        );
         return;
     };
     refresh_decorations(state, &data);
@@ -900,7 +901,7 @@ pub fn native_grid(
         .leave_selection(&state.selected);
     state.primary = primary_of(&data, &state.selected);
     // 3. The rows with their graphs, and the column widths they need.
-    draw_rows(ui, &d, dark, grid, &data, state);
+    draw_rows(ui, &d, dark, grid, &data, state, out);
     // 3a. No row at all: say why, and offer to clear the filter when there is one.
     if data.slots.is_empty() {
         let (title, line) = empty_words(&state.filter_in_use);
@@ -1015,6 +1016,12 @@ fn draw_empty_state(ui: &mut Ui, d: &Design, grid: Rect, title: &str, line: &str
 /// The header: titles, the cues between columns and the border below.
 fn draw_header(ui: &Ui, d: &Design, grid: Rect, columns: &ColumnRects) {
     let painter = ui.painter();
+    // 0. The graph's cell has no title; it is a node all the same.
+    if columns.graph.width() > 0.0 {
+        let head = Rect::from_min_size(columns.graph.min, Vec2::new(columns.graph.width(), HEADER_HEIGHT));
+        let node = ui.interact(head, ui.id().with("grid-graph"), Sense::hover());
+        tag(ui.ctx(), &node, Some("grid-graph"));
+    }
     // 1. The titles (12 px, semibold, 0.4 px letter spacing, upper case).
     for (rect, title) in [
         (columns.message, "MESSAGE"),
@@ -1064,17 +1071,31 @@ fn draw_header(ui: &Ui, d: &Design, grid: Rect, columns: &ColumnRects) {
 }
 
 /// The header, then the rows that are in view.
-fn draw_rows(ui: &mut Ui, d: &Design, dark: bool, grid: Rect, data: &GridData<'_>, state: &mut GridState) {
+fn draw_rows(
+    ui: &mut Ui,
+    d: &Design,
+    dark: bool,
+    grid: Rect,
+    data: &GridData<'_>,
+    state: &mut GridState,
+    out: &mut Vec<Intent>,
+) {
     // 0. A row the grid was sent to is scrolled to once, this frame.
     let reveal = state.reveal.take();
+    let mut sizing = std::mem::take(&mut state.sizing);
     // 1. The graph column's width follows the lanes in use (and the artificial rows' lane).
     let row_graphs = row_graphs(data, state);
     let head = head_line(&row_graphs);
     let has_pseudo = data.slots.iter().any(|s| !matches!(s, RowSlot::Commit(_)));
     let layout_lanes = state.decorations.as_ref().map_or(1, |x| x.lanes);
     let lanes = lanes_needed(layout_lanes, has_pseudo, &head);
-    let columns = state.column_rects(grid, column_width(lanes));
+    let lanes_width = column_width(lanes);
+    let columns = sizing.rects(grid, lanes_width, &state.columns);
+    sizing.wheel(ui, grid, &columns, lanes_width);
+    let columns = sizing.rects(grid, lanes_width, &state.columns);
     draw_header(ui, d, grid, &columns);
+    sizing.grips(ui, d, &columns, out);
+    let hidden_lanes = (lanes_width - columns.graph.width()).max(0.0);
     // 2. The rows scroll under the header.
     let body = Rect::from_min_max(Pos2::new(grid.min.x, body_top(grid)), grid.max);
     let mut body_ui = ui.new_child(
@@ -1085,6 +1106,7 @@ fn draw_rows(ui: &mut Ui, d: &Design, dark: bool, grid: Rect, data: &GridData<'_
     body_ui.set_clip_rect(body.intersect(ui.clip_rect()));
     let total = data.slots.len() as f32 * ROW_HEIGHT;
     let mut clicked: Option<(usize, egui::Modifiers)> = None;
+    let mut activated: Option<usize> = None;
     let mut context_clicked: Option<usize> = None;
     let mut menu_at: Option<Pos2> = None;
     let hovered = std::cell::Cell::new(None);
@@ -1116,6 +1138,8 @@ fn draw_rows(ui: &mut Ui, d: &Design, dark: bool, grid: Rect, data: &GridData<'_
                     dark,
                     data,
                     columns: &columns,
+                    graph_scroll: sizing.graph_scroll,
+                    hidden_lanes,
                     row_graphs: &row_graphs,
                     head: &head,
                     state: &*state,
@@ -1123,6 +1147,7 @@ fn draw_rows(ui: &mut Ui, d: &Design, dark: bool, grid: Rect, data: &GridData<'_
                 };
                 match draw_row(ui, &cell, index, rect) {
                     Some(RowClick::Primary(modifiers)) => clicked = Some((index, modifiers)),
+                    Some(RowClick::Double) => activated = Some(index),
                     Some(RowClick::Secondary) => {
                         context_clicked = Some(index);
                         menu_at = ui.ctx().input(|i| i.pointer.interact_pos());
@@ -1138,10 +1163,19 @@ fn draw_rows(ui: &mut Ui, d: &Design, dark: bool, grid: Rect, data: &GridData<'_
         let refs = data.refs_by_object.get(revision.object_id.as_str());
         crate::commit_hover::show(ui.ctx(), revision, refs.map_or(&[], Vec::as_slice), at);
     }
+    state.sizing = sizing;
     // 3. A click changes the selection; a right click selects the row it lands on unless it is already selected; the arrow keys
     //    move it.
     if let Some((index, modifiers)) = clicked {
         apply_click(state, data, index, modifiers);
+    }
+    // The first click of the two has selected the row.
+    if let Some(index) = activated {
+        state.activated = Some(match data.slots[index] {
+            RowSlot::Commit(_) => Activated::Commit,
+            _ => Activated::Uncommitted,
+        });
+        ui.ctx().request_repaint();
     }
     if let Some(index) = context_clicked {
         apply_context_click(state, data, index);
@@ -1503,6 +1537,10 @@ struct RowContext<'a> {
     dark: bool,
     data: &'a GridData<'a>,
     columns: &'a ColumnRects,
+    /// How far the graph is scrolled inside its column.
+    graph_scroll: f32,
+    /// How much of the graph does not fit its column (0 when all of it shows).
+    hidden_lanes: f32,
     row_graphs: &'a [RowGraph<'a>],
     head: &'a crate::graph_paint::HeadLine<'a>,
     state: &'a GridState,
@@ -1510,10 +1548,21 @@ struct RowContext<'a> {
     hovered: &'a std::cell::Cell<Option<(usize, Rect)>>,
 }
 
+/// What a double click on a row asks for (`activateRow`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Activated {
+    /// The commit's changes: the Diff tab, with the details shown.
+    Commit,
+    /// The Commit dialog.
+    Uncommitted,
+}
+
 /// A press on a row.
 enum RowClick {
     /// The primary button, with the modifiers held.
     Primary(egui::Modifiers),
+    /// The second click of a double click on the same row.
+    Double,
     /// The secondary button (the context menu's).
     Secondary,
 }
@@ -1539,6 +1588,18 @@ fn draw_row(ui: &mut Ui, cx: &RowContext<'_>, index: usize, rect: Rect) -> Optio
     // 2. The graph column, then the text cells.
     if cx.columns.graph.width() > 0.0 {
         draw_graph_cell(ui, cx, index, rect);
+        // Lanes hidden past an edge fade into the row's own colour there instead of stopping dead.
+        let mut ground = cx.d.content.blend(tint_color(cx.d, cx.dark, tint));
+        if response.hovered() && !selected {
+            ground = ground.blend(cx.d.control_hover);
+        }
+        let cell = Rect::from_x_y_ranges(cx.columns.graph.x_range(), rect.y_range());
+        if cx.graph_scroll > 0.0 {
+            fade_edge(ui, cell.min.x, cell.min.x + GRAPH_FADE, cell, ground);
+        }
+        if cx.graph_scroll < cx.hidden_lanes {
+            fade_edge(ui, cell.max.x, cell.max.x - GRAPH_FADE, cell, ground);
+        }
     }
     let dimmed = match slot {
         RowSlot::Commit(i) => is_dimmed(cx.state.decorations.as_ref().map(|x| x.highlights.as_slice()), i),
@@ -1551,15 +1612,33 @@ fn draw_row(ui: &mut Ui, cx: &RowContext<'_>, index: usize, rect: Rect) -> Optio
     if response.secondary_clicked() {
         return Some(RowClick::Secondary);
     }
+    if gx_ui_kit::widgets::click::double_clicked_here(&response) {
+        return Some(RowClick::Double);
+    }
     response
         .clicked()
         .then(|| RowClick::Primary(ui.input(|i| i.modifiers)))
 }
 
+/// How wide the graph fades at an edge that hides lanes (`getGraphContentMask`).
+const GRAPH_FADE: f32 = 18.0;
+
+/// Covers `cell` with `ground`, solid at `edge` and gone at `inner`.
+fn fade_edge(ui: &Ui, edge: f32, inner: f32, cell: Rect, ground: Color32) {
+    let mut mesh = egui::Mesh::default();
+    for (x, color) in [(edge, ground), (inner, Color32::TRANSPARENT)] {
+        mesh.colored_vertex(Pos2::new(x, cell.min.y), color);
+        mesh.colored_vertex(Pos2::new(x, cell.max.y), color);
+    }
+    mesh.add_triangle(0, 1, 2);
+    mesh.add_triangle(1, 2, 3);
+    ui.painter().add(egui::Shape::mesh(mesh));
+}
+
 /// The graph's shapes of one row, drawn at the column's left edge.
 fn draw_graph_cell(ui: &Ui, cx: &RowContext<'_>, index: usize, rect: Rect) {
     let shapes = row_shapes(cx.row_graphs, cx.head, index, ROW_HEIGHT);
-    let origin = Pos2::new(cx.columns.graph.min.x, rect.min.y);
+    let origin = Pos2::new(cx.columns.graph.min.x - cx.graph_scroll, rect.min.y);
     let column_clip = Rect::from_min_max(
         Pos2::new(cx.columns.graph.min.x, rect.min.y - 1.0),
         Pos2::new(cx.columns.graph.max.x, rect.max.y + 1.0),
