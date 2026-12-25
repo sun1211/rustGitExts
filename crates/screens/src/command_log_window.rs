@@ -169,6 +169,9 @@ const BUTTON: f32 = 28.0;
 fn body(ui: &mut Ui, log: &SharedCommandLog, state: &mut CommandLogState) {
     let d = Design::of(ui.visuals().dark_mode);
     let area = ui.available_rect_before_wrap();
+    // The body is painted, not laid out: without this the embedded window is as high as its title bar for egui, and the wheel goes to the page
+    // behind it.
+    ui.expand_to_include_rect(area);
     let node = ui.interact(area, ui.id().with("command-log-window"), Sense::hover());
     tag(ui.ctx(), &node, Some("command-log-window"));
     let selected = state
