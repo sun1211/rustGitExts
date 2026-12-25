@@ -15,7 +15,7 @@ with `diff -q`, and one commit with `Refs: RES-<id>`. Last update: 2026-12-24 (S
 | RES-M3 app counters (`app.metrics`, e2e) | **DONE** (2026-12-25) | `e2e_harness` 12/12 on the release-profile e2e build (2 red first); shipped build: `strings … \| grep -c app.metrics` → `0` |
 | RES-M4 allocation tracer ≥ 1 MiB | **DONE** (2026-12-25) | 2 unit tests (red first; threshold 0 breaks the second); traced runs of the Dashboard, `linear-100k` and the 5 MB diff: every block has an owner; without the feature `cargo tree -p gitext -f '{p} [{f}]'` shows `gx-platform … []` and the program has 0 tracer symbols |
 | RES-M5 baseline on frozen `$BASE` (RD1 asked here) | NOT STARTED | – |
-| RES-M6 start-up profile (xctrace) | NOT STARTED | – |
+| RES-M6 start-up profile (xctrace) | **DONE** (2026-12-25) | `xctrace` Time Profiler on a line-tables build: the 250 ms to the first frame in six steps without a gap; every git process of a start named by `GIT_TRACE`, counted by `kidwatch` |
 | RES-M7 final measurement and report | NOT STARTED | – |
 | RES-L1 memory per loaded commit, bounded caches | NOT STARTED | – |
 | RES-L2 texture and avatar budget | NOT STARTED (needs P7-14 for the cache; the context setting can go earlier) | – |
@@ -238,6 +238,28 @@ The tracer is in `crates/platform/src/native/`, not directly in `src/` as the ca
 
 So one 5 MB text is copied nine times. An answer behind an `Arc` would make the six copies of the kernel free (RES-L3).
 The long history shows no large block at its first screen: what it needs per commit is many small ones (RES-L1, `heap`).
+
+## RES-M6 detail (2026-12-25)
+
+`xcrun xctrace record --template 'Time Profiler' --time-limit 5s --launch -- gitext` on the Dashboard, read with `tools/timeline.py <export.xml> <ms>`. Time
+from the first sample of the main thread; "running" is the time it had samples, the rest is waiting. `main_entered` to `first_frame` was 241 ms in this run.
+
+| From-to, ms | Running | What the main thread does |
+|---|---|---|
+| 0-8 | 8 | macOS loads the program (`dyld`) |
+| **8-50** | **0** | **waits for `git version`, twice, one after the other (`discover_system_git`)** |
+| 50-60 | 2 | builds the kernel |
+| 60-125 | 19 | `NSApplication`: mostly waits for the window server |
+| 125-200 | 65 | launch finished: menu of the toolkit, OpenGL choice, `NSWindow` (26), OpenGL functions |
+| 200-250 | 38 | first frame: app icon (about 4), menu bar (about 4), font picture, drawing, hand-over to the screen |
+
+Without the profiler git takes 23 to 24 ms and the first frame comes after 227 ms (median of 10).
+
+**Git processes.** Dashboard: 2 (`git version` twice). With a repository (`linear-10k`): 33 in 4 s, 2 of them before the window; the first of the other 31 starts
+only after the first frame, so the rows come 97 ms after it. Asked more than once within 2.5 s: `rev-parse --git-dir` (2), `rev-parse --abbrev-ref HEAD` (2),
+`git status` (2), `config --list … --show-origin` (2, and once with `--local`).
+
+For RES-S1: the wait for git (about 24 ms) can run beside the window's creation, and the repository can be opened before the first frame.
 
 ## RES-L1 step 0 (2026-12-25, read from the code, nothing changed yet)
 
