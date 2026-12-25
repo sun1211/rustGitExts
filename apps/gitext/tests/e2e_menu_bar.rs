@@ -1,5 +1,6 @@
 //! The macOS menu bar (decision 2026-12-24). The system menu itself cannot be clicked by the control channel: `app.menu` reads what
 //! was installed and `app.menuChoose` sends an item as the system does, so these cases cover everything but the press on the menu.
+#![cfg(feature = "e2e")]
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use gx_e2e_client::{launch_app, temp_dir, App, LaunchOptions, Node};

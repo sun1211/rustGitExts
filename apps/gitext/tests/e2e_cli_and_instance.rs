@@ -1,4 +1,5 @@
 //! P7-15: the command line, a second launch and a drop on the window (`$SRC` `apps/desktop/src/main/index.ts`).
+#![cfg(feature = "e2e")]
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use std::path::Path;

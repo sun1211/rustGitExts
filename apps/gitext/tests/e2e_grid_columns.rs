@@ -1,5 +1,6 @@
 //! P8-04i: the revision grid's columns and rows under the pointer (`revision-grid.test.ts` "column resizing", "double-clicking …";
 //! `lower-pane.test.ts` "the parent and child links jump the grid to that commit"; `revision-grid.tsx` `graphScroll`).
+#![cfg(feature = "e2e")]
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use gx_e2e_client::{launch_app, temp_dir, App, LaunchOptions, Node};

@@ -1,5 +1,6 @@
 //! P8-04c: the window's title, ⌘., what the filter field matches, tooltips and the empty grid (`native-ui.test.ts`, `native-toolbar.test.ts`,
 //! `mac-design.test.ts`).
+#![cfg(feature = "e2e")]
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use gx_e2e_client::{launch_app, temp_dir, App, LaunchOptions, Node};

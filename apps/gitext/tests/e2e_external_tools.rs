@@ -1,5 +1,6 @@
 //! P7-14 "external tools": Show in Finder, Open in Terminal, a revision link in the browser. The app is given a script in place of `/usr/bin/open`, so no window of
 //! the real Finder or Terminal opens; the script's record is the witness.
+#![cfg(feature = "e2e")]
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use std::os::unix::fs::PermissionsExt;

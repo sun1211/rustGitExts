@@ -88,6 +88,8 @@ Red:
 Good to know:
 - egui shows no tooltip after a press below about 20 frames a second: `refresh_05` and `ss_05` fail with one render thread (62 ms a frame) and pass with four.
 - The layout has a menu strip on top on Linux. The harness measures and photographs from under it, so the same numbers hold on both systems.
+- 23 of the 57 suites had no `#![cfg(feature = "e2e")]`: in `cargo test --workspace` they started a program without the control channel and waited for it for ever (with a display) or failed (without). They have the line now;
+  `cargo xtask ci` on Linux: 3,010 passed, 0 failed, 1 ignored, 84 s. With `--features e2e` all 590 cases are still there.
 - The same cases press each platform's own keys. `hx_01` … `hx_07` are macOS only. New for Linux: `hl_01` Ctrl+Shift+T opens Settings, `hl_02` F12 the Command log, `hl_03` Ctrl+O the app's own folder browser; `mb_08` clicks the
   strip and runs items from its menus.
 - App errors found here and fixed: the commit card came up over the grid's open menu (`hc_02`), the wheel scrolled the page behind the embedded Command log (`cl_01`), a window saved on a missing display stayed out of sight (`restore_06`).

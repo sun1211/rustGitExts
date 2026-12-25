@@ -1,6 +1,7 @@
 //! Port of `native-windows.test.ts` "command log window" (P7-11). The window is drawn inside the main one under test, so it can be
 //! driven; `cl_06` keeps the real window and counts them. Not ported: the classic dialog's cases (word wrap, height), which this
 //! window does not have.
+#![cfg(feature = "e2e")]
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use gx_e2e_client::{launch_app, temp_dir, App, LaunchOptions};

@@ -1,5 +1,6 @@
 //! P8-04h: what View shows and hides (`mac-spec.ts` View, `layout-state.ts`, `browse-window.tsx` `renderRevisionArea`): the grid's columns, the
 //! details and where they are. Each is remembered.
+#![cfg(feature = "e2e")]
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use gx_e2e_client::{launch_app, temp_dir, App, LaunchOptions, Node};

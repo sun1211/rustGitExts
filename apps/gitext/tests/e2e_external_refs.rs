@@ -1,5 +1,6 @@
 //! Port of `external-refs.test.ts`: a branch, a stash and a fetch made by git outside the app show up with no press of Refresh and no
 //! change of focus.
+#![cfg(feature = "e2e")]
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use gx_e2e_client::{launch_app, temp_dir, App, LaunchOptions, Node};

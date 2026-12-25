@@ -1,4 +1,5 @@
 //! Port of `idle-release.test.ts` case 2. Case 1 (a paused `git log` stops, scrolling reads on) is `lh_03` of `e2e_long_history.rs`.
+#![cfg(feature = "e2e")]
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 #[cfg(target_os = "macos")]
