@@ -109,6 +109,7 @@ fn scripts_differential_token_substitution_equals_src() {
 #[test]
 fn scripts_differential_execution_plans_equal_src() {
     let cases = load();
+    let (mut equal, mut guarded) = (0, 0);
     for case in cases["plans"].as_array().unwrap() {
         let script = ScriptDefinition {
             id: "1".into(),
@@ -123,9 +124,52 @@ fn scripts_differential_execution_plans_equal_src() {
         };
         let plan = build_script_execution_plan(&script, &context_of(&case["context"]), &mut fixed_answer);
         assert_eq!(plan.command, text(&case["plan"], "command"), "{case}");
-        assert_eq!(plan.args, strings(Some(&case["plan"]["args"])), "{case}");
         assert_eq!(plan.cwd, text(&case["plan"], "cwd"), "{case}");
+        // Intended difference (owner, 2026-12-25): a commit's text never ends an argument. Where `$SRC` let it, the arguments must be
+        // those of the same script run on a commit without a space or a quote.
+        let expected = strings(Some(&case["plan"]["args"]));
+        if plan.args == expected {
+            equal += 1;
+        } else {
+            assert_eq!(
+                plan.args,
+                args_of_a_plain_commit(&script, &case["context"]),
+                "{case}"
+            );
+            guarded += 1;
+        }
     }
+    // The fixture must hold both kinds, and the difference must stay the exception.
+    assert!(guarded > 0 && equal > guarded, "{equal} {guarded}");
+}
+
+/// The arguments of `script` when every text of the commits is one plain word, with the texts put back into the split result.
+fn args_of_a_plain_commit(script: &ScriptDefinition, context: &Value) -> Vec<String> {
+    let mut plain = context.clone();
+    let mut words: Vec<(String, String)> = Vec::new();
+    for commit in ["selected", "current"] {
+        let Some(fields) = plain.get_mut(commit).and_then(Value::as_object_mut) else {
+            continue;
+        };
+        for value in fields.values_mut() {
+            let original = value.as_str().unwrap().to_owned();
+            // An empty text stays empty: it adds nothing to an argument.
+            if !original.is_empty() {
+                let word = format!("\u{ab}{}\u{bb}", words.len());
+                *value = Value::from(word.clone());
+                words.push((word, original));
+            }
+        }
+    }
+    let plan = build_script_execution_plan(script, &context_of(&plain), &mut fixed_answer);
+    plan.args
+        .iter()
+        .map(|arg| {
+            words
+                .iter()
+                .fold(arg.clone(), |arg, (word, text)| arg.replace(word, text))
+        })
+        .collect()
 }
 
 #[test]
