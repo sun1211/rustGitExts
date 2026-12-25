@@ -206,7 +206,7 @@ The UI cards (`UI-*`) are on `../parity/STATUS.md` and the resource cards (`RES-
 
 | Id | Difference | Approved by / date |
 |---|---|---|
-| UI-1 | The app's icon is `docs/app-icon.png` (Dock, window). The file has an opaque white background, so a white square shows around the tile; packaging (P10-06) takes the same picture | owner, 2026-12-25 |
+| UI-1 | The app's icon is `docs/gitextensions_v2.svg` (Dock, window), on a transparent background; it replaces `docs/app-icon.png`. The app holds it as `apps/gitext/assets/app-icon.png`, drawn once at 256 × 256 with resvg 0.37: draw it again when the SVG changes. Packaging (P10-06) takes the same SVG | owner, 2026-12-25 |
 
 Candidates waiting for the owner:
 

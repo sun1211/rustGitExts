@@ -92,8 +92,8 @@ pub struct Geometry {
     pub height: f64,
 }
 
-/// The app's icon, 256 × 256.
-const APP_ICON: &[u8] = include_bytes!("../../../docs/app-icon.png");
+/// The app's icon: `docs/gitextensions_v2.svg` drawn at 256 × 256 beforehand, so that a start does not spend time on it.
+const APP_ICON: &[u8] = include_bytes!("../assets/app-icon.png");
 
 /// The window to open: where and how large it was (`initial_bounds`), else the default size and the place the OS chooses. A window
 /// is never smaller than its minimum, whatever was stored.
@@ -291,23 +291,18 @@ mod tests {
     }
 
     // ---- `index.ts`: the repository that was open
-    // Spec (owner, 2026-12-25): `docs/app-icon.png` is the app's icon, not the toolkit's default, however the window opens.
+    // Spec (owner, 2026-12-25): `docs/gitextensions_v2.svg` is the app's icon, not the toolkit's default, however the window opens.
     #[test]
     fn the_window_has_the_apps_own_icon() {
         let stored = saved(10.0, 20.0, 1000.0, 700.0);
         for window in [viewport(None), viewport(Some(stored))] {
             let icon = window.icon.unwrap();
             assert_eq!((icon.width, icon.height), (256, 256));
-            // Near its left edge, at half height, the tile is the icon's orange.
             let pixel = |x: usize, y: usize| &icon.rgba[(y * 256 + x) * 4..][..4];
-            let [red, green, blue, alpha] = pixel(40, 128) else {
-                panic!()
-            };
-            assert!(
-                *red > 200 && *green < 160 && *blue < 140 && *alpha == 255,
-                "{:?}",
-                pixel(40, 128)
-            );
+            // The green arrow at the top right, the red bar at the top left, and nothing behind them.
+            assert_eq!(pixel(187, 45), [0x4f, 0xb8, 0x50, 0xff]);
+            assert_eq!(pixel(57, 65), [0xd9, 0x3a, 0x2c, 0xff]);
+            assert_eq!(pixel(2, 2)[3], 0);
         }
     }
 
