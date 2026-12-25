@@ -26,6 +26,8 @@ gx-desktop-model = { path = "../../libs/desktop-model" }
 gx-git-model = { path = "../../libs/git-model" }
 gx-feature-catalog = { path = "../../features/catalog" }
 gx-feature-command-log = { path = "../../features/core/command-log" }
+gx-feature-files = { path = "../../features/domain/files" }
+gx-feature-revisions = { path = "../../features/domain/revisions" }
 gx-feature-status = { path = "../../features/domain/status" }
 gx-feature-recent = { path = "../../features/core/recent" }
 gx-feature-settings = { path = "../../features/core/settings" }
@@ -42,7 +44,6 @@ image = { version = "0.25", default-features = false, features = ["png"], option
 [dev-dependencies]
 gx-test-support = { path = "../../crates/test-support" }
 gx-e2e-client = { path = "../../crates/e2e-client" }
-gx-feature-revisions = { path = "../../features/domain/revisions" }
 
 # The e2e window can be kept behind every other window without taking the focus (`GITEXT_E2E_BEHIND=1`): that needs winit's macOS
 # extension, which eframe does not re-export. The version is the one eframe already uses (Cargo.lock gets no new package).

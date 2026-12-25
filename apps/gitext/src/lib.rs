@@ -11,4 +11,5 @@ pub mod e2e;
 
 pub mod intents;
 pub mod launch;
+pub mod perf;
 pub mod session;

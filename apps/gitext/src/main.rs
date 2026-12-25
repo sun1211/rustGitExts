@@ -46,6 +46,8 @@ struct GitExtApp {
     pending: Option<gitext::launch::Pending>,
     /// A test run's window stays behind the other programs: a second launch does not bring it forward.
     stays_behind: bool,
+    /// The performance marks of what the window has shown.
+    marks: gitext::perf::Watch,
     /// The control channel exists only in e2e builds.
     #[cfg(feature = "e2e")]
     control: Option<(gx_control::ControlServer, gitext::e2e::Pump)>,
@@ -180,6 +182,7 @@ impl GitExtApp {
             .map(|i| i.second.try_iter().collect())
             .unwrap_or_default();
         for launch in second {
+            gitext::perf::mark("launch_received");
             // A test run keeps its window behind the person's work.
             if !self.stays_behind {
                 ctx.send_viewport_cmd(eframe::egui::ViewportCommand::Minimized(false));
@@ -532,6 +535,7 @@ impl eframe::App for GitExtApp {
         if let Some((_, pump)) = self.control.as_mut() {
             pump.pump(ctx, &mut self.shell);
         }
+        self.marks.frame(&self.shell.kernel.view());
         // 6. The window's place is remembered for the next start.
         self.remember_window(ctx);
         // 7. A smoke run closes after the first frame.
@@ -559,6 +563,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             cli,
             args,
         } => {
+            gitext::perf::mark("main_entered");
             // 0. One instance per data folder: a later launch hands its arguments over and ends here.
             let cwd = std::env::current_dir()
                 .map(|dir| dir.to_string_lossy().into_owned())
@@ -574,6 +579,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             };
             let composed =
                 compose(&ComposeOptions::from_env(&env)).map_err(|e| format!("cannot start: {e:?}"))?;
+            gitext::perf::mark("kernel_ready");
             // 1. The window opens where and as large as it was (`window-state.json`).
             let stored = gitext::session::stored(&composed.paths);
             let options = eframe::NativeOptions {
@@ -588,6 +594,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 "GitExt",
                 options,
                 Box::new(move |cc| {
+                    gitext::perf::mark("window_created");
                     // 0. The design's fonts, icons and light theme (the Electron reference pictures are light).
                     gx_ui_kit::fonts::install(&cc.egui_ctx);
                     gx_ui_kit::icons::install(&cc.egui_ctx);
@@ -662,6 +669,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         // The window starts with the light tokens installed above; the first frame switches when the setting says dark.
                         dark: false,
                         title: String::new(),
+                        marks: Default::default(),
                         #[cfg(feature = "e2e")]
                         control,
                     }))

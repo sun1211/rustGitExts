@@ -450,7 +450,7 @@ Cancellation is not an error. A failed git command shows its stderr in the proce
 | Command log window | every git process: redacted argv, duration, exit code, output (`$SRC` `main/command-log.ts`) |
 | Dispatcher log | command id, origin, duration, outcome |
 | Frame metrics (e2e `app.metrics`) | frames drawn and pending jobs today; git processes started/running, sessions, watchers, textures, grid rows are added by RES-M3 (threads and RSS are read from outside by `cargo xtask resource`, not by the app) |
-| Perf marks | `GITEXT_PERF_LOG` (port of `$SRC` perf-probe): start-up phases, first rows, status refresh. Not implemented yet; RES-M2 adds them (static names and timestamps only, no path or value) |
+| Perf marks | `GITEXT_PERF_LOG` (port of `$SRC` perf-probe): start-up phases, first rows, status refresh. Written by `apps/gitext/src/perf.rs`: a fixed name and the system time in milliseconds per line, no path or value |
 
 Logging uses `tracing` with the redacting layer in front of every sink.
 

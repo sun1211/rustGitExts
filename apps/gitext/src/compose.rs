@@ -171,6 +171,7 @@ pub fn compose(options: &ComposeOptions) -> Result<Composed, ComposeError> {
     let paths = options.paths().ok_or(ComposeError::NoConfigDir)?;
     // 2. Git: discovered once; every git call of the app goes through this runner (and the command log).
     let git = discover_system_git().ok_or(ComposeError::GitMissing)?;
+    crate::perf::mark("git_found");
     let clock: Arc<dyn Clock> = Arc::new(SystemClock);
     let log = SharedCommandLog::new(Arc::clone(&clock));
     let runner = LoggingGitRunner::new(

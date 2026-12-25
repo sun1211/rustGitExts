@@ -9,9 +9,9 @@ with `diff -q`, and one commit with `Refs: RES-<id>`. Last update: 2026-12-24 (S
 
 | Card | Status | Evidence |
 |---|---|---|
-| RES-M0 pre-flight, frozen red list, tools | **IN PROGRESS** (2026-12-25) | tools in `resource/tools/`, compiled outside the repo; pre-flight below; open: red list, first release build |
-| RES-M1 `cargo xtask resource` (+ fixtures, `e2e --release`) | NOT STARTED | – |
-| RES-M2 perf marks `GITEXT_PERF_LOG` | NOT STARTED | – |
+| RES-M0 pre-flight, frozen red list, tools | **PARTIAL** (red list open) | pre-flight green, tools compiled, first release build made and started; detail below |
+| RES-M1 `cargo xtask resource` (+ fixtures, `e2e --release`) | **IN PROGRESS** | parsers, budgets, fixtures and the scenarios that watch from outside; open: `open-close-50`, `session-soak`, `git-burst`, `scroll-100k`, `e2e --release`; detail below |
+| RES-M2 perf marks `GITEXT_PERF_LOG` | **DONE** (2026-12-25) | `e2e_perf_marks` 4/4 (3 red with the marks off); real release launch below |
 | RES-M3 app counters (`app.metrics`, e2e) | NOT STARTED | – |
 | RES-M4 allocation tracer ≥ 1 MiB | NOT STARTED | – |
 | RES-M5 baseline on frozen `$BASE` (RD1 asked here) | NOT STARTED | – |
@@ -135,3 +135,32 @@ None yet.
 | PF-5 | `/dev/disk4s5 367Gi 268Gi 69Gi 80%` |
 | PF-10 | self-test of `kidwatch` on `sh -c 'sleep 0.2; /bin/date; sleep 0.2'` → `children_seen=3 watched_ms=1001`; the app itself: not run yet |
 | PF-12 | `load averages: 13.28 7.93 5.68` (this repository's own test rounds and release build were running) |
+| PF-2, PF-6 | first release build of `0164166`: `Finished release … in 2m 26s` (part of the libraries was built already), 26,039,072 bytes, sha256 `cd1a0e0d…2183b`; it starts, `footprint` and `vmmap` read it |
+
+## RES-M1 detail (2026-12-25, in progress)
+
+- `cargo test -p xtask resource`: 5 failed against empty functions, then 5 passed.
+- `cargo xtask resource fixtures` → `linear-10k: 10000 commits`, `linear-100k: 100000 commits`, `wide-10k-files: 1 commits, 10000 files`, `demo: 6 commits` (the
+  repository of the parity pictures; the plan says 8), `big-diff-5mb: 2 commits`.
+- Same second, Dashboard at +30 s: harness `footprint_mb_30s 61.000`, by hand `manual at 00:30: phys_footprint: 61 MB`.
+- `--check` on that run: `resource: T2d-s0 is 12.000, over its hard limit 8`, exit 1.
+- The hidden state is made like ⌘H (System Events, this process only), not by bringing the Finder forward: that leaves the window partly visible.
+- The tests are in `xtask/src/resource/tests.rs`, not `xtask/tests/`: xtask is a program, its parts cannot be reached from there.
+
+## RES-M2 detail (2026-12-25)
+
+Real release launch with a 100,000-commit repository (`cat perf.txt`; milliseconds of system time):
+
+```
+main_entered 1798157490179.033
+git_found 1798157490201.466
+kernel_ready 1798157490201.815
+window_created 1798157490378.134
+first_frame 1798157490420.745
+repo_opened 1798157490420.785
+status_ready 1798157490531.242
+first_rows 1798157491068.559
+```
+
+Marks with `/` or `=`: 0. Without the variable: no file. `first_frame` is written when the frame is drawn, just before the system shows it.
+One run each, busy Mac, not the baseline: first frame 263 ms after the start, second launch 24 ms, **first rows 648 ms after the open (gate T3b: 300 ms)**.
