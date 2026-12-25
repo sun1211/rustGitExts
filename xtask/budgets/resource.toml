@@ -72,4 +72,9 @@ goal = 200
 hard = 500
 goal = 300
 
-[T4a] # bytes of the stripped program; its ratchet is set by RES-Z1
+[T4a] # bytes of the stripped program; a person sets its ratchet with --update-ratchet
+slack = 100000
+
+[T4b-gzip] # bytes of it after gzip -9; recorded, no limit
+
+[T4b-xz] # bytes of it after xz -9e; recorded, no limit

@@ -40,6 +40,8 @@ pub struct Setup {
     pub fixtures: PathBuf,
     /// Length of the CPU and wake-up window, in seconds.
     pub window: u64,
+    /// `size` also lists the code of each crate.
+    pub by_crate: bool,
 }
 
 /// A started app with a settings folder of its own. It is stopped when this is dropped.
@@ -232,29 +234,6 @@ fn wake_open(setup: &Setup, dir: &Path) -> Result<Numbers, String> {
     Ok(Numbers::from([("open_ms".to_owned(), opened - received)]))
 }
 
-/// Size of the program, stripped and compressed.
-fn size(setup: &Setup, dir: &Path) -> Result<Numbers, String> {
-    std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
-    let (from, to) = (
-        setup.binary.to_string_lossy(),
-        dir.join("stripped").to_string_lossy().into_owned(),
-    );
-    let bytes = |path: &str| {
-        std::fs::metadata(path)
-            .map(|m| m.len() as f64)
-            .map_err(|e| e.to_string())
-    };
-    let mut numbers = Numbers::from([("binary_bytes".to_owned(), bytes(&from)?)]);
-    sample::tool("strip", &["-o", &to, &from])?;
-    numbers.insert("stripped_bytes".to_owned(), bytes(&to)?);
-    for (tool, level, end) in [("gzip", "-9", "gz"), ("xz", "-9e", "xz")] {
-        // `-k` keeps the stripped file for the second tool.
-        sample::tool(tool, &["-k", "-f", level, &to])?;
-        numbers.insert(format!("{end}_bytes"), bytes(&format!("{to}.{end}"))?);
-    }
-    Ok(numbers)
-}
-
 /// The names `--scenario` takes, and how many runs each needs when `--runs` is not given.
 pub const NAMES: [(&str, usize); 17] = [
     ("size", 1),
@@ -284,7 +263,7 @@ pub fn run(name: &str, setup: &Setup, dir: &Path) -> Result<Numbers, String> {
     };
     let s1 = Fixture::Linear(10_000);
     match name {
-        "size" => size(setup, dir),
+        "size" => super::size::run(setup, dir),
         "start-window" => start(setup, dir, None, "first_frame"),
         "start-repo" => start(setup, dir, Some(Fixture::Linear(100_000)), "first_rows"),
         "start-wide" => start(setup, dir, Some(Fixture::Wide(10_000)), "status_ready"),

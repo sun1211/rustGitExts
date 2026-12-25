@@ -32,7 +32,7 @@ with `diff -q`, and one commit with `Refs: RES-<id>`. Last update: 2026-12-24 (S
 | RES-G1 renderer options written down and measured | NOT STARTED | – |
 | RES-G2 texture memory | NOT STARTED | – |
 | RES-G3 hidden / occluded window, App Nap | NOT STARTED | – |
-| RES-Z1 size measurement and ratchet | NOT STARTED | – |
+| RES-Z1 size, crates and ratchet | **DONE** (2026-12-25); the ratchet itself is not set (a person does it) and the CI step has not run (nothing is pushed) | 2 unit tests, red first; inverted comparison → `the_ratchet_rejects_growth_and_accepts_shrinking` fails; `--scenario size --by-crate` on the real release program |
 | RES-Z2 release profile matrix | NOT STARTED | – |
 | RES-Z3 dependency diet | NOT STARTED | – |
 | RES-Z4 assets and fonts | NOT STARTED | – |
@@ -197,6 +197,25 @@ The 19 offenders, all `request_repaint_after` below one second (`cargo xtask idl
 | `crates/shell/src/app.rs` | 94 |
 
 The audit reads source text: a wait whose length is computed (`deadline - now`) or whose constant lives in another file is not listed.
+
+## RES-Z1 detail (2026-12-25)
+
+Cargo's default release profile, app code of `e3a58fa` (`cargo xtask resource --scenario size --by-crate`):
+
+| What | Bytes |
+|---|---|
+| Program as built | 26,090,064 |
+| **Stripped (T4a)** | **20,889,992** |
+| gzip -9 / xz -9e of it (T4b) | 9,253,149 / 6,034,772 |
+| Code, `__text` | 13,089,528 |
+| Read-only data, `__const` | 3,537,688 |
+| Unwind tables: `__eh_frame`, `__gcc_except_tab`, `__unwind_info` | 1,751,384 + 618,616 + 300,528 |
+
+The largest crates by code: `core` 2,184,612, `gx_screens` 1,174,348, not Rust 1,151,596, `alloc` 1,069,656, `serde_json` 946,124, `egui` 604,072,
+`std` 446,140, `gx_kernel` 360,256, `rustls` 351,780. A generic function counts for the crate that wrote it, so `core`, `alloc` and `serde_json` hold code
+that our own types caused. `zune_jpeg` (252,176) and `tiff` (106,120) are picture formats: a question for RES-Z3.
+
+A person accepts a size with `cargo xtask resource --update-ratchet`; from then on `--check` fails when the stripped program grows by more than 100,000 bytes.
 
 ## RES-M2 detail (2026-12-25)
 

@@ -2,6 +2,7 @@
 //!
 //! `fixtures` makes the repositories; `--scenario a,b [--runs N] [--bin PATH] [--e2e-bin PATH] [--window SECONDS]` measures and writes
 //! `target/resource/<scenario>.json`: `scenario, commit, os, machine, load, runs[]` (numbers by name) and `median`, `p50`, `p95` of each;
+//! `--by-crate` adds the code of each crate to `size`; `--update-ratchet` is for a person who accepts the size measured last;
 //! `--check` compares what is there with `xtask/budgets/resource.toml` and fails, naming the gate, when a limit is broken; the table is also in
 //! `target/resource/report.md`.
 //!
@@ -16,6 +17,7 @@ mod fixtures;
 mod report;
 mod sample;
 mod scenario;
+mod size;
 #[cfg(test)]
 mod tests;
 
@@ -34,14 +36,18 @@ pub fn run(args: &[String]) -> Result<(), String> {
         e2e_binary: PathBuf::from("target/release/gitext-e2e"),
         fixtures: PathBuf::from(OUT).join("fixtures"),
         window: 300,
+        by_crate: false,
     };
     let (mut names, mut runs, mut check, mut fixtures) = (Vec::new(), None, false, false);
+    let mut update_ratchet = false;
     let mut rest = args.iter();
     while let Some(arg) = rest.next() {
         let mut value = || rest.next().ok_or(format!("{arg} needs a value"));
         match arg.as_str() {
             "fixtures" => fixtures = true,
             "--check" => check = true,
+            "--by-crate" => setup.by_crate = true,
+            "--update-ratchet" => update_ratchet = true,
             "--scenario" => names.extend(value()?.split(',').map(str::to_owned)),
             "--bin" => setup.binary = PathBuf::from(value()?),
             "--e2e-bin" => setup.e2e_binary = PathBuf::from(value()?),
@@ -62,9 +68,14 @@ pub fn run(args: &[String]) -> Result<(), String> {
     for name in &names {
         measure(name, runs, &setup)?;
     }
+    let budgets = Path::new("xtask/budgets/resource.toml");
+    // 3. A person accepts the size that was measured last.
+    if update_ratchet {
+        accept_size(Path::new(OUT), budgets)?;
+    }
     match check {
-        true => check_budgets(Path::new(OUT), Path::new("xtask/budgets/resource.toml")),
-        false if names.is_empty() && !fixtures => {
+        true => check_budgets(Path::new(OUT), budgets),
+        false if names.is_empty() && !fixtures && !update_ratchet => {
             Err("nothing to do: fixtures, --scenario or --check".to_owned())
         }
         false => Ok(()),
@@ -179,10 +190,24 @@ fn gates(folder: &Path) -> Vec<(String, f64)> {
         ("T3e", median("wake-open", "open_ms")),
         ("T3g", median("start-window", "cpu_ms")),
         ("T4a", median("size", "stripped_bytes")),
+        ("T4b-gzip", median("size", "gz_bytes")),
+        ("T4b-xz", median("size", "xz_bytes")),
     ];
     rows.into_iter()
         .filter_map(|(id, value)| Some((id.to_owned(), value?)))
         .collect()
+}
+
+/// Stores the last measured size as the one later sizes are compared with.
+fn accept_size(folder: &Path, budgets: &Path) -> Result<(), String> {
+    let measured = gates(folder);
+    let size = measured.iter().find(|(id, _)| id == "T4a");
+    let (_, size) = size.ok_or("measure the size first: --scenario size")?;
+    let text = std::fs::read_to_string(budgets).map_err(|e| e.to_string())?;
+    let text = report::with_ratchet(&text, "T4a", *size)?;
+    std::fs::write(budgets, text).map_err(|e| e.to_string())?;
+    println!("T4a: {size} bytes accepted");
+    Ok(())
 }
 
 fn check_budgets(folder: &Path, budgets: &Path) -> Result<(), String> {

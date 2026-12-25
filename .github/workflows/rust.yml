@@ -17,3 +17,6 @@ jobs:
       # The toolchain version comes from rust-toolchain.toml.
       - run: rustup show
       - run: cargo xtask ci
+      # The size table of the release program (RES-Z1); the tools read Mach-O files.
+      - if: matrix.os == 'macos-latest'
+        run: cargo build --release -p gitext && cargo xtask resource --scenario size --by-crate
