@@ -19,4 +19,7 @@ jobs:
       - run: cargo xtask ci
       # The size table of the release program (RES-Z1); the tools read Mach-O files.
       - if: matrix.os == 'macos-latest'
+        # The program is built without symbols (`strip`); the by-crate table needs them, and the tool strips its own copy.
+        env:
+          CARGO_PROFILE_RELEASE_STRIP: "false"
         run: cargo build --release -p gitext && cargo xtask resource --scenario size --by-crate

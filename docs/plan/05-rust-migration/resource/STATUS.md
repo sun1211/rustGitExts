@@ -33,7 +33,7 @@ with `diff -q`, and one commit with `Refs: RES-<id>`. Last update: 2026-12-24 (S
 | RES-G2 texture memory | NOT STARTED | – |
 | RES-G3 hidden / occluded window, App Nap | NOT STARTED | – |
 | RES-Z1 size, crates and ratchet | **DONE** (2026-12-25); the ratchet itself is not set (a person does it) and the CI step has not run (nothing is pushed) | 2 unit tests, red first; inverted comparison → `the_ratchet_rejects_growth_and_accepts_shrinking` fails; `--scenario size --by-crate` on the real release program |
-| RES-Z2 release profile matrix | NOT STARTED | – |
+| RES-Z2 release profile matrix | **DONE** (2026-12-25) | stripped program 20.86 → **16.49 MB** (gzip 9.23 → 8.18 MB); first frame about 10 % sooner; `harness` 12/12 and `walking_skeleton` 1/1 on it |
 | RES-Z3 dependency diet | NOT STARTED | – |
 | RES-Z4 assets and fonts | NOT STARTED | – |
 | RES-Z5 `.app` and disk image | NOT VERIFIED (owner): needs P10-06 | – |
@@ -359,6 +359,37 @@ Work that grows with the history, on the drawing thread:
 - **Every page of 1,000:** `refresh_decorations` starts a new `IncrementalGraphDecorations`, so it works out all rows again instead of the new ones.
 
 These are the candidates for T1c (11,188 bytes per commit) and T3f (105 ms per frame). The share of each is not measured yet.
+
+## RES-Z2 detail (2026-12-25)
+
+Each variant alone (app code of `1b4044c`), stripped with `strip`:
+
+| Variant | Stripped | gzip -9 | Kept? |
+|---|---|---|---|
+| cargo's default | 20,856,968 | 9,226,743 | – |
+| (a) `strip = true` | 20,856,472 | 9,226,226 | yes: the built file itself is 26.06 → 20.86 MB |
+| (b) `lto = "thin"` | 21,213,048 | 9,437,994 | no: bigger than the default |
+| (b) `lto = "fat"` | 17,522,264 | 8,612,833 | yes |
+| (c) `codegen-units = 1` | 18,291,224 | 8,716,982 | yes |
+| (b) + (c) | 16,858,440 | 8,365,618 | yes |
+| (e) `-dead_strip_dylibs` | 20,856,968 | 9,226,721 | no: not one byte smaller |
+| (f) `panic = "abort"` | 16,848,872 | 7,882,646 | no (RD5): `i9_a_panicking_job_ends_once_as_failed_and_the_kernel_keeps_working` **fails** with it, the other 5 `i9_*` pass |
+
+Variants that passed the size rule, on the code of `93cf51b`, medians (10 starts each, 5 diffs, 2 scrolls; Mac in normal use):
+
+| | Default | fat + 1 unit | and (d) `opt-level = "s"` for 17 cold crates |
+|---|---|---|---|
+| Stripped / gzip | 20,859,120 / 9,228,236 | 16,858,568 / 8,366,019 | **16,495,768 / 8,182,192** |
+| First frame | 229 ms | 206 ms | 205 and 209 ms |
+| T3b first rows of 100,000 commits, from process start | 352 ms | 329 ms | 329 and 322 ms |
+| T3c status of 10,000 files, from process start | 426 ms | 414 ms | 409 ms |
+| T3d 5 MB diff | 40.4 ms | 39.8 ms | 39.2 ms |
+| T3f frame p95 of the long scroll | 6.0 ms | 5.8 ms | 5.9 ms |
+
+- Kept: (a) + (b, fat) + (c) + (d). The shipped file is **16,493,168 B**, gzip 8,181,745, xz 5,501,556: 79 % of the default. The goal of 75 % is not reached; RES-Z3 goes on.
+- A release build takes 2 min 53 s here. Debug and test profiles are untouched.
+- `harness` and `walking_skeleton` ran on a program with the kept profile. The other suites run with cargo's default optimisation, to build in reasonable time.
+- The CI size step keeps the symbols (`CARGO_PROFILE_RELEASE_STRIP=false`), because `--by-crate` needs them. The step has not run in CI (nothing is pushed).
 
 ## RES-Z1 detail (2026-12-25)
 

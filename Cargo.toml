@@ -16,6 +16,52 @@ members = [
 edition = "2021"
 version = "0.0.0"
 
+# The shipped program (RES-Z2; the numbers of every variant are in docs/plan/05-rust-migration/resource/STATUS.md). Debug and test builds
+# keep cargo's defaults. `panic` stays "unwind": the kernel catches a job that panics and reports it as failed; "abort" would end the app.
+[profile.release]
+# One optimisation pass over all crates together: functions nobody calls are left out.
+lto = "fat"
+# One unit per crate, so that nothing is compiled twice; a release build takes about a minute and a half longer.
+codegen-units = 1
+# No symbol table in the program: nothing in the app prints a backtrace. For names in a profiler: CARGO_PROFILE_RELEASE_STRIP=false.
+strip = true
+
+# Crates that run once at the start or wait for the network are built for size: TLS, XML, the keychain, and drawing the icons.
+[profile.release.package.rustls]
+opt-level = "s"
+[profile.release.package.rustls-webpki]
+opt-level = "s"
+[profile.release.package.quick-xml]
+opt-level = "s"
+[profile.release.package.keyring]
+opt-level = "s"
+[profile.release.package.security-framework]
+opt-level = "s"
+[profile.release.package.resvg]
+opt-level = "s"
+[profile.release.package.usvg]
+opt-level = "s"
+[profile.release.package.usvg-parser]
+opt-level = "s"
+[profile.release.package.usvg-tree]
+opt-level = "s"
+[profile.release.package.tiny-skia]
+opt-level = "s"
+[profile.release.package.tiny-skia-path]
+opt-level = "s"
+[profile.release.package.ureq]
+opt-level = "s"
+[profile.release.package.ureq-proto]
+opt-level = "s"
+[profile.release.package.roxmltree]
+opt-level = "s"
+[profile.release.package.zune-jpeg]
+opt-level = "s"
+[profile.release.package.tiff]
+opt-level = "s"
+[profile.release.package.image]
+opt-level = "s"
+
 # Lints every crate inherits ([lints] workspace = true); RULES §2.3.
 [workspace.lints.rust]
 unsafe_code = "deny"
