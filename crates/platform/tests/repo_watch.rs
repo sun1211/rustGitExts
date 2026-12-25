@@ -274,3 +274,56 @@ fn the_ignored_folders_are_read_again_after_info_exclude_changes() {
     fs::write(dir.path().join(".git/info/exclude"), "build/\n").unwrap();
     assert!(wait_calls(&calls, 2));
 }
+
+/// P9-02, out of inotify watches (`$SRC` `git-dir-watcher.ts`, ENOSPC): the watch polls instead and still sees a file and a commit. The
+/// case below runs in a user namespace of its own, where the limit can be lowered without touching the machine's.
+#[cfg(target_os = "linux")]
+#[test]
+fn out_of_inotify_watches_changes_are_still_seen() {
+    let lowered = "echo 1 > /proc/sys/user/max_inotify_watches || exit 77; exec \"$0\" \"$@\"";
+    let out = Command::new("unshare")
+        .args(["--user", "--map-root-user", "sh", "-c", lowered])
+        .arg(std::env::current_exe().unwrap())
+        .args(["--exact", "with_one_inotify_watch", "--ignored", "--nocapture"])
+        .output();
+    let text = |out: &std::process::Output| {
+        String::from_utf8_lossy(&[&out.stdout[..], &out.stderr[..]].concat()).into_owned()
+    };
+    match out {
+        Ok(out) if out.status.success() => assert!(text(&out).contains("1 passed"), "{}", text(&out)),
+        // The namespace was made and the case ran: a failure is a failure.
+        Ok(out) if text(&out).contains("running 1 test") => panic!("{}", text(&out)),
+        _ => eprintln!("NOT VERIFIED: no user namespace here, the limit could not be lowered"),
+    }
+}
+
+/// Run only by the case above, with a limit of one watch.
+#[cfg(target_os = "linux")]
+#[test]
+#[ignore = "needs a lowered inotify limit: started by out_of_inotify_watches_changes_are_still_seen"]
+fn with_one_inotify_watch() {
+    let dir = repo();
+    fs::create_dir(dir.path().join("sub")).unwrap();
+    let fallbacks = Arc::new(Mutex::new(Vec::new()));
+    let (sink, seen) = (Arc::clone(&fallbacks), Seen::default());
+    let reasons = Arc::clone(&seen);
+    let _watch = RepoWatch::start_reporting(
+        dir.path(),
+        Arc::new(|| Ok(Vec::new())),
+        Arc::new(move |reason| reasons.lock().unwrap().push(reason)),
+        Some(Arc::new(move |part: &str| {
+            sink.lock().unwrap().push(part.to_owned())
+        })),
+    );
+    _watch.wait_ready();
+    // The limit really was reached; then both kinds of change arrive.
+    assert!(
+        !fallbacks.lock().unwrap().is_empty(),
+        "nothing fell back to polling"
+    );
+    sleep(Duration::from_millis(2500));
+    fs::write(dir.path().join("sub/new.txt"), "x").unwrap();
+    assert!(wait_for(&seen, R::Worktree), "the file was not seen");
+    git(dir.path(), &["branch", "outside"]);
+    assert!(wait_for(&seen, R::Watcher), "the branch was not seen");
+}
