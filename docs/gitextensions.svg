@@ -1,0 +1,10 @@
+<svg width="1024" height="1024" viewBox="0 0 1024 1024" role="img" xmlns="http://www.w3.org/2000/svg"><title>Git Extensions</title>
+<defs>
+<mask id="gap" maskUnits="userSpaceOnUse" x="0" y="0" width="1024" height="1024"><path fill="#fff" d="M0 0H1024V1024H0z"/><path fill="none" stroke="#000" stroke-width="220" d="M230 916V880C230 540 750 600 750 260"/></mask>
+</defs>
+<g fill="none" stroke-width="144">
+<path mask="url(#gap)" stroke="#D93A2C" d="M230 224V260C230 600 750 540 750 880V916"/>
+<path stroke="#4FB850" d="M230 916V880C230 540 750 600 750 260"/>
+</g>
+<path fill="#4FB850" d="M750 72L920 264H580z"/>
+</svg>
