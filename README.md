@@ -9,7 +9,7 @@
 <p align="center">
   <img alt="Version: in development" src="https://img.shields.io/badge/version-in%20development-orange">
   <img alt="Rust 1.97" src="https://img.shields.io/badge/rust-1.97-b7410e">
-  <img alt="Platform: macOS" src="https://img.shields.io/badge/platform-macOS-lightgrey">
+  <img alt="Platform: macOS and Linux" src="https://img.shields.io/badge/platform-macOS%20%7C%20Linux-lightgrey">
   <img alt="Git 2.43 or newer" src="https://img.shields.io/badge/git-2.43%2B-f05032">
 </p>
 
@@ -22,7 +22,13 @@ is modelled on [Git Extensions](https://github.com/gitextensions/gitextensions) 
 branch rebuilds the earlier Electron version as one native Rust program of 16.5 MB, without a built-in browser.
 
 > [!IMPORTANT]
-> **There is no release yet, and it is tested on macOS only.** You build it yourself. Work on Windows and Linux is on hold.
+> **There is no release yet.** You build it yourself. The app adapts to the system it is built on:
+>
+> | System | State |
+> |---|---|
+> | macOS | Works; tested on one Apple silicon Mac |
+> | Linux | Works; tested on Ubuntu 24.04 with X11 on a virtual display, not yet on a real desktop computer |
+> | Windows | Not started: opening a terminal, a folder or a file is missing there |
 
 <p align="center">
   <img src="docs/images/flow.png" alt="1. Open a repository. 2. Read the graph. 3. Pick the lines. 4. Commit and push." width="900">
@@ -67,7 +73,8 @@ Stage whole files, single hunks or single lines. Write the message with template
 </p>
 
 **Your work is protected:** a branch can be force-pushed "with lease", which stops if somebody else has pushed; risky actions ask first; an unfinished merge or
-rebase can be aborted. Passwords are kept in the macOS keychain, never in logs.
+rebase can be aborted. Passwords are kept in the system's own store (the keychain on macOS,
+the Secret Service on Linux; without one you are asked each time), never in logs.
 
 ### Make it yours
 
@@ -143,8 +150,10 @@ cargo xtask resource --scenario size,start-window --runs 3    # results in targe
 | Needed for | What | How to get it |
 |---|---|---|
 | Running | macOS (tested on macOS 27.3, Apple silicon only) | |
-| Running | Git 2.43 or newer | `brew install git` |
-| Building | Xcode command line tools | `xcode-select --install` |
+| Running | or Linux with X11 or Wayland and OpenGL (tested on Ubuntu 24.04, X11) | `sudo apt install libxkbcommon-x11-0` |
+| Running on Linux, optional | File dialogs: a desktop portal or `zenity`. Remembered passwords: GNOME Keyring or KWallet. "Open in Terminal": `x-terminal-emulator`, or name yours in Settings | `sudo apt install zenity gnome-keyring` |
+| Running | Git 2.43 or newer | `brew install git` or `sudo apt install git` |
+| Building | macOS: Xcode command line tools. Linux: a C compiler | `xcode-select --install` or `sudo apt install build-essential` |
 | Building | Rust through rustup; the right version (1.97) is installed by itself | [rustup.rs](https://rustup.rs) |
 
 The build downloads its libraries, so it needs an internet connection the first time and several gigabytes of free disk space.
@@ -223,14 +232,15 @@ Settings are in `~/Library/Application Support/GitExt`, the same folder the Elec
 
 ## Status
 
-**The macOS app works, but is not released**, and has been tested on one Apple silicon Mac.
+**The app works on macOS and Linux, but is not released.** It has been tested on one Apple silicon Mac and on Ubuntu 24.04 with a virtual display.
+The numbers below are from the Mac.
 
 - **Tested:** 2,668 automatic tests pass and 4 fail; 596 more drive the real app, 595 of which passed in the last full run. The one that failed passes
   since its window size was fixed.
 - **Not tested yet:** Intel Macs, VoiceOver, and dragging from the real Finder.
 - **Known problems:** memory stays higher after long use; dialogs cannot be resized; file lists select one file at a time.
 - **Languages:** English only.
-- **Not there yet:** a signed download, automatic updates, Windows and Linux, and the classic Windows-style look.
+- **Not there yet:** a signed download, automatic updates, Windows, and the classic Windows-style look.
 
 Details: [progress report](docs/plan/05-rust-migration/PROGRESS-REPORT.md).
 
