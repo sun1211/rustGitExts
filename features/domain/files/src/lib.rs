@@ -241,7 +241,8 @@ type Slot = Arc<Mutex<HashMap<(&'static str, u64), Result<Output, String>>>>;
 #[derive(Clone, Default)]
 pub struct FilesState {
     seqs: HashMap<&'static str, u64>,
-    answers: HashMap<&'static str, Answer>,
+    /// Shared, so that the kernel's copy of this state before a command does not copy a text of many megabytes.
+    answers: HashMap<&'static str, Arc<Answer>>,
     requests: HashMap<&'static str, Request>,
     slot: Slot,
 }
@@ -251,7 +252,7 @@ impl Slice for FilesState {}
 impl FilesState {
     /// The newest answer of `kind` (see [`Request::kind`]).
     pub fn answer(&self, kind: &str) -> Option<&Answer> {
-        self.answers.get(kind)
+        self.answers.get(kind).map(Arc::as_ref)
     }
 }
 
@@ -373,7 +374,7 @@ impl Command for Answered {
         let (Some(result), Some(request)) = (taken, state.requests.get(kind).cloned()) else {
             return Ok(());
         };
-        state.answers.insert(kind, Answer { request, result });
+        state.answers.insert(kind, Arc::new(Answer { request, result }));
         ctx.emit(ANSWER_EVENT, Some(id), json!({ "kind": kind }));
         Ok(())
     }
@@ -580,6 +581,24 @@ fn read(module: &GitModule, request: &Request) -> Result<Output, GitExtError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // Spec (RES-L3): the kernel copies this state before every command that changes it; a text of 5 MB is not copied with it.
+    #[test]
+    fn a_copy_of_the_state_shares_the_text() {
+        let mut state = FilesState::default();
+        let request = Request::CommitFiles {
+            object_id: "a".repeat(40),
+        };
+        let result = Err("x".repeat(5_000_000));
+        state
+            .answers
+            .insert("patch", Arc::new(Answer { request, result }));
+        let copy = state.clone();
+        let (Some(a), Some(b)) = (state.answer("patch"), copy.answer("patch")) else {
+            panic!("no answer")
+        };
+        assert!(std::ptr::eq(a, b));
+    }
 
     #[test]
     fn a_patch_at_the_limit_is_text_and_one_byte_more_is_too_large() {
