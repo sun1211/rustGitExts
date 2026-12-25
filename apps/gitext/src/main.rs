@@ -170,9 +170,9 @@ impl GitExtApp {
                         None,
                         intents,
                     ),
-                    None if id == "repo.open" => intents.push(gx_screens::Intent::PickFolder {
-                        command: "workspace.open".to_owned(),
-                    }),
+                    None if id == "repo.open" => {
+                        intents.push(gx_screens::hotkey_dispatch::open_repository());
+                    }
                     None => {}
                 }
             }
@@ -327,6 +327,7 @@ impl eframe::App for GitExtApp {
         #[cfg(feature = "e2e")]
         if let Some((_, pump)) = self.control.as_mut() {
             pump.menu = serde_json::to_value(self.menu.shown()).unwrap_or_default();
+            pump.title.clone_from(&self.title);
             #[cfg(target_os = "macos")]
             {
                 pump.native = self.mac.shown();
@@ -377,6 +378,16 @@ impl eframe::App for GitExtApp {
         } else {
             eframe::egui::Frame::central_panel(&ctx.style())
         };
+        // Without a system menu bar the native layout has its menus in the window; the classic one draws its own below.
+        #[cfg(not(target_os = "macos"))]
+        if self.native {
+            let _height = self.menu.strip(ctx);
+            // Tests measure from under the strip, so one set of numbers holds with and without it.
+            #[cfg(feature = "e2e")]
+            if let Some((_, pump)) = self.control.as_mut() {
+                pump.top = _height;
+            }
+        }
         eframe::egui::CentralPanel::default()
             .frame(frame)
             .show(ctx, |ui| {

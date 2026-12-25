@@ -105,8 +105,13 @@ fn vw_02_the_details_hide_by_the_menu_and_the_key_and_the_grid_takes_their_room(
     // Remembered; the key (⌥⌘J) shows them again.
     let mut app = launch(&repo, &data);
     assert!(!app.has_id("lower-tabs").unwrap());
-    app.call("ui.key", json!({ "key": "J", "cmd": true, "alt": true }))
-        .unwrap();
+    // The Windows/Linux keymap has no key for them: there the menu item does it.
+    if cfg!(target_os = "macos") {
+        app.call("ui.key", json!({ "key": "J", "cmd": true, "alt": true }))
+            .unwrap();
+    } else {
+        choose(&mut app, "toggle-lower");
+    }
     app.wait_for_id("lower-tabs").unwrap();
     assert!(near(rect(&mut app, "revision-grid")[3], before[3]));
     assert!(app.quit().unwrap());

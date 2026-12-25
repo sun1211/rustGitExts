@@ -81,6 +81,10 @@ fn wd_01_the_title_names_the_repository_and_its_branch() {
     title(&mut app, "GitExt");
     app.fake_pick_folder(repo.path()).unwrap();
     app.call("app.menuChoose", json!({ "id": "open" })).unwrap();
+    // The system's picker answers by itself on macOS; elsewhere the item opens the app's own dialog (`app-commands.tsx` `repo.open`).
+    if !cfg!(target_os = "macos") {
+        app.pick_in_open_dialog().unwrap();
+    }
     app.wait_for_id("row-commit").unwrap();
     title(&mut app, "details — main");
     repo.git(&["checkout", "-q", "-b", "topic"]).unwrap();

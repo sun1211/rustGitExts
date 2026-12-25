@@ -6564,7 +6564,9 @@ fn open_create_branch(app: &mut App) {
 fn retype(app: &mut App, id: &str, text: &str) {
     app.click_id(id).unwrap();
     app.key("A", true, false, false).unwrap();
-    app.type_into(id, text).unwrap();
+    // Typed straight over the selection: another click (`type_into`) keeps it only when it counts as a double click.
+    app.call("ui.text", json!({ "text": text })).unwrap();
+    app.wait_settled().unwrap();
 }
 
 /// P6-04 (Create branch; spec `branch-dialogs.tsx` `CreateBranchDialog`, `pickers.tsx` `CommitSummary`, `styles.css` `.dialog-error`, `mac.css`

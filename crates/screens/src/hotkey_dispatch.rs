@@ -242,6 +242,17 @@ pub fn take_command(ctx: &Context, view: &ReadView<'_>) -> Option<HotkeyCommand>
     })
 }
 
+/// What the Open repository command asks for (`app-commands.tsx` `repo.open`): "macOS: the system folder picker as a sheet; elsewhere the
+/// app's own folder browser".
+pub fn open_repository() -> Intent {
+    match platform() {
+        HotkeyPlatform::Mac => Intent::PickFolder {
+            command: "workspace.open".to_owned(),
+        },
+        HotkeyPlatform::Other => Intent::OpenDirectory { locate: false },
+    }
+}
+
 /// Runs `command` in the window of `session`; `false` when there is nothing to run it with ([`Target::Absent`]).
 pub fn run(
     command: HotkeyCommand,
@@ -253,10 +264,7 @@ pub fn run(
     let repo_path = gx_feature_workspace::current_path(view);
     match target(command) {
         Target::Refresh => state.toolbar.refresh_pressed = true,
-        // `repo.open` on macOS is the system folder picker, not the app's own dialog (`app-commands.tsx`).
-        Target::OpenRepository => out.push(Intent::PickFolder {
-            command: "workspace.open".to_owned(),
-        }),
+        Target::OpenRepository => out.push(open_repository()),
         Target::Settings => {
             crate::settings_dialog::open(&mut state.toolbar.settings, view, repo_path.as_deref(), out)
         }

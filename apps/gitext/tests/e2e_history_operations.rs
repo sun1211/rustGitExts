@@ -102,7 +102,9 @@ fn open_cherry_pick(app: &mut App, subject: &str, revision: &str) {
     // The box holds the clicked commit; the person replaces it.
     app.click_id("cherry-pick-revision").unwrap();
     app.key("A", true, false, false).unwrap();
-    app.type_into("cherry-pick-revision", revision).unwrap();
+    // Typed straight over the selection: another click (`type_into`) keeps it only when it counts as a double click.
+    app.call("ui.text", json!({ "text": revision })).unwrap();
+    app.wait_settled().unwrap();
     app.wait_for("the card of that commit", |n| {
         !absent(n, "commit-summary-meta") && enabled(n, "dialog-ok")
     })

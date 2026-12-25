@@ -31,8 +31,13 @@ fn without_a_repository_only_start_tools_and_help_are_listed() {
 fn open_asks_for_a_folder_and_a_recent_entry_opens_its_path() {
     assert_eq!(
         command_intents(&cmd("repo.open", None), None),
-        vec![Intent::PickFolder {
-            command: "workspace.open".into()
+        // `app-commands.tsx` `repo.open`: the system picker on macOS, "elsewhere the app's own folder browser".
+        vec![if cfg!(target_os = "macos") {
+            Intent::PickFolder {
+                command: "workspace.open".into(),
+            }
+        } else {
+            Intent::OpenDirectory { locate: false }
         }]
     );
     assert_eq!(

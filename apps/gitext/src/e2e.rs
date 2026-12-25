@@ -153,6 +153,11 @@ pub struct Pump {
     pub focused: bool,
     /// Whether `ui.spoken` has started its list.
     watching_spoken: bool,
+    /// The height of the menu strip across the top of the window (0 with a system menu bar). What a test sends and reads (`ui.inspect`,
+    /// `ui.spoken`, `ui.clickAt`, `ui.resize`, `ui.screenshot`) is measured from under it: the area the original's numbers are about.
+    pub top: f32,
+    /// The title the window was given, for `ui.window` on X11.
+    pub title: String,
 }
 
 /// Values behind the harness widgets.
@@ -188,6 +193,8 @@ impl Pump {
             show_harness: false,
             focused: true,
             watching_spoken: false,
+            top: 0.0,
+            title: String::new(),
         }
     }
 
@@ -252,7 +259,7 @@ impl Pump {
         });
         for image in shots {
             if let Some((reply, path)) = self.screenshots.pop() {
-                let _ = reply.send(save_png(&image, &path, ctx.pixels_per_point()));
+                let _ = reply.send(save_png(&image, &path, ctx.pixels_per_point(), self.top));
             }
         }
         // 3. Answer every call that arrived; read-only calls (polling) do not count as activity, otherwise a
@@ -380,13 +387,13 @@ impl Pump {
                 let nodes = spoken(ctx);
                 Ok(nodes
                     .iter()
-                    .map(|n| json!({ "id": n.test_id, "role": n.role, "name": n.name, "rect": n.rect, "focusable": n.focusable }))
+                    .map(|n| json!({ "id": n.test_id, "role": n.role, "name": n.name, "rect": below(n.rect.map(|v| v as f32), self.top), "focusable": n.focusable }))
                     .collect())
             }
             "ui.inspect" => Ok(json!({
                 "frame": self.frame,
                 "settled": self.settled(shell),
-                "nodes": self.nodes.iter().map(|n| json!({ "id": n.id, "label": n.label, "rect": n.rect, "enabled": n.enabled, "focused": n.focused })).collect::<Vec<_>>(),
+                "nodes": self.nodes.iter().map(|n| json!({ "id": n.id, "label": n.label, "rect": below(n.rect, self.top), "enabled": n.enabled, "focused": n.focused })).collect::<Vec<_>>(),
             })),
             "ui.clickId" | "ui.rightClickId" | "ui.dblClickId" => str_param("id")
                 .ok_or_else(|| "missing id".to_owned())
@@ -421,7 +428,12 @@ impl Pump {
                 let coordinate = |name: &str| params.get(name).and_then(Value::as_f64).map(|v| v as f32);
                 match (coordinate("x"), coordinate("y")) {
                     (Some(x), Some(y)) => {
-                        self.queue_clicks(Pos2::new(x, y), PointerButton::Primary, 1, egui::Modifiers::NONE);
+                        self.queue_clicks(
+                            Pos2::new(x, y + self.top),
+                            PointerButton::Primary,
+                            1,
+                            egui::Modifiers::NONE,
+                        );
                         Ok(json!(true))
                     }
                     _ => Err("missing x or y".to_owned()),
@@ -462,13 +474,14 @@ impl Pump {
                 .and_then(|name| {
                     let key = egui::Key::from_name(&name).ok_or_else(|| format!("unknown key {name}"))?;
                     let flag = |n: &str| params.get(n).and_then(Value::as_bool).unwrap_or(false);
-                    // `ctrl` is the command chord of the platform for editing keys; `cmd` is a real Command key of a Mac (the shortcuts
-                    // read `modifiers.mac_cmd` there).
+                    // `ctrl` is the command chord of the platform for editing keys; `cmd` is the keymap's `mod`: a real Command key on a
+                    // Mac (the shortcuts read `modifiers.mac_cmd` there), Ctrl elsewhere.
+                    let mac = cfg!(target_os = "macos");
                     let modifiers = egui::Modifiers {
                         alt: flag("alt"),
-                        ctrl: flag("ctrl"),
+                        ctrl: flag("ctrl") || (flag("cmd") && !mac),
                         shift: flag("shift"),
-                        mac_cmd: flag("cmd"),
+                        mac_cmd: flag("cmd") && mac,
                         command: flag("ctrl") || flag("cmd"),
                     };
                     for pressed in [true, false] {
@@ -511,10 +524,15 @@ impl Pump {
             "ui.window" => {
                 let info = ctx.input(|i| i.viewport().clone());
                 let rect = |r: Option<egui::Rect>| r.map(|r| [r.min.x, r.min.y, r.width(), r.height()]);
+                // Why: winit cannot read a title back on X11 (it answers ""); there the answer is what the window was given.
+                let title = info
+                    .title
+                    .filter(|t| !t.is_empty())
+                    .unwrap_or_else(|| self.title.clone());
                 Ok(json!({
                     "outer": rect(info.outer_rect),
                     "inner": rect(info.inner_rect),
-                    "title": info.title,
+                    "title": title,
                     "maximized": info.maximized,
                     "fullscreen": info.fullscreen,
                 }))
@@ -533,7 +551,7 @@ impl Pump {
             "ui.resize" => {
                 let w = params.get("width").and_then(Value::as_f64).unwrap_or(1280.0) as f32;
                 let h = params.get("height").and_then(Value::as_f64).unwrap_or(800.0) as f32;
-                ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(egui::vec2(w, h)));
+                ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(egui::vec2(w, h + self.top)));
                 Ok(json!(true))
             }
             "platform.fake.pickFolder" => {
@@ -636,6 +654,11 @@ impl Pump {
     }
 }
 
+/// `rect` (left, top, right, bottom) measured from `top` down.
+fn below(rect: [f32; 4], top: f32) -> [f32; 4] {
+    [rect[0], rect[1] - top, rect[2], rect[3] - top]
+}
+
 /// Whether jobs still run that the app can finish by itself. A job that waits for the person's answer (git asked for a password)
 /// does not count: nothing moves until the window is used, so a test must be able to look at the window and answer.
 fn jobs_running(shell: &ShellApp) -> bool {
@@ -646,13 +669,17 @@ fn jobs_running(shell: &ShellApp) -> bool {
 
 /// Saves a screenshot; the reply carries the display scale (physical pixels per logical point) so a picture is never
 /// compared at a guessed scale.
-fn save_png(image: &egui::ColorImage, path: &std::path::Path, scale: f32) -> Result<Value, String> {
+fn save_png(image: &egui::ColorImage, path: &std::path::Path, scale: f32, top: f32) -> Result<Value, String> {
     let (w, h) = (image.size[0] as u32, image.size[1] as u32);
     let mut bytes = Vec::with_capacity(image.pixels.len() * 4);
     for p in &image.pixels {
         bytes.extend_from_slice(&[p.r(), p.g(), p.b(), p.a()]);
     }
     let buffer = image::RgbaImage::from_raw(w, h, bytes).ok_or("bad screenshot size")?;
+    // The menu strip is cut off: the picture starts where the test's coordinates do.
+    let cut = ((top * scale).round() as u32).min(h);
+    let h = h - cut;
+    let buffer = image::imageops::crop_imm(&buffer, 0, cut, w, h).to_image();
     buffer.save(path).map_err(|e| e.to_string())?;
     Ok(json!({ "path": path, "width": w, "height": h, "scale": scale }))
 }

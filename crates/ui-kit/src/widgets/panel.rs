@@ -172,8 +172,10 @@ pub fn show_panel_with_footer(
 ) -> PanelOutcome {
     let mut outcome = PanelOutcome::default();
     let window = ctx.screen_rect();
+    // The box is centred on what the menu strip leaves of the window (all of it where the menus are the system's).
+    let area_below = ctx.available_rect();
     let d = Design::of(ctx.style().visuals.dark_mode);
-    let at = panel_rects_with(window, spec.width, spec.height, spec.footer_strip);
+    let at = panel_rects_with(area_below, spec.width, spec.height, spec.footer_strip);
     // 1. Keys: Escape and Enter belong to the panel while it is open.
     if spec.keys && !keys_held(ctx, spec.test_id) {
         outcome.escape = ctx.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Escape));

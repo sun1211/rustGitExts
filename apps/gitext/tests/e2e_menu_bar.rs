@@ -40,6 +40,16 @@ fn choose(app: &mut App, id: &str) {
     app.wait_idle().unwrap();
 }
 
+/// The menu's "Open Repository…" with the faked folder: "macOS: the system folder picker as a sheet; elsewhere the app's own folder
+/// browser" (`app-commands.tsx`).
+fn choose_open(app: &mut App) {
+    choose(app, "open");
+    if !cfg!(target_os = "macos") {
+        app.pick_in_open_dialog().unwrap();
+        app.wait_idle().unwrap();
+    }
+}
+
 fn present(app: &mut App, id: &str) {
     app.wait_for_id(id).unwrap();
 }
@@ -61,7 +71,7 @@ fn mb_01_the_menu_follows_the_window_and_runs_commands() {
     assert_eq!(enabled(&mut app, "clone"), Some(true));
     // 2. "Open Repository…" asks the folder picker.
     app.fake_pick_folder(repo.path()).unwrap();
-    choose(&mut app, "open");
+    choose_open(&mut app);
     present(&mut app, "toolbar-more");
     app.wait_idle().unwrap();
     assert_eq!(enabled(&mut app, "refresh"), Some(true));
@@ -122,7 +132,7 @@ fn mb_03_the_operation_in_progress_is_run_from_the_menu() {
     assert!(repo.git(&["merge", "side"]).is_err(), "the merge must stop");
     let mut app = launch("mb03", &repo);
     app.fake_pick_folder(repo.path()).unwrap();
-    choose(&mut app, "open");
+    choose_open(&mut app);
     present(&mut app, "banner-abort");
     app.wait_idle().unwrap();
     choose(&mut app, "resolve");
@@ -163,7 +173,7 @@ fn mb_04_about_and_changelog_open_with_and_without_a_repository() {
         .unwrap();
     // 2. Over a repository: the changelog's seven lines, closed by Escape.
     app.fake_pick_folder(repo.path()).unwrap();
-    choose(&mut app, "open");
+    choose_open(&mut app);
     present(&mut app, "toolbar-more");
     app.wait_idle().unwrap();
     choose(&mut app, "changelog");
@@ -196,7 +206,7 @@ fn mb_05_the_recent_repositories_settings_pin_unpin_and_forget() {
     app.wait_for("closed", |n| n.iter().all(|x| x.id != "recent-settings-dialog"))
         .unwrap();
     app.fake_pick_folder(repo.path()).unwrap();
-    choose(&mut app, "open");
+    choose_open(&mut app);
     present(&mut app, "toolbar-more");
     app.wait_idle().unwrap();
     choose(&mut app, "configure");
@@ -251,7 +261,7 @@ fn until_enabled(app: &mut App, id: &str, wanted: bool) {
 
 fn open(app: &mut App, repo: &TempRepo) {
     app.fake_pick_folder(repo.path()).unwrap();
-    choose(app, "open");
+    choose_open(app);
     present(app, "row-commit");
     app.wait_idle().unwrap();
 }
@@ -292,15 +302,28 @@ fn mb_06_the_menus_their_order_their_keys_and_the_settings_over_the_dashboard() 
         close_dialog(&mut app, "settings-dialog");
     }
     open(&mut app, &repo);
-    for (item, keys) in [
-        ("settings", "CommandOrControl+,"),
-        ("refresh", "CommandOrControl+R"),
-        ("pull", "CommandOrControl+Alt+Down"),
-        ("push", "CommandOrControl+Alt+Up"),
-        ("go-commit", "CommandOrControl+Shift+G"),
-        ("new-branch", "CommandOrControl+Shift+B"),
-    ] {
-        assert_eq!(field(&mut app, item, "accelerator"), json!(keys), "{item}");
+    // Each platform's own keymap (`keymap.ts` `DEFAULT_HOTKEYS_MAC`, `DEFAULT_HOTKEYS`, where New Branch has no key).
+    let keys = if cfg!(target_os = "macos") {
+        [
+            ("settings", json!("CommandOrControl+,")),
+            ("refresh", json!("CommandOrControl+R")),
+            ("pull", json!("CommandOrControl+Alt+Down")),
+            ("push", json!("CommandOrControl+Alt+Up")),
+            ("go-commit", json!("CommandOrControl+Shift+G")),
+            ("new-branch", json!("CommandOrControl+Shift+B")),
+        ]
+    } else {
+        [
+            ("settings", json!("CommandOrControl+,")),
+            ("refresh", json!("F5")),
+            ("pull", json!("CommandOrControl+Down")),
+            ("push", json!("CommandOrControl+Up")),
+            ("go-commit", json!("CommandOrControl+G")),
+            ("new-branch", Value::Null),
+        ]
+    };
+    for (item, keys) in keys {
+        assert_eq!(field(&mut app, item, "accelerator"), keys, "{item}");
     }
     assert_eq!(field(&mut app, "toggle-left", "label"), json!("Hide Sidebar"));
     choose(&mut app, "toggle-left");
@@ -493,4 +516,33 @@ fn finish(app: &mut App) {
     })
     .unwrap();
     close_dialog(app, "process-dialog");
+}
+
+/// Without a system menu bar the menus are a strip in the window (owner's decision 2026-12-25), and there they can be pressed for real: a
+/// menu opens, its item runs, and the rows use this platform's words and keys.
+#[cfg(not(target_os = "macos"))]
+#[test]
+fn mb_08_the_strip_in_the_window_opens_its_menus_and_runs_their_items() {
+    let repo = TempRepo::in_folder("menubar").unwrap();
+    repo.commit_file("a.txt", "a\n", "First").unwrap();
+    let mut app = launch("mb08", &repo);
+    // 1. File > Open Repository… opens the app's own dialog, and the folder picked there opens.
+    app.fake_pick_folder(repo.path()).unwrap();
+    app.click_id("menu-top-file").unwrap();
+    present(&mut app, "menu-open");
+    app.click_id("menu-open").unwrap();
+    app.pick_in_open_dialog().unwrap();
+    present(&mut app, "row-commit");
+    app.wait_idle().unwrap();
+    // 2. The file manager is not called the Finder, and its key is the Windows/Linux one.
+    assert_eq!(field(&mut app, "reveal", "label"), json!("File Explorer"));
+    assert_eq!(field(&mut app, "reveal", "shortcutText"), json!("Ctrl+Shift+O"));
+    // 3. View > Hide Sidebar hides it.
+    present(&mut app, "branch:main");
+    app.click_id("menu-top-view").unwrap();
+    present(&mut app, "menu-toggle-left");
+    app.click_id("menu-toggle-left").unwrap();
+    app.wait_for("the sidebar is gone", |n| n.iter().all(|x| x.id != "branch:main"))
+        .unwrap();
+    assert!(app.quit().unwrap());
 }

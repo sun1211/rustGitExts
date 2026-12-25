@@ -62,16 +62,18 @@ fn xt_01_finder_and_terminal_are_asked_for_the_repository_folder() {
     let mut app = launch("xt01", &repo, &script);
     let folder = repo.path().to_string_lossy().into_owned();
     let folder_name = repo.path().file_name().unwrap().to_string_lossy().into_owned();
+    // $SRC: `shell.showItemInFolder` selects in Finder on a Mac and asks the desktop's file manager (FileManager1) on Linux.
+    let is_reveal = |line: &str| {
+        if cfg!(target_os = "macos") {
+            line.starts_with("-R ") && line.ends_with(&folder_name)
+        } else {
+            line.contains("FileManager1.ShowItems") && line.contains(&format!("/{folder_name} string:"))
+        }
+    };
     // 1. The toolbar's File explorer button.
     app.click_id("toolbar-file-explorer").unwrap();
     let line = recorded(&log, 1).remove(0);
-    // $SRC: `shell.showItemInFolder` selects in Finder on a Mac and asks the desktop's file manager (FileManager1) on Linux.
-    let asked = if cfg!(target_os = "macos") {
-        line.starts_with("-R ") && line.ends_with(&folder_name)
-    } else {
-        line.contains("FileManager1.ShowItems") && line.contains(&format!("/{folder_name} string:"))
-    };
-    assert!(asked, "{line} for {folder}");
+    assert!(is_reveal(&line), "{line} for {folder}");
     // 2. More > Open in Terminal: the default application.
     app.click_id("toolbar-more").unwrap();
     app.click_id("more-menu-terminal").unwrap();
@@ -86,10 +88,20 @@ fn xt_01_finder_and_terminal_are_asked_for_the_repository_folder() {
         }
     };
     assert!(is_terminal(&line), "{line}");
-    // 3. The shortcut does the same.
-    app.call("ui.key", json!({"key": "T", "cmd": true, "alt": true}))
-        .unwrap();
-    assert!(is_terminal(&recorded(&log, 3)[2]));
+    // 3. The shortcut does the same: the terminal's on a Mac; the Windows/Linux keymap has one for the file manager instead (Ctrl+Shift+O).
+    let key = if cfg!(target_os = "macos") {
+        json!({"key": "T", "cmd": true, "alt": true})
+    } else {
+        json!({"key": "O", "cmd": true, "shift": true})
+    };
+    app.call("ui.key", key).unwrap();
+    let line = recorded(&log, 3).remove(2);
+    let done = if cfg!(target_os = "macos") {
+        is_terminal(&line)
+    } else {
+        is_reveal(&line)
+    };
+    assert!(done, "{line}");
     assert!(app.quit().unwrap());
 }
 

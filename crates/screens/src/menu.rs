@@ -102,9 +102,7 @@ pub fn command_intents(command: &AppCommand, repo: Option<u64>) -> Vec<Intent> {
             vec![Intent::run("workspace.clearCurrent", serde_json::Value::Null)]
         }
         // 2. Open asks for a folder; a recent entry carries its path.
-        "repo.open" => vec![Intent::PickFolder {
-            command: "workspace.open".into(),
-        }],
+        "repo.open" => vec![crate::hotkey_dispatch::open_repository()],
         "repo.openRecent" | "repo.openFavorite" => text_arg()
             .map(|path| vec![Intent::run("workspace.open", serde_json::json!({ "path": path }))])
             .unwrap_or_default(),
