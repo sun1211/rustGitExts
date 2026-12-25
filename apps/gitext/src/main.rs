@@ -367,13 +367,15 @@ impl eframe::App for GitExtApp {
                         // Native: the toolbar strip over the left panel | content split; classic: the flat text toolbar
                         // over the grid.
                         if self.native {
-                            gx_screens::native_window::native_window(
-                                ui,
-                                &view,
-                                session,
-                                &mut self.browse,
-                                &mut intents,
-                            );
+                            ui.push_id(("view", self.browse.view), |ui| {
+                                gx_screens::native_window::native_window(
+                                    ui,
+                                    &view,
+                                    session,
+                                    &mut self.browse,
+                                    &mut intents,
+                                );
+                            });
                         } else {
                             gx_screens::toolbar::toolbar(ui, &view, session, &mut intents);
                             gx_screens::browse::browse(ui, &view, session, &mut self.browse, &mut intents);

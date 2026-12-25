@@ -13,6 +13,9 @@ use crate::Intent;
 /// UI-only state of one browse window.
 #[derive(Clone, Debug, Default)]
 pub struct BrowseState {
+    /// Which view this is, the original's `key`. The toolkit keeps scroll positions by widget name, so the window draws a view under its own
+    /// number: a new view starts at its first row.
+    pub view: u64,
     /// Sessions whose first history page was requested.
     requested: BTreeSet<u64>,
     selection: BTreeSet<usize>,
@@ -40,6 +43,8 @@ pub struct BrowseTabs {
     shown: Option<u64>,
     /// Views left with a dialog on screen: what was typed in it (a commit message) comes back with its repository.
     parked: std::collections::BTreeMap<u64, BrowseState>,
+    /// How many views were made.
+    made: u64,
 }
 
 impl BrowseTabs {
@@ -53,7 +58,14 @@ impl BrowseTabs {
         let left = std::mem::replace(&mut self.shown, current);
         self.parked.retain(|id, _| view.has_session(SessionId(*id)));
         // 2. The view of the repository to show: as it was left with a dialog, else a new one.
-        let next = current.and_then(|id| self.parked.remove(&id)).unwrap_or_default();
+        let parked = current.and_then(|id| self.parked.remove(&id));
+        let next = parked.unwrap_or_else(|| {
+            self.made += 1;
+            BrowseState {
+                view: self.made,
+                ..BrowseState::default()
+            }
+        });
         let mut before = std::mem::replace(state, next);
         // 3. What belongs to the window and not to the repository goes along.
         state.toolbar.sheet = std::mem::take(&mut before.toolbar.sheet);

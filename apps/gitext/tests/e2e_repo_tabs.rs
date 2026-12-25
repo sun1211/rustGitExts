@@ -161,3 +161,41 @@ fn rt_04_a_half_written_commit_message_waits_in_its_own_repository() {
     .unwrap();
     assert!(app.quit().unwrap());
 }
+
+/// Each view is built anew (`key={repoPath}`), so it starts at its first row: how far one history was scrolled says nothing about another.
+#[test]
+fn rt_05_a_scrolled_history_does_not_scroll_the_other_repository() {
+    let subjects = |name: &str| -> Vec<String> { (1..=60).map(|n| format!("{name} {n}")).collect() };
+    let make = |name: &str| {
+        let all = subjects(name);
+        repo(name, &all.iter().map(String::as_str).collect::<Vec<_>>())
+    };
+    let (alpha, beta) = (make("alpha"), make("beta"));
+    let mut app = launch_app(&LaunchOptions {
+        binary: env!("CARGO_BIN_EXE_gitext").into(),
+        env: alpha.env(),
+        args: vec![alpha.path().to_string_lossy().into_owned()],
+        data_dir: Some(temp_dir("repo-tabs-scroll").unwrap()),
+    })
+    .unwrap();
+    let first_row = |app: &mut App, subject: &str| {
+        app.wait_for(subject, |n: &[Node]| {
+            n.iter()
+                .any(|x| x.id == "row-commit" && x.label.as_deref() == Some(subject))
+        })
+        .unwrap();
+        app.wait_idle().unwrap();
+    };
+    first_row(&mut app, "alpha 60");
+    open(&mut app, &beta);
+    first_row(&mut app, "beta 60");
+    // Beta is read to its end; alpha, never scrolled, still shows its newest commit.
+    app.scroll_id("grid-rows", 5000.0).unwrap();
+    first_row(&mut app, "beta 1");
+    app.click_id_with_label("repo-tab", "alpha").unwrap();
+    first_row(&mut app, "alpha 60");
+    // And beta starts at its first row again.
+    app.click_id_with_label("repo-tab", "beta").unwrap();
+    first_row(&mut app, "beta 60");
+    assert!(app.quit().unwrap());
+}

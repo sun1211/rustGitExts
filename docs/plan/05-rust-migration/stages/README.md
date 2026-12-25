@@ -206,7 +206,7 @@ The UI cards (`UI-*`) are on `../parity/STATUS.md` and the resource cards (`RES-
 
 | Id | Difference | Approved by / date |
 |---|---|---|
-| — | — | — |
+| UI-1 | The app's icon is `docs/app-icon.png` (Dock, window). The file has an opaque white background, so a white square shows around the tile; packaging (P10-06) takes the same picture | owner, 2026-12-25 |
 
 Candidates waiting for the owner:
 
