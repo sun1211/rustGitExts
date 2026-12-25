@@ -58,8 +58,8 @@ Stage whole files, single hunks or single lines. Write the message with template
 | <img src="assets/icons/archive.svg" width="20" height="20" alt=""> | **Working files** | Stash, reset, clean, resolve merge conflicts |
 | <img src="assets/icons/folder-git-2.svg" width="20" height="20" alt=""> | **Repository** | Worktrees, submodules, notes, archive, bisect, search in files, reflog |
 
-**Your work is protected:** when you force-push a branch, Git first checks that nobody else has pushed; risky actions ask first; an unfinished merge or rebase can be
-aborted. Passwords are kept in the macOS keychain, never in logs.
+**Your work is protected:** a branch can be force-pushed "with lease", which stops if somebody else has pushed; risky actions ask first; an unfinished merge or
+rebase can be aborted. Passwords are kept in the macOS keychain, never in logs.
 
 ### Make it yours
 
