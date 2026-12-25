@@ -1,0 +1,15 @@
+==> open-close-50: run 1/3
+==> open-close-50: run 2/3
+==> open-close-50: run 3/3
+open-close-50 (3 runs, load 12.52 9.14 9.90)
+  after_10_mb                                  median       79.000  min       79.000  max       79.000
+  after_1_mb                                   median       77.000  min       77.000  max       78.000
+  after_50_mb                                  median       85.000  min       82.000  max       86.000
+  grid_rows_loaded                             median        0.000  min        0.000  max        0.000
+  growth_mb                                    median        7.000  min        5.000  max        9.000
+  over_s0_mb                                   median       13.000  min       12.000  max       15.000
+  s0_mb                                        median       54.000  min       54.000  max       54.000
+  sessions_open                                median        0.000  min        0.000  max        0.000
+  settled_mb                                   median       67.000  min       66.000  max       69.000
+  textures_allocated                           median       38.000  min       38.000  max       38.000
+  watchers_running                             median        0.000  min        0.000  max        0.000

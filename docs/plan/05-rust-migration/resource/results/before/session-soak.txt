@@ -1,0 +1,11 @@
+==> session-soak: run 1/2
+==> session-soak: run 2/2
+session-soak (2 runs, load 5.68 4.92 5.06)
+  busy_mb                                      median      234.000  min      234.000  max      259.000
+  drift_percent                                median      270.000  min      270.000  max      303.226
+  git_processes_running                        median        1.000  min        1.000  max        1.000
+  s1_mb                                        median       60.000  min       60.000  max       62.000
+  s2_mb                                        median      222.000  min      222.000  max      250.000
+  sessions_open                                median        1.000  min        1.000  max        1.000
+  textures_allocated                           median       52.000  min       52.000  max       52.000
+  watchers_running                             median        1.000  min        1.000  max        1.000

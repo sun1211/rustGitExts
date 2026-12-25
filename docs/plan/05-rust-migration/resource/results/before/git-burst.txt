@@ -1,0 +1,8 @@
+==> git-burst: run 1/3
+==> git-burst: run 2/3
+==> git-burst: run 3/3
+git-burst (3 runs, load 3.47 15.84 31.95)
+  cpu_ms                                       median      260.000  min      260.000  max      310.000
+  frame_time_ms_p95                            median        1.612  min        1.568  max        1.786
+  git_processes                                median        1.000  min        1.000  max        1.000
+  seen_ms                                      median      740.771  min      686.405  max      759.504

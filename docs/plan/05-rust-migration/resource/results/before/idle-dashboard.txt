@@ -1,0 +1,15 @@
+==> idle-dashboard: run 1/3
+==> idle-dashboard: run 2/3
+==> idle-dashboard: run 3/3
+idle-dashboard (3 runs, load 16.59 17.03 30.95)
+  cpu_percent                                  median        0.000  min        0.000  max        0.117
+  footprint_mb                                 median       57.000  min       57.000  max       58.000
+  footprint_mb_15s                             median       57.000  min       57.000  max       58.000
+  footprint_mb_30s                             median       57.000  min       57.000  max       58.000
+  footprint_mb_5s                              median       58.000  min       57.000  max       58.000
+  footprint_mb_60s                             median       57.000  min       57.000  max       57.000
+  footprint_mb_90s                             median       57.000  min       57.000  max       57.000
+  ports                                        median      290.000  min      287.000  max      290.000
+  switches_per_s                               median        1.300  min        1.050  max       10.650
+  threads                                      median       12.000  min       11.000  max       13.000
+  wakeups_per_s                                median        0.000  min        0.000  max        0.017

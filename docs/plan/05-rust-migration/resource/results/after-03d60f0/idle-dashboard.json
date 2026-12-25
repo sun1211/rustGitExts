@@ -1,0 +1,103 @@
+{
+  "binary": "gitext-final",
+  "commit": "03d60f009edc8d1209a6e21dbc4c9de0d79a0572",
+  "load": "12:10  up 4 days,  4:23, 2 users, load averages: 3.93 5.89 5.45",
+  "machine": "Macmini9,1",
+  "os": "27.3",
+  "runs": [
+    {
+      "cpu_percent": 0.05,
+      "footprint_mb": 54.0,
+      "footprint_mb_15s": 54.0,
+      "footprint_mb_30s": 54.0,
+      "footprint_mb_5s": 54.0,
+      "footprint_mb_60s": 54.0,
+      "footprint_mb_90s": 54.0,
+      "ports": 272.0,
+      "switches_per_s": 0.8,
+      "threads": 7.0,
+      "wakeups_per_s": 0.05
+    }
+  ],
+  "scenario": "idle-dashboard",
+  "summary": {
+    "cpu_percent": {
+      "max": 0.05,
+      "median": 0.05,
+      "min": 0.05,
+      "p50": 0.05,
+      "p95": 0.05
+    },
+    "footprint_mb": {
+      "max": 54.0,
+      "median": 54.0,
+      "min": 54.0,
+      "p50": 54.0,
+      "p95": 54.0
+    },
+    "footprint_mb_15s": {
+      "max": 54.0,
+      "median": 54.0,
+      "min": 54.0,
+      "p50": 54.0,
+      "p95": 54.0
+    },
+    "footprint_mb_30s": {
+      "max": 54.0,
+      "median": 54.0,
+      "min": 54.0,
+      "p50": 54.0,
+      "p95": 54.0
+    },
+    "footprint_mb_5s": {
+      "max": 54.0,
+      "median": 54.0,
+      "min": 54.0,
+      "p50": 54.0,
+      "p95": 54.0
+    },
+    "footprint_mb_60s": {
+      "max": 54.0,
+      "median": 54.0,
+      "min": 54.0,
+      "p50": 54.0,
+      "p95": 54.0
+    },
+    "footprint_mb_90s": {
+      "max": 54.0,
+      "median": 54.0,
+      "min": 54.0,
+      "p50": 54.0,
+      "p95": 54.0
+    },
+    "ports": {
+      "max": 272.0,
+      "median": 272.0,
+      "min": 272.0,
+      "p50": 272.0,
+      "p95": 272.0
+    },
+    "switches_per_s": {
+      "max": 0.8,
+      "median": 0.8,
+      "min": 0.8,
+      "p50": 0.8,
+      "p95": 0.8
+    },
+    "threads": {
+      "max": 7.0,
+      "median": 7.0,
+      "min": 7.0,
+      "p50": 7.0,
+      "p95": 7.0
+    },
+    "wakeups_per_s": {
+      "max": 0.05,
+      "median": 0.05,
+      "min": 0.05,
+      "p50": 0.05,
+      "p95": 0.05
+    }
+  },
+  "window_s": 20
+}

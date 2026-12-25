@@ -1,0 +1,59 @@
+{
+  "binary": "gitext-final",
+  "commit": "ac7c933af12720bcb10c24f65616a04669b24965",
+  "load": "11:40  up 4 days,  3:53, 3 users, load averages: 3.73 4.02 4.53",
+  "machine": "Macmini9,1",
+  "os": "27.3",
+  "runs": [
+    {
+      "cpu_ms": 150.0,
+      "frame_time_ms_p95": 3.2757089138031006,
+      "git_processes": 1.0,
+      "seen_ms": 723.291958
+    },
+    {
+      "cpu_ms": 130.0,
+      "frame_time_ms_p95": 2.6570417881011963,
+      "git_processes": 1.0,
+      "seen_ms": 668.1856670000001
+    },
+    {
+      "cpu_ms": 120.0,
+      "frame_time_ms_p95": 3.0530829429626465,
+      "git_processes": 1.0,
+      "seen_ms": 674.720708
+    }
+  ],
+  "scenario": "git-burst",
+  "summary": {
+    "cpu_ms": {
+      "max": 150.0,
+      "median": 130.0,
+      "min": 120.0,
+      "p50": 130.0,
+      "p95": 150.0
+    },
+    "frame_time_ms_p95": {
+      "max": 3.2757089138031006,
+      "median": 3.0530829429626465,
+      "min": 2.6570417881011963,
+      "p50": 3.0530829429626465,
+      "p95": 3.2757089138031006
+    },
+    "git_processes": {
+      "max": 1.0,
+      "median": 1.0,
+      "min": 1.0,
+      "p50": 1.0,
+      "p95": 1.0
+    },
+    "seen_ms": {
+      "max": 723.291958,
+      "median": 674.720708,
+      "min": 668.1856670000001,
+      "p50": 674.720708,
+      "p95": 723.291958
+    }
+  },
+  "window_s": 60
+}

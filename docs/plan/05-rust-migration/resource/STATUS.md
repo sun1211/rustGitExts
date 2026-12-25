@@ -5,6 +5,40 @@ One row per card of `PLAN.md`. States: `NOT STARTED` · `IN PROGRESS` · `DONE` 
 (red kept), implementation, its real-run proof of `PLAN.md` §10 shown with verbatim output, the EC11 sweep, a break-it run restored
 with `diff -q`, and one commit with `Refs: RES-<id>`. Last update: 2026-12-25.
 
+## Where it stands (2026-12-25, `03d60f0`)
+
+**Five of the 20 signed limits are missed**, left open by the owner. The first four are also checked by CI, so its first run will fail.
+
+| Over the limit | Before | Now | Limit |
+|---|---|---|---|
+| Memory growth after a long working session (T1d) | +270 % (60 to 222 MB) | +66 % (61 to 101 MB) | +10 % |
+| Memory growth over 50 open/close cycles (T1e) | 7 MB | 8 MB | 2 MB |
+| Memory above the Dashboard after those cycles (T1e) | 13 MB | 13 MB | 10 MB |
+| Threads with a repository open (T2d) | 23 | 17 | 12 |
+| First status with 10,000 files (T3c) | 219 ms | 212 ms | 150 ms |
+
+| Within the limit | Before | Now | Limit |
+|---|---|---|---|
+| Memory on the Dashboard | 57 MB | 54 to 57 MB | 80 MB |
+| Memory with a small repository open | 65 MB | 61 to 65 MB | 20 MB above the Dashboard |
+| CPU when idle | 0 to 0.05 % | 0 to 0.05 % | 0.05 % |
+| Threads on the Dashboard | 12 | 7 | 8 |
+| Start until the first frame | 229 ms | 199 to 229 ms | 500 ms |
+| First rows of 100,000 commits | 124 ms | 107 to 117 ms | 300 ms |
+| Opening a 5 MB diff | 54 ms | 41 ms | 200 ms |
+| Time per frame while scrolling 100,000 commits | 94 ms | 3.7 ms | 16.7 ms |
+| Git processes in 5 idle minutes | not measured | 5 | 5 |
+| Program size | 20.9 MB | 16.5 MB | 16.6 MB |
+
+Memory after scrolling through 100,000 commits (no limit of its own): 1,200 to 160 MB. Every limit is in "Final measurement"; the raw files are in
+[`results/`](results/README.md).
+
+**Next (proposed, NOT STARTED):**
+
+1. Find what holds the extra 40 MB after a long session. The app: fix it. macOS, which was seen counting freed memory after one large repository was closed:
+   change the limit. For the whole session this was not looked at.
+2. Threads with a repository open; part of it is RES-C5 on the "later" list.
+
 ## Board
 
 | Card | Status | Evidence |

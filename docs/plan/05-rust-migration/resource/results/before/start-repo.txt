@@ -1,0 +1,19 @@
+==> start-repo: run 1/10
+==> start-repo: run 2/10
+==> start-repo: run 3/10
+==> start-repo: run 4/10
+==> start-repo: run 5/10
+==> start-repo: run 6/10
+==> start-repo: run 7/10
+==> start-repo: run 8/10
+==> start-repo: run 9/10
+==> start-repo: run 10/10
+start-repo (10 runs, load 5.73 22.75 36.70)
+  cpu_ms                                       median      270.000  min      240.000  max      330.000
+  first_frame_ms                               median      229.216  min      198.700  max      245.830
+  first_rows_ms                                median      353.505  min      307.070  max      400.444
+  git_found_ms                                 median       31.321  min       28.953  max       41.367
+  kernel_ready_ms                              median       31.693  min       29.320  max       41.722
+  main_entered_ms                              median        6.881  min        5.678  max       12.789
+  repo_opened_ms                               median      229.265  min      198.734  max      245.870
+  window_created_ms                            median      188.160  min      163.413  max      208.615

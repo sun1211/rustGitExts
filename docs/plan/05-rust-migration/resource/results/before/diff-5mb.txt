@@ -1,0 +1,17 @@
+==> diff-5mb: run 1/10
+==> diff-5mb: run 2/10
+==> diff-5mb: run 3/10
+==> diff-5mb: run 4/10
+==> diff-5mb: run 5/10
+==> diff-5mb: run 6/10
+==> diff-5mb: run 7/10
+==> diff-5mb: run 8/10
+==> diff-5mb: run 9/10
+==> diff-5mb: run 10/10
+diff-5mb (10 runs, load 4.27 4.98 5.17)
+  before_mb                                    median       68.000  min       66.000  max       73.000
+  closed_mb                                    median       91.000  min       88.000  max       96.000
+  diff_ms                                      median       53.754  min       40.185  max      680.844
+  frame_time_ms_p95                            median        2.446  min        2.225  max        3.494
+  open_mb                                      median       89.000  min       87.000  max       94.000
+  peak_mb                                      median       89.000  min       87.000  max       94.000

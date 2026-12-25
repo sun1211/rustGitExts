@@ -1,0 +1,89 @@
+{
+  "binary": "gitext-final",
+  "commit": "ac7c933af12720bcb10c24f65616a04669b24965",
+  "load": "11:32  up 4 days,  3:44, 3 users, load averages: 5.68 4.92 5.06",
+  "machine": "Macmini9,1",
+  "os": "27.3",
+  "runs": [
+    {
+      "busy_mb": 141.0,
+      "drift_percent": 65.57377049180329,
+      "git_processes_running": 1.0,
+      "s1_mb": 61.0,
+      "s2_mb": 101.0,
+      "sessions_open": 1.0,
+      "textures_allocated": 52.0,
+      "watchers_running": 1.0
+    },
+    {
+      "busy_mb": 139.0,
+      "drift_percent": 68.85245901639345,
+      "git_processes_running": 1.0,
+      "s1_mb": 61.0,
+      "s2_mb": 103.0,
+      "sessions_open": 1.0,
+      "textures_allocated": 52.0,
+      "watchers_running": 1.0
+    }
+  ],
+  "scenario": "session-soak",
+  "summary": {
+    "busy_mb": {
+      "max": 141.0,
+      "median": 139.0,
+      "min": 139.0,
+      "p50": 139.0,
+      "p95": 141.0
+    },
+    "drift_percent": {
+      "max": 68.85245901639345,
+      "median": 65.57377049180329,
+      "min": 65.57377049180329,
+      "p50": 65.57377049180329,
+      "p95": 68.85245901639345
+    },
+    "git_processes_running": {
+      "max": 1.0,
+      "median": 1.0,
+      "min": 1.0,
+      "p50": 1.0,
+      "p95": 1.0
+    },
+    "s1_mb": {
+      "max": 61.0,
+      "median": 61.0,
+      "min": 61.0,
+      "p50": 61.0,
+      "p95": 61.0
+    },
+    "s2_mb": {
+      "max": 103.0,
+      "median": 101.0,
+      "min": 101.0,
+      "p50": 101.0,
+      "p95": 103.0
+    },
+    "sessions_open": {
+      "max": 1.0,
+      "median": 1.0,
+      "min": 1.0,
+      "p50": 1.0,
+      "p95": 1.0
+    },
+    "textures_allocated": {
+      "max": 52.0,
+      "median": 52.0,
+      "min": 52.0,
+      "p50": 52.0,
+      "p95": 52.0
+    },
+    "watchers_running": {
+      "max": 1.0,
+      "median": 1.0,
+      "min": 1.0,
+      "p50": 1.0,
+      "p95": 1.0
+    }
+  },
+  "window_s": 300
+}

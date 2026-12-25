@@ -1,0 +1,21 @@
+==> size: run 1/1
+size (1 runs, load 7.49 25.41 38.27)
+  __DATA.__data                                median     8648.000  min     8648.000  max     8648.000
+  __DATA.__la_symbol_ptr                       median     2768.000  min     2768.000  max     2768.000
+  __DATA.__thread_data                         median      112.000  min      112.000  max      112.000
+  __DATA.__thread_vars                         median      480.000  min      480.000  max      480.000
+  __DATA_CONST.__const                         median   657000.000  min   657000.000  max   657000.000
+  __DATA_CONST.__got                           median     1056.000  min     1056.000  max     1056.000
+  __DATA_CONST.__mod_init_func                 median       16.000  min       16.000  max       16.000
+  __TEXT.__const                               median  3537688.000  min  3537688.000  max  3537688.000
+  __TEXT.__cstring                             median   202921.000  min   202921.000  max   202921.000
+  __TEXT.__eh_frame                            median  1751384.000  min  1751384.000  max  1751384.000
+  __TEXT.__gcc_except_tab                      median   618616.000  min   618616.000  max   618616.000
+  __TEXT.__stub_helper                         median     4176.000  min     4176.000  max     4176.000
+  __TEXT.__stubs                               median     4152.000  min     4152.000  max     4152.000
+  __TEXT.__text                                median 13089528.000  min 13089528.000  max 13089528.000
+  __TEXT.__unwind_info                         median   300528.000  min   300528.000  max   300528.000
+  binary_bytes                                 median 26090064.000  min 26090064.000  max 26090064.000
+  gz_bytes                                     median  9253149.000  min  9253149.000  max  9253149.000
+  stripped_bytes                               median 20889992.000  min 20889992.000  max 20889992.000
+  xz_bytes                                     median  6034772.000  min  6034772.000  max  6034772.000

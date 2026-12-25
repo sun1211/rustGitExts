@@ -1,0 +1,12 @@
+==> wake-open: run 1/10
+==> wake-open: run 2/10
+==> wake-open: run 3/10
+==> wake-open: run 4/10
+==> wake-open: run 5/10
+==> wake-open: run 6/10
+==> wake-open: run 7/10
+==> wake-open: run 8/10
+==> wake-open: run 9/10
+==> wake-open: run 10/10
+wake-open (10 runs, load 7.68 24.86 37.92)
+  open_ms                                      median       23.726  min       17.649  max       59.211

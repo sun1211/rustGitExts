@@ -1,0 +1,15 @@
+==> idle-demo: run 1/3
+==> idle-demo: run 2/3
+==> idle-demo: run 3/3
+idle-demo (3 runs, load 81.60 37.51 32.94)
+  cpu_percent                                  median        0.017  min        0.017  max        0.783
+  footprint_mb                                 median       65.000  min       61.000  max       65.000
+  footprint_mb_15s                             median       65.000  min       61.000  max       65.000
+  footprint_mb_30s                             median       65.000  min       61.000  max       65.000
+  footprint_mb_5s                              median       65.000  min       62.000  max       65.000
+  footprint_mb_60s                             median       65.000  min       61.000  max       65.000
+  footprint_mb_90s                             median       65.000  min       61.000  max       65.000
+  ports                                        median      343.000  min      338.000  max      345.000
+  switches_per_s                               median        1.283  min        1.100  max       82.183
+  threads                                      median       20.000  min       20.000  max       21.000
+  wakeups_per_s                                median        0.000  min        0.000  max        0.000

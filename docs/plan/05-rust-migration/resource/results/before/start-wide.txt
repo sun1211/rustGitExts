@@ -1,0 +1,20 @@
+==> start-wide: run 1/10
+==> start-wide: run 2/10
+==> start-wide: run 3/10
+==> start-wide: run 4/10
+==> start-wide: run 5/10
+==> start-wide: run 6/10
+==> start-wide: run 7/10
+==> start-wide: run 8/10
+==> start-wide: run 9/10
+==> start-wide: run 10/10
+start-wide (10 runs, load 6.07 22.54 36.55)
+  cpu_ms                                       median      300.000  min      290.000  max      470.000
+  first_frame_ms                               median      227.137  min      213.738  max      257.563
+  first_rows_ms                                median      346.142  min      328.187  max      384.034
+  git_found_ms                                 median       32.196  min       28.296  max       34.742
+  kernel_ready_ms                              median       32.569  min       28.644  max       35.174
+  main_entered_ms                              median        6.623  min        5.354  max        7.680
+  repo_opened_ms                               median      227.180  min      213.778  max      257.613
+  status_ready_ms                              median      446.427  min      407.265  max     1025.065
+  window_created_ms                            median      183.848  min      173.194  max      217.777

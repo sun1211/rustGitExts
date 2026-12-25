@@ -1,0 +1,17 @@
+==> start-window: run 1/10
+==> start-window: run 2/10
+==> start-window: run 3/10
+==> start-window: run 4/10
+==> start-window: run 5/10
+==> start-window: run 6/10
+==> start-window: run 7/10
+==> start-window: run 8/10
+==> start-window: run 9/10
+==> start-window: run 10/10
+start-window (10 runs, load 7.13 25.04 38.06)
+  cpu_ms                                       median      140.000  min      130.000  max      170.000
+  first_frame_ms                               median      226.809  min      202.172  max      245.092
+  git_found_ms                                 median       30.328  min       26.290  max       37.630
+  kernel_ready_ms                              median       30.677  min       27.362  max       38.009
+  main_entered_ms                              median        6.344  min        5.681  max        8.002
+  window_created_ms                            median      191.012  min      168.332  max      206.644

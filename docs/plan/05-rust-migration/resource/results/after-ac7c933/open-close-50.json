@@ -1,0 +1,129 @@
+{
+  "binary": "gitext-final",
+  "commit": "ac7c933af12720bcb10c24f65616a04669b24965",
+  "load": "10:58  up 4 days,  3:11, 3 users, load averages: 26.22 17.60 10.64",
+  "machine": "Macmini9,1",
+  "os": "27.3",
+  "runs": [
+    {
+      "after_10_mb": 79.0,
+      "after_1_mb": 75.0,
+      "after_50_mb": 82.0,
+      "grid_rows_loaded": 0.0,
+      "growth_mb": 7.0,
+      "over_s0_mb": 11.0,
+      "s0_mb": 54.0,
+      "sessions_open": 0.0,
+      "settled_mb": 65.0,
+      "textures_allocated": 38.0,
+      "watchers_running": 0.0
+    },
+    {
+      "after_10_mb": 82.0,
+      "after_1_mb": 71.0,
+      "after_50_mb": 83.0,
+      "grid_rows_loaded": 0.0,
+      "growth_mb": 12.0,
+      "over_s0_mb": 21.0,
+      "s0_mb": 48.0,
+      "sessions_open": 0.0,
+      "settled_mb": 69.0,
+      "textures_allocated": 38.0,
+      "watchers_running": 0.0
+    },
+    {
+      "after_10_mb": 78.0,
+      "after_1_mb": 74.0,
+      "after_50_mb": 82.0,
+      "grid_rows_loaded": 0.0,
+      "growth_mb": 8.0,
+      "over_s0_mb": 13.0,
+      "s0_mb": 53.0,
+      "sessions_open": 0.0,
+      "settled_mb": 66.0,
+      "textures_allocated": 38.0,
+      "watchers_running": 0.0
+    }
+  ],
+  "scenario": "open-close-50",
+  "summary": {
+    "after_10_mb": {
+      "max": 82.0,
+      "median": 79.0,
+      "min": 78.0,
+      "p50": 79.0,
+      "p95": 82.0
+    },
+    "after_1_mb": {
+      "max": 75.0,
+      "median": 74.0,
+      "min": 71.0,
+      "p50": 74.0,
+      "p95": 75.0
+    },
+    "after_50_mb": {
+      "max": 83.0,
+      "median": 82.0,
+      "min": 82.0,
+      "p50": 82.0,
+      "p95": 83.0
+    },
+    "grid_rows_loaded": {
+      "max": 0.0,
+      "median": 0.0,
+      "min": 0.0,
+      "p50": 0.0,
+      "p95": 0.0
+    },
+    "growth_mb": {
+      "max": 12.0,
+      "median": 8.0,
+      "min": 7.0,
+      "p50": 8.0,
+      "p95": 12.0
+    },
+    "over_s0_mb": {
+      "max": 21.0,
+      "median": 13.0,
+      "min": 11.0,
+      "p50": 13.0,
+      "p95": 21.0
+    },
+    "s0_mb": {
+      "max": 54.0,
+      "median": 53.0,
+      "min": 48.0,
+      "p50": 53.0,
+      "p95": 54.0
+    },
+    "sessions_open": {
+      "max": 0.0,
+      "median": 0.0,
+      "min": 0.0,
+      "p50": 0.0,
+      "p95": 0.0
+    },
+    "settled_mb": {
+      "max": 69.0,
+      "median": 66.0,
+      "min": 65.0,
+      "p50": 66.0,
+      "p95": 69.0
+    },
+    "textures_allocated": {
+      "max": 38.0,
+      "median": 38.0,
+      "min": 38.0,
+      "p50": 38.0,
+      "p95": 38.0
+    },
+    "watchers_running": {
+      "max": 0.0,
+      "median": 0.0,
+      "min": 0.0,
+      "p50": 0.0,
+      "p95": 0.0
+    }
+  },
+  "window_s": 60
+}
