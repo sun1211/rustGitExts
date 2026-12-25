@@ -2,6 +2,7 @@
 
 use chrono::{DateTime, FixedOffset, Local, TimeZone};
 use gx_git_model::GitRevision;
+use std::borrow::Borrow;
 
 use crate::grid_model::short_id;
 
@@ -73,9 +74,10 @@ pub fn local_offset_seconds(unix_seconds: i64) -> i32 {
 
 /// The loaded commits whose parent is `object_id` (`findChildren`): the history lists children before parents, so the scan
 /// stops at the commit itself.
-pub fn children_of(rows: &[GitRevision], object_id: &str) -> Vec<String> {
+pub fn children_of(rows: &[impl Borrow<GitRevision>], object_id: &str) -> Vec<String> {
     let mut children = Vec::new();
     for revision in rows {
+        let revision = revision.borrow();
         // 1. Stop at the commit itself; everything after it is older.
         if revision.object_id.as_str() == object_id {
             break;

@@ -113,6 +113,7 @@ fn params_in_window(view: &ReadView<'_>, id: &str, dir: &str, selected: &BTreeSe
     let chosen: Vec<&GitRevision> = page
         .revisions
         .iter()
+        .map(|r| &**r)
         .filter(|r| selected.contains(r.object_id.as_str()))
         .collect();
     let head = page.head_id.as_deref();

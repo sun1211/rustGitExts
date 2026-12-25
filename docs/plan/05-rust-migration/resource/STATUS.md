@@ -17,7 +17,7 @@ with `diff -q`, and one commit with `Refs: RES-<id>`. Last update: 2026-12-24 (S
 | RES-M5 baseline on frozen `$BASE` (RD1 asked here) | NOT STARTED | – |
 | RES-M6 start-up profile (xctrace) | **DONE** (2026-12-25) | `xctrace` Time Profiler on a line-tables build: the 250 ms to the first frame in six steps without a gap; every git process of a start named by `GIT_TRACE`, counted by `kidwatch` |
 | RES-M7 final measurement and report | NOT STARTED | – |
-| RES-L1 memory per loaded commit, bounded caches | NOT STARTED | – |
+| RES-L1 memory per loaded commit | **IN PROGRESS**: copies removed, T3f met, T1c not yet | after scrolling 100,000 commits 1,200 → **297 MB**; frame p95 94 → **6.4 ms**; CPU 18.7 → **2.8 s** |
 | RES-L2 texture and avatar budget | NOT STARTED (needs P7-14 for the cache; the context setting can go earlier) | – |
 | RES-L3 diff view memory | NOT STARTED | – |
 | RES-L4 memory returns when a session closes or parks | NOT STARTED | – |
@@ -25,7 +25,7 @@ with `diff -q`, and one commit with `Refs: RES-<id>`. Last update: 2026-12-24 (S
 | RES-C1 `cargo xtask idle-audit` | **DONE** in warning mode (2026-12-25) | 4 unit tests (3 red first); a 20 ms sleep added to `libs/graph` is named and `--enforce` exits 1; 24 short waits found, 5 with a reason, **19 offenders**, all repaints of open dialogs, running operations or animations; `--enforce` goes into `ci` with the card that removes the last one |
 | RES-C2 repaint contract (incl. kit spinner) | **DONE** | `e2e_repaint` 3/3 (2 red first), `a_finished_job_wakes_the_window_once_its_result_is_there` (red first); `idle-audit` 0 offenders, now enforced in `ci` |
 | RES-C3 lazy worker pools | **DONE** (T2c with a repository still over: see detail) | 6 pool tests (4 red first), kernel invariants 44/44 unedited; Dashboard 12 → 8 threads |
-| RES-C4 watcher cost at idle | NOT STARTED | – |
+| RES-C4 watcher cost at idle | **DONE**, measured, no change (2026-12-25) | one refresh in 5 idle minutes; 0 % CPU; 1.3 thread switches a second in the whole app; no fallback to polling |
 | RES-C5 background QoS (verdict item) | NOT STARTED | – |
 | RES-S1 start path: child processes and ordering | **DONE** (2026-12-25) | first frame 259 / 233 → 228 / 214 ms (two rounds of 10, alternating); `pm_06` red first; error box without git seen on the real screen |
 | RES-S2 nothing optional before the first frame (a-e) | NOT STARTED | – |
@@ -312,6 +312,31 @@ the launcher. They are still run, but on a thread of their own (`LateGitRunner`)
 ("git was not found on this system…") and ends, as `main/index.ts` does. The original shows it before any window; here the empty window can appear just before it.
 
 `pm_01` expected `git_found` as the second mark. This card's spec moves it, so the test now wants it once, at any moment of the start.
+
+## RES-C4 detail (2026-12-25)
+
+`linear-10k`, one app, no other window of a test run, 335 s, release build:
+
+- **T2e: one refresh, at 300 s, as planned. It is five short git processes and not one**: `status`, `cat-file --batch-check`, `bisect log`, `am --show-current-patch`,
+  `rev-parse --abbrev-ref HEAD`. The limit of "≤ 1 process" counts the refresh as one process, so its number has to be set again with RD1. 0 left running.
+- Processor 0.0 %, 153 thread switches in 120 s for the whole app. `watcher_fallbacks` is 0 (`e2e_harness`): nothing polls.
+- The first tries gave more (git at 151 s, status at odd moments). Those were other windows of mine: a second app on the same repository, and the status read when a
+  window gets the focus back.
+- The app has five file-event threads, one per watched folder. They sleep; sharing one would save threads (T2c is 17, limit 12) and no processor time.
+
+## RES-L1 step 1 (2026-12-25)
+
+| 100,000 commits scrolled from end to end | Before | After | Limit |
+|---|---|---|---|
+| Memory afterwards | 1,200 MB | **297 MB** (296 to 297, 3 runs) | – |
+| Per commit (T1c, from 70 MB before the scroll) | 11,400 B | **2,300 B** | 1,000 B: **not met** |
+| Frame time p95 (T3f) | 94 ms | **6.4 ms** | 16.7 ms |
+| Processor time of the scroll | 18.7 s | **2.8 s** | – |
+
+- A commit is in memory once and shared by the pages; before, every further 1,000 copied all of them (`a_bigger_page_shares_the_commits_of_the_one_before`, red first).
+- Layout and highlights read only the new rows (`grow`, `update_with`; the original's recorded cases pass for them, the old differential test is unedited).
+- A frame no longer walks all rows: the graph's rows are asked for one by one (`GraphRows`), the selected ones are looked up (`slot_of`).
+- What is left per commit is mostly ids kept as text of 40 characters: about eight of them per commit, each its own allocation. That is step 2.
 
 ## RES-L1 step 0 (2026-12-25, read from the code, nothing changed yet)
 

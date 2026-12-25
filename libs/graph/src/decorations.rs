@@ -50,11 +50,13 @@ impl GraphDecorations<'_> {
 /// How often (in rows) the highlight pass saves its state, so an update can resume close to its first changed row.
 const HIGHLIGHT_CHECKPOINT_EVERY: usize = 256;
 
+#[derive(Clone, Debug)]
 struct HighlightCheckpoint {
     index: usize,
     state: HighlightState,
 }
 
+#[derive(Clone, Debug)]
 pub struct IncrementalGraphDecorations {
     max_lanes_per_row: usize,
     layout: Vec<Arc<GraphRow>>,
@@ -97,7 +99,38 @@ impl IncrementalGraphDecorations {
         }
     }
 
+    /// The highlights of the last update, row for row; empty when there are none.
+    pub fn highlights(&self) -> &[GraphRowHighlight] {
+        self.highlights.as_deref().unwrap_or_default()
+    }
+
+    /// The row of a commit in the last update's layout.
+    pub fn index_of(&self, object_id: &str) -> Option<usize> {
+        self.row_of.get(object_id).copied()
+    }
+
+    /// The spans of the last update.
+    pub fn spans(&self) -> &GraphSpanLayout {
+        &self.spans
+    }
+
+    /// The lanes the widest row of the last update needs; 0 without rows.
+    pub fn lane_count(&self) -> usize {
+        self.lane_count_up_to.last().copied().unwrap_or(0)
+    }
+
     pub fn update(&mut self, input: &GraphDecorationsInput<'_>) -> GraphDecorations<'_> {
+        let commits = input.commits;
+        self.update_with(input, |index| commits.get(index).cloned())
+    }
+
+    /// [`Self::update`] for commits that are kept in another form: `commit_at` is asked for the changed rows only, and `input.commits` is
+    /// not read.
+    pub fn update_with(
+        &mut self,
+        input: &GraphDecorationsInput<'_>,
+        commit_at: impl Fn(usize) -> Option<GraphCommit>,
+    ) -> GraphDecorations<'_> {
         let layout = input.layout;
         let is_same_gap_as_before = !self.is_first && self.gap == input.gap;
         // Rows kept from the last update: the same layout row objects in the same places.
@@ -109,7 +142,7 @@ impl IncrementalGraphDecorations {
         self.update_row_index(layout, kept);
         self.update_lane_counts(layout, kept);
         let spans_from = self.update_spans(layout, input.gap, kept);
-        self.update_highlights(input, kept.min(spans_from));
+        self.update_highlights(input, commit_at, kept.min(spans_from));
         self.layout = layout.to_vec();
         self.gap = input.gap;
         self.is_first = false;
@@ -209,9 +242,13 @@ impl IncrementalGraphDecorations {
     }
 
     /// The highlight from row `changed_from` on (earlier rows and their flags are unchanged).
-    fn update_highlights(&mut self, input: &GraphDecorationsInput<'_>, changed_from: usize) {
+    fn update_highlights(
+        &mut self,
+        input: &GraphDecorationsInput<'_>,
+        commit_at: impl Fn(usize) -> Option<GraphCommit>,
+        changed_from: usize,
+    ) {
         let layout = input.layout;
-        let commits = input.commits;
         let head_row = input.head_id.and_then(|h| self.row_of.get(h).copied());
         // Off, or HEAD not loaded: nothing to dim against.
         let (true, Some(head_id), Some(_)) = (input.highlight, input.head_id, head_row) else {
@@ -241,12 +278,13 @@ impl IncrementalGraphDecorations {
                     state: copy_highlight_state(&state),
                 });
             }
-            let commit = commits.get(index);
-            let is_relative =
-                commit.is_some_and(|c| self.relative_counts.get(&c.object_id).copied().unwrap_or(0) > 0);
+            let commit = commit_at(index);
+            let is_relative = commit
+                .as_ref()
+                .is_some_and(|c| self.relative_counts.get(&c.object_id).copied().unwrap_or(0) > 0);
             // A relative's parents are relatives too (children come before parents, so one pass finds them all).
             let added: Option<Vec<String>> = if is_relative {
-                Some(commit.map(|c| c.parent_ids.clone()).unwrap_or_default())
+                Some(commit.map(|c| c.parent_ids).unwrap_or_default())
             } else {
                 None
             };

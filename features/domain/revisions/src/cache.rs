@@ -22,7 +22,8 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 
 /// The rows read so far and their graph.
 struct Rows {
-    rows: Vec<GitRevision>,
+    /// Shared with every page that shows them: a bigger page copies pointers, never commits.
+    rows: Vec<Arc<GitRevision>>,
     layout: IncrementalGraphLayout,
 }
 
@@ -48,7 +49,7 @@ impl Query {
     }
 
     /// The first `count` rows of the history (fewer when it is shorter), reading only those not read yet.
-    pub fn take(&self, count: usize) -> Result<Vec<GitRevision>, GitExtError> {
+    pub fn take(&self, count: usize) -> Result<Vec<Arc<GitRevision>>, GitExtError> {
         let mut state = lock(&self.rows);
         // Reads run one after another: each continues where the previous left the stream.
         while state.rows.len() < count && !self.stream.is_exhausted() {
@@ -58,21 +59,21 @@ impl Query {
                 break;
             }
             for revision in batch {
-                state.rows.push(if self.preview {
+                state.rows.push(Arc::new(if self.preview {
                     preview_revision_body(&revision)
                 } else {
                     revision
-                });
+                }));
             }
         }
         Ok(state.rows.iter().take(count).cloned().collect())
     }
 
     /// Lays out `revisions` (a prefix of this query's rows); only the rows a page adds are laid out again.
-    pub fn layout(&self, revisions: &[GitRevision], head: Option<&str>) -> Vec<Arc<GraphRow>> {
-        let commits: Vec<GraphCommit> = revisions.iter().map(GraphCommit::from_revision).collect();
-        lock(&self.rows).layout.layout(
-            &commits,
+    pub fn layout(&self, revisions: &[Arc<GitRevision>], head: Option<&str>) -> Vec<Arc<GraphRow>> {
+        lock(&self.rows).layout.grow(
+            revisions.len(),
+            |index| GraphCommit::from_revision(&revisions[index]),
             &GraphLayoutOptions {
                 priority_id: head.map(str::to_owned),
             },
@@ -94,14 +95,14 @@ impl Drop for Query {
 
 /// What the read job hands to the layout job.
 pub struct Pending {
-    pub revisions: Vec<GitRevision>,
+    pub revisions: Vec<Arc<GitRevision>>,
     pub head: Option<String>,
     pub query: Arc<Query>,
 }
 
 /// What the layout job hands back.
 pub struct Done {
-    pub revisions: Vec<GitRevision>,
+    pub revisions: Vec<Arc<GitRevision>>,
     pub graph: Vec<Arc<GraphRow>>,
     pub head: Option<String>,
 }

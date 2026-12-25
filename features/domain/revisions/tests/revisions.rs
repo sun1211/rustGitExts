@@ -253,6 +253,29 @@ fn the_page_carries_head_and_its_line_takes_the_first_column() {
     assert_eq!(page.graph[1].lane, 0);
 }
 
+// Spec (RES-L1): a commit is in memory once, however many pages were read; a bigger page adds its own commits and copies none.
+#[test]
+fn a_bigger_page_shares_the_commits_of_the_one_before() {
+    let repo = repo_with(6);
+    let mut k = kernel();
+    let id = open(&mut k, &repo);
+    load(&mut k, id, json!({ "maxCount": 3 }));
+    let small = state(&k, id).page().cloned().unwrap();
+    load(&mut k, id, json!({ "maxCount": 6 }));
+    let big = state(&k, id).page().cloned().unwrap();
+    assert_eq!((small.revisions.len(), big.revisions.len()), (3, 6));
+    for (before, after) in small.revisions.iter().zip(big.revisions.iter()) {
+        assert_eq!(before.object_id, after.object_id);
+        // The same text at the same place in memory: not a copy.
+        assert_eq!(
+            before.subject.as_ptr(),
+            after.subject.as_ptr(),
+            "{}",
+            before.subject
+        );
+    }
+}
+
 #[test]
 fn a_detached_head_is_still_found() {
     // No branch ref names the checked-out commit; `rev-parse HEAD` does.

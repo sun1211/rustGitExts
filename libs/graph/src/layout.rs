@@ -142,9 +142,37 @@ impl IncrementalGraphLayout {
 
     /// The rows of `commits`, reusing the rows of the previous call's commits that `commits` starts with.
     pub fn layout(&mut self, commits: &[GraphCommit], options: &GraphLayoutOptions) -> Vec<Arc<GraphRow>> {
+        let from = self.resume_index(commits, options.priority_id.as_deref());
+        self.lay_out(commits.to_vec(), from, options)
+    }
+
+    /// [`Self::layout`] for the first `len` rows of one history that is only ever read further: the rows of the last call are known to be
+    /// the same, so `commit_at` is asked for the new ones alone and nothing is compared or copied.
+    pub fn grow(
+        &mut self,
+        len: usize,
+        commit_at: impl Fn(usize) -> GraphCommit,
+        options: &GraphLayoutOptions,
+    ) -> Vec<Arc<GraphRow>> {
+        let from = self
+            .kept_rows(options.priority_id.as_deref())
+            .filter(|kept| *kept <= len)
+            .unwrap_or(0);
+        let mut commits = std::mem::take(&mut self.commits);
+        commits.truncate(len);
+        commits.extend((commits.len()..len).map(commit_at));
+        self.lay_out(commits, from, options)
+    }
+
+    /// Lays out `commits` from row `from` on; the rows before it are the last call's.
+    fn lay_out(
+        &mut self,
+        commits: Vec<GraphCommit>,
+        from: usize,
+        options: &GraphLayoutOptions,
+    ) -> Vec<Arc<GraphRow>> {
         let priority_id = options.priority_id.as_deref();
-        let from = self.resume_index(commits, priority_id);
-        let mut state = self.state_at(from, commits, priority_id);
+        let mut state = self.state_at(from, &commits, priority_id);
         if from == 0 {
             self.is_priority_missing = priority_id.is_some() && state.priority.chain.is_empty();
         }
@@ -162,22 +190,26 @@ impl IncrementalGraphLayout {
             }
             rows.push(Arc::new(layout_row(&mut state, commit, self.color_count)));
         }
-        self.commits = commits.to_vec();
+        self.commits = commits;
         self.rows = rows.clone();
         self.priority_id = options.priority_id.clone();
         self.state = Some(state);
         rows
     }
 
+    /// How many leading rows of the last layout do not depend on what comes after them; `None` when none of it can be used again.
+    fn kept_rows(&self, priority_id: Option<&str>) -> Option<usize> {
+        if priority_id != self.priority_id.as_deref() || self.state.is_none() || self.is_priority_missing {
+            return None;
+        }
+        Some(self.checkpoint.as_ref().map_or(self.commits.len(), |c| c.index))
+    }
+
     /// How many leading rows of the last layout hold for `commits` (0: lay it all out again).
     fn resume_index(&self, commits: &[GraphCommit], priority_id: Option<&str>) -> usize {
-        if priority_id != self.priority_id.as_deref() || self.state.is_none() || self.is_priority_missing {
+        let Some(from) = self.kept_rows(priority_id).filter(|from| *from <= commits.len()) else {
             return 0;
-        }
-        let from = self.checkpoint.as_ref().map_or(self.commits.len(), |c| c.index);
-        if commits.len() < from {
-            return 0;
-        }
+        };
         // Equal as far as the layout cares: id, parents and the refs that colour a branch tip.
         if self.commits[..from] != commits[..from] {
             return 0;

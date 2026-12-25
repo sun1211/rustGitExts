@@ -116,7 +116,7 @@ pub struct Page {
     /// The request that produced it (increases with every load).
     pub seq: u64,
     /// Rows, newest first.
-    pub revisions: Arc<Vec<GitRevision>>,
+    pub revisions: Arc<Vec<Arc<GitRevision>>>,
     /// One laid-out row per revision.
     pub graph: Arc<Vec<Arc<GraphRow>>>,
     /// The checked-out commit (`rev-parse HEAD`), authoritative even on a detached HEAD; `None` on an unborn branch.

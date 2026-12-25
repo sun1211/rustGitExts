@@ -18,8 +18,8 @@ use gx_git_model::models::repo_state::RepoState;
 use gx_git_model::models::revision::GitRevision;
 use gx_git_model::models::status::StagedStatus;
 use gx_graph::{
-    GraphCommit, GraphDecorationsInput, GraphRowHighlight, GraphSpanGap, GraphSpanLayout,
-    IncrementalGraphDecorations, BRANCH_FAMILIES, DEFAULT_GRAPH_COLOR_COUNT,
+    GraphCommit, GraphDecorationsInput, GraphSpanGap, IncrementalGraphDecorations, BRANCH_FAMILIES,
+    DEFAULT_GRAPH_COLOR_COUNT,
 };
 use gx_kernel::{ReadView, SessionId};
 use gx_ui_kit::fonts::weight_family;
@@ -33,8 +33,8 @@ use gx_ui_kit::widgets::sidebar::ellipsize;
 use gx_ui_kit::widgets::virtual_grid::{click_selection, navigate};
 
 use crate::graph_paint::{
-    column_width, head_line, lanes_needed, row_shapes, span_gap, Ink, NodeKind, NodeStyle, RowGraph, Shape,
-    Spans, DOT_RADIUS, HEAD_RING, HOLLOW_DASH, LINE_WIDTH,
+    column_width, head_line, lanes_needed, row_shapes, span_gap, GraphRows, Ink, NodeKind, NodeStyle,
+    RowGraph, Shape, Spans, DOT_RADIUS, HEAD_RING, HOLLOW_DASH, LINE_WIDTH,
 };
 use crate::grid_model::{
     is_authored, is_dimmed, pills, plan_rows, pseudo_caption, relative_date, short_id, Pill, PillKind,
@@ -250,10 +250,8 @@ struct Decorations {
     head: Option<String>,
     /// How many pseudo rows there were.
     pseudo: usize,
-    highlights: Vec<GraphRowHighlight>,
-    lanes: usize,
-    /// The lane changes spread over rows, and the pseudo rows they cross.
-    spans: GraphSpanLayout,
+    /// Which rows are outside the active branch, the lanes in use and the lane changes spread over rows; a longer page only adds to it.
+    pass: IncrementalGraphDecorations,
     gap: Option<GraphSpanGap>,
 }
 
@@ -579,7 +577,7 @@ fn primary_of(data: &GridData<'_>, slot: RowSlot) -> Primary {
             let revision = &data.page.revisions[index];
             Primary::Commit {
                 children: children_of(&data.page.revisions, revision.object_id.as_str()),
-                revision: Box::new(revision.clone()),
+                revision: Box::new(GitRevision::clone(revision)),
             }
         }
         RowSlot::Worktree(count) => Primary::Worktree(count),
@@ -593,27 +591,18 @@ fn primary_of(data: &GridData<'_>, slot: RowSlot) -> Primary {
 fn settle_selection(state: &mut GridState, data: &GridData<'_>) {
     let grid = data.slots.iter().map(|slot| row_id(data, *slot));
     state.order = pick_order(&state.order, &state.selected, grid);
-    // 1. The picked rows that are loaded, found in one pass that stops at the last of them.
-    let mut found: HashMap<String, RowSlot> = HashMap::new();
-    for slot in &data.slots {
-        if found.len() == state.order.len() {
-            break;
-        }
-        let id = row_id(data, *slot);
-        if state.selected.contains(&id) {
-            found.insert(id, *slot);
-        }
-    }
+    // 1. The picked rows that are loaded.
     let slots: Vec<RowSlot> = state
         .order
         .iter()
-        .filter_map(|id| found.get(id).copied())
+        .filter_map(|id| slot_of(data, state, id))
+        .map(|index| data.slots[index])
         .collect();
     // 2. The commits among them.
     let commits: Vec<&GitRevision> = slots
         .iter()
         .filter_map(|slot| match slot {
-            RowSlot::Commit(i) => Some(&data.page.revisions[*i]),
+            RowSlot::Commit(i) => Some(&*data.page.revisions[*i]),
             _ => None,
         })
         .collect();
@@ -633,11 +622,7 @@ fn settle_selection(state: &mut GridState, data: &GridData<'_>) {
 /// The highlight pass of the page (which rows are outside the active branch) and its spread lane changes, cached.
 fn refresh_decorations(state: &mut GridState, data: &GridData<'_>) {
     let head = data.page.head_id.clone();
-    let pseudo = data
-        .slots
-        .iter()
-        .filter(|slot| !matches!(slot, RowSlot::Commit(_)))
-        .count();
+    let pseudo = pseudo_count(data);
     let fresh = state
         .decorations
         .as_ref()
@@ -645,39 +630,63 @@ fn refresh_decorations(state: &mut GridState, data: &GridData<'_>) {
     if fresh {
         return;
     }
-    let rows = row_graphs(data, state);
+    let rows = PageRows::new(data, state);
     let gap = span_gap(&rows, &head_line(&rows));
-    drop(rows);
-    let commits: Vec<GraphCommit> = data
-        .page
-        .revisions
-        .iter()
-        .map(GraphCommit::from_revision)
-        .collect();
-    let mut pass = IncrementalGraphDecorations::default();
-    let result = pass.update(&GraphDecorationsInput {
-        commits: &commits,
+    // The rows of the page before are kept: only those a longer page adds are worked out.
+    let mut pass = state.decorations.take().map(|d| d.pass).unwrap_or_default();
+    let input = GraphDecorationsInput {
+        commits: &[],
         layout: &data.page.graph,
         head_id: head.as_deref(),
         highlight: true,
         gap,
+    };
+    pass.update_with(&input, |index| {
+        data.page
+            .revisions
+            .get(index)
+            .map(|r| GraphCommit::from_revision(r))
     });
     state.decorations = Some(Decorations {
         seq: data.page.seq,
         head,
         pseudo,
-        highlights: result.highlights.map(<[_]>::to_vec).unwrap_or_default(),
-        lanes: result.lane_count,
-        spans: result.spans.clone(),
+        pass,
         gap,
     });
 }
 
+/// How many rows are no commits.
+fn pseudo_count(data: &GridData<'_>) -> usize {
+    data.slots.len() - data.page.revisions.len()
+}
+
+/// The row of the commit `index` of the page: the rows that are no commits stand right above HEAD, or on top without one (`plan_rows`).
+fn slot_of_commit(data: &GridData<'_>, index: usize) -> usize {
+    if index < data.head_index.unwrap_or(0) {
+        index
+    } else {
+        index + pseudo_count(data)
+    }
+}
+
 /// HEAD's row among the drawn ones.
 fn head_slot(data: &GridData<'_>) -> Option<usize> {
-    data.slots
-        .iter()
-        .position(|slot| matches!(slot, RowSlot::Commit(i) if Some(*i) == data.head_index))
+    data.head_index.map(|index| slot_of_commit(data, index))
+}
+
+/// The row with this id. The highlight pass, which is up to date from the start of the frame, knows the place of every commit, so no row
+/// is walked: the selection is looked up in every frame.
+fn slot_of(data: &GridData<'_>, state: &GridState, id: &str) -> Option<usize> {
+    // 1. The rows that are no commits: one or two, right above HEAD.
+    let first = data.head_index.unwrap_or(0);
+    let mut pseudo = first..first + pseudo_count(data);
+    if id == WORK_TREE_ROW_ID || id == INDEX_ROW_ID {
+        return pseudo.find(|i| row_id(data, data.slots[*i]) == id);
+    }
+    // 2. A commit.
+    let index = state.decorations.as_ref()?.pass.index_of(id)?;
+    Some(slot_of_commit(data, index))
 }
 
 /// Starts a Refresh's jump to HEAD: remembers the selection and the page on screen.
@@ -765,10 +774,8 @@ fn page_as_drawn(
         run("revisions.load", serde_json::json!(query));
     }
     // 2. Said only when it changes, which is once per page scrolled.
-    let deepest = data
-        .slots
-        .iter()
-        .rposition(|slot| state.selected.contains(&row_id(data, *slot)));
+    let selected = state.selected.iter();
+    let deepest = selected.filter_map(|id| slot_of(data, state, id)).max();
     let needed = (!state.limited).then(|| rows_needed(state.drawn_to, deepest));
     if held.needed_rows() != needed {
         run("revisions.viewport", serde_json::json!({ "rows": needed }));
@@ -887,7 +894,7 @@ fn widen_for_go_to(
 /// Where the Navigate rows lead from the commit `from` (`goToParent`, `goToChild`): its first parent, or the topmost listed commit that
 /// has it as a parent; `None` when there is none on the page.
 fn navigate_target(
-    revisions: &[GitRevision],
+    revisions: &[impl std::borrow::Borrow<GitRevision>],
     head: Option<&str>,
     pick: &crate::grid_menu::Pick,
     from: &str,
@@ -896,6 +903,7 @@ fn navigate_target(
     match pick {
         Pick::GoToParent => revisions
             .iter()
+            .map(std::borrow::Borrow::borrow)
             .find(|r| r.object_id.as_str() == from)
             .and_then(|r| r.first_parent_id())
             .map(|p| p.as_str().to_owned()),
@@ -1308,10 +1316,10 @@ fn draw_rows(
     let follow = state.follow_key.take();
     let mut sizing = std::mem::take(&mut state.sizing);
     // 1. The graph column's width follows the lanes in use (and the artificial rows' lane).
-    let row_graphs = row_graphs(data, state);
+    let row_graphs = PageRows::new(data, state);
     let head = head_line(&row_graphs);
     let has_pseudo = data.slots.iter().any(|s| !matches!(s, RowSlot::Commit(_)));
-    let layout_lanes = state.decorations.as_ref().map_or(1, |x| x.lanes);
+    let layout_lanes = state.decorations.as_ref().map_or(1, |x| x.pass.lane_count());
     let lanes = lanes_needed(layout_lanes, has_pseudo, &head);
     let lanes_width = column_width(lanes);
     let columns = sizing.rects(grid, lanes_width, &state.columns);
@@ -1544,7 +1552,8 @@ pub fn copy_from_menu(
 
 /// The revision of the loaded page with this id.
 fn revision_of<'a>(data: &GridData<'a>, id: &str) -> Option<&'a GitRevision> {
-    data.page.revisions.iter().find(|r| r.object_id.as_str() == id)
+    let found = data.page.revisions.iter().find(|r| r.object_id.as_str() == id);
+    found.map(|r| &**r)
 }
 
 /// Copies the message that "Message (full)" waited for once it has been read; forgets it when its commit is no longer selected.
@@ -1755,29 +1764,42 @@ fn show_menu(
 }
 
 /// What the layout knows about each grid row.
-fn row_graphs<'a>(data: &'a GridData<'_>, state: &'a GridState) -> Vec<RowGraph<'a>> {
-    let highlights = state.decorations.as_ref().map(|d| d.highlights.as_slice());
-    data.slots
-        .iter()
-        .map(|slot| match *slot {
-            RowSlot::Commit(i) => {
-                let revision = &data.page.revisions[i];
-                RowGraph {
-                    kind: NodeKind::Commit,
-                    layout_index: Some(i),
-                    graph: data.page.graph.get(i).map(|g| g.as_ref()),
-                    highlight: highlights.and_then(|h| h.get(i)),
-                    has_refs: data
-                        .refs_by_object
-                        .get(revision.object_id.as_str())
-                        .is_some_and(|r| !r.is_empty()),
-                    is_head: data.page.head_id.as_deref() == Some(revision.object_id.as_str()),
-                }
-            }
-            RowSlot::Worktree(_) => pseudo_row(NodeKind::Worktree),
-            RowSlot::Index(_) => pseudo_row(NodeKind::Index),
+struct PageRows<'a> {
+    data: &'a GridData<'a>,
+    pass: Option<&'a IncrementalGraphDecorations>,
+}
+
+impl<'a> PageRows<'a> {
+    fn new(data: &'a GridData<'_>, state: &'a GridState) -> Self {
+        let pass = state.decorations.as_ref().map(|d| &d.pass);
+        Self { data, pass }
+    }
+}
+
+impl<'a> GraphRows<'a> for PageRows<'a> {
+    fn row(&self, index: usize) -> Option<RowGraph<'a>> {
+        let data = self.data;
+        let i = match *data.slots.get(index)? {
+            RowSlot::Commit(i) => i,
+            RowSlot::Worktree(_) => return Some(pseudo_row(NodeKind::Worktree)),
+            RowSlot::Index(_) => return Some(pseudo_row(NodeKind::Index)),
+        };
+        let id = data.page.revisions[i].object_id.as_str();
+        Some(RowGraph {
+            kind: NodeKind::Commit,
+            layout_index: Some(i),
+            graph: data.page.graph.get(i).map(|g| g.as_ref()),
+            highlight: self.pass.and_then(|pass| pass.highlights().get(i)),
+            has_refs: data.refs_by_object.get(id).is_some_and(|r| !r.is_empty()),
+            is_head: data.head_index == Some(i),
         })
-        .collect()
+    }
+    fn head_row(&self) -> Option<usize> {
+        head_slot(self.data)
+    }
+    fn pseudo_count(&self) -> usize {
+        pseudo_count(self.data)
+    }
 }
 
 fn pseudo_row<'a>(kind: NodeKind) -> RowGraph<'a> {
@@ -1801,7 +1823,7 @@ struct RowContext<'a> {
     graph_scroll: f32,
     /// How much of the graph does not fit its column (0 when all of it shows).
     hidden_lanes: f32,
-    row_graphs: &'a [RowGraph<'a>],
+    row_graphs: &'a PageRows<'a>,
     head: &'a crate::graph_paint::HeadLine<'a>,
     state: &'a GridState,
     /// The commit whose message the pointer is on this frame, and where that is.
@@ -1884,7 +1906,7 @@ fn draw_row(ui: &mut Ui, cx: &RowContext<'_>, index: usize, rect: Rect) -> Optio
         }
     }
     let dimmed = match slot {
-        RowSlot::Commit(i) => is_dimmed(cx.state.decorations.as_ref().map(|x| x.highlights.as_slice()), i),
+        RowSlot::Commit(i) => is_dimmed(cx.state.decorations.as_ref().map(|x| x.pass.highlights()), i),
         _ => false,
     };
     let alpha = text_alpha(dimmed, selected);
@@ -1920,9 +1942,9 @@ fn fade_edge(ui: &Ui, edge: f32, inner: f32, cell: Rect, ground: Color32) {
 /// The graph's shapes of one row, drawn at the column's left edge.
 fn draw_graph_cell(ui: &Ui, cx: &RowContext<'_>, index: usize, rect: Rect) {
     let spans = cx.state.decorations.as_ref().map(|d| Spans {
-        layout: &d.spans,
+        layout: d.pass.spans(),
         gap: d.gap,
-        highlights: &d.highlights,
+        highlights: d.pass.highlights(),
     });
     let shapes = row_shapes(cx.row_graphs, cx.head, spans, index, ROW_HEIGHT);
     let origin = Pos2::new(cx.columns.graph.min.x - cx.graph_scroll, rect.min.y);
@@ -2401,6 +2423,80 @@ fn apply_keys(ui: &Ui, state: &mut GridState, data: &GridData<'_>, body_height: 
 #[cfg(test)]
 mod tests {
     use serde_json::json;
+    use std::sync::Arc;
+
+    /// Five commits in a line with HEAD at `head`, and rows for changed files.
+    fn with_line_of_five(
+        head: Option<usize>,
+        unstaged: usize,
+        staged: usize,
+        check: impl Fn(&GridData<'_>, &GridState),
+    ) {
+        let ids = ['a', 'b', 'c', 'd', 'e'];
+        let revisions: Vec<Arc<GitRevision>> = (0..5)
+            .map(|i| {
+                Arc::new(commit(
+                    ids[i],
+                    ids.get(i + 1).map_or(&[][..], std::slice::from_ref),
+                ))
+            })
+            .collect();
+        let commits: Vec<GraphCommit> = revisions.iter().map(|r| GraphCommit::from_revision(r)).collect();
+        let page = Page {
+            seq: 1,
+            graph: Arc::new(gx_graph::layout_revision_graph(&commits, 8, &Default::default())),
+            head_id: head.map(|i| full(ids[i])),
+            revisions: Arc::new(revisions),
+        };
+        let data = GridData {
+            page: &page,
+            refs_by_object: HashMap::new(),
+            current_branch: None,
+            settled: true,
+            tracking: &[],
+            user_email: None,
+            details: None,
+            slots: plan_rows(5, head, unstaged, staged),
+            head_index: head,
+            now: 0,
+            bisecting: false,
+        };
+        let mut state = GridState::default();
+        refresh_decorations(&mut state, &data);
+        check(&data, &state);
+    }
+
+    // Spec (`buildGridRows`): the rows without a commit stand right above HEAD, or on top. Every id is found where a walk over the rows
+    // finds it, and an id that has no row is not found.
+    #[test]
+    fn a_row_is_looked_up_where_a_walk_over_the_rows_finds_it() {
+        for head in [None, Some(0), Some(2), Some(4)] {
+            for (unstaged, staged) in [(0, 0), (3, 0), (0, 1), (2, 2)] {
+                with_line_of_five(head, unstaged, staged, |data, state| {
+                    for (index, slot) in data.slots.iter().enumerate() {
+                        let id = row_id(data, *slot);
+                        assert_eq!(
+                            slot_of(data, state, &id),
+                            Some(index),
+                            "{id} {head:?} {unstaged} {staged}"
+                        );
+                    }
+                    assert_eq!(slot_of(data, state, &full('f')), None);
+                    let shown = |id| data.slots.iter().any(|slot| row_id(data, *slot) == id);
+                    for id in [WORK_TREE_ROW_ID, INDEX_ROW_ID] {
+                        assert_eq!(slot_of(data, state, id).is_some(), shown(id));
+                    }
+                    // The rows the graph is drawn from say the same.
+                    let rows = PageRows::new(data, state);
+                    let all: Vec<RowGraph<'_>> = (0..data.slots.len()).filter_map(|i| rows.row(i)).collect();
+                    assert_eq!(
+                        (rows.head_row(), rows.pseudo_count()),
+                        (all.head_row(), all.pseudo_count())
+                    );
+                });
+            }
+        }
+    }
 
     fn full(c: char) -> String {
         c.to_string().repeat(40)

@@ -154,6 +154,58 @@ fn graph_differential_full_layout_spans_relatives_and_highlight_equal_src() {
     }
 }
 
+// The same cases for `grow` and `update_with` (RES-L1), which read a commit when they need it instead of a copy of all of them.
+#[test]
+fn graph_differential_growing_equals_src_and_asks_for_new_rows_only() {
+    for case in &load() {
+        let seed = &case["seed"];
+        let commits = commits_of(case);
+        let options = GraphLayoutOptions {
+            priority_id: case["priorityId"].as_str().map(str::to_string),
+        };
+        let head = case["headId"].as_str();
+        let mut layout = IncrementalGraphLayout::new(DEFAULT_GRAPH_COLOR_COUNT);
+        let mut decorations =
+            IncrementalGraphDecorations::new(case["maxLanesPerRow"].as_u64().unwrap() as usize);
+        let mut known = 0;
+        for step in case["steps"].as_array().unwrap() {
+            let cut = step["cut"].as_u64().unwrap() as usize;
+            let asked = std::cell::Cell::new(0);
+            let rows = layout.grow(
+                cut,
+                |index| {
+                    asked.set(asked.get() + 1);
+                    commits[index].clone()
+                },
+                &options,
+            );
+            assert_eq!(rows_json(&rows), step["rows"], "rows of seed {seed} cut {cut}");
+            assert_eq!(asked.get(), cut.saturating_sub(known), "seed {seed} cut {cut}");
+            known = cut;
+            let input = gx_graph::GraphDecorationsInput {
+                commits: &[],
+                layout: &rows,
+                head_id: head,
+                highlight: head.is_some(),
+                gap: gap_of(case),
+            };
+            decorations.update_with(&input, |index| commits.get(index).cloned());
+            assert_eq!(
+                spans_json(decorations.spans()),
+                step["spans"],
+                "seed {seed} cut {cut}"
+            );
+            let highlights: Vec<Value> = decorations.highlights().iter().map(highlight_json).collect();
+            let expected = step["highlights"].as_array().cloned().unwrap_or_default();
+            assert_eq!(highlights, expected, "highlights of seed {seed} cut {cut}");
+            assert_eq!(
+                decorations.lane_count(),
+                step["laneCount"].as_u64().unwrap() as usize
+            );
+        }
+    }
+}
+
 #[test]
 fn graph_differential_incremental_layout_and_decorations_equal_src_at_every_step() {
     for case in &load() {

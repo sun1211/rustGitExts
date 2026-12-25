@@ -614,6 +614,31 @@ pub struct RowGraph<'a> {
     pub is_head: bool,
 }
 
+/// The rows of the grid. They are asked for one by one: a history has a hundred thousand of them, and a frame draws about twenty.
+pub trait GraphRows<'a> {
+    /// The row at `index`; `None` beyond the last.
+    fn row(&self, index: usize) -> Option<RowGraph<'a>>;
+    /// The row of the checked-out commit.
+    fn head_row(&self) -> Option<usize>;
+    /// How many rows are no commits.
+    fn pseudo_count(&self) -> usize;
+}
+
+/// Rows that are all there already.
+impl<'a, T: AsRef<[RowGraph<'a>]>> GraphRows<'a> for T {
+    fn row(&self, index: usize) -> Option<RowGraph<'a>> {
+        self.as_ref().get(index).copied()
+    }
+    fn head_row(&self) -> Option<usize> {
+        let is_head = |r: &RowGraph<'_>| r.is_head && r.kind == NodeKind::Commit;
+        self.as_ref().iter().position(is_head)
+    }
+    fn pseudo_count(&self) -> usize {
+        let rows = self.as_ref().iter();
+        rows.filter(|r| r.kind != NodeKind::Commit).count()
+    }
+}
+
 /// The checked-out commit's line, which the pseudo rows sit on (`HeadLine`).
 #[derive(Clone, Copy)]
 pub struct HeadLine<'a> {
@@ -631,9 +656,10 @@ pub struct HeadLine<'a> {
 }
 
 /// Finds HEAD in the grid rows and works out where the pseudo rows' dots go.
-pub fn head_line<'a>(rows: &[RowGraph<'a>]) -> HeadLine<'a> {
+pub fn head_line<'a>(rows: &impl GraphRows<'a>) -> HeadLine<'a> {
     // 1. HEAD's grid row; without it (not in the loaded page) the pseudo rows borrow nothing.
-    let Some(head_index) = rows.iter().position(|r| r.is_head && r.kind == NodeKind::Commit) else {
+    let head_row = rows.head_row().and_then(|index| Some((index, rows.row(index)?)));
+    let Some((head_index, head)) = head_row else {
         return HeadLine {
             lane: 0,
             color: 0,
@@ -644,22 +670,24 @@ pub fn head_line<'a>(rows: &[RowGraph<'a>]) -> HeadLine<'a> {
             row_index: None,
         };
     };
-    let graph = rows[head_index].graph;
+    let graph = head.graph;
     // 2. The commit row right before the pseudo block on top of HEAD; none when no pseudo row sits between them.
     let mut above_index = head_index;
-    while above_index > 0 && rows[above_index - 1].kind != NodeKind::Commit {
+    let is_pseudo = |index: usize| rows.row(index).is_some_and(|r| r.kind != NodeKind::Commit);
+    while above_index > 0 && is_pseudo(above_index - 1) {
         above_index -= 1;
     }
     let above = if above_index == head_index || above_index == 0 {
         None
     } else {
-        rows[above_index - 1].graph.map(|g| (above_index - 1, g))
+        let above = rows.row(above_index - 1).and_then(|r| r.graph);
+        above.map(|g| (above_index - 1, g))
     };
     HeadLine {
         lane: graph.map_or(0, |g| g.lane),
         color: graph.map_or(0, |g| g.node_color),
         graph,
-        highlight: rows[head_index].highlight,
+        highlight: head.highlight,
         pseudo_lane: pseudo_lane(graph, above.map(|(_, g)| g)),
         above,
         row_index: Some(head_index),
@@ -716,9 +744,9 @@ pub fn lanes_needed(layout_lanes: usize, has_pseudo_rows: bool, head: &HeadLine<
 }
 
 /// The pseudo rows as extra rows right above HEAD, which the spread curves cross like any other row (`getSpanGap`).
-pub fn span_gap(rows: &[RowGraph<'_>], head: &HeadLine<'_>) -> Option<GraphSpanGap> {
-    let pseudo = rows.iter().filter(|r| r.kind != NodeKind::Commit).count();
-    let before_row = rows.get(head.row_index?)?.layout_index?;
+pub fn span_gap<'a>(rows: &impl GraphRows<'a>, head: &HeadLine<'_>) -> Option<GraphSpanGap> {
+    let pseudo = rows.pseudo_count();
+    let before_row = rows.row(head.row_index?)?.layout_index?;
     (pseudo > 0 && head.graph.is_some()).then_some(GraphSpanGap {
         before_row,
         rows: pseudo,
@@ -728,8 +756,8 @@ pub fn span_gap(rows: &[RowGraph<'_>], head: &HeadLine<'_>) -> Option<GraphSpanG
 
 /// What the spread curves mean for grid row `index`: the parts of its own drawing they replace, and its slice of each
 /// (`getRowSpans`, `getSpanSlices`, `getPseudoSpanSlices`).
-fn row_spans<'a>(
-    rows: &[RowGraph<'_>],
+fn row_spans<'a, 'r>(
+    rows: &impl GraphRows<'r>,
     head: &HeadLine<'_>,
     spans: Option<Spans<'a>>,
     index: usize,
@@ -745,7 +773,7 @@ fn row_spans<'a>(
     };
     // 2. A pseudo row's place is counted up from HEAD's, which it sits right above.
     let (own, y) = match (
-        rows.get(index).and_then(|r| r.layout_index),
+        rows.row(index).and_then(|r| r.layout_index),
         spans.gap,
         head.row_index,
     ) {
@@ -778,22 +806,22 @@ fn row_spans<'a>(
 }
 
 /// The shapes of grid row `index` (`renderGraphNode`).
-pub fn row_shapes(
-    rows: &[RowGraph<'_>],
+pub fn row_shapes<'a>(
+    rows: &impl GraphRows<'a>,
     head: &HeadLine<'_>,
     spans: Option<Spans<'_>>,
     index: usize,
     height: f32,
 ) -> Vec<Shape> {
-    let Some(row) = rows.get(index) else {
+    let Some(row) = rows.row(index) else {
         return Vec::new();
     };
-    let has_pseudo = rows.iter().any(|r| r.kind != NodeKind::Commit);
+    let has_pseudo = rows.pseudo_count() > 0;
     let head_adjacent = has_pseudo && head.row_index.is_some();
     // The commit row directly above (not a pseudo row), whose bending edges finish here.
     let previous = index
         .checked_sub(1)
-        .and_then(|i| rows.get(i))
+        .and_then(|i| rows.row(i))
         .filter(|r| r.kind == NodeKind::Commit)
         .and_then(|r| {
             r.graph.map(|graph| Previous {
@@ -838,9 +866,9 @@ pub fn row_shapes(
     // 2. A pseudo row: no layout row of its own; it sits on HEAD's line and borrows HEAD's lanes.
     let previous_is_worktree = index
         .checked_sub(1)
-        .and_then(|i| rows.get(i))
+        .and_then(|i| rows.row(i))
         .is_some_and(|r| r.kind == NodeKind::Worktree);
-    let next_is_pseudo = rows.get(index + 1).is_some_and(|r| r.kind != NodeKind::Commit);
+    let next_is_pseudo = rows.row(index + 1).is_some_and(|r| r.kind != NodeKind::Commit);
     let pass = head_pass_through(head);
     cell_shapes(
         &Cell {
@@ -873,7 +901,7 @@ pub fn row_shapes(
 }
 
 /// The lane-changing edges of the commit just above the pseudo rows, one slice per row they cross (`getBridges`).
-fn bridges_for(head: &HeadLine<'_>, index: usize, rows: &[RowGraph<'_>]) -> Vec<Bridge> {
+fn bridges_for<'a>(head: &HeadLine<'_>, index: usize, rows: &impl GraphRows<'a>) -> Vec<Bridge> {
     let (Some((above_index, above)), Some(head_index)) = (head.above, head.row_index) else {
         return Vec::new();
     };
@@ -881,7 +909,7 @@ fn bridges_for(head: &HeadLine<'_>, index: usize, rows: &[RowGraph<'_>]) -> Vec<
         return Vec::new();
     }
     let relative = rows
-        .get(above_index)
+        .row(above_index)
         .and_then(|r| r.highlight)
         .is_none_or(|h| h.is_relative);
     let head_joins: &[usize] = head.graph.map_or(&[], |g| g.join_lanes.as_slice());
@@ -1315,6 +1343,37 @@ mod tests {
         assert_eq!(head.above.map(|(i, g)| (i, g.lane)), Some((1, 2)));
         let widest = layout.iter().map(|r| r.lane_count).max().unwrap_or(1);
         assert_eq!(lanes_needed(widest, true, &head), 3);
+    }
+
+    // Spec (RES-L1): what a frame costs does not grow with the history. A row asks for itself and its neighbours, never for all rows.
+    #[test]
+    fn a_row_of_a_long_history_is_drawn_from_its_neighbours_alone() {
+        struct Long<'a> {
+            row: RowGraph<'a>,
+            asked: std::cell::Cell<usize>,
+        }
+        impl<'a> GraphRows<'a> for Long<'a> {
+            fn row(&self, index: usize) -> Option<RowGraph<'a>> {
+                self.asked.set(self.asked.get() + 1);
+                let is_head = index == 0;
+                (index < 100_000).then_some(RowGraph { is_head, ..self.row })
+            }
+            fn head_row(&self) -> Option<usize> {
+                Some(0)
+            }
+            fn pseudo_count(&self) -> usize {
+                0
+            }
+        }
+        let layout = demo_layout();
+        let row = demo_rows(&layout)[0];
+        let rows = Long {
+            row,
+            asked: Default::default(),
+        };
+        let head = head_line(&rows);
+        assert!(!row_shapes(&rows, &head, None, 99_998, H).is_empty());
+        assert!(rows.asked.get() <= 10, "{} rows were asked for", rows.asked.get());
     }
 
     // Spec `getBridges`: the commit above the pseudo rows (the index commit, lane 2) reaches HEAD (lane 0) in one curve
