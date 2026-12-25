@@ -80,8 +80,8 @@ Machine: cloud container, Ubuntu 24.04, X11 (Xvfb 1600 × 1200, `-noreset`, no w
 render thread each; `refresh_05` and `ss_05` ran alone with four render threads. Three full runs of 590 cases: **587, 587 and 586 passed**.
 
 Red:
-- `ui_s6_05` (3 of 3): the shadow at (393,360) is `[231, 235, 242]`, the reference `[226, 232, 239]`; 5 levels off, 4 allowed. **BLOCKED** after two tries (double scale, no menu strip): cause not known.
-- `ui_s14_02` (3 of 3): the ink of the "Git Extensions" chevron and of the Git check's detail line differ from the reference. **BLOCKED**, the same two tries; cause not known.
+- `ui_s6_05` (3 of 3): the shadow at (393,360) is `[231, 235, 242]`, the reference `[226, 232, 239]`; 5 levels off, 4 allowed. Not solved in two tries (double scale, no menu strip), cause not known; **accepted by the owner** 2026-12-25 (status board §6 UI-3).
+- `ui_s14_02` (3 of 3): the ink of the "Git Extensions" chevron and of the Git check's detail line differ from the reference. The same two tries, cause not known; **accepted by the owner** 2026-12-25 (UI-3).
 - `wt_14` (3 of 3): it expects the paths to wrap, which only the long temporary folder names of macOS did. The test now makes a long name itself: 3 of 3 on Linux; not re-run on macOS.
 - `a_spinner_draws…` (1 of 3): 13.8 frames a second with three other cases running, at least 14 wanted; alone 3 of 3.
 
