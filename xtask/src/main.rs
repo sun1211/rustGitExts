@@ -67,7 +67,7 @@ fn ci() -> bool {
             ],
         )
         && layers::run_layers()
-        && idle_audit::run(&[])
+        && idle_audit::run(&["--enforce".to_owned()])
         && run("tests", "cargo", &["test", "--workspace", "--no-fail-fast"])
         && release_has_no_control()
 }

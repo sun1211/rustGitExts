@@ -226,7 +226,7 @@ impl GitExtApp {
         let view = self.shell.kernel.view();
         let current = gx_feature_workspace::current_path(&view);
         match pending.frame(current.as_deref()) {
-            gitext::launch::Turn::Wait => ctx.request_repaint_after(std::time::Duration::from_millis(50)),
+            gitext::launch::Turn::Wait => gx_ui_kit::repaint::while_waiting(ctx),
             gitext::launch::Turn::Run(command) => {
                 self.pending = None;
                 if let Some(session) = view.active_session() {

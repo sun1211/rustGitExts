@@ -305,7 +305,7 @@ impl Lookup {
             });
             self.asked = Some(text.to_owned());
         }
-        ctx.request_repaint_after(std::time::Duration::from_millis(50));
+        gx_ui_kit::repaint::while_waiting(ctx);
     }
 }
 

@@ -275,8 +275,7 @@ pub fn show(
         return (0.0, None);
     }
     if state.waiting() {
-        ui.ctx()
-            .request_repaint_after(std::time::Duration::from_millis(60));
+        gx_ui_kit::repaint::while_waiting(ui.ctx());
     }
     let search = view.session::<SearchState>(session);
     let searching = state.waiting() || search.is_some_and(SearchState::is_searching);

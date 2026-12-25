@@ -23,8 +23,8 @@ with `diff -q`, and one commit with `Refs: RES-<id>`. Last update: 2026-12-24 (S
 | RES-L4 memory returns when a session closes or parks | NOT STARTED | – |
 | RES-L5 small-allocation diet | NOT STARTED | – |
 | RES-C1 `cargo xtask idle-audit` | **DONE** in warning mode (2026-12-25) | 4 unit tests (3 red first); a 20 ms sleep added to `libs/graph` is named and `--enforce` exits 1; 24 short waits found, 5 with a reason, **19 offenders**, all repaints of open dialogs, running operations or animations; `--enforce` goes into `ci` with the card that removes the last one |
-| RES-C2 repaint contract (incl. kit spinner) | NOT STARTED | – |
-| RES-C3 lazy worker pools | NOT STARTED | – |
+| RES-C2 repaint contract (incl. kit spinner) | **DONE** | `e2e_repaint` 3/3 (2 red first), `a_finished_job_wakes_the_window_once_its_result_is_there` (red first); `idle-audit` 0 offenders, now enforced in `ci` |
+| RES-C3 lazy worker pools | **IN PROGRESS**: code and tests done, the suites follow RES-C2 | 6 pool tests (4 red first), kernel invariants 44/44 unedited; Dashboard 12 → 8 threads |
 | RES-C4 watcher cost at idle | NOT STARTED | – |
 | RES-C5 background QoS (verdict item) | NOT STARTED | – |
 | RES-S1 start path: child processes and ordering | NOT STARTED | – |
@@ -260,6 +260,40 @@ only after the first frame, so the rows come 97 ms after it. Asked more than onc
 `git status` (2), `config --list … --show-origin` (2, and once with `--local`).
 
 For RES-S1: the wait for git (about 24 ms) can run beside the window's creation, and the repository can be opened before the first frame.
+
+## RES-C2 detail (2026-12-25)
+
+**Found: while a command ran, the app drew about 600 frames per second** (603 with a fetch waiting for its remote, 557 with the Refresh spinner; release-profile
+e2e build, window behind others). egui takes the time of one frame off every delay, so `request_repaint_after(16 ms)` means "now", and a window that no display
+slows down draws without a pause.
+
+| | Before | After | Limit |
+|---|---|---|---|
+| A job runs, nothing moves | 603 per second | 9.5 | 12 |
+| The Refresh spinner turns | 557 | 18 | 22 |
+| Idle 5 s: Dashboard, a repository, Settings open | 0 | 0 | 0 |
+
+- One place decides the pace: `gx_ui_kit::repaint` (`while_waiting` 100 ms, `spinner_at` 50 ms, both with the frame's time added first). 17 places in 11 screens
+  that asked for a frame every 50 to 100 ms use it, and all four spinners.
+- Finished jobs did not wake the window; only the 16 ms loop made their results show. Now they do (`Kernel::start_job`), so a result is not up to 100 ms late.
+- The other direct `request_repaint()` calls (28) were read one by one: each answers one event, none can repeat by itself.
+- The test channel itself forced a frame after every frame while a job ran; it now waits for the job's own wake-up.
+- Round over all 56 app suites: 55 passed. The red one, `gc_03`, is not from this card: 60 runs each, side by side, gave 3 failures with it and 2 without. Its
+  commits took the time of the clock, and a tick before the last one gives a graph of two lanes instead of three; with fixed dates 90 of 90 pass.
+- Not measured: dialogs other than Settings at rest. A dialog with the text cursor in a box draws for the cursor's blinking.
+
+## RES-C3 detail (2026-12-25)
+
+Workers start when a task finds nobody waiting, never more than 4 (io) and 2 (cpu), and end after 30 s without work. The tests pass the 30 s in as a
+parameter instead of a fake clock: the wait is the system's own.
+
+| Threads at rest | Before | After | Limit |
+|---|---|---|---|
+| Dashboard | 12 | **8** | 8 |
+| `linear-10k` open | 23 | **17 to 18** | 12: still over |
+
+Who the 18 are (`sample`, 75 s after the open; no pool thread among them): main, the second-launch listener, 5 of macOS itself, **5 file-event threads (one per watched
+folder)**, 3 watcher threads, 3 for the paused `git log`. The file-event threads are the question for RES-C4.
 
 ## RES-L1 step 0 (2026-12-25, read from the code, nothing changed yet)
 

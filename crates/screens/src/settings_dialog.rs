@@ -1419,8 +1419,9 @@ fn draw_checklist(ui: &mut Ui, state: &mut SettingsDialogState, config: &ConfigV
             },
         );
         if row.pending {
-            ui.put(mark.shrink(1.5), egui::Spinner::new());
-            ui.ctx().request_repaint();
+            // As large as the toolkit's own: its size does not follow the mark's.
+            let size = Vec2::splat(ui.style().spacing.interact_size.y);
+            gx_ui_kit::repaint::spinner_at(ui, Rect::from_center_size(mark.center(), size));
         } else {
             paint_icon_at(
                 ui,

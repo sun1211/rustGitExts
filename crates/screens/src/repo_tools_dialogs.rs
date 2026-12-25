@@ -255,7 +255,7 @@ pub fn show_add_files(
         st.adding.start(view, session);
     }
     if busy {
-        ctx.request_repaint_after(std::time::Duration::from_millis(50));
+        gx_ui_kit::repaint::while_waiting(ctx);
     }
     true
 }
@@ -459,7 +459,7 @@ pub fn show_edit_file(
                     st.original = Some(st.text.clone());
                 }
                 Some(Err(why)) => st.error = Some(why),
-                None => ctx.request_repaint_after(std::time::Duration::from_millis(50)),
+                None => gx_ui_kit::repaint::while_waiting(ctx),
             }
         }
         Some(_) => {}
@@ -472,7 +472,7 @@ pub fn show_edit_file(
                 st.saving = None;
                 st.error = Some(why);
             }
-            None => ctx.request_repaint_after(std::time::Duration::from_millis(50)),
+            None => gx_ui_kit::repaint::while_waiting(ctx),
         }
     }
     let can = st.can_save();
@@ -644,7 +644,7 @@ pub fn show_ignore(
                 st.saving = None;
                 st.error = Some(why);
             }
-            None => ctx.request_repaint_after(std::time::Duration::from_millis(50)),
+            None => gx_ui_kit::repaint::while_waiting(ctx),
         }
     }
     let can = st.saving.is_none() && !st.pattern.trim().is_empty();

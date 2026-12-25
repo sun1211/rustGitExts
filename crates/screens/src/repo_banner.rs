@@ -529,7 +529,7 @@ fn follow(
             state.running = None;
             state.run = Run::default();
         } else {
-            ctx.request_repaint_after(std::time::Duration::from_millis(100));
+            gx_ui_kit::repaint::while_waiting(ctx);
         }
     }
 }

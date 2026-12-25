@@ -328,7 +328,7 @@ pub fn show(
                 st.error = Some(handing.words.clone());
                 st.handing = None;
             }
-            Handover::Wait => ctx.request_repaint_after(std::time::Duration::from_millis(100)),
+            Handover::Wait => gx_ui_kit::repaint::while_waiting(ctx),
         }
     }
     let facts = facts(view, session);

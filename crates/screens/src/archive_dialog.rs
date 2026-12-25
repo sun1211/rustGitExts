@@ -499,7 +499,7 @@ pub fn show(
         }
     }
     if !can_save(&st.phase) {
-        ctx.request_repaint_after(std::time::Duration::from_millis(50));
+        gx_ui_kit::repaint::while_waiting(ctx);
     }
     *slot = Some(st);
 }

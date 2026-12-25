@@ -32,8 +32,6 @@ pub(crate) const LINE: f32 = 18.0;
 const ROW: f32 = 30.0;
 /// A form row's caption above its box.
 pub(crate) const CAPTION: f32 = 22.0;
-/// A busy dialog looks for its answer this often.
-const POLL: std::time::Duration = std::time::Duration::from_millis(50);
 /// How many commits Format patch lists (`maxCount: 500`).
 const LISTED: usize = 500;
 /// Where Format patch remembers its folder.
@@ -480,7 +478,7 @@ pub fn show_apply(
         }
     }
     if busy {
-        ctx.request_repaint_after(POLL);
+        gx_ui_kit::repaint::while_waiting(ctx);
     }
     true
 }
@@ -679,7 +677,7 @@ pub fn show_view(
         out.push(read(session, json!({ "kind": "patchText", "path": st.path })));
     }
     if busy {
-        ctx.request_repaint_after(POLL);
+        gx_ui_kit::repaint::while_waiting(ctx);
     }
     true
 }
@@ -881,7 +879,7 @@ pub fn show_verify(
         _ => {}
     }
     if busy {
-        ctx.request_repaint_after(POLL);
+        gx_ui_kit::repaint::while_waiting(ctx);
     }
     !(outcome.dismissed || outcome.enter || pressed.as_deref() == Some("dialog-ok"))
 }

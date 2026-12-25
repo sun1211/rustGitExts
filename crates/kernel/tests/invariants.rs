@@ -1208,3 +1208,28 @@ fn a_post_wakes_the_dispatcher() {
         .unwrap();
     assert_eq!(woken.load(std::sync::atomic::Ordering::SeqCst), 1);
 }
+
+/// The window draws slowly while a job runs (RES-C2), so a finished job has to wake it: its result would show up to a tenth of a second late.
+#[test]
+fn a_finished_job_wakes_the_window_once_its_result_is_there() {
+    let mut k = kernel();
+    let (woken, wakes) = std::sync::mpsc::channel();
+    let woken = std::sync::Mutex::new(woken);
+    k.kernel.wake_with(move || {
+        let _ = woken.lock().unwrap().send(());
+    });
+    start_job(&mut k, json!({"key": "w", "sleep_ms": 1, "tag": "w"}));
+    wakes
+        .recv_timeout(std::time::Duration::from_secs(5))
+        .expect("the end of the job wakes the window");
+    // Woken after the result was posted, not before: one look into the inbox finds it.
+    assert_eq!(k.kernel.process_inbox(), 1);
+    // A job that panics ends too.
+    start_job(
+        &mut k,
+        json!({"key": null, "sleep_ms": 1, "tag": "boom", "panic": true}),
+    );
+    wakes
+        .recv_timeout(std::time::Duration::from_secs(5))
+        .expect("a failed job wakes it as well");
+}

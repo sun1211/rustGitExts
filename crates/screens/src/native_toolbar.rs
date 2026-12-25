@@ -609,7 +609,7 @@ pub fn native_toolbar(
             press(native_button_at(ui, rect, &spec), id);
             if busy {
                 let ring = Rect::from_center_size(rect.center(), Vec2::splat(14.0));
-                ui.put(ring, egui::Spinner::new().size(14.0));
+                gx_ui_kit::repaint::spinner_at(ui, ring);
             }
         }
     }

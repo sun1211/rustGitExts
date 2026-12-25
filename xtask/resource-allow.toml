@@ -15,3 +15,7 @@ reason = "bounded by a request: runs while a git process runs, or until a killed
 [crates/platform/src/single_instance.rs]
 count = 1
 reason = "only in a second launch, for at most 10 s, until the first one answers"
+
+[crates/ui-kit/src/repaint.rs]
+count = 2
+reason = "the only two paces of the screen: a dialog that waits for a command, and a spinner in view; both end with what they wait for"

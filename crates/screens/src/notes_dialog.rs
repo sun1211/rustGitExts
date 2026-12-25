@@ -160,7 +160,7 @@ pub fn show(
     }
     // 4. While the note is on its way or the command runs, the next frame must come without an input.
     if st.text.is_none() || busy {
-        ctx.request_repaint_after(std::time::Duration::from_millis(50));
+        gx_ui_kit::repaint::while_waiting(ctx);
     }
     *slot = Some(st);
     After::Open
@@ -211,7 +211,7 @@ fn loading(ui: &mut Ui, rect: Rect) {
         Pos2::new(left + SPINNER / 2.0, rect.center().y),
         Vec2::splat(SPINNER),
     );
-    ui.put(spinner, egui::Spinner::new().size(SPINNER));
+    gx_ui_kit::repaint::spinner_at(ui, spinner);
     ui.painter().galley(
         Pos2::new(
             left + SPINNER + LOADING_GAP,

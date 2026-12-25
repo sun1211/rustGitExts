@@ -30,8 +30,6 @@ use crate::Intent;
 /// The sheet's borders and 20 px sides.
 const SIDES: f32 = 42.0;
 const LINE: f32 = 18.0;
-/// A busy dialog looks for its answer this often.
-const POLL: std::time::Duration = std::time::Duration::from_millis(50);
 
 fn run_on(session: SessionId, id: &str, params: Value) -> Intent {
     Intent::Run {
@@ -262,7 +260,7 @@ pub fn show_cleanup(
         }
     }
     if busy {
-        ctx.request_repaint_after(POLL);
+        gx_ui_kit::repaint::while_waiting(ctx);
     }
     true
 }
@@ -507,7 +505,7 @@ pub fn show_sparse(
         }
     }
     if busy || !st.loaded {
-        ctx.request_repaint_after(POLL);
+        gx_ui_kit::repaint::while_waiting(ctx);
     }
     true
 }

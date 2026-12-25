@@ -89,9 +89,12 @@ impl ShellApp {
                 );
             }
         });
-        // 3. Repaint only while something is pending; an idle app draws no frames.
-        if handled > 0 || due > 0 || self.kernel.pending_jobs() > 0 {
-            ctx.request_repaint_after(Duration::from_millis(16));
+        // 3. An idle app draws no frames. What came in just now may change something that was drawn before it: one more frame. A running job
+        //    wakes the window when it ends; until then only its progress moves.
+        if handled > 0 || due > 0 {
+            ctx.request_repaint();
+        } else if self.kernel.pending_jobs() > 0 {
+            gx_ui_kit::repaint::while_waiting(ctx);
         } else if let Some(next_ms) = self.kernel.next_timer_due_ms() {
             let wait = (next_ms - self.kernel.now_ms()).max(0) as u64;
             ctx.request_repaint_after(Duration::from_millis(wait));

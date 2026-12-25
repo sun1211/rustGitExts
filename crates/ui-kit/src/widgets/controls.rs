@@ -261,7 +261,9 @@ pub fn search_field(ui: &mut Ui, value: &str, hint: &str, test_id: Option<&str>)
 
 /// Labelled busy indicator.
 pub fn spinner(ui: &mut Ui, label: &str) -> Response {
-    let response = ui.add(egui::Spinner::new());
+    let size = egui::Vec2::splat(ui.style().spacing.interact_size.y);
+    let (_, rect) = ui.allocate_space(size);
+    let response = crate::repaint::spinner_at(ui, rect);
     name(ui.ctx(), &response, label);
     response
 }

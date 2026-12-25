@@ -248,7 +248,7 @@ fn follow_refresh(
     let (running, finished) = operation_ids(view, session);
     if pending.step(&running, &finished, now) == crate::refresh::Step::Wait {
         // The fetch may take seconds: look again soon, whether or not anything else draws.
-        ctx.request_repaint_after(std::time::Duration::from_millis(100));
+        gx_ui_kit::repaint::while_waiting(ctx);
         return;
     }
     // The fetch failed: said in a notice, without a dialog (`silentFailure`).

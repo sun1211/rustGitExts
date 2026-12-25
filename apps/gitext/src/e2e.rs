@@ -264,8 +264,9 @@ impl Pump {
         } else {
             self.quiet_frames += 1;
         }
-        // 5. Keep frames coming while a call may still change something.
-        if self.quiet_frames < 2 {
+        // 5. Keep frames coming while a call may still change something. A running job wakes the window itself when it ends; frames forced
+        //    until then would hide how often the app draws.
+        if self.quiet_frames < 2 && !jobs_running(shell) {
             ctx.request_repaint();
         }
     }

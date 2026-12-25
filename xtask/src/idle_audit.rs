@@ -1,6 +1,6 @@
 //! `cargo xtask idle-audit [--enforce]`: lists every wait shorter than a second in shipped code (RES-C1, invariant I15).
 //! A program that waits in short steps while nothing happens keeps the processor awake. Each such wait needs a reason in
-//! `xtask/resource-allow.toml`. It warns (exit 0) until `--enforce`; the card that removes the last offender turns that on in `ci`.
+//! `xtask/resource-allow.toml`. Alone it warns (exit 0); `ci` runs it with `--enforce`.
 //!
 //! It reads source text: a wait whose length is computed (`deadline - now`) is not listed, and a constant is looked up in its own file.
 

@@ -60,14 +60,18 @@ pub struct InboxHandle {
 /// What a post calls so an idle dispatcher looks into its inbox (the window's repaint). Set once, when the window exists.
 type Waker = Arc<std::sync::OnceLock<Box<dyn Fn() + Send + Sync>>>;
 
+/// An idle window draws no frames: without this a message waits for the next mouse move.
+fn wake(waker: &Waker) {
+    if let Some(wake) = waker.get() {
+        wake();
+    }
+}
+
 impl InboxHandle {
     /// Queues a request; it runs through the same pipeline and policy as any other (invariant I3).
     pub fn post(&self, request: CommandRequest) {
         let _ = self.sender.send(InboxMsg::Command(request));
-        // An idle window draws no frames: without this the request waits for the next mouse move.
-        if let Some(wake) = self.waker.get() {
-            wake();
-        }
+        wake(&self.waker);
     }
 }
 
@@ -479,6 +483,7 @@ impl Kernel {
             }
         }
         let sender = self.inbox_tx.clone();
+        let waker = Arc::clone(&self.waker);
         let services = Arc::clone(&self.services);
         let git = Arc::clone(&self.git);
         let key = job.key.clone();
@@ -498,6 +503,8 @@ impl Kernel {
                 token: token.clone(),
                 result,
             });
+            // The result is in the inbox now, so the frame that this asks for shows it.
+            wake(&waker);
         };
         match job.pool {
             Pool::Io => self.io.execute(Box::new(task)),
