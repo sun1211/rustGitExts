@@ -39,6 +39,39 @@ Memory after scrolling through 100,000 commits (no limit of its own): 1,200 to 1
    change the limit. For the whole session this was not looked at.
 2. Threads with a repository open; part of it is RES-C5 on the "later" list.
 
+## Linux (2026-12-25, app code of `e5c7d23`)
+
+Machine: cloud container, 4 cores of an Intel Xeon 2.1 GHz, Ubuntu 24.04, X11 on a virtual display, **no graphics card**: Mesa draws in software inside the app's process. Release build, medians of 3 runs
+(10 for start-up, second launch and the 5 MB diff), idle window 120 s, four idle apps side by side. Raw files: [`results/linux-e5c7d23/`](results/linux-e5c7d23/report.txt).
+
+**Ten of the 21 limits are missed.** The limits were signed for the Mac; the owner has not set any for Linux.
+
+| Over the limit | Linux | Limit | What is known |
+|---|---|---|---|
+| Memory growth after a long working session (T1d) | +210 % (50 to 155 MB) | +10 % | 119 MB when glibc is told to give free memory back; the rest is not explained |
+| Memory growth over 50 open/close cycles (T1e) | 13 MB | 2 MB | 1.6 MB with the same glibc setting: kept by glibc, not by the app |
+| Memory above the Dashboard after those cycles (T1e) | 19 MB | 10 MB | 8 MB with the same setting |
+| Bytes for each loaded commit (T1c) | 1,163 | 1,000 | not looked at |
+| CPU when idle, repository open (T2a) | 0.125 % | 0.05 % | of 71 ms in 60 s, 62 ms were Mesa's software drawing; the app's own threads used 8 ms (0.014 %) |
+| Wake-ups when idle (T2b) | 2.5 a second | 1 | 2 a second are one thread of the `blocking` library (500 ms timer), which the accessibility and password libraries bring in |
+| Threads: Dashboard / repository (T2d) | 13 / 24 | 8 / 12 | 4 of them are Mesa's software drawing, 5 more with a repository are file watchers |
+| Opening a 5 MB diff (T3d) | 223 ms | 200 ms | not looked at |
+| Program size (T4a) | 25.5 MB | 16.6 MB | the limit is the Mac program's size |
+
+| Within the limit | Linux | Limit |
+|---|---|---|
+| Memory: Dashboard / small repository / 100,000 commits | 40 / 49 / 49 MB | 80 MB / +20 MB / – |
+| CPU when idle on the Dashboard | 0.008 % | 0.05 % |
+| Start to the first frame | 74 ms | 500 ms |
+| First rows of 100,000 commits | 137 ms | 300 ms |
+| First status with 10,000 files | 119 ms | 150 ms |
+| Second launch shows its repository | 27 ms | 300 ms |
+| Time per frame while scrolling 100,000 commits | 7.9 ms | 16.7 ms |
+
+- **Memory is not the same measure as on macOS:** private dirty pages and swap (`/proc/<pid>/smaps_rollup`). `Rss`, which most Linux tools show, is 127 MB on the Dashboard and 138 MB with a repository; it counts shared libraries too.
+- **Not measured:** a hidden window (`idle-hidden`, `idle-matrix`: App Nap is macOS's), a computer with a graphics card, code by crate.
+- The glibc check is one run each with `MALLOC_ARENA_MAX=1 MALLOC_TRIM_THRESHOLD_=131072 MALLOC_MMAP_THRESHOLD_=131072`; the app itself does not set this.
+
 ## Board
 
 | Card | Status | Evidence |
