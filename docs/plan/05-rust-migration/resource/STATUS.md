@@ -22,7 +22,7 @@ with `diff -q`, and one commit with `Refs: RES-<id>`. Last update: 2026-12-24 (S
 | RES-L3 diff view memory | NOT STARTED | – |
 | RES-L4 memory returns when a session closes or parks | NOT STARTED | – |
 | RES-L5 small-allocation diet | NOT STARTED | – |
-| RES-C1 idle audit + `xtask idle-audit` (warn mode) | NOT STARTED | – |
+| RES-C1 `cargo xtask idle-audit` | **DONE** in warning mode (2026-12-25) | 4 unit tests (3 red first); a 20 ms sleep added to `libs/graph` is named and `--enforce` exits 1; 24 short waits found, 5 with a reason, **19 offenders**, all repaints of open dialogs, running operations or animations; `--enforce` goes into `ci` with the card that removes the last one |
 | RES-C2 repaint contract (incl. kit spinner) | NOT STARTED | – |
 | RES-C3 lazy worker pools | NOT STARTED | – |
 | RES-C4 watcher cost at idle | NOT STARTED | – |
@@ -175,6 +175,28 @@ First number of every gate: **one run each on a busy Mac (load 20 to 76), window
   context switches (`CSW`), an upper limit that grows under any load: first look, 36 in 20 s for the idle app.
 - `diff-5mb` and `start-wide` are not in the card's list; T3d and T3c need them.
 - Found by the soak: the scroll position of one repository moved another's history. Fixed in `e3a58fa` (P5-02).
+
+## RES-C1 detail (2026-12-25)
+
+The 19 offenders, all `request_repaint_after` below one second (`cargo xtask idle-audit`):
+
+| File | Lines |
+|---|---|
+| `apps/gitext/src/main.rs` | 224 |
+| `crates/screens/src/archive_dialog.rs` | 502 |
+| `crates/screens/src/branch_dialogs.rs` | 308 |
+| `crates/screens/src/menu_dialogs.rs` | 265, 510 |
+| `crates/screens/src/merge_dialog.rs` | 331 |
+| `crates/screens/src/native_window.rs` | 251 |
+| `crates/screens/src/notes_dialog.rs` | 163 |
+| `crates/screens/src/patch_dialogs.rs` | 483, 682, 884 |
+| `crates/screens/src/process_sheet.rs` | 394 |
+| `crates/screens/src/repo_banner.rs` | 532 |
+| `crates/screens/src/repo_tools_dialogs.rs` | 258, 462, 475, 647 |
+| `crates/screens/src/search_panel.rs` | 279 |
+| `crates/shell/src/app.rs` | 94 |
+
+The audit reads source text: a wait whose length is computed (`deadline - now`) or whose constant lives in another file is not listed.
 
 ## RES-M2 detail (2026-12-25)
 

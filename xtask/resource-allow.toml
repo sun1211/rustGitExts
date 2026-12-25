@@ -1,0 +1,17 @@
+# Short waits that `cargo xtask idle-audit` accepts: how many a file may have, and why none of them runs while nothing happens.
+
+[crates/kernel/src/kernel.rs]
+count = 1
+reason = "Kernel::settle: waits for running jobs until a deadline; tests use it, the frame loop calls process_inbox"
+
+[crates/platform/src/credentials.rs]
+count = 1
+reason = "bounded by a request: runs while git waits for a password"
+
+[crates/platform/src/git_runner.rs]
+count = 2
+reason = "bounded by a request: runs while a git process runs, or until a killed one is gone"
+
+[crates/platform/src/single_instance.rs]
+count = 1
+reason = "only in a second launch, for at most 10 s, until the first one answers"
