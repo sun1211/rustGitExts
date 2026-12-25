@@ -92,12 +92,19 @@ pub struct Geometry {
     pub height: f64,
 }
 
+/// The app's icon, 256 × 256.
+const APP_ICON: &[u8] = include_bytes!("../../../docs/app-icon.png");
+
 /// The window to open: where and how large it was (`initial_bounds`), else the default size and the place the OS chooses. A window
 /// is never smaller than its minimum, whatever was stored.
 pub fn viewport(stored: Option<SavedWindowState>) -> ViewportBuilder {
-    let base = ViewportBuilder::default()
+    let mut base = ViewportBuilder::default()
         .with_title("GitExt")
         .with_min_inner_size([MIN_WINDOW_SIZE.0, MIN_WINDOW_SIZE.1]);
+    // The app's icon (the Dock on macOS). A picture that cannot be read leaves the toolkit's icon; the window still opens.
+    if let Ok(icon) = eframe::icon_data::from_png_bytes(APP_ICON) {
+        base = base.with_icon(icon);
+    }
     // 1. Nothing stored: the default size, centred by the OS.
     let Some(saved) = stored else {
         return base.with_inner_size([DEFAULT_WINDOW_SIZE.0 as f32, DEFAULT_WINDOW_SIZE.1 as f32]);
@@ -284,6 +291,26 @@ mod tests {
     }
 
     // ---- `index.ts`: the repository that was open
+    // Spec (owner, 2026-12-25): `docs/app-icon.png` is the app's icon, not the toolkit's default, however the window opens.
+    #[test]
+    fn the_window_has_the_apps_own_icon() {
+        let stored = saved(10.0, 20.0, 1000.0, 700.0);
+        for window in [viewport(None), viewport(Some(stored))] {
+            let icon = window.icon.unwrap();
+            assert_eq!((icon.width, icon.height), (256, 256));
+            // Near its left edge, at half height, the tile is the icon's orange.
+            let pixel = |x: usize, y: usize| &icon.rgba[(y * 256 + x) * 4..][..4];
+            let [red, green, blue, alpha] = pixel(40, 128) else {
+                panic!()
+            };
+            assert!(
+                *red > 200 && *green < 160 && *blue < 140 && *alpha == 255,
+                "{:?}",
+                pixel(40, 128)
+            );
+        }
+    }
+
     #[test]
     fn the_setting_counts_only_when_it_is_exactly_true() {
         let on: Map<String, Value> =
