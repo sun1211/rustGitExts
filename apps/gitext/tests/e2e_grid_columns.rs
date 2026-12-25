@@ -22,10 +22,23 @@ fn launch(repo: &TempRepo, data: &Path) -> App {
     app
 }
 
+/// One commit, always of the same second: git orders commits by their time, so a clock that ticks between two of them gives another
+/// graph (two lanes instead of three when it ticked before the last branch of `gc_03`).
+fn commit(repo: &TempRepo, file: &str, text: &str, subject: &str) {
+    repo.write(file, text).unwrap();
+    repo.git(&["add", file]).unwrap();
+    let date = "2025-03-01T10:00:00";
+    repo.git_env(
+        &["commit", "-q", "-m", subject],
+        &[("GIT_AUTHOR_DATE", date), ("GIT_COMMITTER_DATE", date)],
+    )
+    .unwrap();
+}
+
 fn repo() -> TempRepo {
     let repo = TempRepo::in_folder("grid-columns").unwrap();
     for name in ["First", "Second", "Third"] {
-        repo.commit_file("a.txt", &format!("{name}\n"), name).unwrap();
+        commit(&repo, "a.txt", &format!("{name}\n"), name);
     }
     repo
 }
@@ -120,8 +133,7 @@ fn gc_03_a_narrow_graph_scrolls_inside_its_column() {
     for i in 0..4 {
         repo.git(&["checkout", "-q", "-b", &format!("b{i}"), "main~1"])
             .unwrap();
-        repo.commit_file(&format!("b{i}.txt"), "x\n", &format!("Branch {i}"))
-            .unwrap();
+        commit(&repo, &format!("b{i}.txt"), "x\n", &format!("Branch {i}"));
     }
     let mut app = launch(&repo, &data);
     let before = header(&mut app, "MESSAGE");
