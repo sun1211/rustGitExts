@@ -40,12 +40,14 @@ pub fn run(args: &[String]) -> Result<(), String> {
     };
     let (mut names, mut runs, mut check, mut fixtures) = (Vec::new(), None, false, false);
     let mut update_ratchet = false;
+    let mut in_ci = false;
     let mut rest = args.iter();
     while let Some(arg) = rest.next() {
         let mut value = || rest.next().ok_or(format!("{arg} needs a value"));
         match arg.as_str() {
             "fixtures" => fixtures = true,
             "--check" => check = true,
+            "--ci" => in_ci = true,
             "--by-crate" => setup.by_crate = true,
             "--update-ratchet" => update_ratchet = true,
             "--scenario" => names.extend(value()?.split(',').map(str::to_owned)),
@@ -74,7 +76,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
         accept_size(Path::new(OUT), budgets)?;
     }
     match check {
-        true => check_budgets(Path::new(OUT), budgets),
+        true => check_budgets(Path::new(OUT), budgets, in_ci),
         false if names.is_empty() && !fixtures && !update_ratchet => {
             Err("nothing to do: fixtures, --scenario or --check".to_owned())
         }
@@ -210,7 +212,7 @@ fn accept_size(folder: &Path, budgets: &Path) -> Result<(), String> {
     Ok(())
 }
 
-fn check_budgets(folder: &Path, budgets: &Path) -> Result<(), String> {
+fn check_budgets(folder: &Path, budgets: &Path, in_ci: bool) -> Result<(), String> {
     let text = std::fs::read_to_string(budgets).map_err(|e| format!("{}: {e}", budgets.display()))?;
     let budgets = report::parse_budgets(&text)?;
     let measured = gates(folder);
@@ -245,17 +247,23 @@ fn check_budgets(folder: &Path, budgets: &Path) -> Result<(), String> {
         return Err("nothing was measured".to_owned());
     }
     let broken = report::broken(&budgets, &measured);
-    if broken.is_empty() {
+    let failing = report::failing(&budgets, &broken, in_ci);
+    let text = |b: &report::Break| {
+        format!(
+            "{} is {:.3}, over its {} limit {}",
+            b.id, b.value, b.rule, b.limit
+        )
+    };
+    // 3. In CI a number that depends on the machine warns and does not fail the job.
+    for b in broken
+        .iter()
+        .filter(|b| !failing.iter().any(|f| std::ptr::eq(*f, *b)))
+    {
+        println!("warning: {}", text(b));
+    }
+    if failing.is_empty() {
         return Ok(());
     }
-    let names: Vec<String> = broken
-        .iter()
-        .map(|b| {
-            format!(
-                "{} is {:.3}, over its {} limit {}",
-                b.id, b.value, b.rule, b.limit
-            )
-        })
-        .collect();
+    let names: Vec<String> = failing.into_iter().map(text).collect();
     Err(names.join("; "))
 }

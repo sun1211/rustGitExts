@@ -37,9 +37,9 @@ with `diff -q`, and one commit with `Refs: RES-<id>`. Last update: 2026-12-24 (S
 | RES-Z3 dependency diet | **LATER** (owner, 2026-12-25) | – |
 | RES-Z4 assets and fonts | **LATER** (owner, 2026-12-25) | – |
 | RES-Z5 `.app` and disk image | NOT VERIFIED (owner): needs P10-06 | – |
-| RES-X1 budgets file and CI job | NOT STARTED | – |
-| RES-X2 guardrail checks | NOT STARTED | – |
-| RES-X3 soak and idle-release suites | NOT STARTED | – |
+| RES-X1 budgets file and CI job | **DONE** (2026-12-25), the CI job itself NOT VERIFIED (nothing is pushed) | `scope = "ci"` for 9 gates; `resource --check --ci` fails on those and only warns on timing (`a_ci_scope_row_fails_the_job_and_a_local_scope_row_only_warns`); the size gate bites once a person sets the ratchet |
+| RES-X2 guardrail checks | **DONE** (2026-12-25), enforcing in `cargo xtask ci` | `no-bare-repaint` 35 found, `no-unnamed-thread` 14, `bounded-caches` 1, each with a reason; `no-egui-extras-io` 0; 5 unit tests |
+| RES-X3 soak and idle-release suites | **DONE with one BLOCKED line** (2026-12-25) | `e2e_idle_release` 2/2: memory near the Dashboard and 0 frames at rest after a close; the soak is `resource --scenario session-soak` (RES-M7); **BLOCKED:** a test for "at most 2 MB over 50 cycles" would be red (5 MB, RES-L4) |
 | RES-X4 docs upkeep | NOT STARTED | – |
 
 **Owner, 2026-12-25: measure while the Mac is in normal use; no quiet hour is needed.** The load part of STOP-0 is gone (`PLAN.md` §0.1 point 3 says

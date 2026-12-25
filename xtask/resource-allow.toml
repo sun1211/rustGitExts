@@ -23,3 +23,113 @@ reason = "only in a second launch, for at most 10 s, until the first one answers
 [crates/ui-kit/src/repaint.rs]
 count = 2
 reason = "the only two paces of the screen: a dialog that waits for a command, and a spinner in view; both end with what they wait for"
+
+# Exceptions of `cargo xtask resource-rules`. An immediate repaint: why it cannot follow itself for ever.
+
+[no-bare-repaint crates/ui-kit/src/widgets/a11y.rs]
+count = 1
+reason = "a person's click, key or menu choice: one more frame shows what it changed in what was drawn before"
+
+[no-bare-repaint crates/ui-kit/src/widgets/sheet.rs]
+count = 2
+reason = "the height of a dialog is known after its first frame: one more frame when it differs"
+
+[no-bare-repaint crates/shell/src/app.rs]
+count = 1
+reason = "messages came in or a timer was due in this frame; none come while nothing happens"
+
+[no-bare-repaint crates/screens/src/revision_grid.rs]
+count = 3
+reason = "a person's click, key or menu choice: one more frame shows what it changed in what was drawn before"
+
+[no-bare-repaint crates/screens/src/lower_pane.rs]
+count = 1
+reason = "a person's click, key or menu choice: one more frame shows what it changed in what was drawn before"
+
+[no-bare-repaint crates/screens/src/command_log_window.rs]
+count = 1
+reason = "a person's click, key or menu choice: one more frame shows what it changed in what was drawn before"
+
+[no-bare-repaint crates/screens/src/native_window.rs]
+count = 2
+reason = "a person's click, key or menu choice: one more frame shows what it changed in what was drawn before"
+
+[no-bare-repaint crates/screens/src/delete_branch_dialog.rs]
+count = 1
+reason = "a person's click, key or menu choice: one more frame shows what it changed in what was drawn before"
+
+[no-bare-repaint crates/screens/src/delete_remote_dialog.rs]
+count = 2
+reason = "a person's click, key or menu choice: one more frame shows what it changed in what was drawn before"
+
+[no-bare-repaint crates/screens/src/stash_dialog.rs]
+count = 2
+reason = "a person's click, key or menu choice: one more frame shows what it changed in what was drawn before"
+
+[no-bare-repaint crates/screens/src/operation_dialog.rs]
+count = 1
+reason = "a person's click, key or menu choice: one more frame shows what it changed in what was drawn before"
+
+[no-bare-repaint crates/screens/src/patch_dialogs.rs]
+count = 1
+reason = "the height of an error text is known after it was drawn: one more frame when it differs"
+
+[no-bare-repaint apps/gitext/src/main.rs]
+count = 15
+reason = "a menu choice, a second launch, the answer of a file dialog, or a message for a window at rest; each once"
+
+[no-bare-repaint apps/gitext/src/native_menu.rs]
+count = 1
+reason = "a person's click, key or menu choice: one more frame shows what it changed in what was drawn before"
+
+[no-bare-repaint apps/gitext/src/launch.rs]
+count = 1
+reason = "a second launch came"
+
+# A thread without a name: how long it lives. RES-C3 (threads with a repository open, on the later list) names or removes them.
+
+[no-unnamed-thread crates/platform/src/askpass.rs]
+count = 2
+reason = "lives while git may ask for a password; one more for each question"
+
+[no-unnamed-thread crates/platform/src/git_runner.rs]
+count = 3
+reason = "lives as long as its git process: input, output, errors"
+
+[no-unnamed-thread crates/platform/src/git_late.rs]
+count = 1
+reason = "looks for git at the start, then ends"
+
+[no-unnamed-thread crates/platform/src/watch/native.rs]
+count = 1
+reason = "one for each open repository; sleeps until a file changes"
+
+[no-unnamed-thread crates/platform/src/watch/polling.rs]
+count = 1
+reason = "only where the system reports no file changes"
+
+[no-unnamed-thread crates/platform/src/watch/ignored_folders.rs]
+count = 1
+reason = "one for each open repository; sleeps until ignored folders are to be read"
+
+[no-unnamed-thread crates/platform/src/watch/git_dir.rs]
+count = 1
+reason = "one for each open repository; sleeps until a git file changes"
+
+[no-unnamed-thread crates/platform/src/launcher.rs]
+count = 1
+reason = "waits for the end of a program that was opened"
+
+[no-unnamed-thread crates/platform/src/single_instance.rs]
+count = 2
+reason = "waits for a second launch; one more while it is answered"
+
+[no-unnamed-thread features/domain/operations/src/lib.rs]
+count = 1
+reason = "starts a script beside the app, then ends"
+
+# A cache without a limit of its own.
+
+[bounded-caches features/domain/search/src/engine.rs]
+count = 1
+reason = "one value, replaced by the next: the refs of the repository"

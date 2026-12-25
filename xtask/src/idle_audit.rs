@@ -7,7 +7,7 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-const ALLOWED: &str = "xtask/resource-allow.toml";
+pub const ALLOWED: &str = "xtask/resource-allow.toml";
 const CALLS: [&str; 6] = [
     "sleep",
     "recv_timeout",
@@ -38,7 +38,7 @@ fn is_name(c: char) -> bool {
 }
 
 /// The text without comments and without the test module at its end; line breaks stay, so line numbers do too.
-fn shipped(text: &str) -> String {
+pub fn shipped(text: &str) -> String {
     let mut out = String::new();
     let mut lines = text.lines().peekable();
     while let Some(line) = lines.next() {
@@ -136,8 +136,8 @@ pub fn scan(text: &str) -> Vec<Found> {
     found
 }
 
-/// How many short waits each file may have. An entry without a reason is an error.
-fn read_allowed(text: &str) -> Result<BTreeMap<String, usize>, String> {
+/// How many exceptions from `rule` each file may have. An entry without a reason is an error. The short waits have no rule name (`""`).
+pub fn read_allowed(text: &str, rule: &str) -> Result<BTreeMap<String, usize>, String> {
     let mut all: Vec<(String, Option<usize>, bool)> = Vec::new();
     for line in text.lines().map(str::trim) {
         if line.is_empty() || line.starts_with('#') {
@@ -155,6 +155,10 @@ fn read_allowed(text: &str) -> Result<BTreeMap<String, usize>, String> {
         }
     }
     all.into_iter()
+        .filter_map(|(entry, count, reason)| {
+            let (of, file) = entry.split_once(' ').unwrap_or(("", &entry));
+            (of == rule).then(|| (file.to_owned(), count, reason))
+        })
         .map(|(file, count, reason)| match count.filter(|_| reason) {
             Some(count) => Ok((file, count)),
             None => Err(format!("{ALLOWED}: {file} needs a count and a reason")),
@@ -164,7 +168,7 @@ fn read_allowed(text: &str) -> Result<BTreeMap<String, usize>, String> {
 
 /// `file:line call` of each wait that no reason covers. A file with more waits than its entry explains is listed whole.
 pub fn offenders(found: &[(String, Found)], allowed: &str) -> Result<Vec<String>, String> {
-    let allowed = read_allowed(allowed)?;
+    let allowed = read_allowed(allowed, "")?;
     let count = |file: &str| found.iter().filter(|(f, _)| f == file).count();
     // An entry for waits that are gone would hide the next one.
     if let Some((file, n)) = allowed.iter().find(|(file, n)| count(file) < **n) {
@@ -181,7 +185,7 @@ pub fn offenders(found: &[(String, Found)], allowed: &str) -> Result<Vec<String>
 }
 
 /// The source files of the shipped crates; test crates, test folders and the e2e hooks are left out.
-fn files(dir: &Path, out: &mut Vec<String>) {
+pub fn files(dir: &Path, out: &mut Vec<String>) {
     let Ok(entries) = std::fs::read_dir(dir) else {
         return;
     };

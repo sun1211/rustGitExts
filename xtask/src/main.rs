@@ -1,11 +1,12 @@
 //! `cargo xtask <task>`: project tasks (ARCHITECTURE Appendix A `xtask/`).
-//! Tasks: `ci` (fmt, clippy, layers, tests, release check), `layers` (dependency rules §5), `idle-audit`, `e2e`, `parity` and `resource`.
+//! Tasks: `ci` (fmt, clippy, layers, tests, release check), `layers` (dependency rules §5), `idle-audit`, `resource-rules`, `e2e`, `parity` and `resource`.
 
 mod idle_audit;
 mod layers;
 mod parity;
 mod parity_image;
 mod resource;
+mod resource_rules;
 
 use std::process::{exit, Command};
 
@@ -68,6 +69,7 @@ fn ci() -> bool {
         )
         && layers::run_layers()
         && idle_audit::run(&["--enforce".to_owned()])
+        && resource_rules::run()
         && run("tests", "cargo", &["test", "--workspace", "--no-fail-fast"])
         && release_has_no_control()
 }
@@ -134,6 +136,7 @@ fn main() {
     let ok = match task.as_str() {
         "ci" => ci(),
         "layers" => layers::run_layers(),
+        "resource-rules" => resource_rules::run(),
         "idle-audit" => idle_audit::run(&std::env::args().skip(2).collect::<Vec<_>>()),
         "e2e" => e2e(&std::env::args().skip(2).collect::<Vec<_>>()),
         "parity" => match parity::run(&std::env::args().skip(2).collect::<Vec<_>>()) {
@@ -151,7 +154,7 @@ fn main() {
             }
         },
         _ => {
-            eprintln!("usage: cargo xtask <ci|layers|idle-audit|e2e|parity|resource>");
+            eprintln!("usage: cargo xtask <ci|layers|idle-audit|resource-rules|e2e|parity|resource>");
             false
         }
     };

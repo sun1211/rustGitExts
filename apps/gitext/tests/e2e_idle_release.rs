@@ -126,5 +126,18 @@ fn closing_a_100k_session_returns_the_footprint_near_the_dashboard() {
         closed <= start + 10.0,
         "start {start:.0} MB, closed {closed:.0} MB"
     );
+    // 4. And the window rests again (RES-X3): five seconds draw no more than a short moment, the frames of the looks themselves.
+    let mut frames_in = |rest: Duration| {
+        let mut frames = || {
+            let metrics = app.call("app.metrics", serde_json::json!({})).unwrap();
+            metrics["frames"].as_u64().unwrap()
+        };
+        let before = frames();
+        std::thread::sleep(rest);
+        frames() - before
+    };
+    let looks = frames_in(Duration::from_millis(300));
+    assert!(looks <= 2, "{looks} frames for two looks");
+    assert_eq!(frames_in(Duration::from_secs(5)), looks, "frames drawn at rest");
     assert!(app.quit().unwrap());
 }

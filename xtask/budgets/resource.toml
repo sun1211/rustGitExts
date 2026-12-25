@@ -1,4 +1,5 @@
 # Gates of docs/plan/05-rust-migration/resource/PLAN.md §1.2. `hard` and `ratchet` may not be passed; a missed `goal` is a warning.
+# `scope = "ci"`: the number is the same on every machine, so CI fails on it (`--check --ci`); all others only warn there.
 # The numbers are proposals until the owner confirms them with the baseline (RD1); a card never changes one.
 
 [T1a] # MB, Dashboard, idle
@@ -6,22 +7,27 @@ hard = 80
 goal = 60
 
 [T1b] # MB over T1a, small repository
+scope = "ci"
 hard = 20
 goal = 10
 
 [T1c] # bytes for each loaded commit
+scope = "ci"
 hard = 1000
 goal = 500
 
 [T1d] # % more memory after a working session
+scope = "ci"
 hard = 10
 goal = 3
 
 [T1e-growth] # MB between the first and the 50th open and close
+scope = "ci"
 hard = 2
 goal = 0
 
 [T1e-closed] # MB over the Dashboard after the last close
+scope = "ci"
 hard = 10
 goal = 5
 
@@ -30,14 +36,17 @@ hard = 0.05
 goal = 0.01
 
 [T2b] # wake-ups a second, idle
+scope = "ci"
 hard = 1
 goal = 0.2
 
 [T2d-s0] # threads on the Dashboard
+scope = "ci"
 hard = 8
 goal = 6
 
 [T2d-s1] # threads with a repository
+scope = "ci"
 hard = 12
 goal = 9
 
@@ -73,6 +82,7 @@ hard = 500
 goal = 300
 
 [T4a] # bytes of the stripped program; a person sets its ratchet with --update-ratchet
+scope = "ci"
 slack = 100000
 
 [T4b-gzip] # bytes of it after gzip -9; recorded, no limit

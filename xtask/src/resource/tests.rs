@@ -202,3 +202,20 @@ fn the_ratchet_rejects_growth_and_accepts_shrinking() {
     );
     assert!(with_ratchet(text, "T9", 9.0).is_err());
 }
+
+// Spec (RES-X1): CI enforces only what does not depend on the machine's speed.
+#[test]
+fn a_ci_scope_row_fails_the_job_and_a_local_scope_row_only_warns() {
+    let text = "[size]\nscope = \"ci\"\nhard = 10\n[time]\nscope = \"local\"\nhard = 10\n[old]\nhard = 10\n";
+    let budgets = super::report::parse_budgets(text).unwrap();
+    let measured = ["size", "time", "old"].map(|id| (id.to_owned(), 11.0));
+    let broken = super::report::broken(&budgets, &measured);
+    let ids = |in_ci| {
+        let failing = super::report::failing(&budgets, &broken, in_ci);
+        failing.iter().map(|b| b.id.clone()).collect::<Vec<_>>()
+    };
+    assert_eq!(ids(true), ["size"]);
+    assert_eq!(ids(false), ["size", "time", "old"]);
+    // A scope nobody knows is a typing mistake.
+    assert!(super::report::parse_budgets("[size]\nscope = \"cl\"\n").is_err());
+}

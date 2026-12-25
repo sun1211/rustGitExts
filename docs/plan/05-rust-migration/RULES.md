@@ -95,6 +95,12 @@ real app. If a rule here and another doc disagree, this file wins for the migrat
 - Assets are open-licensed or taken from `$SRC`/`$ORIG`, each listed in `ATTRIBUTION.md`. Never a proprietary
   font or icon.
 - Data files: atomic write (temp file + rename), unknown keys kept, readers accept every known version.
+- Nothing runs while nothing happens (`resource/PLAN.md`; checked by `cargo xtask idle-audit --enforce` and `cargo xtask resource-rules`; an exception needs a
+  count and a reason in `xtask/resource-allow.toml`):
+  - No wait shorter than a second in a loop that can run at rest.
+  - An immediate repaint only after something happened, never in every frame.
+  - A list or cache that grows with the repository has a limit with a name (`MAX_…`, `…_LIMIT`) and a test (`features/tests/memory_budget.rs`).
+  - A thread has a name, or its entry says how long it lives.
 
 ### 2.4 Naming
 

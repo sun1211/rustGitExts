@@ -16,6 +16,8 @@ pub struct Budget {
     pub hard: Option<f64>,
     pub goal: Option<f64>,
     pub ratchet: Option<f64>,
+    /// The number does not depend on how fast or busy the machine is (`scope = "ci"`): CI fails on it. Any other only warns there.
+    pub ci: bool,
     /// How far over the ratchet a number may go.
     pub slack: f64,
 }
@@ -38,8 +40,16 @@ pub fn parse_budgets(text: &str) -> Result<Vec<Budget>, String> {
         // Anything else must be a known limit of the gate above it: a typing mistake never turns a gate off.
         let wrong = || format!("budgets line {}: {raw}", at + 1);
         let (key, value) = line.split_once('=').ok_or_else(wrong)?;
-        let value = value.trim().parse::<f64>().map_err(|_| wrong())?;
         let budget = all.last_mut().ok_or_else(wrong)?;
+        if key.trim() == "scope" {
+            budget.ci = match value.trim() {
+                "\"ci\"" => true,
+                "\"local\"" => false,
+                _ => return Err(wrong()),
+            };
+            continue;
+        }
+        let value = value.trim().parse::<f64>().map_err(|_| wrong())?;
         match key.trim() {
             "hard" => budget.hard = Some(value),
             "goal" => budget.goal = Some(value),
@@ -91,6 +101,12 @@ pub fn broken(budgets: &[Budget], measured: &[(String, f64)]) -> Vec<Break> {
         }
     }
     found
+}
+
+/// Of the broken limits those that make the check fail: in CI (`in_ci`) only gates with the scope `ci`, elsewhere all.
+pub fn failing<'a>(budgets: &[Budget], broken: &'a [Break], in_ci: bool) -> Vec<&'a Break> {
+    let is_ci = |id: &str| budgets.iter().any(|budget| budget.id == id && budget.ci);
+    broken.iter().filter(|b| !in_ci || is_ci(&b.id)).collect()
 }
 
 /// The value below which `share` of the sorted numbers lie (nearest rank); 0 for no numbers.
