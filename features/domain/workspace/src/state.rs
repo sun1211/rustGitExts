@@ -62,6 +62,8 @@ pub struct InitView {
 #[derive(Clone)]
 pub struct WorkspaceState {
     pub(crate) parking: Parking,
+    /// Counts what the person chose to look at (a repository, the Dashboard): an open that ends after a later choice stays behind it.
+    pub(crate) choice: u64,
     pub(crate) last_error: Option<OpenFailure>,
     /// How many opens were refused so far (a screen tells the person once per refusal, also for the same folder).
     pub(crate) failures: u64,

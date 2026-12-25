@@ -73,6 +73,7 @@ impl Feature for WorkspaceFeature {
     fn install(&self, installer: &mut Installer<'_>) -> Result<(), InstallError> {
         installer.slice(WorkspaceState {
             parking: Parking::new(PARK_RELEASE_MS, IDLE_RELEASE_MS),
+            choice: 0,
             last_error: None,
             failures: 0,
             scan: None,
@@ -211,6 +212,10 @@ impl Command for Open {
         CommandMeta::basic("workspace.open")
     }
     fn run(ctx: &mut Ctx<'_>, p: OpenParams) -> Result<(), CommandError> {
+        // 0. This is now the last thing the person chose; an open still on its way comes behind it.
+        let state = ctx.slice_mut::<WorkspaceState>()?;
+        state.choice += 1;
+        let choice = state.choice;
         // 1. Already open: focus it, no job (`$SRC` returned the existing session).
         if let Some(id) = find_session(&ctx.view(), &p.path) {
             return change_current(ctx, Some(id));
@@ -226,7 +231,7 @@ impl Command for Open {
             run: Box::new(move |env| {
                 let error = check_repository(Arc::clone(env.git), &path, env.cancel);
                 CommandRequest::new(Opened::ID, Origin::Job)
-                    .with_params(json!({ "path": path, "error": error, "quiet": quiet }))
+                    .with_params(json!({ "path": path, "error": error, "quiet": quiet, "choice": choice }))
             }),
         });
         Ok(())
@@ -263,6 +268,9 @@ struct OpenedParams {
     /// The open asked for no word about a refusal.
     #[serde(default)]
     quiet: bool,
+    /// The number of the choice that asked for this open.
+    #[serde(default)]
+    choice: u64,
 }
 
 /// `workspace.opened`: the open job's answer (only a job sends it).
@@ -294,15 +302,30 @@ impl Command for Opened {
             ctx.emit(OPEN_FAILED_EVENT, None, json!({ "path": p.path, "key": key }));
             return Ok(());
         }
-        ctx.slice_mut::<WorkspaceState>()?.last_error = None;
+        let state = ctx.slice_mut::<WorkspaceState>()?;
+        state.last_error = None;
+        // Something else was chosen while the folder was checked (unlike `$SRC`, where the open that ended last won; owner, 2026-12-25).
+        let late = p.choice < state.choice;
+        let front = state.parking.current();
         // 3. Opened by another request while the job ran: focus that session instead of making a second one.
         if let Some(id) = find_session(&ctx.view(), &p.path) {
-            return change_current(ctx, Some(id));
+            return if late {
+                Ok(())
+            } else {
+                change_current(ctx, Some(id))
+            };
         }
         // 4. A new session that knows its folder; `create_session` focuses it, `change_current` tells the parking.
         let id = ctx.create_session();
         ctx.session_mut::<RepoSessionInfo>(id)?.working_dir = p.path.clone();
         ctx.emit(REPO_OPENED_EVENT, Some(id), json!({ "path": p.path }));
+        // 5. A late one gets its tab and rests; what was chosen after it stays in front.
+        if late {
+            ctx.set_active(front);
+            let actions = ctx.slice_mut::<WorkspaceState>()?.parking.on_opened_behind(id);
+            apply_actions(ctx, actions);
+            return Ok(());
+        }
         change_current(ctx, Some(id))
     }
 }
@@ -353,6 +376,8 @@ impl Command for ClearCurrent {
         CommandMeta::basic("workspace.clearCurrent")
     }
     fn run(ctx: &mut Ctx<'_>, _p: ()) -> Result<(), CommandError> {
+        // The Dashboard is a choice too: an open still on its way does not replace it.
+        ctx.slice_mut::<WorkspaceState>()?.choice += 1;
         change_current(ctx, None)
     }
 }

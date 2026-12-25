@@ -440,6 +440,38 @@ fn two_opens_of_the_same_folder_at_once_make_one_session() {
     assert_eq!(k.kernel.view().sessions().len(), 1);
 }
 
+/// Owner, 2026-12-25: a repository that opens late must not take the place of the one chosen after it.
+#[test]
+fn a_repository_that_opens_late_does_not_replace_a_later_choice() {
+    let (home, slow, last) = (repo(), repo(), repo());
+    let ask = |k: &mut TestKernel, id: &'static str, params: Value| {
+        k.kernel
+            .dispatch(CommandRequest::new(id, Origin::Ui).with_params(params))
+            .unwrap();
+    };
+    let path = |repo: &TempRepo| json!({ "path": text(repo.path()) });
+    let mut k = kernel();
+    open(&mut k, home.path());
+    let first = k.kernel.view().active_session().unwrap();
+    // 1. Chosen, and before it has opened the tab of an open repository is chosen: that one stays in front, the other gets its tab.
+    ask(&mut k, "workspace.open", path(&slow));
+    ask(&mut k, "workspace.open", path(&home));
+    assert!(k.settle());
+    assert_eq!(k.kernel.view().active_session(), Some(first));
+    assert_eq!(open_paths(&k), [text(home.path()), text(slow.path())]);
+    // Its watcher rests like that of any tab that is not in front, and it opens as usual when it is chosen.
+    let paused = events(&k, "Workspace.SessionPaused").pop().unwrap();
+    assert_eq!(paused.1, json!({ "path": text(slow.path()) }));
+    open(&mut k, slow.path());
+    assert_ne!(k.kernel.view().active_session(), Some(first));
+    // 2. The Dashboard is a choice too.
+    ask(&mut k, "workspace.open", path(&last));
+    ask(&mut k, "workspace.clearCurrent", Value::Null);
+    assert!(k.settle());
+    assert_eq!(k.kernel.view().active_session(), None);
+    assert_eq!(open_paths(&k).len(), 3);
+}
+
 #[test]
 fn only_a_job_may_report_an_open() {
     let a = repo();

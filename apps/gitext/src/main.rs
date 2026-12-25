@@ -299,6 +299,7 @@ impl eframe::App for GitExtApp {
         gx_ui_kit::widgets::sheet::read_cancel_chord(ctx);
         // An intent of the last frame may have changed the repository.
         self.follow_tab(ctx);
+        self.tabs.drop_leftover_wheel(ctx);
         let title = gitext::session::window_title(&self.shell.kernel.view());
         if title != self.title {
             ctx.send_viewport_cmd(eframe::egui::ViewportCommand::Title(title.clone()));

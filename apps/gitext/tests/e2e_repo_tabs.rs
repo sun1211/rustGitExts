@@ -199,3 +199,82 @@ fn rt_05_a_scrolled_history_does_not_scroll_the_other_repository() {
     first_row(&mut app, "beta 60");
     assert!(app.quit().unwrap());
 }
+
+/// The window plays a turn of the wheel out over some frames; what is left of it belongs to the history that was left (owner, 2026-12-25).
+#[test]
+fn rt_06_the_rest_of_a_wheel_turn_does_not_scroll_the_next_repository() {
+    let make = |name: &str| {
+        let all: Vec<String> = (1..=60).map(|n| format!("{name} {n}")).collect();
+        repo(name, &all.iter().map(String::as_str).collect::<Vec<_>>())
+    };
+    let (alpha, beta) = (make("alpha"), make("beta"));
+    let mut app = launch_app(&LaunchOptions {
+        binary: env!("CARGO_BIN_EXE_gitext").into(),
+        env: alpha.env(),
+        args: vec![alpha.path().to_string_lossy().into_owned()],
+        data_dir: Some(temp_dir("repo-tabs-wheel").unwrap()),
+    })
+    .unwrap();
+    app.wait_for_id("row-commit").unwrap();
+    open(&mut app, &beta);
+    let starts_with = |app: &mut App, subject: &str| {
+        app.wait_for("rows of the repository", |n: &[Node]| {
+            n.iter().any(|x| {
+                x.id == "row-commit" && x.label.as_deref().is_some_and(|l| l.starts_with(&subject[..4]))
+            })
+        })
+        .unwrap();
+        app.wait_idle().unwrap();
+        assert_eq!(app.labels_of_all("row-commit").unwrap()[0], subject);
+    };
+    starts_with(&mut app, "beta 60");
+    // A long turn, and at once the other repository.
+    app.call("ui.scrollId", json!({ "id": "grid-rows", "dy": 3000.0 }))
+        .unwrap();
+    app.call(
+        "engine.execute",
+        json!({ "id": "workspace.open", "params": { "path": alpha.path() } }),
+    )
+    .unwrap();
+    starts_with(&mut app, "alpha 60");
+    // A new turn scrolls as usual.
+    app.scroll_id("grid-rows", 5000.0).unwrap();
+    app.wait_for("the oldest commit", |n: &[Node]| {
+        n.iter()
+            .any(|x| x.id == "row-commit" && x.label.as_deref() == Some("alpha 1"))
+    })
+    .unwrap();
+    assert!(app.quit().unwrap());
+}
+
+/// A repository that opens late gets its tab, but does not take the place of the one chosen after it (owner, 2026-12-25).
+#[test]
+fn rt_07_a_repository_that_opens_late_stays_behind_the_last_choice() {
+    let alpha = repo("alpha", &["Alpha one", "Alpha two"]);
+    let beta = repo("beta", &["Beta one", "Beta two"]);
+    let mut app = launch_app(&LaunchOptions {
+        binary: env!("CARGO_BIN_EXE_gitext").into(),
+        env: alpha.env(),
+        args: vec![alpha.path().to_string_lossy().into_owned()],
+        data_dir: Some(temp_dir("repo-tabs-late").unwrap()),
+    })
+    .unwrap();
+    shows(&mut app, "alpha", &["Alpha two", "Alpha one"]);
+    // Beta is chosen, and alpha again before beta was checked.
+    for path in [beta.path(), alpha.path()] {
+        app.call(
+            "engine.execute",
+            json!({ "id": "workspace.open", "params": { "path": path } }),
+        )
+        .unwrap();
+    }
+    app.wait_for("both tabs", |n: &[Node]| {
+        n.iter().filter(|x| x.id == "repo-tab").count() == 2
+    })
+    .unwrap();
+    shows(&mut app, "alpha", &["Alpha two", "Alpha one"]);
+    // Its tab shows it, and it notices a commit like any other.
+    app.click_id_with_label("repo-tab", "beta").unwrap();
+    shows(&mut app, "beta", &["Beta two", "Beta one"]);
+    assert!(app.quit().unwrap());
+}

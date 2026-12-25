@@ -45,6 +45,8 @@ pub struct BrowseTabs {
     parked: std::collections::BTreeMap<u64, BrowseState>,
     /// How many views were made.
     made: u64,
+    /// The repository changed while the window may still be playing out a turn of the wheel.
+    wheel_left: bool,
 }
 
 impl BrowseTabs {
@@ -56,6 +58,7 @@ impl BrowseTabs {
             return;
         }
         let left = std::mem::replace(&mut self.shown, current);
+        self.wheel_left = true;
         self.parked.retain(|id, _| view.has_session(SessionId(*id)));
         // 2. The view of the repository to show: as it was left with a dialog, else a new one.
         let parked = current.and_then(|id| self.parked.remove(&id));
@@ -76,6 +79,23 @@ impl BrowseTabs {
         if let Some(id) = left.filter(|id| dialog_open && view.has_session(SessionId(*id))) {
             self.parked.insert(id, before);
         }
+    }
+
+    /// Takes away what is left of a wheel turn made over the repository that was left, so it does not scroll the one shown now. Call it once
+    /// in a frame, before anything is drawn.
+    pub fn drop_leftover_wheel(&mut self, ctx: &egui::Context) {
+        if !self.wheel_left {
+            return;
+        }
+        // The toolkit hands a turn out over some frames (`smooth_scroll_delta`); `raw_scroll_delta` is only set by a new turn, which is meant
+        // for what is on screen.
+        self.wheel_left = ctx.input_mut(|i| {
+            let left = i.raw_scroll_delta == egui::Vec2::ZERO && i.smooth_scroll_delta != egui::Vec2::ZERO;
+            if left {
+                i.smooth_scroll_delta = egui::Vec2::ZERO;
+            }
+            left
+        });
     }
 }
 

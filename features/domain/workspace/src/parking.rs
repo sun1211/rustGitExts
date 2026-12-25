@@ -143,6 +143,13 @@ impl Parking {
         out
     }
 
+    /// A tab opened behind the current one: it rests from the start, like any tab that is not in front.
+    pub fn on_opened_behind(&mut self, id: SessionId) -> Vec<Action> {
+        let mut out = Vec::new();
+        self.park(id, &mut out);
+        out
+    }
+
     /// A tab was closed: nothing left to release.
     pub fn on_session_closed(&mut self, id: SessionId) -> Vec<Action> {
         let mut out = Vec::new();
