@@ -1420,7 +1420,11 @@ fn draw_rows(
             }
         });
     // 2b. The commit the pointer rests on shows its card.
-    let under = hovered.get().map(|(index, at)| (&data.page.revisions[index], at));
+    // Not while the grid's menu is open: the menu starts 4 px under the pointer, so the row still has the pointer.
+    let under = hovered
+        .get()
+        .filter(|_| state.menu.is_none())
+        .map(|(index, at)| (&data.page.revisions[index], at));
     let due = crate::commit_hover::is_due(ui.ctx(), under.map(|(r, _)| r.object_id.as_str()));
     if let (true, Some((revision, at))) = (due, under) {
         let refs = data.refs_by_object.get(revision.object_id.as_str());
