@@ -602,6 +602,8 @@ fn tell_no_git() {
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
+    // 0. Before any thread starts: memory that is freed later can go back to the system.
+    gx_platform::share_one_store();
     let args: Vec<String> = std::env::args().skip(1).collect();
     let env = |name: &str| std::env::var(name).ok();
     match decide_mode(&args, &env) {

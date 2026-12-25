@@ -137,8 +137,8 @@ On Linux (release build in a cloud container without a graphics card, so drawing
 
 | What | Measured |
 |---|---|
-| Memory: Dashboard / small repository open | 40 MB / 49 MB (127 and 138 MB with shared libraries, as most Linux tools count) |
-| Memory after a long working session | 155 MB |
+| Memory: Dashboard / small repository open | 39 MB / 46 MB (126 and 134 MB with shared libraries, as most Linux tools count) |
+| Memory after a long working session | 56 MB |
 | CPU while idle: Dashboard / repository open | 0.008 % / 0.125 % |
 | Threads: Dashboard / repository open | 13 / 24 |
 | Start to the first frame | 74 ms |
@@ -147,7 +147,7 @@ On Linux (release build in a cloud container without a graphics card, so drawing
 | Opening a 5 MB diff | 223 ms |
 | Size of the program | 25.5 MB |
 
-Most values are the middle of 3 runs, some are from one or two, and other work ran on the Mac meanwhile. **Five of our own limits are still missed on the Mac and ten on Linux**, most of all memory after
+Most values are the middle of 3 runs, some are from one or two, and other work ran on the Mac meanwhile. **Five of our own limits are still missed on the Mac and nine on Linux**, most of all memory after
 long use: [where it stands](docs/plan/05-rust-migration/resource/STATUS.md).
 
 </details>

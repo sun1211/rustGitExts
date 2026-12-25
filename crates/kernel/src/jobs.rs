@@ -154,6 +154,12 @@ impl Shared {
         }
         // 4. Its place is free in the same moment in which it stops looking at the queue.
         queue.places[place] = false;
+        // 5. The last one to leave after a rest gives back what the work before it freed: nobody waits for this thread any more.
+        let at_rest = !queue.closed && !queue.places.contains(&true);
+        drop(queue);
+        if at_rest {
+            gx_platform::return_free_memory();
+        }
     }
 }
 
@@ -309,6 +315,38 @@ mod tests {
             pool.execute(Box::new(move || done.send(n).unwrap()));
             assert_eq!(end.recv_timeout(Duration::from_secs(5)), Ok(n));
             std::thread::sleep(Duration::from_micros(900 + u64::from(n % 5) * 100));
+        }
+    }
+
+    /// Megabytes the process has in memory; `None` where the system has no such file.
+    fn resident_mb() -> Option<u64> {
+        let text = std::fs::read_to_string("/proc/self/smaps_rollup").ok()?;
+        let line = text.lines().find_map(|l| l.strip_prefix("Rss:"))?;
+        Some(line.split_whitespace().next()?.parse::<u64>().ok()? / 1024)
+    }
+
+    /// RES-L4 on Linux: the C library keeps what a thread freed; the app at rest gives it back.
+    #[test]
+    fn the_last_worker_that_leaves_returns_the_memory_that_was_freed() {
+        let Some(start) = resident_mb() else { return };
+        let pool = ThreadPool::new(1, "gx-memory", Duration::from_millis(300));
+        let (done, end) = mpsc::channel();
+        pool.execute(Box::new(move || {
+            // 100 MB in small blocks; the last one stays, so the C library cannot shorten its store from the end.
+            let mut blocks: Vec<Vec<u8>> = (0..100_000).map(|_| vec![1; 1024]).collect();
+            done.send(blocks.pop()).unwrap();
+        }));
+        let _last = end.recv().unwrap();
+        threads_become(&pool, 0);
+        // The place is free before the memory is returned.
+        let until = Instant::now() + Duration::from_secs(5);
+        while resident_mb().unwrap() > start + 30 {
+            assert!(
+                Instant::now() < until,
+                "{start} -> {:?} MB at rest",
+                resident_mb()
+            );
+            std::thread::sleep(Duration::from_millis(10));
         }
     }
 

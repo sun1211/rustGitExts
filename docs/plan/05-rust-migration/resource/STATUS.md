@@ -44,7 +44,7 @@ Memory after scrolling through 100,000 commits (no limit of its own): 1,200 to 1
 Machine: cloud container, 4 cores of an Intel Xeon 2.1 GHz, Ubuntu 24.04, X11 on a virtual display, **no graphics card**: Mesa draws in software inside the app's process. Release build, medians of 3 runs
 (10 for start-up, second launch and the 5 MB diff), idle window 120 s, four idle apps side by side. Raw files: [`results/linux-e5c7d23/`](results/linux-e5c7d23/report.txt).
 
-**Ten of the 21 limits are missed.** The limits were signed for the Mac; the owner has not set any for Linux.
+**Ten of the 21 limits were missed; nine after the memory fix below.** The limits were signed for the Mac; the owner has not set any for Linux.
 
 | Over the limit | Linux | Limit | What is known |
 |---|---|---|---|
@@ -70,7 +70,24 @@ Machine: cloud container, 4 cores of an Intel Xeon 2.1 GHz, Ubuntu 24.04, X11 on
 
 - **Memory is not the same measure as on macOS:** private dirty pages and swap (`/proc/<pid>/smaps_rollup`). `Rss`, which most Linux tools show, is 127 MB on the Dashboard and 138 MB with a repository; it counts shared libraries too.
 - **Not measured:** a hidden window (`idle-hidden`, `idle-matrix`: App Nap is macOS's), a computer with a graphics card, code by crate.
-- The glibc check is one run each with `MALLOC_ARENA_MAX=1 MALLOC_TRIM_THRESHOLD_=131072 MALLOC_MMAP_THRESHOLD_=131072`; the app itself does not set this.
+- The glibc check in the first table is one run each with `MALLOC_ARENA_MAX=1 MALLOC_TRIM_THRESHOLD_=131072 MALLOC_MMAP_THRESHOLD_=131072`; the app itself does not set this.
+
+### Memory fix (2026-12-25)
+
+**Cause:** not a leak. At rest after the session the app's blocks in use were 53.8 MB, before it 51.7 MB, but glibc kept 120 MB that had been freed, spread over 32 stores (`malloc_info`). **Fix:** all threads take their memory
+from one store (`share_one_store`, set before the first thread), and when the last worker thread of a pool leaves after its 30 s without work it has glibc return what is free (`return_free_memory`). No new wake-up or timer.
+macOS is unchanged. Medians of 3 runs, raw files in [`results/linux-after-memory-fix/`](results/linux-after-memory-fix/report.txt):
+
+| | Before | After | Limit |
+|---|---|---|---|
+| Memory after a long working session (T1d) | 155 MB (+210 %) | **56 MB (+20 %)** | +10 %: still over |
+| Growth over 50 open/close cycles (T1e) | 13 MB | **3.7 MB** | 2 MB: still over |
+| Above the Dashboard after those cycles (T1e) | 19 MB | **4 MB** | 10 MB: within |
+| Small repository open | 49 MB | 46 MB | within |
+
+- **Price:** old and new program in turn, 4 rounds of 6 starts: the first rows of 100,000 commits come about 10 ms later (225 against 235 ms from the start). Scrolling, the 5 MB diff and a burst of git runs: no difference above the noise.
+- **Red first:** without the return the kernel's test reads `3 -> Some(102) MB at rest`; without the shared store a block of another thread lies outside the first one.
+- **What is left of T1d:** free pieces smaller than a page between blocks in use, by the look of the regions; not proven. T1c, T2, T3d and T4a are not touched by this.
 
 ## Board
 
