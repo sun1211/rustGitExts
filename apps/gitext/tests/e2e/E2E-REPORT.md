@@ -85,6 +85,8 @@ Red:
 - `wt_14` (3 of 3): it expects the paths to wrap, which only the long temporary folder names of macOS did. The test now makes a long name itself: 3 of 3 on Linux; not re-run on macOS.
 - `a_spinner_draws…` (1 of 3): 13.8 frames a second with three other cases running, at least 14 wanted; alone 3 of 3.
 
+**Fourth run** (2026-12-25, X11, after the `wt_14` and memory fixes; the spinner case alone too): **588 of 590**, red only the two accepted pixel cases.
+
 Good to know:
 - egui shows no tooltip after a press below about 20 frames a second: `refresh_05` and `ss_05` fail with one render thread (62 ms a frame) and pass with four.
 - The layout has a menu strip on top on Linux. The harness measures and photographs from under it, so the same numbers hold on both systems.
