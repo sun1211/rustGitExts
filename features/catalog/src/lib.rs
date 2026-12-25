@@ -23,6 +23,8 @@ pub struct CatalogDeps {
     pub ui: Arc<dyn KeyValueStore>,
     /// Running OS.
     pub platform: PlatformName,
+    /// Running inside the Windows Subsystem for Linux.
+    pub is_wsl: bool,
     /// `GITEXT_INTERFACE_STYLE` override.
     pub style_override: Option<InterfaceStyle>,
     /// Update feed, when the build has one.
@@ -53,7 +55,12 @@ pub fn install_all(kernel: &mut Kernel, deps: &CatalogDeps) -> Result<(), Instal
     kernel.install(&gx_feature_command_log::CommandLogFeature)?;
     // 2. Domain: workspace owns sessions, so it goes before everything that reads a repository.
     kernel.install(&gx_feature_workspace::WorkspaceFeature)?;
-    kernel.install(&gx_feature_status::StatusFeature::new())?;
+    // File notifications are unreliable on WSL, so the status is read more often there.
+    kernel.install(&if deps.is_wsl {
+        gx_feature_status::StatusFeature::for_wsl()
+    } else {
+        gx_feature_status::StatusFeature::new()
+    })?;
     kernel.install(&gx_feature_revisions::RevisionsFeature)?;
     kernel.install(&gx_feature_refs::RefsFeature)?;
     kernel.install(&gx_feature_branches::BranchesFeature)?;

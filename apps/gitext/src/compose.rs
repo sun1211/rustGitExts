@@ -264,6 +264,7 @@ pub fn compose(options: &ComposeOptions) -> Result<Composed, ComposeError> {
         scripts: store(paths.scripts_file()),
         ui: store(paths.ui_file()),
         platform: current_platform_name(),
+        is_wsl: gx_platform::is_wsl(),
         style_override: options.style_override,
         updates: options.updates.clone(),
     };

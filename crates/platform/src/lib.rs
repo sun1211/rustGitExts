@@ -49,7 +49,7 @@ pub use native::{
     Dialogs, NativeMenu, NativeMenuItem, OnMenuCommand, OsIntegration, SystemColors, Unsupported,
     UnsupportedPlatform,
 };
-pub use paths::Paths;
+pub use paths::{is_wsl, Paths};
 pub use repo_watch::{
     native_repo_watch_starter, LoadIgnoredFolders, OnRepoChange, RepoWatch, RepoWatchStarter,
 };
