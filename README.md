@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/gitextensions_v2.svg" alt="GitExt icon" width="96" height="96">
+  <img src="docs/images/hero.png" alt="GitExt: See history. Commit with care. Undo without fear. The main window in the dark look, with branches on the left and the commit graph on the right." width="900">
 </p>
 
 <h1 align="center">GitExt (Rust)</h1>
@@ -17,10 +17,6 @@
   <a href="#features">Features</a> · <a href="#resource-use">Resource use</a> · <a href="#clone-and-build">Build it</a> · <a href="#first-start">First start</a> · <a href="#status">Status</a>
 </p>
 
-<p align="center">
-  <img src="docs/images/main-window.png" alt="The main window: branches on the left, the commit graph in the middle, and the changes of the selected commit below" width="900">
-</p>
-
 GitExt is a desktop app for Git. It draws your history as a graph, shows what changed, and runs everyday and advanced Git work from one window. It
 is modelled on [Git Extensions](https://github.com/gitextensions/gitextensions) and works with the Git that is installed on your computer. This
 branch rebuilds the earlier Electron version as one native Rust program of 16.5 MB, without a built-in browser.
@@ -28,23 +24,31 @@ branch rebuilds the earlier Electron version as one native Rust program of 16.5 
 > [!IMPORTANT]
 > **There is no release yet, and it is tested on macOS only.** You build it yourself. Work on Windows and Linux is on hold.
 
+<p align="center">
+  <img src="docs/images/flow.png" alt="1. Open a repository. 2. Read the graph. 3. Pick the lines. 4. Commit and push." width="900">
+</p>
+
 ## Features
 
 ### History
 
-| | What it does |
-|---|---|
-| **Commit graph** | Branches, tags, stashes and uncommitted changes in one list; smooth with 100,000 commits |
-| **Commit, Diff, File tree** | Everything about the selected commit, below the graph |
-| **Search** | By message, author or file; with match case, whole word, regular expression, or smart search by meaning, computed on your computer |
-| **File history and blame** | Who changed a file or a line, and when |
-| **Compare** | Any two commits, side by side or unified |
-| **Quick Look** | Press Space on a file in the Diff tab to preview it |
+<p align="center">
+  <img src="docs/images/history.png" alt="The commit graph: branches, merges, tags, stashes and uncommitted changes in one list" width="900">
+</p>
+
+| | View | What it does |
+|---|---|---|
+| <img src="docs/images/icons/git-branch.svg" width="20" height="20" alt=""> | **Commit graph** | Branches, tags, stashes and uncommitted changes in one list; smooth with 100,000 commits |
+| <img src="docs/images/icons/diff.svg" width="20" height="20" alt=""> | **Commit, Diff, File tree** | Everything about the selected commit, below the graph |
+| <img src="docs/images/icons/text-search.svg" width="20" height="20" alt=""> | **Search** | By message, author or file; with match case, whole word, regular expression, or smart search by meaning, computed on your computer |
+| <img src="docs/images/icons/file-history.svg" width="20" height="20" alt=""> | **File history and blame** | Who changed a file or a line, and when |
+| <img src="docs/images/icons/split.svg" width="20" height="20" alt=""> | **Compare** | Any two commits, side by side or unified |
+| <img src="docs/images/icons/eye.svg" width="20" height="20" alt=""> | **Quick Look** | Press Space on a file in the Diff tab to preview it |
 
 ### Commit
 
 <p align="center">
-  <img src="docs/images/commit.png" alt="The Commit window: changed files on the left, the change with a checkbox per line on the right, and the message below" width="900">
+  <img src="docs/images/commit-window.png" alt="The Commit window: changed files on the left, the change with a checkbox per line on the right, and the message below" width="900">
 </p>
 
 Stage whole files, single hunks or single lines. Write the message with templates, amend the last commit, or commit and push in one step.
@@ -53,15 +57,23 @@ Stage whole files, single hunks or single lines. Write the message with template
 
 | | Group | Actions |
 |---|---|---|
-| <img src="assets/icons/git-branch.svg" width="20" height="20" alt=""> | **Branches** | Create, check out, rename, delete, merge, rebase, cherry-pick, revert, tag |
-| <img src="assets/icons/arrow-up.svg" width="20" height="20" alt=""> | **Remotes** | Clone, fetch, pull, push, manage remotes |
-| <img src="assets/icons/archive.svg" width="20" height="20" alt=""> | **Working files** | Stash, reset, clean, resolve merge conflicts |
-| <img src="assets/icons/folder-git-2.svg" width="20" height="20" alt=""> | **Repository** | Worktrees, submodules, notes, archive, bisect, search in files, reflog |
+| <img src="docs/images/icons/git-branch.svg" width="20" height="20" alt=""> | **Branches** | Create, check out, rename, delete, merge, rebase, cherry-pick, revert, tag |
+| <img src="docs/images/icons/arrow-up.svg" width="20" height="20" alt=""> | **Remotes** | Clone, fetch, pull, push, manage remotes |
+| <img src="docs/images/icons/archive.svg" width="20" height="20" alt=""> | **Working files** | Stash, reset, clean, resolve merge conflicts |
+| <img src="docs/images/icons/folder-git-2.svg" width="20" height="20" alt=""> | **Repository** | Worktrees, submodules, notes, archive, bisect, search in files, reflog |
+
+<p align="center">
+  <img src="docs/images/safety.png" alt="Push with lease, asks first, a way back from an unfinished merge or rebase, and safe passwords" width="900">
+</p>
 
 **Your work is protected:** a branch can be force-pushed "with lease", which stops if somebody else has pushed; risky actions ask first; an unfinished merge or
 rebase can be aborted. Passwords are kept in the macOS keychain, never in logs.
 
 ### Make it yours
+
+<p align="center">
+  <img src="docs/images/themes.png" alt="The main window, half in the light look and half in the dark look" width="900">
+</p>
 
 Light and dark look, your own keyboard shortcuts, your own scripts in the menus, several repositories open side by side as tabs, and a command log
 that shows each Git command the app ran.
@@ -74,22 +86,24 @@ The real app with made-up sample content. Click a picture to enlarge it.
 
 <table>
   <tr>
-    <td width="50%" valign="top"><b>Dark look</b><br><a href="docs/images/dark.png"><img src="docs/images/dark.png" alt="The main window in the dark look"></a></td>
-    <td width="50%" valign="top"><b>Settings</b><br><a href="docs/images/settings.png"><img src="docs/images/settings.png" alt="The Settings window with its start checklist"></a></td>
+    <td width="50%" valign="top"><b>Light look</b><br><a href="docs/images/main-window.png"><img src="docs/images/main-window.png" alt="Light look"></a></td>
+    <td width="50%" valign="top"><b>Dark look</b><br><a href="docs/images/dark.png"><img src="docs/images/dark.png" alt="Dark look"></a></td>
   </tr>
   <tr>
-    <td width="50%" valign="top"><b>Dashboard</b><br><a href="docs/images/dashboard.png"><img src="docs/images/dashboard.png" alt="The Dashboard with recent repositories"></a></td>
-    <td width="50%"></td>
+    <td width="50%" valign="top"><b>Settings with the start checklist</b><br><a href="docs/images/settings.png"><img src="docs/images/settings.png" alt="Settings with the start checklist"></a></td>
+    <td width="50%" valign="top"><b>Dashboard with recent repositories</b><br><a href="docs/images/dashboard.png"><img src="docs/images/dashboard.png" alt="Dashboard with recent repositories"></a></td>
   </tr>
 </table>
 
 </details>
 
+<sub>The four steps are drawings; all other pictures show the real app with made-up sample content.</sub>
+
 ## Resource use
 
-| Start to window | Memory, small repository | CPU while idle | Program size |
-|:---:|:---:|:---:|:---:|
-| **0.2 s** | **61 to 65 MB** | **0 to 0.05 %** | **16.5 MB** |
+<p align="center">
+  <img src="docs/images/stats.png" alt="0.2 s from start to window, 61 to 65 MB of memory with a small repository, 0 to 0.05 % CPU while idle, 16.5 MB program size" width="900">
+</p>
 
 <details>
 <summary><b>All measurements</b></summary>
