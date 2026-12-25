@@ -1,8 +1,11 @@
 //! Port of `idle-release.test.ts` case 2. Case 1 (a paused `git log` stops, scrolling reads on) is `lh_03` of `e2e_long_history.rs`.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+#[cfg(target_os = "macos")]
 use std::io::Write as _;
-use std::time::{Duration, Instant};
+use std::time::Duration;
+#[cfg(target_os = "macos")]
+use std::time::Instant;
 
 use gx_e2e_client::{launch_app, temp_dir, LaunchOptions, Node};
 use gx_test_support::TempRepo;
@@ -48,6 +51,7 @@ fn ir_02_after_a_release_a_terminal_commit_still_shows_and_a_smart_search_still_
 }
 
 /// `count` commits without files in one line, "Commit 1" the oldest.
+#[cfg(target_os = "macos")]
 fn long_history(count: usize) -> TempRepo {
     let repo = TempRepo::in_folder("closed-history").unwrap();
     let mut script = String::new();
@@ -70,6 +74,7 @@ fn long_history(count: usize) -> TempRepo {
 }
 
 /// What the system charges the process for, in MB (`footprint -p`).
+#[cfg(target_os = "macos")]
 fn footprint_mb(pid: u32) -> f64 {
     let out = std::process::Command::new("footprint")
         .args(["-p", &pid.to_string(), "-f", "bytes"])
