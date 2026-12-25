@@ -40,8 +40,11 @@ fn a_repo() -> TempRepo {
     repo
 }
 
+/// The commit graph of a repository is looked at once, 5 s after it opened or 10 s after its last change: one frame each, not idle yet.
+const COMMIT_GRAPH_LOOKED_AT: Duration = Duration::from_secs(13);
+
 fn assert_still(app: &mut App, what: &str) {
-    // What was started last (a tooltip, the first timers) is over after a moment.
+    // What was started last (a tooltip) is over after a moment.
     std::thread::sleep(Duration::from_secs(3));
     let looks = drawn_in(app, Duration::from_millis(300));
     let idle = drawn_in(app, Duration::from_secs(5));
@@ -60,6 +63,7 @@ fn an_idle_window_draws_no_frame_in_5_seconds() {
     app.call("ui.drop", json!({ "path": repo.path() })).unwrap();
     app.wait_for_id("row-commit").unwrap();
     app.wait_settled().unwrap();
+    std::thread::sleep(COMMIT_GRAPH_LOOKED_AT);
     assert_still(&mut app, "a repository");
     // A dialog that waits for the person is as still as the window behind it.
     app.click_id("toolbar-settings").unwrap();

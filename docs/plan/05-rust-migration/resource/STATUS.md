@@ -24,7 +24,7 @@ with `diff -q`, and one commit with `Refs: RES-<id>`. Last update: 2026-12-24 (S
 | RES-L5 small-allocation diet | NOT STARTED | – |
 | RES-C1 `cargo xtask idle-audit` | **DONE** in warning mode (2026-12-25) | 4 unit tests (3 red first); a 20 ms sleep added to `libs/graph` is named and `--enforce` exits 1; 24 short waits found, 5 with a reason, **19 offenders**, all repaints of open dialogs, running operations or animations; `--enforce` goes into `ci` with the card that removes the last one |
 | RES-C2 repaint contract (incl. kit spinner) | **DONE** | `e2e_repaint` 3/3 (2 red first), `a_finished_job_wakes_the_window_once_its_result_is_there` (red first); `idle-audit` 0 offenders, now enforced in `ci` |
-| RES-C3 lazy worker pools | **IN PROGRESS**: code and tests done, the suites follow RES-C2 | 6 pool tests (4 red first), kernel invariants 44/44 unedited; Dashboard 12 → 8 threads |
+| RES-C3 lazy worker pools | **DONE** (T2c with a repository still over: see detail) | 6 pool tests (4 red first), kernel invariants 44/44 unedited; Dashboard 12 → 8 threads |
 | RES-C4 watcher cost at idle | NOT STARTED | – |
 | RES-C5 background QoS (verdict item) | NOT STARTED | – |
 | RES-S1 start path: child processes and ordering | NOT STARTED | – |
@@ -291,6 +291,9 @@ parameter instead of a fake clock: the wait is the system's own.
 |---|---|---|---|
 | Dashboard | 12 | **8** | 8 |
 | `linear-10k` open | 23 | **17 to 18** | 12: still over |
+
+Round over all 56 app suites with it: 55 passed. The red one was RES-C2's own idle test, not the pool: a repository looks at its commit graph once, 5 s after it
+opened or 10 s after its last change, which is one frame, and the test began to count after 3 s. It now waits for both first; the limit of 0 frames is unchanged.
 
 Who the 18 are (`sample`, 75 s after the open; no pool thread among them): main, the second-launch listener, 5 of macOS itself, **5 file-event threads (one per watched
 folder)**, 3 watcher threads, 3 for the paused `git log`. The file-event threads are the question for RES-C4.

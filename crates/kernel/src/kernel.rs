@@ -22,6 +22,8 @@ use crate::store::{ReadView, SessionId, Store};
 
 /// Follow-ups (events, effects, `enqueue`) run until none is left; a chain this long is a loop.
 const MAX_CHAIN: usize = 10_000;
+/// A worker thread that had nothing to do for this long ends; the next job starts a new one.
+const POOL_IDLE: Duration = Duration::from_secs(30);
 
 /// What the composition root gives the kernel.
 pub struct KernelConfig {
@@ -120,8 +122,8 @@ impl Kernel {
             clock: config.clock,
             git: config.git,
             services: Arc::new(config.services),
-            io: ThreadPool::new(config.io_threads, "gx-io"),
-            cpu: ThreadPool::new(config.cpu_threads, "gx-cpu"),
+            io: ThreadPool::new(config.io_threads, "gx-io", POOL_IDLE),
+            cpu: ThreadPool::new(config.cpu_threads, "gx-cpu", POOL_IDLE),
             inbox_tx,
             waker: Waker::default(),
             inbox_rx,
