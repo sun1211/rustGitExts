@@ -632,7 +632,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             // 1. The window opens where and as large as it was (`window-state.json`).
             let stored = gitext::session::stored(&composed.paths);
             let options = eframe::NativeOptions {
-                viewport: gitext::session::viewport(stored),
+                viewport: gitext::session::viewport(gitext::session::on_a_display(
+                    stored,
+                    &gx_platform::displays(),
+                )),
                 ..Default::default()
             };
             // e2e on macOS: the window stays behind the other programs when the harness asks for it.

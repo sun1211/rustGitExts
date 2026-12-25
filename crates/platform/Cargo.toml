@@ -40,6 +40,8 @@ tempfile = "3"
 # over D-Bus in plain Rust, so no system library is linked; the kernel keyring forgets everything at a restart.
 [target.'cfg(target_os = "linux")'.dependencies]
 keyring = { version = "3", default-features = false, features = ["async-secret-service", "async-io", "crypto-rust"] }
+# Why: the displays that are there, before the window exists (`screen.getAllDisplays()`); the window toolkit already brings this in.
+x11rb = { version = "0.13", default-features = false, features = ["allow-unsafe-code", "dl-libxcb", "randr", "resource_manager"] }
 [target.'cfg(target_os = "macos")'.dependencies]
 keyring = { version = "3", default-features = false, features = ["apple-native"] }
 # Why: the Dock badge, the "edited" dot and Quick Look have no other way in (owner's decision, 2026-12-25; ARCHITECTURE SD4). All four are

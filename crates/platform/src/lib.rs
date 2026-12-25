@@ -6,6 +6,7 @@
 pub mod askpass;
 pub mod clock_log;
 pub mod credentials;
+pub mod displays;
 pub mod file_system;
 pub mod git_discovery;
 pub mod git_late;
@@ -31,6 +32,7 @@ pub use askpass::{
 };
 pub use clock_log::{Clock, FileLogSink, LogEntry, LogLevel, LogSink, SystemClock};
 pub use credentials::{AskpassSetup, CredentialBroker, Notifier, PromptNotice};
+pub use displays::displays;
 pub use file_system::{write_atomic, write_atomic_with, FileStat, FileSystem, StdFileSystem};
 pub use git_discovery::{
     discover_git, discover_system_git, resolve_direct_git, windows_path_prepend_for, DiscoveredGit,
