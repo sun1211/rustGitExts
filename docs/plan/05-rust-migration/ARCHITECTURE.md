@@ -467,12 +467,12 @@ Logging uses `tracing` with the redacting layer in front of every sink.
 
 | Metric | Rust target |
 |---|---|
-| First grid rows, 100k-commit repo | < 300 ms |
-| Status refresh, 10k-file worktree | < 150 ms |
-| Open 5 MB diff | < 200 ms |
+| First grid rows, 100k-commit repo | < 300 ms (117 ms on 2026-12-25) |
+| Status refresh, 10k-file worktree | < 150 ms (212 ms: **missed**) |
+| Open 5 MB diff | < 200 ms (41 ms) |
 | Idle CPU | ≈ 0 %, 0 frames, ≤ 1 wake-up/s (gates T2a-T2e in `resource/PLAN.md` §1.2) |
 | Idle memory | ≤ `$SRC` (NOT VERIFIED until P0-07) **and** the absolute gates T1a-T1e of `resource/PLAN.md` §1.2, measured on the release build |
-| Start-up, bundle | gates T3a-T3g and T4a-T4d of `resource/PLAN.md` §1.2 |
+| Start-up, bundle | gates T3a-T3g and T4a-T4d of `resource/PLAN.md` §1.2; every measured number is in `resource/STATUS.md` "Final measurement" |
 | 2 h soak: memory, threads, open files, git processes | flat |
 
 ## 17. Test system
@@ -566,7 +566,7 @@ settled, or for a condition on `ui.inspect`. They never sleep.
 
 | # | Decision | Rejected |
 |---|---|---|
-| SD1 | `egui`/`eframe` (wgpu), multi-viewport, AccessKit; `egui_kittest` for UI tests | Tauri/webview (keeps a browser), iced, Slint |
+| SD1 | `egui`/`eframe` (glow, OpenGL; RD6), multi-viewport, AccessKit; `egui_kittest` for UI tests | Tauri/webview (keeps a browser), iced, Slint |
 | SD2 | System git ≥ 2.43 through argv (same formats as `$SRC`) | `gix`/libgit2 (different behaviour; can be a later performance change) |
 | SD3 | No async runtime in L0–L3; Io and Cpu pools with `CancelToken` | `tokio` everywhere |
 | SD4 | OS glue: `muda` (macOS menu), `rfd`, `notify` + debouncer, `keyring`, `dirs`, `walkdir`, `encoding_rs`, `ureq` + `rustls`, `nix` / `windows` (process trees), `objc2` (macOS integration) | helper processes |

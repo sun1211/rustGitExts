@@ -3,20 +3,20 @@
 One row per card of `PLAN.md`. States: `NOT STARTED` · `IN PROGRESS` · `DONE` · `PARTIAL <missing>` · `BLOCKED: <reason>` ·
 `awaiting-verdict` (numbers written, the owner decides) · `NOT VERIFIED (owner)`. A card is `DONE` only with: tests written first
 (red kept), implementation, its real-run proof of `PLAN.md` §10 shown with verbatim output, the EC11 sweep, a break-it run restored
-with `diff -q`, and one commit with `Refs: RES-<id>`. Last update: 2026-12-24 (STOP-0 checked again at the end of cards P7-08a … P7-09b: **still blocked (load), no card started**; see "STOP-0 re-checks" below).
+with `diff -q`, and one commit with `Refs: RES-<id>`. Last update: 2026-12-25.
 
 ## Board
 
 | Card | Status | Evidence |
 |---|---|---|
-| RES-M0 pre-flight, frozen red list, tools | **PARTIAL** (red list open) | pre-flight green, tools compiled, first release build made and started; detail below |
+| RES-M0 pre-flight, frozen red list, tools | **DONE** (2026-12-25) | pre-flight green; the red list is in "Final test run" below |
 | RES-M1 `cargo xtask resource` (+ fixtures, `e2e --release`) | **DONE** (2026-12-25) | 5 unit tests (red first); every scenario ran once on the real release or e2e-release app; 19 of 19 gates get a number; `xtask e2e --release --suite harness` 12/12 |
 | RES-M2 perf marks `GITEXT_PERF_LOG` | **DONE** (2026-12-25) | `e2e_perf_marks` 4/4 (3 red with the marks off); real release launch below |
 | RES-M3 app counters (`app.metrics`, e2e) | **DONE** (2026-12-25) | `e2e_harness` 12/12 on the release-profile e2e build (2 red first); shipped build: `strings … \| grep -c app.metrics` → `0` |
 | RES-M4 allocation tracer ≥ 1 MiB | **DONE** (2026-12-25) | 2 unit tests (red first; threshold 0 breaks the second); traced runs of the Dashboard, `linear-100k` and the 5 MB diff: every block has an owner; without the feature `cargo tree -p gitext -f '{p} [{f}]'` shows `gx-platform … []` and the program has 0 tracer symbols |
-| RES-M5 baseline on frozen `$BASE` (RD1 asked here) | NOT STARTED | – |
+| RES-M5 baseline on frozen `$BASE` (RD1 asked here) | **PARTIAL** (one pass instead of two, owner; `idle-matrix` stopped before it ran; limits not signed) | column "before" of the table below |
 | RES-M6 start-up profile (xctrace) | **DONE** (2026-12-25) | `xctrace` Time Profiler on a line-tables build: the 250 ms to the first frame in six steps without a gap; every git process of a start named by `GIT_TRACE`, counted by `kidwatch` |
-| RES-M7 final measurement and report | NOT STARTED | – |
+| RES-M7 final measurement and report | **PARTIAL** (one pass; no `idle-matrix`; six limits missed) | "Final measurement" below |
 | RES-L1 memory per loaded commit | **DONE** (2026-12-25) | 11,400 → **about 1,000 B** a commit in the app's footprint, 941 B counted (limit 1,000, goal 500 not reached); 100,000 commits scrolled: 1,200 → **162 MB**; frame p95 94 → **3.8 ms** |
 | RES-L2 texture and avatar budget | **LATER** (owner, 2026-12-25) | – |
 | RES-L3 diff view memory | **DONE with one BLOCKED line** (2026-12-25) | six of the nine copies of a 5 MB diff are gone; the app frees all of it (13.48 → 40.5 → 13.45 MB in use); **BLOCKED:** the system goes on charging about 15 to 20 MB more, see RES-L4 |
@@ -40,7 +40,7 @@ with `diff -q`, and one commit with `Refs: RES-<id>`. Last update: 2026-12-24 (S
 | RES-X1 budgets file and CI job | **DONE** (2026-12-25), the CI job itself NOT VERIFIED (nothing is pushed) | `scope = "ci"` for 9 gates; `resource --check --ci` fails on those and only warns on timing (`a_ci_scope_row_fails_the_job_and_a_local_scope_row_only_warns`); the size gate bites once a person sets the ratchet |
 | RES-X2 guardrail checks | **DONE** (2026-12-25), enforcing in `cargo xtask ci` | `no-bare-repaint` 35 found, `no-unnamed-thread` 14, `bounded-caches` 1, each with a reason; `no-egui-extras-io` 0; 5 unit tests |
 | RES-X3 soak and idle-release suites | **DONE with one BLOCKED line** (2026-12-25) | `e2e_idle_release` 2/2: memory near the Dashboard and 0 frames at rest after a close; the soak is `resource --scenario session-soak` (RES-M7); **BLOCKED:** a test for "at most 2 MB over 50 cycles" would be red (5 MB, RES-L4) |
-| RES-X4 docs upkeep | NOT STARTED | – |
+| RES-X4 docs upkeep | **DONE** (2026-12-25) | ARCHITECTURE §16 and SD1, RULES §2.3, PROGRESS-REPORT, `parity/README.md`; `ci` was run as its parts, not as one command |
 
 **Owner, 2026-12-25: measure while the Mac is in normal use; no quiet hour is needed.** The load part of STOP-0 is gone (`PLAN.md` §0.1 point 3 says
 how numbers are taken now). No card is on hold for load; they start after the P8 sign-off in the plan's order. The disk rule (15 GiB) is met: 70 GiB free on 2026-12-25.
@@ -379,6 +379,59 @@ row (22 MB) although most rows look alike. Now:
 - The original's recorded graph cases pass with the test unedited. Two helpers in unit tests build a row with `GraphRow::new` now; no expectation changed.
 - No limit by design: the commits read so far (the person scrolled to them); at most three queries keep them.
 - 9 suites with the grid pass (56 tests). `idle-audit --enforce` was red since `1b4044c` because of a sleep in a unit test there; it is on the list with its reason now.
+
+## Final measurement (RES-M7, 2026-12-25)
+
+Program: `ac7c933`, shipped profile. Before: the program frozen before the first change. Mac in normal use, macOS 27.3 arm64. Medians of 3 runs, 10 for start-up;
+idle windows 60 s. One run only: after-numbers of `idle-linear-100k`, `idle-wide-10k-files`, `idle-hidden`. Two runs: both `session-soak` numbers.
+
+| Gate | Before | After | Limit | Result |
+|---|---|---|---|---|
+| T1a Dashboard | 57 MB | 57 MB | 80 | PASS |
+| T1b small repository over it | 8 MB | 8 MB | 20 | PASS |
+| T1c per commit | 11,188 B (an early run) | 954 B | 1,000 | PASS |
+| T1d after a working session | +270 % (60 to 222 MB) | +66 % (61 to 101 MB) | 10 % | **FAIL** |
+| T1e growth over 50 open and close | 7 MB | 8 MB | 2 | **FAIL**, no gain |
+| T1e over the Dashboard at the end | 13 MB | 13 MB | 10 | **FAIL**, no gain |
+| T2a CPU, idle | 0 to 0.05 % | 0 to 0.03 % | 0.05 | PASS |
+| T2b wake-ups, idle | 0 | 0 | 1 | reads PASS, **not proven** on a busy Mac (see above) |
+| T2d threads, Dashboard | 12 | 7 | 8 | PASS |
+| T2d threads, repository | 23 | 17 | 12 | **FAIL** (RES-C5 and the rest are on the "later" list) |
+| T2e git processes in 5 idle min | not measured | 5 | 1 | **FAIL** as written: one refresh is five short processes (RES-C4) |
+| T3a first frame | 229 ms | 208 and 229 ms (two passes) | 500 | PASS |
+| T3b first rows, 100,000 commits | 124 ms | 117 ms | 300 | PASS |
+| T3c first status, 10,000 files | 219 ms | 212 ms | 150 | **FAIL**, no gain |
+| T3d 5 MB diff | 54 ms | 41 ms | 200 | PASS |
+| T3e second launch | 24 ms | 23 ms | 300 | PASS |
+| T3f frame time while scrolling 100,000 commits (p95) | 94 ms | 3.7 ms | 16.7 | PASS |
+| T3g CPU until the first frame | 140 ms | 150 ms | 500 | PASS |
+| T4a program, stripped | 20,889,992 B | 16,493,192 B (79 %) | not set | owner |
+| T4b gzip / xz | 9,253,149 / 6,034,772 B | 8,179,985 / 5,501,056 B | not set | owner |
+
+Memory after scrolling through 100,000 commits: 1,200 to 160 MB. CPU for it: 18.7 to 2.4 s.
+
+- **The soak stopped on its own mistake until now** ("timed out waiting for widget row-commit labelled Commit 10000"). The window plays a wheel turn out over some
+  frames; the soak closed the repository at once and the rest of the turn scrolled the next one. 3 of 3 with a 3 s pause pass, 4 of 4 without fail. The soak
+  now pauses. **The app does this to a user too** (a hard scroll, then another repository within about a second): not changed, owner to decide.
+- **Fast switching:** a second repository chosen before the first has opened: the first still comes to the front when it is ready. Seen once in 373 quick
+  switches, and never in 350 when each open was waited for. Not changed, owner to decide.
+
+## Final test run (2026-12-25, `ac7c933`)
+
+- App suites, three rounds of 56: 591 of 591, 591 of 591, 590 of 591.
+- The one failure: `closing_a_100k_session_returns_the_footprint_near_the_dashboard`, "frames drawn at rest", 3 instead of 2; six repeats passed. Cause of the extra
+  frame **unknown**; the test is unchanged.
+- Other crates: 2,664 passed, 5 failed. This is the red list:
+
+| Test | Why |
+|---|---|
+| `scripts_differential_execution_plans_equal_src` | **our own change `226a244`**: a commit's text can no longer add arguments to a script; the original lets it. Found only now. Owner to decide |
+| `reads_the_template_a_relative_path_names_and_nothing_when_unset_or_missing` | this Mac's global git settings name a template; 22 of 22 with `GIT_CONFIG_GLOBAL=/dev/null` |
+| `clone_over_http_asks_for_the_password_and_a_wrong_one_fails` | known; "timed out waiting for the clone prompt", cause not known |
+| `a_graph_just_under_a_day_old_is_still_fresh`, `at_open_a_day_old_graph_gets_a_split_write_never_a_full_rewrite` | known; "Permission denied" when the test changes a file |
+
+- `gx-platform` and `gx-feature-status`: only unit tests were run: `gx-platform` 4 of 4, `gx-feature-status` has none. Their integration tests hang inside `target/` and were not run.
+- fmt, clippy (all targets), layers, idle-audit and resource-rules: clean.
 
 ## Scope change (owner, 2026-12-25)
 

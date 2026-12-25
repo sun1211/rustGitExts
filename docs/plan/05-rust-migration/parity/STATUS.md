@@ -1729,3 +1729,10 @@ Spec: `app/loading-ui.tsx`, `file-viewer.tsx`, `.diff-hunk-header`, `getGridEmpt
 - A long commit title is cut with "…" in its row, without the body. Test `wd_05`, and seen in a picture.
 - Choose a commit: the arrow keys. `ar_08` now picks with them.
 - The classic look (P8-03) is on hold. "Check for updates" stays hidden. `objc2` is not added.
+
+## Final picture comparison at `ac7c933` (2026-12-25)
+
+- 90 of 98 states have a Rust picture. **9 of 90 are `size ok, layout ok`:** 001, 019, 020 and the light pictures of bisect, patch-apply, branch-create, history-gocommit,
+  history-filterdialog and changes-commit. The other 81 differ by the tool's measure; the owner approved the look side by side (P8-06).
+- 029 (Settings) was `layout ok` before and now has 34 of 35 rows: its neighbour 030 is one pixel lower.
+- No Rust picture: 018, 022, 023, 034, 035, 036, 038, 042.

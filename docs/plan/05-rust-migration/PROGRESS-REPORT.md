@@ -10,9 +10,9 @@ Report date: 2026-12-25. Branch `rust_migrate`. Evidence below comes from the re
 2. **The app is not packaged.** It runs from a build folder: no installer, no signing, no Finder "open with", no `gitext://` links (P10-06).
 3. **Not tried by hand:** a press on the system menu bar, real Finder drag, the system's own file panels, opening the real Finder, Terminal and browser,
    VoiceOver. The tests use stand-ins for them.
-4. **Memory, CPU and start-up time are not measured** (§4).
-5. **Known red tests, none in the app suites:** two `commit_graph` tests and the HTTP clone test in core; the compose and file-watcher tests hang when run from
-   inside `target/` and are not run.
+4. **Six resource limits are missed** (§4), and the limits themselves are proposals the owner has not signed.
+5. **Red tests:** five in core and libraries, one of them from our own change to script arguments (`resource/STATUS.md` "Final test run").
+   One app test failed once in three rounds. The compose and file-watcher tests hang when run from inside `target/` and are not run.
 
 ## 2. Status
 
@@ -27,7 +27,7 @@ Report date: 2026-12-25. Branch `rust_migrate`. Evidence below comes from the re
 | P8-04 Native look compared with the original | DONE except the Dock badge, the edited dot and Quick Look: BLOCKED, they need the `objc2` library |
 | P8-05 Keyboard and accessibility | DONE by test; VoiceOver NOT TRIED |
 | P8-06 Owner's sign-off | APPROVED by the owner, 2026-12-25 (native look, light and dark) |
-| Resource track | STARTED 2026-12-25; board in `resource/STATUS.md` |
+| Resource track | Measured and closed for now, 2026-12-25: six limits missed, nine cards on the "later" list (owner); board in `resource/STATUS.md` |
 | P9 Windows and Linux | ON HOLD (owner) |
 | P10 Release | NOT STARTED |
 
@@ -44,19 +44,16 @@ Report date: 2026-12-25. Branch `rust_migrate`. Evidence below comes from the re
 ## 4. Resource track: memory, idle CPU, start-up, bundle size
 
 Plan: `resource/PLAN.md` (cards `RES-*`, method of the ShareX Rust resource plan, adapted to this app); board and evidence:
-`resource/STATUS.md`. **No card is started and nothing about RAM, CPU, start-up or size has been measured on this app yet.**
+`resource/STATUS.md`.
 
 What can go wrong, first:
 
-1. **Every gate number is a proposal.** They come from ARCHITECTURE §16 where it has one and are estimates otherwise. `RES-M5`
-   writes the real baseline; the owner signs the gates (RD1) before any card reports a result.
-2. **Measuring happens while the Mac is in normal use** (owner, 2026-12-25): old and new build in turn, the spread shown.
-3. **The e2e suites run in the debug profile**, so their memory numbers show growth, not magnitude. Absolute numbers need a plain release
-   build; `xtask e2e --release` is part of `RES-M1`.
-4. **No release profile exists** (`Cargo.toml` has no `[profile.*]`): the largest cheap size win is untouched, and adding it changes every
-   later number, so the baseline binary is frozen first.
-5. **The renderer is glow (OpenGL), not wgpu** as ARCHITECTURE SD1 says: an owner decision (RD6) recorded in `stages/README.md` §6.
-6. **`$SRC` baselines (P0-07) are BLOCKED**, so "idle memory ≤ `$SRC`" stays NOT VERIFIED (owner).
+1. **Memory after long use is still too high:** 61 MB grows to 101 MB in a working session (limit +10 %; it was 222 MB). After closing one large repository the app
+   was seen to free its data while macOS kept counting it; for the whole session this was not looked at. The system call that should give it back does nothing on this macOS (BLOCKED).
+2. **Also missed:** 50 times open and close grows 8 MB (limit 2); 17 threads with a repository open (limit 12); first status of 10,000 files 212 ms (limit 150);
+   five short git processes per background refresh (limit 1).
+3. **Better than before:** 100,000 commits scrolled 1,200 to 160 MB and 94 to 3.7 ms per frame; program 20.9 to 16.5 MB; threads on the Dashboard 12 to 7.
+4. **Measured once, with the Mac in normal use.** The comparison with the original's memory is NOT VERIFIED (P0-07 is blocked). The CI job never ran (nothing is pushed).
 
 Decided in the plan: the ShareX "UI stack on demand" design is **not adopted** (GitExt has no tray or resident mode); `P10-01` and `P10-02`
 consume the resource track's final report and soak suites instead of building a second harness; the execution contract (EC1-EC15) is

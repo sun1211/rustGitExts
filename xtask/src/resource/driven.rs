@@ -297,6 +297,8 @@ fn soak(setup: &Setup, dir: &Path) -> Result<Numbers, String> {
     // 3. The large history to its end.
     d.open(&large)?;
     d.scroll_to_the_end()?;
+    // The window plays a wheel turn out over some frames: what is left of it would scroll the next repository.
+    rest(3);
     d.close()?;
     // 4. 200 commits picked with the arrow key, then 30 diffs, the last one of 5 MB.
     d.open(&home)?;

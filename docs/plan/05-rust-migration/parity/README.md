@@ -1,5 +1,7 @@
 # Parity reference: the Electron app (v1.2.0, `main` @ 89f2a32)
 
+Memory, CPU, start-up time and size are not compared here: see `../resource/PLAN.md` and `../resource/STATUS.md`.
+
 Two sets of full-window screenshots (1280x800, Linux/Xvfb, light theme, demo repository with branches, tags, a stash,
 a remote, a merge and working-tree changes), each with one `*.layout.json` per image (every `data-testid`, dialog and
 popup: rect, font, colour, background) and an `index.json`.
