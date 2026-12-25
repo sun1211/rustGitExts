@@ -28,13 +28,13 @@ const TOP: &str = "\
 Processes: 548 total, 9 running, 539 sleeping, 3377 threads 
 2026/12/25 06:58:01
 
-PID   %CPU IDLEW POWER #TH #PORTS
-3516  0.0  83    0.0   1   11    
+PID   %CPU IDLEW POWER #TH #PORTS CSW
+3516  0.0  83    0.0   1   11     3876  
 Processes: 551 total, 10 running, 541 sleeping, 3443 threads 
 2026/12/25 06:58:06
 
-PID   %CPU IDLEW POWER #TH #PORTS
-3516  1.5  102   2.5   12/1 311+  
+PID   %CPU IDLEW POWER #TH #PORTS CSW
+3516  1.5  102   2.5   12/1 311+   3912+ 
 ";
 
 #[test]
@@ -62,6 +62,7 @@ fn reads_cpu_wakeups_threads_from_a_top_window() {
         wakeups: 19,
         threads: 12,
         ports: 311,
+        switches: 36,
     };
     assert_eq!(parse_top(TOP, 3516).unwrap(), expected);
     assert!(parse_top(TOP, 99).is_err());

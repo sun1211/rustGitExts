@@ -13,6 +13,18 @@ goal = 10
 hard = 1000
 goal = 500
 
+[T1d] # % more memory after a working session
+hard = 10
+goal = 3
+
+[T1e-growth] # MB between the first and the 50th open and close
+hard = 2
+goal = 0
+
+[T1e-closed] # MB over the Dashboard after the last close
+hard = 10
+goal = 5
+
 [T2a] # % of one core, idle
 hard = 0.05
 goal = 0.01
@@ -39,6 +51,18 @@ hard = 700
 [T3b] # ms from the open to the first rows, 100,000 commits
 hard = 300
 goal = 200
+
+[T3c] # ms from the open to the first status, 10,000 files
+hard = 150
+goal = 100
+
+[T3d] # ms from the click to a 5 MB diff
+hard = 200
+goal = 120
+
+[T3f] # ms of processor time of a frame (p95) at the end of 100,000 commits
+hard = 16.7
+goal = 12
 
 [T3e] # ms until a second launch shows its repository
 hard = 300

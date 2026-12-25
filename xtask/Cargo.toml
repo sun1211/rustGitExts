@@ -9,6 +9,7 @@ description = "build tasks: ci, layers, e2e, parity, resource"
 workspace = true
 
 [dependencies]
+gx-e2e-client = { path = "../crates/e2e-client" }
 gx-test-support = { path = "../crates/test-support" }
 serde_json = "1"
 image = { version = "0.25", default-features = false, features = ["png"] }

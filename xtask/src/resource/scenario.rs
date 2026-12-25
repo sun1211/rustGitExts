@@ -35,6 +35,8 @@ pub fn idle_matrix() -> Vec<IdleCase> {
 /// What a run needs to know.
 pub struct Setup {
     pub binary: PathBuf,
+    /// The release-profile build with the control channel, for the scenarios of `driven.rs`.
+    pub e2e_binary: PathBuf,
     pub fixtures: PathBuf,
     /// Length of the CPU and wake-up window, in seconds.
     pub window: u64,
@@ -183,6 +185,10 @@ fn idle(setup: &Setup, dir: &Path, fixture: Option<Fixture>, case: IdleCase) -> 
         "wakeups_per_s".to_owned(),
         top.wakeups as f64 / setup.window as f64,
     );
+    numbers.insert(
+        "switches_per_s".to_owned(),
+        top.switches as f64 / setup.window as f64,
+    );
     numbers.insert("threads".to_owned(), f64::from(top.threads));
     numbers.insert("ports".to_owned(), f64::from(top.ports));
     Ok(numbers)
@@ -250,7 +256,7 @@ fn size(setup: &Setup, dir: &Path) -> Result<Numbers, String> {
 }
 
 /// The names `--scenario` takes, and how many runs each needs when `--runs` is not given.
-pub const NAMES: [(&str, usize); 11] = [
+pub const NAMES: [(&str, usize); 17] = [
     ("size", 1),
     ("start-window", 10),
     ("start-repo", 10),
@@ -262,6 +268,12 @@ pub const NAMES: [(&str, usize); 11] = [
     ("idle-wide-10k-files", 3),
     ("idle-hidden", 3),
     ("idle-matrix", 3),
+    ("start-wide", 10),
+    ("open-close-50", 3),
+    ("session-soak", 3),
+    ("git-burst", 3),
+    ("scroll-100k", 3),
+    ("diff-5mb", 10),
 ];
 
 /// One run of a scenario. Its files stay in `dir`.
@@ -275,6 +287,7 @@ pub fn run(name: &str, setup: &Setup, dir: &Path) -> Result<Numbers, String> {
         "size" => size(setup, dir),
         "start-window" => start(setup, dir, None, "first_frame"),
         "start-repo" => start(setup, dir, Some(Fixture::Linear(100_000)), "first_rows"),
+        "start-wide" => start(setup, dir, Some(Fixture::Wide(10_000)), "status_ready"),
         "wake-open" => wake_open(setup, dir),
         "idle-dashboard" => idle(setup, dir, None, shown),
         "idle-demo" => idle(setup, dir, Some(Fixture::Demo), shown),
@@ -301,6 +314,8 @@ pub fn run(name: &str, setup: &Setup, dir: &Path) -> Result<Numbers, String> {
             }
             Ok(all)
         }
-        other => Err(format!("unknown scenario {other}")),
+        other => {
+            super::driven::run(other, setup, dir).unwrap_or_else(|| Err(format!("unknown scenario {other}")))
+        }
     }
 }

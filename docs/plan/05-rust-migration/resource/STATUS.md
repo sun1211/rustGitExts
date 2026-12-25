@@ -10,7 +10,7 @@ with `diff -q`, and one commit with `Refs: RES-<id>`. Last update: 2026-12-24 (S
 | Card | Status | Evidence |
 |---|---|---|
 | RES-M0 pre-flight, frozen red list, tools | **PARTIAL** (red list open) | pre-flight green, tools compiled, first release build made and started; detail below |
-| RES-M1 `cargo xtask resource` (+ fixtures, `e2e --release`) | **IN PROGRESS** | parsers, budgets, fixtures and the scenarios that watch from outside; open: `open-close-50`, `session-soak`, `git-burst`, `scroll-100k`, `e2e --release`; detail below |
+| RES-M1 `cargo xtask resource` (+ fixtures, `e2e --release`) | **DONE** (2026-12-25), `idle-matrix` still on its first run | 5 unit tests (red first); every other scenario ran once on the real release or e2e-release app; 19 of 19 gates get a number; `xtask e2e --release --suite harness` 12/12 |
 | RES-M2 perf marks `GITEXT_PERF_LOG` | **DONE** (2026-12-25) | `e2e_perf_marks` 4/4 (3 red with the marks off); real release launch below |
 | RES-M3 app counters (`app.metrics`, e2e) | **DONE** (2026-12-25) | `e2e_harness` 12/12 on the release-profile e2e build (2 red first); shipped build: `strings … \| grep -c app.metrics` → `0` |
 | RES-M4 allocation tracer ≥ 1 MiB | NOT STARTED | – |
@@ -137,7 +137,7 @@ None yet.
 | PF-12 | `load averages: 13.28 7.93 5.68` (this repository's own test rounds and release build were running) |
 | PF-2, PF-6 | first release build of `0164166`: `Finished release … in 2m 26s` (part of the libraries was built already), 26,039,072 bytes, sha256 `cd1a0e0d…2183b`; it starts, `footprint` and `vmmap` read it |
 
-## RES-M1 detail (2026-12-25, in progress)
+## RES-M1 detail (2026-12-25)
 
 - `cargo test -p xtask resource`: 5 failed against empty functions, then 5 passed.
 - `cargo xtask resource fixtures` → `linear-10k: 10000 commits`, `linear-100k: 100000 commits`, `wide-10k-files: 1 commits, 10000 files`, `demo: 6 commits` (the
@@ -146,6 +146,35 @@ None yet.
 - `--check` on that run: `resource: T2d-s0 is 12.000, over its hard limit 8`, exit 1.
 - The hidden state is made like ⌘H (System Events, this process only), not by bringing the Finder forward: that leaves the window partly visible.
 - The tests are in `xtask/src/resource/tests.rs`, not `xtask/tests/`: xtask is a program, its parts cannot be reached from there.
+
+First number of every gate: **one run each on a busy Mac (load 20 to 76), windows of 10 s; not the baseline** (`cargo xtask resource --check`):
+
+| Gate | Measured | Hard | |
+|---|---|---|---|
+| T1a Dashboard | 61 MB | 80 | pass |
+| T1b small repository over it | -2 MB | 20 | pass |
+| T1c per commit | **11,188 B** | 1,000 | over |
+| T1d after a working session | **+49 %** (61 → 91 MB) | 10 | over |
+| T1e growth, 1st to 50th open and close / over the Dashboard at the end | **7 MB / 13 MB** | 2 / 10 | over |
+| T2a CPU, idle | 0 % | 0.05 | pass |
+| T2b wake-ups, idle | 0 | 1 | **not proven**, see below |
+| T2d threads, Dashboard / repository | **12 / 23** | 8 / 12 | over |
+| T3a first frame | 263 ms | 500 | pass |
+| T3b first rows, 100,000 commits | **648 ms** | 300 | over |
+| T3c first status, 10,000 files | **1,396 ms** | 150 | over |
+| T3d 5 MB diff | 70 ms | 200 | pass |
+| T3e second launch | 24 ms | 300 | pass |
+| T3f frame time at the end of 100,000 commits | **105 ms** | 16.7 | over |
+| T3g CPU until the first frame | 140 ms | 500 | pass |
+| T4a stripped program | 20,840,312 B | set by RES-Z1 | – |
+
+- **T1c is measured differently from PLAN.md §1.2.** The plan subtracts two idle windows (10,000 and 100,000 commits). The app reads the history in pages of
+  1,000 since `c6358f2`, so both hold the same rows and the difference says nothing (63 and 68 MB). The gate now uses the commits that scrolling loaded:
+  79 MB → 1,146 MB for 100,000 rows. The limit is unchanged.
+- **T2b: `IDLEW` of `top` stands still on a busy machine** for every program (Finder at 16 % CPU: 15295 → 15295), so its 0 is no proof. The harness also reads
+  context switches (`CSW`), an upper limit that grows under any load: first look, 36 in 20 s for the idle app.
+- `diff-5mb` and `start-wide` are not in the card's list; T3d and T3c need them.
+- Found by the soak: the scroll position of one repository moved another's history. Fixed in `e3a58fa` (P5-02).
 
 ## RES-M2 detail (2026-12-25)
 

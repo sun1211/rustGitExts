@@ -362,7 +362,7 @@ impl Pump {
                 json!(true)
             }),
             "state.inspect" => Ok(
-                json!({ "pendingJobs": shell.kernel.pending_jobs(), "sessions": shell.kernel.sessions().len() }),
+                json!({ "pendingJobs": shell.kernel.pending_jobs(), "sessions": shell.kernel.sessions().len(), "current": shell.kernel.view().active_session().map(|id| id.0) }),
             ),
             // What a screen reader is told about each widget that takes a click; the first call only starts the list.
             "ui.spoken" => {

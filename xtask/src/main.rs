@@ -75,10 +75,13 @@ fn e2e(args: &[String]) -> bool {
     // 1. Parse the two flags; the suite name maps to its test target.
     let mut suite = String::from("harness");
     let mut repeat = 1usize;
+    let mut release = false;
     let mut it = args.iter();
     while let Some(flag) = it.next() {
         match flag.as_str() {
             "--suite" => suite = it.next().cloned().unwrap_or_default(),
+            // The optimised program: what the timing and memory suites run on.
+            "--release" => release = true,
             "--repeat" => repeat = it.next().and_then(|v| v.parse().ok()).unwrap_or(1),
             other => {
                 eprintln!("unknown e2e flag {other}");
@@ -92,7 +95,7 @@ fn e2e(args: &[String]) -> bool {
     let mut passed = 0;
     for run_no in 1..=repeat {
         eprintln!("==> e2e {suite}: run {run_no}/{repeat}");
-        let test = [
+        let mut test = vec![
             "cargo",
             "test",
             "-p",
@@ -104,6 +107,10 @@ fn e2e(args: &[String]) -> bool {
             "--",
             "--test-threads=1",
         ];
+        if release {
+            // After `cargo test`, before the `--` of the test program.
+            test.insert(2, "--release");
+        }
         let ok = if has_display {
             run("e2e", test[0], &test[1..])
         } else {

@@ -18,6 +18,8 @@ pub struct TopSample {
     pub wakeups: u64,
     pub threads: u32,
     pub ports: u32,
+    /// Growth of `CSW`, the context switches. Every wake-up needs one, so it is an upper limit that also holds on a busy machine.
+    pub switches: u64,
 }
 
 /// "368 KB" → bytes. The tool's units are powers of 1024.
@@ -63,7 +65,7 @@ pub fn parse_top(text: &str, pid: u32) -> Result<TopSample, String> {
     let rows: Vec<Vec<&str>> = text
         .lines()
         .map(|l| l.split_whitespace().collect::<Vec<_>>())
-        .filter(|w| w.len() == 6 && w[0] == pid)
+        .filter(|w| w.len() == 7 && w[0] == pid)
         .collect();
     let [first, last] = rows.as_slice() else {
         return Err(format!(
@@ -83,6 +85,7 @@ pub fn parse_top(text: &str, pid: u32) -> Result<TopSample, String> {
         wakeups: count(last[2])?.saturating_sub(count(first[2])?),
         threads: count(last[4])? as u32,
         ports: count(last[5])? as u32,
+        switches: count(last[6])?.saturating_sub(count(first[6])?),
     })
 }
 
@@ -124,7 +127,7 @@ pub fn cpu_time_ms(pid: u32) -> Result<u64, String> {
 /// Watches the process for `seconds` and samples nothing else meanwhile.
 pub fn top_window(pid: u32, seconds: u64) -> Result<TopSample, String> {
     let (seconds, pid_arg) = (seconds.to_string(), pid.to_string());
-    let stats = "pid,cpu,idlew,power,threads,ports";
+    let stats = "pid,cpu,idlew,power,threads,ports,csw";
     let text = tool(
         "top",
         &["-l", "2", "-s", &seconds, "-pid", &pid_arg, "-stats", stats],

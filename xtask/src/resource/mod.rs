@@ -1,13 +1,17 @@
 //! `cargo xtask resource`: memory, CPU, wake-ups, start-up time and size of a built app (`resource/PLAN.md` §5, RES-M1).
 //!
-//! `fixtures` makes the repositories; `--scenario a,b [--runs N] [--bin PATH] [--window SECONDS]` measures and writes
+//! `fixtures` makes the repositories; `--scenario a,b [--runs N] [--bin PATH] [--e2e-bin PATH] [--window SECONDS]` measures and writes
 //! `target/resource/<scenario>.json`: `scenario, commit, os, machine, load, runs[]` (numbers by name) and `median`, `p50`, `p95` of each;
-//! `--check` compares what is there with `xtask/budgets/resource.toml` and fails, naming the gate, when a limit is broken.
+//! `--check` compares what is there with `xtask/budgets/resource.toml` and fails, naming the gate, when a limit is broken; the table is also in
+//! `target/resource/report.md`.
 //!
-//! Columns of `top -l 2 -s 5 -stats pid,cpu,idlew,power,threads,ports` (macOS 27.3): `%CPU` of one core during the window (second
-//! sample); `IDLEW` wake-ups since the process started, so a window is the difference of its two samples; `POWER` a relative number
-//! without a unit, not used; `#TH` threads, "/n" those running; `#PORTS` Mach ports, "+" and "-" mark a change.
+//! Columns of `top -l 2 -s 5 -stats pid,cpu,idlew,power,threads,ports,csw` (macOS 27.3): `%CPU` of one core during the window (second
+//! sample); `IDLEW` wake-ups since the process started, so a window is the difference of its two samples. It counts only wake-ups of a
+//! resting processor: on a busy machine it stands still for every program (seen: Finder at 16 % CPU, no growth), so a 0 proves nothing
+//! there. `CSW` context switches since the start, which grow under any load. `POWER` a relative number without a unit, not used; `#TH`
+//! threads, "/n" those running; `#PORTS` Mach ports, "+" and "-" mark a change.
 
+mod driven;
 mod fixtures;
 mod report;
 mod sample;
@@ -27,6 +31,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
     // 1. Read the arguments.
     let mut setup = Setup {
         binary: PathBuf::from("target/release/gitext"),
+        e2e_binary: PathBuf::from("target/release/gitext-e2e"),
         fixtures: PathBuf::from(OUT).join("fixtures"),
         window: 300,
     };
@@ -39,6 +44,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
             "--check" => check = true,
             "--scenario" => names.extend(value()?.split(',').map(str::to_owned)),
             "--bin" => setup.binary = PathBuf::from(value()?),
+            "--e2e-bin" => setup.e2e_binary = PathBuf::from(value()?),
             "--runs" => runs = Some(value()?.parse::<usize>().map_err(|e| e.to_string())?),
             "--window" => setup.window = value()?.parse::<u64>().map_err(|e| e.to_string())?.max(1),
             other => return Err(format!("unknown argument {other}")),
@@ -133,15 +139,21 @@ fn gates(folder: &Path) -> Vec<(String, f64)> {
     };
     let minus = |a: Option<f64>, b: Option<f64>| Some(a? - b?);
     let s0 = median("idle-dashboard", "footprint_mb");
-    let per_commit = minus(
-        median("idle-linear-100k", "footprint_mb"),
-        median("idle-linear-10k", "footprint_mb"),
-    )
-    .map(|mb| mb * 1024.0 * 1024.0 / 90_000.0);
+    // Bytes for each commit that scrolling loaded. (An idle window holds only the first page, whatever the length of the history.)
+    let grown = minus(
+        median("scroll-100k", "after_mb"),
+        median("scroll-100k", "before_mb"),
+    );
+    let per_commit = grown
+        .zip(median("scroll-100k", "rows"))
+        .map(|(mb, rows)| mb * 1024.0 * 1024.0 / rows.max(1.0));
     let rows = [
         ("T1a", s0),
         ("T1b", minus(median("idle-demo", "footprint_mb"), s0)),
         ("T1c", per_commit),
+        ("T1d", median("session-soak", "drift_percent")),
+        ("T1e-growth", median("open-close-50", "growth_mb")),
+        ("T1e-closed", median("open-close-50", "over_s0_mb")),
         ("T2a", worse("cpu_percent")),
         ("T2b", worse("wakeups_per_s")),
         ("T2d-s0", median("idle-dashboard", "threads")),
@@ -155,6 +167,15 @@ fn gates(folder: &Path) -> Vec<(String, f64)> {
                 median("start-repo", "repo_opened_ms"),
             ),
         ),
+        (
+            "T3c",
+            minus(
+                median("start-wide", "status_ready_ms"),
+                median("start-wide", "repo_opened_ms"),
+            ),
+        ),
+        ("T3d", median("diff-5mb", "diff_ms")),
+        ("T3f", median("scroll-100k", "frame_time_ms_p95")),
         ("T3e", median("wake-open", "open_ms")),
         ("T3g", median("start-window", "cpu_ms")),
         ("T4a", median("size", "stripped_bytes")),
@@ -169,6 +190,7 @@ fn check_budgets(folder: &Path, budgets: &Path) -> Result<(), String> {
     let budgets = report::parse_budgets(&text)?;
     let measured = gates(folder);
     // 1. Every gate with its verdict; one without a number says so.
+    let mut table = String::from("| Gate | Measured | Hard | Goal | Verdict |\n|---|---|---|---|---|\n");
     for budget in &budgets {
         let value = measured
             .iter()
@@ -182,11 +204,16 @@ fn check_budgets(folder: &Path, budgets: &Path) -> Result<(), String> {
             Some(_) => "PASS",
         };
         let shown = value.map_or("-".to_owned(), |v| format!("{v:.3}"));
+        let limit = |limit: Option<f64>| limit.map_or("-".to_owned(), |l| l.to_string());
+        let (hard, goal) = (limit(budget.hard), limit(budget.goal));
         println!(
-            "{:<8} {shown:>14}  hard {:?}  goal {:?}  {verdict}",
-            budget.id, budget.hard, budget.goal
+            "{:<11} {shown:>14}  hard {hard:<6} goal {goal:<6} {verdict}",
+            budget.id
         );
+        table += &format!("| {} | {shown} | {hard} | {goal} | {verdict} |\n", budget.id);
     }
+    let report = folder.join("report.md");
+    std::fs::write(&report, table).map_err(|e| format!("{}: {e}", report.display()))?;
     // 2. A check that looked at nothing has not passed.
     println!("{} of {} gates measured", measured.len(), budgets.len());
     if measured.is_empty() {
