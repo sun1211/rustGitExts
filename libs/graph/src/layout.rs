@@ -16,10 +16,38 @@ use gx_git_model::RefKind;
 use std::collections::HashSet;
 use std::sync::Arc;
 
-/// One laid-out row.
+/// One laid-out row: whose it is, and what it looks like. The shape is read as if it were part of the row (`row.lane`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct GraphRow {
     pub object_id: String,
+    /// Shared: most rows of a history look like many others, and a long one has a hundred thousand rows.
+    shape: Arc<GraphShape>,
+}
+
+impl GraphRow {
+    pub fn new(object_id: String, shape: impl Into<Arc<GraphShape>>) -> Self {
+        let shape = shape.into();
+        Self { object_id, shape }
+    }
+}
+
+impl std::ops::Deref for GraphRow {
+    type Target = GraphShape;
+    fn deref(&self) -> &GraphShape {
+        &self.shape
+    }
+}
+
+/// A changed row gets a shape of its own; the rows that shared it keep theirs.
+impl std::ops::DerefMut for GraphRow {
+    fn deref_mut(&mut self) -> &mut GraphShape {
+        Arc::make_mut(&mut self.shape)
+    }
+}
+
+/// The lanes and colours of one row.
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+pub struct GraphShape {
     /// This revision's column.
     pub lane: usize,
     /// One lane index per parent, in parent order: where each edge is drawn to.
@@ -111,8 +139,12 @@ pub fn layout_revision_graph(
 #[derive(Debug)]
 pub struct IncrementalGraphLayout {
     color_count: usize,
+    /// The commits from row `commits_from` on. [`Self::grow`] keeps only those it may have to lay out again.
     commits: Vec<GraphCommit>,
+    commits_from: usize,
     rows: Vec<Arc<GraphRow>>,
+    /// Every shape among the rows, once.
+    shapes: HashSet<Arc<GraphShape>>,
     priority_id: Option<String>,
     /// The state after the last row (resuming from the end), unless a fragile row came first.
     state: Option<LayoutState>,
@@ -132,7 +164,9 @@ impl IncrementalGraphLayout {
         Self {
             color_count,
             commits: Vec::new(),
+            commits_from: 0,
             rows: Vec::new(),
+            shapes: HashSet::new(),
             priority_id: None,
             state: None,
             checkpoint: None,
@@ -143,7 +177,9 @@ impl IncrementalGraphLayout {
     /// The rows of `commits`, reusing the rows of the previous call's commits that `commits` starts with.
     pub fn layout(&mut self, commits: &[GraphCommit], options: &GraphLayoutOptions) -> Vec<Arc<GraphRow>> {
         let from = self.resume_index(commits, options.priority_id.as_deref());
-        self.lay_out(commits.to_vec(), from, options)
+        self.commits = commits.to_vec();
+        self.commits_from = 0;
+        self.lay_out(from, options)
     }
 
     /// [`Self::layout`] for the first `len` rows of one history that is only ever read further: the rows of the last call are known to be
@@ -158,28 +194,37 @@ impl IncrementalGraphLayout {
             .kept_rows(options.priority_id.as_deref())
             .filter(|kept| *kept <= len)
             .unwrap_or(0);
-        let mut commits = std::mem::take(&mut self.commits);
-        commits.truncate(len);
-        commits.extend((commits.len()..len).map(commit_at));
-        self.lay_out(commits, from, options)
+        // 1. The commits from `from` on. Those kept start there, or earlier; when they start later, all are asked for again.
+        if from < self.commits_from {
+            self.commits.clear();
+            self.commits_from = from;
+        }
+        self.commits.truncate(len - self.commits_from);
+        let known = self.commits_from + self.commits.len();
+        self.commits.extend((known..len).map(commit_at));
+        // 2. The layout; afterwards only the rows that a longer history can change need their commits.
+        let rows = self.lay_out(from, options);
+        let done = self.kept_rows(options.priority_id.as_deref()).unwrap_or(0);
+        self.commits.drain(..done.saturating_sub(self.commits_from));
+        self.commits.shrink_to_fit();
+        self.commits_from = self.commits_from.max(done);
+        rows
     }
 
-    /// Lays out `commits` from row `from` on; the rows before it are the last call's.
-    fn lay_out(
-        &mut self,
-        commits: Vec<GraphCommit>,
-        from: usize,
-        options: &GraphLayoutOptions,
-    ) -> Vec<Arc<GraphRow>> {
+    /// Lays out the commits from row `from` on; the rows before it are the last call's.
+    fn lay_out(&mut self, from: usize, options: &GraphLayoutOptions) -> Vec<Arc<GraphRow>> {
         let priority_id = options.priority_id.as_deref();
-        let mut state = self.state_at(from, &commits, priority_id);
+        let commits = std::mem::take(&mut self.commits);
+        let to_do = &commits[from - self.commits_from..];
+        let mut state = self.state_at(from, to_do, priority_id);
         if from == 0 {
             self.is_priority_missing = priority_id.is_some() && state.priority.chain.is_empty();
         }
         // Recorded again from `from` on: the row saved last time may not be fragile any more, and a later one may be.
         self.checkpoint = None;
-        let mut rows: Vec<Arc<GraphRow>> = self.rows[..from.min(self.rows.len())].to_vec();
-        for (index, commit) in commits.iter().enumerate().skip(from) {
+        let mut rows: Vec<Arc<GraphRow>> = Vec::with_capacity(from + to_do.len());
+        rows.extend_from_slice(&self.rows[..from]);
+        for (index, commit) in (from..).zip(to_do) {
             // The first row whose layout a longer history could change: keep the state right before it.
             if self.checkpoint.is_none() && is_fragile_row(&state.priority, commit) {
                 self.checkpoint = Some(LayoutCheckpoint {
@@ -188,7 +233,15 @@ impl IncrementalGraphLayout {
                     lane_colors: state.lane_colors.clone(),
                 });
             }
-            rows.push(Arc::new(layout_row(&mut state, commit, self.color_count)));
+            let mut row = layout_row(&mut state, commit, self.color_count);
+            // A shape that is there already is shared.
+            match self.shapes.get(&row.shape) {
+                Some(known) => row.shape = Arc::clone(known),
+                None => {
+                    self.shapes.insert(Arc::clone(&row.shape));
+                }
+            }
+            rows.push(Arc::new(row));
         }
         self.commits = commits;
         self.rows = rows.clone();
@@ -202,7 +255,7 @@ impl IncrementalGraphLayout {
         if priority_id != self.priority_id.as_deref() || self.state.is_none() || self.is_priority_missing {
             return None;
         }
-        Some(self.checkpoint.as_ref().map_or(self.commits.len(), |c| c.index))
+        Some(self.checkpoint.as_ref().map_or(self.rows.len(), |c| c.index))
     }
 
     /// How many leading rows of the last layout hold for `commits` (0: lay it all out again).
@@ -210,6 +263,10 @@ impl IncrementalGraphLayout {
         let Some(from) = self.kept_rows(priority_id).filter(|from| *from <= commits.len()) else {
             return 0;
         };
+        // What `grow` let go of cannot be compared.
+        if self.commits_from > 0 {
+            return 0;
+        }
         // Equal as far as the layout cares: id, parents and the refs that colour a branch tip.
         if self.commits[..from] != commits[..from] {
             return 0;
@@ -217,7 +274,7 @@ impl IncrementalGraphLayout {
         from
     }
 
-    /// The state to lay out from row `from` on: fresh, the saved checkpoint, or the end of the last layout.
+    /// The state to lay out `commits`, the rows from `from` on: fresh, the saved checkpoint, or the end of the last layout.
     fn state_at(&mut self, from: usize, commits: &[GraphCommit], priority_id: Option<&str>) -> LayoutState {
         if from == 0 {
             return LayoutState {
@@ -228,11 +285,10 @@ impl IncrementalGraphLayout {
         if let Some(checkpoint) = self.checkpoint.as_ref().filter(|c| c.index == from) {
             // The fragile row is on the active line: the line still to come starts with it, now as far as the
             // longer history reaches.
-            let rest = &commits[from..];
             return LayoutState {
                 lanes: checkpoint.lanes.clone(),
                 lane_colors: checkpoint.lane_colors.clone(),
-                priority: build_priority(rest, rest.first().map(|c| c.object_id.as_str())),
+                priority: build_priority(commits, commits.first().map(|c| c.object_id.as_str())),
             };
         }
         // No fragile row: the active line is complete (or there is none), and the state goes on as it was.
@@ -328,8 +384,7 @@ fn layout_row(state: &mut LayoutState, commit: &GraphCommit, color_count: usize)
         set_at(&mut state.lanes, own_lane, None);
         set_at(&mut state.lane_colors, own_lane, None);
     }
-    GraphRow {
-        object_id: commit.object_id.clone(),
+    let shape = GraphShape {
         lane: own_lane,
         parent_lanes,
         lane_count: get_lane_count(&state.lanes, &join_lanes),
@@ -340,7 +395,8 @@ fn layout_row(state: &mut LayoutState, commit: &GraphCommit, color_count: usize)
         pass_through_colors,
         join_lanes,
         join_colors,
-    }
+    };
+    GraphRow::new(commit.object_id.clone(), shape)
 }
 
 /// Lanes other than the reserved one waiting for `object_id` (lines joining the active line's commit).

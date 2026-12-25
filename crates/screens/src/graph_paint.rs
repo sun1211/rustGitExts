@@ -1012,8 +1012,7 @@ mod tests {
     const H: f32 = 32.0;
 
     fn row(lane: usize, parents: &[usize]) -> GraphRow {
-        GraphRow {
-            object_id: "x".into(),
+        let shape = gx_graph::GraphShape {
             lane,
             parent_lanes: parents.to_vec(),
             lane_count: 3,
@@ -1024,7 +1023,8 @@ mod tests {
             pass_through_colors: vec![],
             join_lanes: vec![],
             join_colors: vec![],
-        }
+        };
+        GraphRow::new("x".into(), shape)
     }
 
     fn plain_cell<'a>(graph: &'a GraphRow, previous: Option<Previous<'a>>) -> Cell<'a> {

@@ -15,7 +15,7 @@ use crate::spans::{
     compute_graph_spans, GraphRowSpans, GraphSpan, GraphSpanGap, GraphSpanLayout, GraphSpanOptions,
     DEFAULT_MAX_LANES_PER_ROW,
 };
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 pub struct GraphDecorationsInput<'a> {
@@ -37,7 +37,7 @@ pub struct GraphDecorations<'a> {
     pub highlights: Option<&'a [GraphRowHighlight]>,
     /// Lanes the widest row needs: its own lane, every lane it passes, joins or bends to.
     pub lane_count: usize,
-    row_of: &'a HashMap<String, usize>,
+    row_of: &'a HashMap<RowId, usize>,
 }
 
 impl GraphDecorations<'_> {
@@ -54,6 +54,29 @@ const HIGHLIGHT_CHECKPOINT_EVERY: usize = 256;
 struct HighlightCheckpoint {
     index: usize,
     state: HighlightState,
+    relatives: HashSet<String>,
+}
+
+/// A row found by its commit's id. The key is the row itself, so that the id is not kept a second time.
+#[derive(Clone, Debug)]
+struct RowId(Arc<GraphRow>);
+
+impl std::borrow::Borrow<str> for RowId {
+    fn borrow(&self) -> &str {
+        &self.0.object_id
+    }
+}
+impl PartialEq for RowId {
+    fn eq(&self, other: &Self) -> bool {
+        self.0.object_id == other.0.object_id
+    }
+}
+impl Eq for RowId {}
+impl std::hash::Hash for RowId {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        // As the `str` it is looked up with.
+        self.0.object_id.as_str().hash(state);
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -64,13 +87,11 @@ pub struct IncrementalGraphDecorations {
     spans: GraphSpanLayout,
     /// `lane_count_up_to[i]`: lanes needed by rows `0..=i`.
     lane_count_up_to: Vec<usize>,
-    row_of: HashMap<String, usize>,
+    row_of: HashMap<RowId, usize>,
     highlight_head: Option<String>,
     highlights: Option<Vec<GraphRowHighlight>>,
-    /// How many relative rows (or HEAD itself) made each commit a relative; a commit is one while above 0.
-    relative_counts: HashMap<String, usize>,
-    /// The parents each row made relatives (only rows that are relatives themselves add any).
-    relative_adds: Vec<Option<Vec<String>>>,
+    /// HEAD and the relatives' parents that no row has come to yet.
+    relatives: HashSet<String>,
     checkpoints: Vec<HighlightCheckpoint>,
     is_first: bool,
 }
@@ -92,8 +113,7 @@ impl IncrementalGraphDecorations {
             row_of: HashMap::new(),
             highlight_head: None,
             highlights: None,
-            relative_counts: HashMap::new(),
-            relative_adds: Vec::new(),
+            relatives: HashSet::new(),
             checkpoints: Vec::new(),
             is_first: true,
         }
@@ -163,12 +183,12 @@ impl IncrementalGraphDecorations {
         for index in kept..self.layout.len() {
             let id = &self.layout[index].object_id;
             // Only if no kept row holds it (ids are unique, so this is the dropped row's own entry).
-            if self.row_of.get(id) == Some(&index) {
-                self.row_of.remove(id);
+            if self.row_of.get(id.as_str()) == Some(&index) {
+                self.row_of.remove(id.as_str());
             }
         }
         for (index, row) in layout.iter().enumerate().skip(kept) {
-            self.row_of.insert(row.object_id.clone(), index);
+            self.row_of.insert(RowId(Arc::clone(row)), index);
         }
     }
 
@@ -227,7 +247,10 @@ impl IncrementalGraphDecorations {
         let row_shift = window_start;
         let y_shift = window_start + gap.map_or(0, |g| g.rows);
         let mut moved: HashMap<*const GraphSpan, Arc<GraphSpan>> = HashMap::new();
-        let mut rows: Vec<GraphRowSpans> = self.spans.rows[..from.min(self.spans.rows.len())].to_vec();
+        // The list grows in place, by exactly what is added: it is the largest one, and doubling it would waste half.
+        let mut rows = std::mem::take(&mut self.spans.rows);
+        rows.truncate(from);
+        rows.reserve_exact((window_start + window.rows.len()).saturating_sub(rows.len()));
         // To the window's own end, which can be one past the last row (an edge out of the last loaded commit into a
         // lane it opens lands there), exactly as the whole computation gives it.
         for index in from..window_start + window.rows.len() {
@@ -262,13 +285,9 @@ impl IncrementalGraphDecorations {
             from = 0;
         }
         let (resume_index, mut state) = self.resume_highlights(from);
-        let mut highlights: Vec<GraphRowHighlight> = self
-            .highlights
-            .take()
-            .unwrap_or_default()
-            .into_iter()
-            .take(resume_index)
-            .collect();
+        let mut highlights = self.highlights.take().unwrap_or_default();
+        highlights.truncate(resume_index);
+        highlights.reserve_exact(layout.len().saturating_sub(resume_index));
         // `index` is the row number itself (checkpoints, parallel per-row arrays), not just a subscript into `layout`.
         #[allow(clippy::needless_range_loop)]
         for index in resume_index..layout.len() {
@@ -276,25 +295,19 @@ impl IncrementalGraphDecorations {
                 self.checkpoints.push(HighlightCheckpoint {
                     index,
                     state: copy_highlight_state(&state),
+                    relatives: self.relatives.clone(),
                 });
             }
             let commit = commit_at(index);
+            // Its row has come: it is waited for no longer.
             let is_relative = commit
                 .as_ref()
-                .is_some_and(|c| self.relative_counts.get(&c.object_id).copied().unwrap_or(0) > 0);
+                .is_some_and(|c| self.relatives.remove(&c.object_id));
             // A relative's parents are relatives too (children come before parents, so one pass finds them all).
-            let added: Option<Vec<String>> = if is_relative {
-                Some(commit.map(|c| c.parent_ids).unwrap_or_default())
-            } else {
-                None
-            };
-            for parent in added.iter().flatten() {
-                *self.relative_counts.entry(parent.clone()).or_insert(0) += 1;
+            if is_relative {
+                self.relatives
+                    .extend(commit.into_iter().flat_map(|c| c.parent_ids));
             }
-            if self.relative_adds.len() <= index {
-                self.relative_adds.resize(index + 1, None);
-            }
-            self.relative_adds[index] = added;
             highlights.push(highlight_row(
                 &mut state,
                 &layout[index],
@@ -306,25 +319,18 @@ impl IncrementalGraphDecorations {
         self.highlights = Some(highlights);
     }
 
-    /// Drops what rows from `from` on contributed, and returns the latest saved state at or before it.
+    /// Goes back to the latest saved relatives at or before row `from`, and returns the latest saved state at or before it.
     fn resume_highlights(&mut self, from: usize) -> (usize, HighlightState) {
         let mut checkpoints = std::mem::take(&mut self.checkpoints);
         checkpoints.retain(|c| c.index <= from);
         let resume = checkpoints.last();
         let index = resume.map_or(0, |c| c.index);
         let state = resume.map_or_else(create_highlight_state, |c| copy_highlight_state(&c.state));
-        // Forget the relatives the dropped rows made.
-        for row in index..self.relative_adds.len() {
-            for parent in self.relative_adds[row].iter().flatten() {
-                let count = self.relative_counts.get(parent).copied().unwrap_or(0);
-                if count > 1 {
-                    self.relative_counts.insert(parent.clone(), count - 1);
-                } else {
-                    self.relative_counts.remove(parent);
-                }
-            }
-        }
-        self.relative_adds.truncate(index);
+        // Without a saved state it starts from the top, where HEAD alone is known to be a relative.
+        self.relatives = match resume {
+            Some(checkpoint) => checkpoint.relatives.clone(),
+            None => self.highlight_head.iter().cloned().collect(),
+        };
         checkpoints.retain(|c| c.index < index);
         self.checkpoints = checkpoints;
         (index, state)
@@ -333,13 +339,9 @@ impl IncrementalGraphDecorations {
     fn reset_highlights(&mut self, head_id: Option<&str>) {
         self.highlight_head = head_id.map(str::to_string);
         self.highlights = head_id.map(|_| Vec::new());
-        self.relative_counts.clear();
-        self.relative_adds.clear();
         self.checkpoints.clear();
-        if let Some(head) = head_id {
-            // HEAD is a relative by definition, whatever row it sits in.
-            self.relative_counts.insert(head.to_string(), 1);
-        }
+        // HEAD is a relative by definition, whatever row it sits in.
+        self.relatives = head_id.iter().map(|head| (*head).to_string()).collect();
     }
 }
 

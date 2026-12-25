@@ -12,11 +12,24 @@ workspace = true
 name = "safety_policies"
 path = "safety_policies.rs"
 
+[[test]]
+name = "memory_budget"
+path = "memory_budget.rs"
+
 [dev-dependencies]
 gx-contracts = { path = "../../crates/contracts" }
 gx-kernel = { path = "../../crates/kernel" }
-gx-platform = { path = "../../crates/platform" }
+gx-platform = { path = "../../crates/platform", features = ["alloc-trace"] }
+gx-screens = { path = "../../crates/screens" }
 gx-test-support = { path = "../../crates/test-support" }
+gx-diff-model = { path = "../../libs/diff-model" }
+gx-git-engine = { path = "../../libs/git-engine" }
+gx-git-model = { path = "../../libs/git-model" }
+gx-git-parsers = { path = "../../libs/git-parsers" }
+gx-graph = { path = "../../libs/graph" }
+gx-feature-command-log = { path = "../core/command-log" }
+gx-feature-files = { path = "../domain/files" }
+gx-feature-revisions = { path = "../domain/revisions" }
 gx-feature-branches = { path = "../domain/branches" }
 gx-feature-commit = { path = "../domain/commit" }
 gx-feature-history-ops = { path = "../domain/history-ops" }

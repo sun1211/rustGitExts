@@ -439,8 +439,7 @@ mod tests {
             .iter()
             .enumerate()
             .map(|(index, s)| {
-                Arc::new(GraphRow {
-                    object_id: format!("{index:040x}"),
+                let shape = crate::layout::GraphShape {
                     lane: s.lane,
                     parent_lanes: s.parents.clone(),
                     lane_count: 16,
@@ -451,7 +450,8 @@ mod tests {
                     pass_through_colors: vec![2; s.through.len()],
                     join_lanes: s.joins.clone(),
                     join_colors: vec![3; s.joins.len()],
-                })
+                };
+                Arc::new(GraphRow::new(format!("{index:040x}"), shape))
             })
             .collect()
     }

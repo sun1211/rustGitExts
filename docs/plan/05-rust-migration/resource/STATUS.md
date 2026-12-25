@@ -17,7 +17,7 @@ with `diff -q`, and one commit with `Refs: RES-<id>`. Last update: 2026-12-24 (S
 | RES-M5 baseline on frozen `$BASE` (RD1 asked here) | NOT STARTED | – |
 | RES-M6 start-up profile (xctrace) | **DONE** (2026-12-25) | `xctrace` Time Profiler on a line-tables build: the 250 ms to the first frame in six steps without a gap; every git process of a start named by `GIT_TRACE`, counted by `kidwatch` |
 | RES-M7 final measurement and report | NOT STARTED | – |
-| RES-L1 memory per loaded commit | **IN PROGRESS**: copies removed, T3f met, T1c not yet | after scrolling 100,000 commits 1,200 → **297 MB**; frame p95 94 → **6.4 ms**; CPU 18.7 → **2.8 s** |
+| RES-L1 memory per loaded commit | **DONE** (2026-12-25) | 11,400 → **about 1,000 B** a commit in the app's footprint, 941 B counted (limit 1,000, goal 500 not reached); 100,000 commits scrolled: 1,200 → **162 MB**; frame p95 94 → **3.8 ms** |
 | RES-L2 texture and avatar budget | NOT STARTED (needs P7-14 for the cache; the context setting can go earlier) | – |
 | RES-L3 diff view memory | NOT STARTED | – |
 | RES-L4 memory returns when a session closes or parks | NOT STARTED | – |
@@ -359,6 +359,26 @@ Work that grows with the history, on the drawing thread:
 - **Every page of 1,000:** `refresh_decorations` starts a new `IncrementalGraphDecorations`, so it works out all rows again instead of the new ones.
 
 These are the candidates for T1c (11,188 bytes per commit) and T3f (105 ms per frame). The share of each is not measured yet.
+
+## RES-L1 step 2 (2026-12-25)
+
+`heap` after the scroll showed nine copies of ids for each commit (44 MB), a span list with twice the room it needs (34 MB), and a full set of lists for every graph
+row (22 MB) although most rows look alike. Now:
+
+- The layout keeps only the commits that a longer history can change; the id table points at the rows; the highlight remembers only the relatives still to come.
+- Rows of the same look share one `GraphShape`; the span and highlight lists grow by exactly what is added.
+
+| 100,000 commits, 3 runs | Step 1 | Step 2 |
+|---|---|---|
+| Memory after the scroll | 297 MB | **162 MB** (160 to 162) |
+| Counted bytes per commit (`a_100k_history_stays_under_the_per_commit_budget`) | 1,798 | **941** |
+| Frame time p95 | 6.4 ms | **3.8 ms** |
+
+- T1c by footprint: (162 - 70 MB) / 99,000 commits = 0.93 to 0.97 KB; close to the limit. What is left is the commit itself: 368 B, three ids, names and mail addresses.
+- Red checks: the budget test on the code of `7477710` gives 1,798 B; a fourth open query fails `every_session_cache_has_a_named_limit`.
+- The original's recorded graph cases pass with the test unedited. Two helpers in unit tests build a row with `GraphRow::new` now; no expectation changed.
+- No limit by design: the commits read so far (the person scrolled to them); at most three queries keep them.
+- 9 suites with the grid pass (56 tests). `idle-audit --enforce` was red since `1b4044c` because of a sleep in a unit test there; it is on the list with its reason now.
 
 ## RES-Z2 detail (2026-12-25)
 

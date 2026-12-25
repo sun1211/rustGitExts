@@ -8,6 +8,10 @@ reason = "Kernel::settle: waits for running jobs until a deadline; tests use it,
 count = 1
 reason = "bounded by a request: runs while git waits for a password"
 
+[crates/platform/src/git_late.rs]
+count = 1
+reason = "in a unit test only: it stands for a slow search for git"
+
 [crates/platform/src/git_runner.rs]
 count = 2
 reason = "bounded by a request: runs while a git process runs, or until a killed one is gone"

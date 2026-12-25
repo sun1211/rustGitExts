@@ -17,7 +17,8 @@ pub use branch_family::{classify_branch_family, BranchFamily, BRANCH_FAMILIES};
 pub use commit::GraphCommit;
 pub use decorations::{GraphDecorations, GraphDecorationsInput, IncrementalGraphDecorations};
 pub use layout::{
-    layout_revision_graph, GraphLayoutOptions, GraphRow, IncrementalGraphLayout, DEFAULT_GRAPH_COLOR_COUNT,
+    layout_revision_graph, GraphLayoutOptions, GraphRow, GraphShape, IncrementalGraphLayout,
+    DEFAULT_GRAPH_COLOR_COUNT,
 };
 pub use relatives::{
     compute_graph_highlight, compute_relatives, copy_highlight_state, create_highlight_state,
