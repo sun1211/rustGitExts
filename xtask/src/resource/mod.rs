@@ -103,7 +103,11 @@ fn measure(name: &str, runs: Option<usize>, setup: &Setup) -> Result<(), String>
     let mut summary = serde_json::Map::new();
     println!(
         "{name} ({runs} runs, load{})",
-        load.split("averages:").nth(1).unwrap_or_default().trim_end()
+        load.split("load average")
+            .nth(1)
+            .unwrap_or_default()
+            .trim_start_matches(['s', ':'])
+            .trim_end()
     );
     for key in all[0].keys() {
         let values: Vec<f64> = all.iter().filter_map(|run| run.get(key).copied()).collect();
@@ -121,12 +125,13 @@ fn measure(name: &str, runs: Option<usize>, setup: &Setup) -> Result<(), String>
     }
     // 3. The file later steps and `--check` read.
     let text = |program: &str, args: &[&str]| sample::tool(program, args).map(|t| t.trim().to_owned());
+    let (os, machine) = sample::machine()?;
     let file = json!({
         "scenario": name,
         "commit": text("git", &["rev-parse", "HEAD"])?,
         "binary": setup.binary,
-        "os": text("sw_vers", &["-productVersion"])?,
-        "machine": text("sysctl", &["-n", "hw.model"])?,
+        "os": os,
+        "machine": machine,
         "load": load.trim(),
         "window_s": setup.window,
         "runs": all,
