@@ -8,6 +8,7 @@ pub mod clock_log;
 pub mod credentials;
 pub mod file_system;
 pub mod git_discovery;
+pub mod git_late;
 pub mod git_runner;
 pub mod http_client;
 pub mod js_path;
@@ -34,6 +35,7 @@ pub use git_discovery::{
     discover_git, discover_system_git, resolve_direct_git, windows_path_prepend_for, DiscoveredGit,
     DiscoveryDeps, DiscoveryPlatform, SystemDiscoveryDeps,
 };
+pub use git_late::LateGitRunner;
 pub use git_runner::StdGitRunner;
 pub use http_client::{
     HttpClient, HttpError, HttpLimits, HttpMethod, HttpRequest, HttpResponse, UreqHttpClient,

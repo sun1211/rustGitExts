@@ -20,6 +20,22 @@ pub fn pick(field: Option<BrowseField>) -> Option<String> {
     picked.map(|path| path.to_string_lossy().into_owned())
 }
 
+/// Tells the person what is wrong and waits until they have read it (`dialog.showErrorBox`).
+#[cfg(any(target_os = "macos", target_os = "windows"))]
+pub fn error(title: &str, text: &str) {
+    rfd::MessageDialog::new()
+        .set_level(rfd::MessageLevel::Error)
+        .set_title(title)
+        .set_description(text)
+        .show();
+}
+
+/// No dialog on this platform yet: the text goes where a terminal shows it.
+#[cfg(not(any(target_os = "macos", target_os = "windows")))]
+pub fn error(title: &str, text: &str) {
+    eprintln!("{title}: {text}");
+}
+
 /// Asks where to write a file, `name` suggested.
 #[cfg(any(target_os = "macos", target_os = "windows"))]
 pub fn save(name: &str) -> Option<String> {

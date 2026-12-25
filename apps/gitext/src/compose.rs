@@ -15,15 +15,13 @@ use gx_platform::MacOsIntegration;
 use gx_platform::UnsupportedPlatform;
 use gx_platform::{
     discover_system_git, AskpassSetup, Clock, CredentialBroker, FileSystem, HttpClient, JsonFileStore,
-    KeyValueStore, KeyringSecureStore, Launcher, MemorySecureStore, OsIntegration, Paths, SecureStore,
-    StdFileSystem, StdGitRunner, StdLauncher, SystemClock, UreqHttpClient,
+    KeyValueStore, KeyringSecureStore, LateGitRunner, Launcher, MemorySecureStore, OsIntegration, Paths,
+    SecureStore, StdFileSystem, StdGitRunner, StdLauncher, SystemClock, UreqHttpClient,
 };
 
 /// What can go wrong while composing.
 #[derive(Debug)]
 pub enum ComposeError {
-    /// No git on this machine; the app cannot work without it.
-    GitMissing,
     /// No config folder could be resolved.
     NoConfigDir,
     /// A feature failed to install (a programming error).
@@ -72,6 +70,8 @@ impl ComposeOptions {
 /// The running pieces.
 pub struct Composed {
     pub kernel: Kernel,
+    /// The git of this machine, which may still be looked for.
+    pub git: LateGitRunner,
     /// Every git call the app made, for the Command log window.
     pub command_log: SharedCommandLog,
     pub paths: Paths,
@@ -168,16 +168,37 @@ pub fn current_git_platform() -> gx_git_model::PlatformName {
     }
 }
 
+/// What the original tells before it quits on a machine without git (`create-services.ts`).
+pub const GIT_MISSING: &str =
+    "git was not found on this system. Install git >= 2.43 (see docs/architect.md \u{a7}2.2) and restart GitExt.";
+
+/// Looks for git. In e2e builds a test can make the search slow (`GITEXT_E2E_GIT_PROBE_MS`) or fruitless (`GITEXT_E2E_NO_GIT=1`).
+fn find_git() -> Option<StdGitRunner> {
+    #[cfg(feature = "e2e")]
+    {
+        let delay = std::env::var("GITEXT_E2E_GIT_PROBE_MS").ok();
+        if let Some(ms) = delay.and_then(|ms| ms.parse().ok()) {
+            std::thread::sleep(std::time::Duration::from_millis(ms));
+        }
+        if std::env::var("GITEXT_E2E_NO_GIT").as_deref() == Ok("1") {
+            return None;
+        }
+    }
+    let git = discover_system_git()?;
+    crate::perf::mark("git_found");
+    Some(StdGitRunner::new(git.path, git.version, git.path_prepend))
+}
+
 /// Builds the kernel and installs every feature.
 pub fn compose(options: &ComposeOptions) -> Result<Composed, ComposeError> {
     // 1. Where data lives.
     let paths = options.paths().ok_or(ComposeError::NoConfigDir)?;
-    // 2. Git: discovered once; every git call of the app goes through this runner (and the command log).
-    let git = discover_system_git().ok_or(ComposeError::GitMissing)?;
-    crate::perf::mark("git_found");
+    // 2. Git: discovered once, while the start goes on; every git call of the app goes through this runner (and the command log) and
+    //    waits for it. Whoever shows the window tells the person when there is none.
+    let git = LateGitRunner::start(find_git);
     let clock: Arc<dyn Clock> = Arc::new(SystemClock);
     let log = SharedCommandLog::new(Arc::clone(&clock));
-    let real = StdGitRunner::new(git.path.clone(), git.version.clone(), git.path_prepend.clone());
+    let real = git.clone();
     // E2E builds count the processes and the watches; the shipped build has neither the counters nor the way to read them.
     #[cfg(feature = "e2e")]
     let mut counters = crate::counters::Counters::default();
@@ -252,6 +273,7 @@ pub fn compose(options: &ComposeOptions) -> Result<Composed, ComposeError> {
     broker.set_notifier(credential_notifier(inbox.clone()));
     Ok(Composed {
         kernel,
+        git,
         command_log: log,
         paths,
         inbox,

@@ -27,7 +27,7 @@ with `diff -q`, and one commit with `Refs: RES-<id>`. Last update: 2026-12-24 (S
 | RES-C3 lazy worker pools | **DONE** (T2c with a repository still over: see detail) | 6 pool tests (4 red first), kernel invariants 44/44 unedited; Dashboard 12 → 8 threads |
 | RES-C4 watcher cost at idle | NOT STARTED | – |
 | RES-C5 background QoS (verdict item) | NOT STARTED | – |
-| RES-S1 start path: child processes and ordering | NOT STARTED | – |
+| RES-S1 start path: child processes and ordering | **DONE** (2026-12-25) | first frame 259 / 233 → 228 / 214 ms (two rounds of 10, alternating); `pm_06` red first; error box without git seen on the real screen |
 | RES-S2 nothing optional before the first frame (a-e) | NOT STARTED | – |
 | RES-G1 renderer options written down and measured | NOT STARTED | – |
 | RES-G2 texture memory | NOT STARTED | – |
@@ -297,6 +297,21 @@ opened or 10 s after its last change, which is one frame, and the test began to 
 
 Who the 18 are (`sample`, 75 s after the open; no pool thread among them): main, the second-launch listener, 5 of macOS itself, **5 file-event threads (one per watched
 folder)**, 3 watcher threads, 3 for the paused `git log`. The file-event threads are the question for RES-C4.
+
+## RES-S1 detail (2026-12-25)
+
+**Step 0** (`kidwatch`): four git processes before the first frame, one after the other: `git --version`, `git --exec-path`, and the same two of the real git behind
+the launcher. They are still run, but on a thread of their own (`LateGitRunner`); the first command that needs git waits for them.
+
+| Median of 10, plain release build, alternating | Before | After |
+|---|---|---|
+| `kernel_ready` | 35 / 33 ms | 8 / 7 ms |
+| **`first_frame`** | **259 / 233 ms** | **228 / 214 ms** |
+
+**A gap closed on the way:** without git the app only wrote a line to the terminal, so a start from the Dock seemed to do nothing. It now shows the original's error box
+("git was not found on this system…") and ends, as `main/index.ts` does. The original shows it before any window; here the empty window can appear just before it.
+
+`pm_01` expected `git_found` as the second mark. This card's spec moves it, so the test now wants it once, at any moment of the start.
 
 ## RES-L1 step 0 (2026-12-25, read from the code, nothing changed yet)
 

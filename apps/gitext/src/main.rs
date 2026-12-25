@@ -25,6 +25,7 @@ struct GitExtApp {
     credential: gx_screens::credential_dialog::CredentialState,
     open_directory: gx_screens::open_directory_dialog::OpenDirectoryState,
     exit_after_first_frame: bool,
+    git: gx_platform::LateGitRunner,
     /// Where the window's place is kept (`window-state.json`), and when it is written.
     paths: gx_platform::paths::Paths,
     bounds: gitext::session::BoundsSaver,
@@ -266,6 +267,11 @@ impl eframe::App for GitExtApp {
     }
 
     fn update(&mut self, ctx: &eframe::egui::Context, _frame: &mut eframe::Frame) {
+        // Without git there is nothing this app can do: the person is told, then it ends (`main/index.ts`).
+        if self.git.is_missing() {
+            tell_no_git();
+            std::process::exit(1);
+        }
         // How long the last frame took, for `app.metrics`.
         #[cfg(feature = "e2e")]
         if let Some((_, pump)) = self.control.as_mut() {
@@ -557,6 +563,16 @@ impl eframe::App for GitExtApp {
     }
 }
 
+/// The error box of a machine without git. A test cannot close a box of the system, so it names a file that gets the text instead.
+fn tell_no_git() {
+    #[cfg(feature = "e2e")]
+    if let Some(file) = std::env::var_os("GITEXT_E2E_ERROR_BOX") {
+        let _ = std::fs::write(file, gitext::compose::GIT_MISSING);
+        return;
+    }
+    gitext::dialogs::error("GitExt", gitext::compose::GIT_MISSING);
+}
+
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let env = |name: &str| std::env::var(name).ok();
@@ -592,6 +608,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let composed =
                 compose(&ComposeOptions::from_env(&env)).map_err(|e| format!("cannot start: {e:?}"))?;
             gitext::perf::mark("kernel_ready");
+            // A smoke run is asked whether the app works here, and it does not without git.
+            if smoke_exit && !composed.git.wait() {
+                return Err(gitext::compose::GIT_MISSING.into());
+            }
             // 1. The window opens where and as large as it was (`window-state.json`).
             let stored = gitext::session::stored(&composed.paths);
             let options = eframe::NativeOptions {
@@ -630,6 +650,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     // A file change or another thread's request wakes an idle window.
                     let waking = cc.egui_ctx.clone();
                     composed.kernel.wake_with(move || waking.request_repaint());
+                    // So does the end of the search for git, which may have found none.
+                    let waking = cc.egui_ctx.clone();
+                    composed.git.when_ended(move || waking.request_repaint());
                     if let Some(instance) = &instance {
                         instance.wake_with(&cc.egui_ctx);
                     }
@@ -661,6 +684,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         bounds: gitext::session::BoundsSaver::new(stored),
                         normal: stored,
                         paths: composed.paths,
+                        git: composed.git,
                         dashboard: Default::default(),
                         browse: Default::default(),
                         tabs: Default::default(),
