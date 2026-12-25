@@ -28,6 +28,10 @@ use gx_platform::{LaunchKind, LaunchRequest, Launcher, OsIntegration};
 use serde::Deserialize;
 use serde_json::json;
 
+mod quick_look;
+
+pub use quick_look::{ExternalState, Preview, PREVIEW_KEPT_MS};
+
 /// The feature.
 pub struct ExternalFeature;
 
@@ -47,6 +51,10 @@ impl Feature for ExternalFeature {
         installer.command::<Reveal>()?;
         installer.command::<OpenPath>()?;
         installer.command::<OpenExternal>()?;
+        installer.slice(ExternalState::default())?;
+        installer.command::<quick_look::QuickLook>()?;
+        installer.command::<quick_look::QuickLookReady>()?;
+        installer.command::<quick_look::PreviewExpired>()?;
         installer.strings(&[("external.invalid", "That input is not valid")]);
         Ok(())
     }

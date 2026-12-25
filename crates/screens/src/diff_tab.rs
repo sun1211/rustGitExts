@@ -304,6 +304,7 @@ pub fn diff_tab(
     prepare_list(ui.ctx(), view, state, &DIFF_LIST, out);
     prepare_viewer(ui.ctx(), view, state, true, out);
     file_list(ui, &d, list, &entries, &stats, empty, state, &DIFF_LIST);
+    quick_look_on_space(ui, primary, &entries, state);
     file_menu(ui, view, session, primary, &entries, state, out);
     let source = primary.map(stat_target);
     let entry = state
@@ -486,9 +487,36 @@ fn file_menu(
             }
         }
         Pick::CopyPath => ui.ctx().copy_text(path),
-        Pick::Open | Pick::Difftool | Pick::Reset | Pick::History | Pick::Blame | Pick::Ignore => {
-            state.asked = Some((pick, path, commit))
-        }
+        Pick::QuickLook
+        | Pick::Open
+        | Pick::Difftool
+        | Pick::Reset
+        | Pick::History
+        | Pick::Blame
+        | Pick::Ignore => state.asked = Some((pick, path, commit)),
+    }
+}
+
+/// Space previews the chosen file while the list has the keyboard (`quickLookOnSpace`); a deleted one has nothing to show.
+fn quick_look_on_space(ui: &Ui, primary: Option<&Primary>, entries: &[Entry], state: &mut DiffState) {
+    let tree = ui.id().with(DIFF_LIST.tree);
+    if !cfg!(target_os = "macos") || !ui.memory(|m| m.has_focus(tree)) {
+        return;
+    }
+    let chosen = state.selected.as_ref().filter(|path| {
+        entries
+            .iter()
+            .any(|e| e.name == **path && e.status != FileStatus::Removed)
+    });
+    let Some(path) = chosen.cloned() else {
+        return;
+    };
+    if ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, egui::Key::Space)) {
+        let commit = match primary {
+            Some(Primary::Commit { revision, .. }) => Some(revision.object_id.as_str().to_owned()),
+            _ => None,
+        };
+        state.asked = Some((crate::diff_file_menu::Pick::QuickLook, path, commit));
     }
 }
 

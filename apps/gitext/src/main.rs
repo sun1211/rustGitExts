@@ -44,6 +44,9 @@ struct GitExtApp {
     about: gx_screens::about_dialogs::AboutState,
     /// "Recent repositories settings", while it is open.
     recent_settings: Option<gx_screens::recent_settings_dialog::RecentSettings>,
+    /// The Dock badge, the title bar's document state and Quick Look.
+    #[cfg(target_os = "macos")]
+    mac: gitext::mac_window::MacWindow,
     /// The macOS menu bar.
     menu: gitext::native_menu::MenuBar,
     /// The one-instance lock and what later launches send (`None` when the lock could not be taken, and in a smoke run).
@@ -305,6 +308,15 @@ impl eframe::App for GitExtApp {
             ctx.send_viewport_cmd(eframe::egui::ViewportCommand::Title(title.clone()));
             self.title = title;
         }
+        // So do the Dock icon and the title bar; a Quick Look that failed is told.
+        #[cfg(target_os = "macos")]
+        if let Some(words) = self.mac.follow(_frame, &self.shell.kernel.view()) {
+            let now = ctx.input(|i| i.time);
+            self.browse
+                .toolbar
+                .toasts
+                .notify(words, gx_screens::toast::Tone::Error, now);
+        }
         // The menu bar follows the window; what was chosen in it runs before the screens are drawn.
         let mut from_menu = Vec::new();
         {
@@ -315,6 +327,10 @@ impl eframe::App for GitExtApp {
         #[cfg(feature = "e2e")]
         if let Some((_, pump)) = self.control.as_mut() {
             pump.menu = serde_json::to_value(self.menu.shown()).unwrap_or_default();
+            #[cfg(target_os = "macos")]
+            {
+                pump.native = self.mac.shown();
+            }
             for node in std::mem::take(&mut pump.menu_choices) {
                 self.menu.choose(&node);
             }
@@ -694,6 +710,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         credential: Default::default(),
                         open_directory: Default::default(),
                         log: composed.command_log,
+                        #[cfg(target_os = "macos")]
+                        mac: gitext::mac_window::MacWindow::default(),
                         menu: gitext::native_menu::MenuBar::new(&cc.egui_ctx),
                         command_log: Default::default(),
                         about: Default::default(),

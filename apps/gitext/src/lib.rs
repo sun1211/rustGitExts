@@ -15,5 +15,7 @@ pub mod e2e;
 
 pub mod intents;
 pub mod launch;
+#[cfg(target_os = "macos")]
+pub mod mac_window;
 pub mod perf;
 pub mod session;

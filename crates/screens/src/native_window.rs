@@ -562,6 +562,12 @@ pub fn native_window(
                     repo: Some(session.0),
                 });
             }
+            // A commit's file as it was then, any other as it is on disk; the window shows the preview when it is ready.
+            Pick::QuickLook => out.push(Intent::Run {
+                id: "external.quickLook".to_owned(),
+                params: serde_json::json!({ "path": path, "revision": commit }),
+                repo: Some(session.0),
+            }),
             // The file as it is on disk; one that is not there any more is said (`notify("Could not open the file.", "error")`).
             Pick::Open => {
                 let there = gx_feature_workspace::current_path(view)

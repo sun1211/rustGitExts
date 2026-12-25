@@ -9,6 +9,10 @@
 #[cfg(all(feature = "alloc-trace", target_os = "macos"))]
 pub mod alloc_trace;
 
+/// The Dock icon, the window's document state and Quick Look of a Mac.
+#[cfg(target_os = "macos")]
+pub mod mac_app;
+
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 

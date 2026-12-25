@@ -1,6 +1,6 @@
 //! macOS's `OsIntegration` (P7-14): Finder, the terminal application and the default browser, all through `/usr/bin/open` with an
-//! argument list, never a shell string. Ported: `buildOpenInTerminalArgs` and `os-integration.ts`. The Dock and the system's recent
-//! documents are not built yet and answer [`Unsupported`].
+//! argument list, never a shell string. Ported: `buildOpenInTerminalArgs` and `os-integration.ts`. The Dock badge
+//! belongs to the main thread and is set by `native::mac_app`; here it, the bounce and the system's recent documents answer [`Unsupported`].
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};

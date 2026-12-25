@@ -18,9 +18,10 @@ use serde_json::{json, Value};
 const CALL_TIMEOUT: Duration = Duration::from_secs(60);
 
 /// Calls that only read state: they neither change the UI nor restart the settling countdown.
-const READ_ONLY_METHODS: [&str; 8] = [
+const READ_ONLY_METHODS: [&str; 9] = [
     "ui.spoken",
     "app.menu",
+    "app.native",
     "app.commandLog",
     "ui.inspect",
     "ui.window",
@@ -136,6 +137,8 @@ pub struct Pump {
     pub harness: HarnessState,
     /// The menu bar as shown, for `app.menu`, and the items `app.menuChoose` asked for.
     pub menu: serde_json::Value,
+    /// What the Dock icon and the title bar show, for `app.native`.
+    pub native: serde_json::Value,
     pub menu_choices: Vec<String>,
     /// The app's git calls, for `app.commandLog`.
     pub command_log: Option<gx_feature_command_log::SharedCommandLog>,
@@ -179,6 +182,7 @@ impl Pump {
             counters: Default::default(),
             frame_times: VecDeque::new(),
             menu: serde_json::Value::Null,
+            native: serde_json::Value::Null,
             menu_choices: Vec::new(),
             drops: Vec::new(),
             show_harness: false,
@@ -358,6 +362,7 @@ impl Pump {
                 .map(|log| log.changes(0).entries)
                 .unwrap_or_default())),
             "app.menu" => Ok(self.menu.clone()),
+            "app.native" => Ok(self.native.clone()),
             "app.menuChoose" => str_param("id").ok_or_else(|| "missing id".to_owned()).map(|id| {
                 self.menu_choices.push(id);
                 json!(true)

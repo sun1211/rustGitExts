@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use gx_contracts::Origin;
-use gx_feature_external::ExternalFeature;
+use gx_feature_external::{ExternalFeature, ExternalState, Preview, PREVIEW_KEPT_MS};
 use gx_feature_operations::{OperationsFeature, OperationsState, Outcome};
 use gx_feature_status::StatusFeature;
 use gx_feature_workspace::WorkspaceFeature;
@@ -381,4 +381,87 @@ fn hostile_revisions_and_paths_never_reach_git() {
     }
     assert_eq!(s.k.runner.calls().len(), before);
     assert!(s.launcher.launches.lock().unwrap().is_empty());
+}
+
+// -- Quick Look (`service-map.ts` `quickLookFile`, `quickLookRevision`) ------------------------------------------
+
+/// The number and the file of the last answer.
+fn preview(s: &Setup) -> (u64, std::path::PathBuf) {
+    let view = s.k.kernel.view();
+    match view.slice::<ExternalState>().unwrap().preview() {
+        Some((n, Preview::File(file))) => (n, file.clone()),
+        other => panic!("no file: {other:?}"),
+    }
+}
+
+#[test]
+fn quick_look_shows_the_file_on_disk_or_the_committed_one() {
+    let mut s = setup();
+    let commit = s.repo.git(&["rev-parse", "HEAD"]).unwrap().trim().to_owned();
+    s.repo.write("a.txt", "changed\n").unwrap();
+    // 1. Without a commit: the file itself.
+    on(&mut s, "external.quickLook", json!({ "path": "a.txt" })).unwrap();
+    let (first, file) = preview(&s);
+    assert_eq!(file, s.repo.path().join("a.txt"));
+    // 2. With one: a copy under its own name, with the committed content, in a folder only this user reads.
+    on(
+        &mut s,
+        "external.quickLook",
+        json!({ "path": "a.txt", "revision": commit }),
+    )
+    .unwrap();
+    let (second, copy) = preview(&s);
+    assert!(second > first);
+    assert_eq!(copy.file_name().unwrap(), "a.txt");
+    assert_eq!(std::fs::read_to_string(&copy).unwrap(), "one\n");
+    let folder = copy.parent().unwrap().to_owned();
+    use std::os::unix::fs::PermissionsExt;
+    assert_eq!(
+        std::fs::metadata(&folder).unwrap().permissions().mode() & 0o777,
+        0o700
+    );
+    // 3. The copy goes after five minutes, not before; the repository's file is never touched.
+    s.k.clock.advance(i64::try_from(PREVIEW_KEPT_MS).unwrap() - 1);
+    s.k.settle();
+    assert!(copy.exists());
+    s.k.clock.advance(1);
+    s.k.settle();
+    assert!(!folder.exists());
+    assert_eq!(
+        std::fs::read_to_string(s.repo.path().join("a.txt")).unwrap(),
+        "changed\n"
+    );
+}
+
+#[test]
+fn quick_look_says_why_and_refuses_what_is_not_in_the_repository() {
+    let mut s = setup();
+    on(
+        &mut s,
+        "external.quickLook",
+        json!({ "path": "gone.txt", "revision": "HEAD" }),
+    )
+    .unwrap();
+    let view = s.k.kernel.view();
+    assert!(matches!(
+        view.slice::<ExternalState>().unwrap().preview(),
+        Some((_, Preview::Failed(why))) if !why.is_empty()
+    ));
+    for params in [
+        json!({ "path": "../secret" }),
+        json!({ "path": "/etc/hosts" }),
+        json!({ "path": "a.txt", "revision": "--output=x" }),
+    ] {
+        assert!(
+            on(&mut s, "external.quickLook", params.clone()).is_err(),
+            "{params}"
+        );
+    }
+    // Nobody but the timer removes a folder.
+    let folder = json!({ "folder": s.repo.path() });
+    assert_eq!(
+        app(&mut s, "external.previewExpired", folder),
+        Err(CommandError::Forbidden)
+    );
+    assert!(s.repo.path().exists());
 }

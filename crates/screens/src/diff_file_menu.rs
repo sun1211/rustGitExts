@@ -1,5 +1,4 @@
-//! The right-click menu of a file in the Diff tab (`diff-tab.tsx` `buildFileMenu`), with the entries the app can run. Not built:
-//! Quick Look. The list selects one file, so the menu acts on that one.
+//! The right-click menu of a file in the Diff tab (`diff-tab.tsx` `buildFileMenu`), with the entries the app can run. The list selects one file, so the menu acts on that one.
 
 use egui::{Context, Pos2, Rect, Vec2};
 use gx_ui_kit::widgets::popover_menu::{self, menu_origin, popover_size, Entry, Lead, Row};
@@ -23,6 +22,7 @@ pub enum Pick {
     Stage,
     Unstage,
     Reset,
+    QuickLook,
     CopyPath,
     Reveal,
     Open,
@@ -42,10 +42,11 @@ pub enum Outcome {
     Picked(Pick),
 }
 
-const ALL: [(Pick, &str, &str); 13] = [
+const ALL: [(Pick, &str, &str); 14] = [
     (Pick::Stage, "stage", "Stage selected"),
     (Pick::Unstage, "unstage", "Unstage selected"),
     (Pick::Reset, "reset", "Reset file(s)…"),
+    (Pick::QuickLook, "quick-look", "Quick Look"),
     (Pick::CopyPath, "copy-path", "Copy path(s)"),
     (Pick::Reveal, "show-in-folder", "Show in folder"),
     (Pick::Open, "open", "Open working directory file"),
@@ -72,6 +73,8 @@ fn shown(pick: Pick, source: Source<'_>, change: Change) -> bool {
         Pick::Stage | Pick::Reset | Pick::Assume | Pick::Skip => worktree,
         Pick::Unstage => source == Source::Index,
         Pick::Blame | Pick::Open => !change.deleted,
+        // The system's preview is a Mac's.
+        Pick::QuickLook => cfg!(target_os = "macos") && !change.deleted,
         Pick::Ignore => change.new,
         Pick::StopTracking => worktree || source == Source::Index,
         Pick::CopyPath | Pick::Reveal | Pick::Difftool | Pick::History => true,
@@ -82,8 +85,8 @@ fn shown(pick: Pick, source: Source<'_>, change: Change) -> bool {
 pub fn rows(source: Source<'_>, change: Change) -> Vec<Entry> {
     let mut entries = Vec::new();
     for (pick, id, label) in ALL {
-        // The groups start at Copy path, Difftool and Ignore.
-        if matches!(pick, Pick::CopyPath | Pick::Difftool | Pick::Ignore)
+        // The groups start at Quick Look, Difftool and Ignore.
+        if matches!(pick, Pick::QuickLook | Pick::Difftool | Pick::Ignore)
             && !matches!(entries.last(), None | Some(Entry::Rule))
         {
             entries.push(Entry::Rule);
@@ -164,6 +167,7 @@ mod tests {
         assert_eq!(
             labels(Source::Commit("abc"), false),
             [
+                "Quick Look",
                 "Copy path(s)",
                 "Show in folder",
                 "Open working directory file",

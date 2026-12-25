@@ -41,5 +41,11 @@ tempfile = "3"
 keyring = { version = "3", default-features = false, features = ["linux-native"] }
 [target.'cfg(target_os = "macos")'.dependencies]
 keyring = { version = "3", default-features = false, features = ["apple-native"] }
+# Why: the Dock badge, the "edited" dot and Quick Look have no other way in (owner's decision, 2026-12-25; ARCHITECTURE SD4). All four are
+# in the build already, through the window toolkit and the menu bar.
+objc2 = "0.6"
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSApplication", "NSDockTile", "NSResponder", "NSView", "NSWindow", "objc2-core-foundation"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSBundle", "NSString", "NSURL"] }
+raw-window-handle = "0.6"
 [target.'cfg(windows)'.dependencies]
 keyring = { version = "3", default-features = false, features = ["windows-native"] }
