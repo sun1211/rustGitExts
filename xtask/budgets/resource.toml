@@ -82,6 +82,7 @@ hard = 500
 goal = 300
 
 [T4a] # bytes of the stripped program; a person sets its ratchet with --update-ratchet
+ratchet = 16542984
 scope = "ci"
 slack = 100000
 

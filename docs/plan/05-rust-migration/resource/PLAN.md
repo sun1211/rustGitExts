@@ -129,7 +129,7 @@ app running (STOP-0). The `e2e` build is used for logic and *relative* numbers o
 | T2b | interrupt wake-ups | S0, S1, S3 | `top -stats idlew` | ≤ 1/s | ≤ 0.2/s | [E] | [NV] |
 | T2c | frames drawn in 5 s, no input | S0, S1 | `app.metrics.frames` delta (e2e-release) | **0** (I12) | 0 | ARCH I12 | [NV]; the harness test allows ≤ 4 per second |
 | T2d | threads | S0 / S1 | `ps -M` | ≤ 8 / ≤ 12 | ≤ 6 / ≤ 9 | [E] | [NV]; 6 pool threads start at boot [C] |
-| T2e | git processes started in 5 min idle, running at the end | S1 `linear-10k` | `kidwatch` (release), `git_processes_started` (e2e) | ≤ 1, 0 | 1 (the 5-min refresh), 0 | P3-03 (5 min refresh) | [NV] |
+| T2e | git processes started in 5 min idle, running at the end | S1 `linear-10k` | `kidwatch` (release), `git_processes_started` (e2e) | ≤ 5, 0 (owner, 2026-12-25: one refresh is five short processes) | 1, 0 | P3-03 (5 min refresh) | [NV] |
 | T3a | start → first frame | `start-window`, p50 / p95 of 10 | `GITEXT_PERF_LOG` marks | ≤ 500 / 700 ms | ≤ 300 ms | [E] | [NV] |
 | T3b | open repo → first grid rows, 100k | `start-repo` | marks | < 300 ms | < 200 ms | ARCH §16 | [NV] |
 | T3c | status refresh, 10k-file worktree | e2e-release, marks | marks | < 150 ms | < 100 ms | ARCH §16 | [NV] |
@@ -319,7 +319,7 @@ Format: **Depends** · **Files** (existing paths checked; *(new)* = created) · 
 - **Depends:** M3, C1 · **Files:** `crates/platform/src/watch/{git_dir,native,polling,ignored_folders}.rs`, `features/domain/status`.
 - **Spec:** measure on S1 `linear-10k` and `wide-10k-files`: wake-ups and CPU with the native watcher, `watcher_fallbacks` (expected 0 on macOS), the 2 s fallback poll if a part fell back, the polling watcher's cost per walk. Fix only what shows: no 2 s poll while the native watch of that part works; the polling backend is never selected on macOS; the ignored-folders worker sleeps until an event. T2e is checked here (git children at idle).
 - **Test first:** `a_quiet_repository_wakes_the_watchers_at_most_once_per_second_for_a_minute` (counter, e2e-release), `on_macos_no_part_falls_back_to_polling` (counter = 0, real repo). Red only if the measurement finds the problem; otherwise the card closes as "measured, no change" (EC3).
-- **Accept:** [ ] wake-ups and CPU before/after at S1; [ ] T2e ≤ 1 git process in 5 min.
+- **Accept:** [ ] wake-ups and CPU before/after at S1; [ ] T2e ≤ 5 git processes in 5 min.
 
 #### RES-C5 · Background QoS (verdict item)
 - **Depends:** C3 · **Spec:** git reader threads and watchers at `QOS_CLASS_UTILITY`/`BACKGROUND` through a `crates/platform` helper (one `// SAFETY:` call), the UI thread unchanged. Kept only if `top` power or CPU drops on the `git-burst` scenario and T3c-T3d do not worsen; otherwise `awaiting-verdict` (the owner decides to drop it).
@@ -509,7 +509,7 @@ binary frozen at RES-M5; `$RR` a fresh run folder; TOOLS the five helpers of RES
 | 10 | RES-Z2 | each variant built in its own scratch target and sized (`ls -l`, `gzip -9`), T3b-T3d medians and `harness` + `walking_skeleton` run on that binary, then the target deleted; the table has every column; `panic = "abort"` shown failing the panic-boundary test; the kept set built and compared with `$BASE` | a variant failing the size rule → `awaiting-verdict` |
 | 11 | RES-C2 | e2e-release: 0 frames in 5 s at S0, S1 and with each dialog open once; a running job draws ≤ 12 frames/s; **release RR-3**: `top -l 2 -s 60` CPU ≤ 0.05 % with the window open and idle; parity rows equal STATUS | – |
 | 12 | RES-C3 | `idle-dashboard` thread count ≤ 8 (BASE: measured) and `ps -M` pasted; the four pool tests; T3b-T3d within 5 %; kernel invariant tests unedited | the first test is green on today's code → STOP-2 |
-| 13 | RES-C4 | S1 `linear-10k` and `wide-10k-files`: wake-ups and CPU before/after; `watcher_fallbacks == 0`; T2e: ≤ 1 git child in 5 min with `kidwatch`; "measured, no change" is a valid result | – |
+| 13 | RES-C4 | S1 `linear-10k` and `wide-10k-files`: wake-ups and CPU before/after; `watcher_fallbacks == 0`; T2e: ≤ 5 git children in 5 min with `kidwatch` (owner, 2026-12-25); "measured, no change" is a valid result | – |
 | 14 | RES-S1 | **Step 0:** `kidwatch` on five launches of `$BASE`; after: 0 children before `first_frame` (or each named with its cost) and `start-window` p50 improved by the measured amount; no-git case still shows the error window | a child cannot be moved without a different approach → STOP-4 |
 | 15 | RES-L1 | step 0 list written; T1c before/after on `linear-10k` and `linear-100k`; the new tests; T3b < 300 ms and the graph differential unedited | – |
 | 16 | RES-L4 | premise check: the test on today's code first (green → STOP-2); real: **RR-4** open `linear-100k` by path, close with `axclose`, wait 60 s, `footprint` ≤ S0 + 10 MB; `watchers_running` 0 | – |

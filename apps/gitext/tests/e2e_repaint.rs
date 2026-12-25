@@ -30,6 +30,9 @@ fn launch(repo: &TempRepo, args: Vec<String>, name: &str) -> App {
         data_dir: Some(temp_dir(name).unwrap()),
     })
     .unwrap();
+    // The same width on every display: on a narrow one the window starts smaller and the toolbar's last buttons are cut.
+    app.call("ui.resize", json!({ "width": 1280.0, "height": 773.0 }))
+        .unwrap();
     app.wait_settled().unwrap();
     app
 }

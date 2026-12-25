@@ -1522,7 +1522,7 @@ buttons, "No commits match …" with Clear Filter, the refused expression's own 
   `p5_05_01`, listed the commit menu without "Select in left panel", a row built in `0fe450c`, after the last full sweep; its list now follows the
   original's rule and the case passes.
 - `ss_05` now rests the pointer on the filter field between two tooltips: Commit, where it rested before, has a tooltip of its own like the original.
-- BLOCKED (owner's choice): the Dock badge, the edited dot in the close button and Quick Look need `objc2`; the setting "Dock badge" does nothing yet.
+- The Dock badge, the edited dot in the close button and Quick Look were BLOCKED here; built in `03d60f0`, see the end of this file.
 - Not built: "Refreshing…" as Refresh's tooltip while it runs; "No commits." has no glyph (the icon is not in our set).
 
 ## P8-04d repository tabs (2026-12-25)
@@ -1736,3 +1736,12 @@ Spec: `app/loading-ui.tsx`, `file-viewer.tsx`, `.diff-hunk-header`, `getGridEmpt
   history-filterdialog and changes-commit. The other 81 differ by the tool's measure; the owner approved the look side by side (P8-06).
 - 029 (Settings) was `layout ok` before and now has 34 of 35 rows: its neighbour 030 is one pixel lower.
 - No Rust picture: 018, 022, 023, 034, 035, 036, 038, 042.
+
+## P8-04: Dock badge, edited dot, Quick Look (2026-12-25, `03d60f0`)
+
+- **Built:** the setting "Dock badge" (changed files, or commits to push), the dot in the close button while the working tree is changed, the folder in the
+  title bar, and Quick Look in the Diff tab (menu and Space). A committed file is copied to a private folder that is removed after five minutes.
+- **Seen:** `app.native` reads the badge, the dot and the folder back from the system (`mn_01`). The real preview panel was opened once and photographed: it
+  showed the committed words of the file while the file on disk was different.
+- **Not seen:** the badge on the Dock icon itself (read back, not photographed). Closing the panel with Space or Escape was not tried.
+- As in the original, Quick Look with two commits picked shows the file on disk; a copy younger than five minutes stays behind when the app quits.

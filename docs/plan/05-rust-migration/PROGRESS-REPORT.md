@@ -10,8 +10,8 @@ Report date: 2026-12-25. Branch `rust_migrate`. Evidence below comes from the re
 2. **The app is not packaged.** It runs from a build folder: no installer, no signing, no Finder "open with", no `gitext://` links (P10-06).
 3. **Not tried by hand:** a press on the system menu bar, real Finder drag, the system's own file panels, opening the real Finder, Terminal and browser,
    VoiceOver. The tests use stand-ins for them.
-4. **Six resource limits are missed** (§4), and the limits themselves are proposals the owner has not signed.
-5. **Red tests:** five in core and libraries, one of them from our own change to script arguments (`resource/STATUS.md` "Final test run").
+4. **Five resource limits are missed** (§4); the owner signed the limits and leaves these open.
+5. **Red tests:** four in core, all known; the cause of the HTTP clone one is not known (`resource/STATUS.md` "Final test run").
    One app test failed once in three rounds. The compose and file-watcher tests hang when run from inside `target/` and are not run.
 
 ## 2. Status
@@ -24,16 +24,18 @@ Report date: 2026-12-25. Branch `rust_migrate`. Evidence below comes from the re
 | P7 All other dialogs, settings, hotkeys, scripts, search | DONE for the native look, with the differences in §3 |
 | P8-01, P8-02 Pictures, window sizes | DONE |
 | P8-03 Classic look | ON HOLD (owner) |
-| P8-04 Native look compared with the original | DONE except the Dock badge, the edited dot and Quick Look: BLOCKED, they need the `objc2` library |
+| P8-04 Native look compared with the original | DONE; the Dock badge, the edited dot and Quick Look since `03d60f0` |
 | P8-05 Keyboard and accessibility | DONE by test; VoiceOver NOT TRIED |
 | P8-06 Owner's sign-off | APPROVED by the owner, 2026-12-25 (native look, light and dark) |
-| Resource track | Measured and closed for now, 2026-12-25: six limits missed, nine cards on the "later" list (owner); board in `resource/STATUS.md` |
+| Resource track | Measured and closed for now, 2026-12-25: five limits missed, nine cards on the "later" list (owner); board in `resource/STATUS.md` |
 | P9 Windows and Linux | ON HOLD (owner) |
 | P10 Release | NOT STARTED |
 
 ## 3. Differences from the original that stay unless the owner says otherwise
 
 - Avatars are initials; pictures are not downloaded (owner). "Check for updates" is hidden (owner). About and Changelog are dialogs.
+- A script's arguments: a commit's text never ends an argument. The external diff tool compares two picked commits with each other. A repository that opens
+  late stays behind the one chosen after it, and a wheel turn does not scroll the next repository (owner, all four).
 - A commit diff whose old text cannot be read is an error; the original shows the whole file as added (owner).
 - File lists select one file, the original several; their rows have no tooltips. Lists have no placeholder rows while loading, and those of Stash, Compare,
   Rebase, Reset changes, Remotes and Worktrees no Retry (opening the dialog again reads again).
@@ -50,8 +52,7 @@ What can go wrong, first:
 
 1. **Memory after long use is still too high:** 61 MB grows to 101 MB in a working session (limit +10 %; it was 222 MB). After closing one large repository the app
    was seen to free its data while macOS kept counting it; for the whole session this was not looked at. The system call that should give it back does nothing on this macOS (BLOCKED).
-2. **Also missed:** 50 times open and close grows 8 MB (limit 2); 17 threads with a repository open (limit 12); first status of 10,000 files 212 ms (limit 150);
-   five short git processes per background refresh (limit 1).
+2. **Also missed:** 50 times open and close grows 8 MB (limit 2); 17 threads with a repository open (limit 12); first status of 10,000 files 212 ms (limit 150).
 3. **Better than before:** 100,000 commits scrolled 1,200 to 160 MB and 94 to 3.7 ms per frame; program 20.9 to 16.5 MB; threads on the Dashboard 12 to 7.
 4. **Measured once, with the Mac in normal use.** The comparison with the original's memory is NOT VERIFIED (P0-07 is blocked). The CI job never ran (nothing is pushed).
 
