@@ -8,6 +8,10 @@ description = "L1 platform traits, native implementations and fakes"
 [lints]
 workspace = true
 
+[features]
+# Names who asks for each large memory block (RES-M4); a measuring build only, never shipped.
+alloc-trace = []
+
 [dependencies]
 gx-contracts = { path = "../contracts" }
 gx-repo-model = { path = "../../libs/repo-model" }

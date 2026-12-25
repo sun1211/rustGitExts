@@ -10,10 +10,10 @@ with `diff -q`, and one commit with `Refs: RES-<id>`. Last update: 2026-12-24 (S
 | Card | Status | Evidence |
 |---|---|---|
 | RES-M0 pre-flight, frozen red list, tools | **PARTIAL** (red list open) | pre-flight green, tools compiled, first release build made and started; detail below |
-| RES-M1 `cargo xtask resource` (+ fixtures, `e2e --release`) | **DONE** (2026-12-25), `idle-matrix` still on its first run | 5 unit tests (red first); every other scenario ran once on the real release or e2e-release app; 19 of 19 gates get a number; `xtask e2e --release --suite harness` 12/12 |
+| RES-M1 `cargo xtask resource` (+ fixtures, `e2e --release`) | **DONE** (2026-12-25) | 5 unit tests (red first); every scenario ran once on the real release or e2e-release app; 19 of 19 gates get a number; `xtask e2e --release --suite harness` 12/12 |
 | RES-M2 perf marks `GITEXT_PERF_LOG` | **DONE** (2026-12-25) | `e2e_perf_marks` 4/4 (3 red with the marks off); real release launch below |
 | RES-M3 app counters (`app.metrics`, e2e) | **DONE** (2026-12-25) | `e2e_harness` 12/12 on the release-profile e2e build (2 red first); shipped build: `strings … \| grep -c app.metrics` → `0` |
-| RES-M4 allocation tracer ≥ 1 MiB | NOT STARTED | – |
+| RES-M4 allocation tracer ≥ 1 MiB | **DONE** (2026-12-25) | 2 unit tests (red first; threshold 0 breaks the second); traced runs of the Dashboard, `linear-100k` and the 5 MB diff: every block has an owner; without the feature `cargo tree -p gitext -f '{p} [{f}]'` shows `gx-platform … []` and the program has 0 tracer symbols |
 | RES-M5 baseline on frozen `$BASE` (RD1 asked here) | NOT STARTED | – |
 | RES-M6 start-up profile (xctrace) | NOT STARTED | – |
 | RES-M7 final measurement and report | NOT STARTED | – |
@@ -197,6 +197,55 @@ The 19 offenders, all `request_repaint_after` below one second (`cargo xtask idl
 | `crates/shell/src/app.rs` | 94 |
 
 The audit reads source text: a wait whose length is computed (`deadline - now`) or whose constant lives in another file is not listed.
+
+## RES-M4 detail (2026-12-25)
+
+Built with `--features e2e,alloc-trace` and line tables, names from `atos` (`tools/owners.py <program> <trace>`). Frames innermost first.
+The tracer is in `crates/platform/src/native/`, not directly in `src/` as the card says: `RULES.md` allows `unsafe` only there.
+
+**Dashboard, and `linear-100k` opened to its first screen: the same three blocks, nothing else ≥ 1 MiB.**
+
+| Blocks | Owner, top 6 frames |
+|---|---|
+| 1 × 2.0 MiB | the font picture: `TextureAtlas::new` ← `FontsImpl::new` ← `Fonts::new` ← `BTreeMap::Entry` ← `egui::Context::begin_pass` ← `Context::run` |
+| 1 × 2.0 MiB | its copy for the graphics card: `TextureAtlas::take_delta` ← `Fonts::font_image_delta` ← `Context::end_pass` ← `Context::run` ← `EpiIntegration::update` ← `GlowWinitApp` |
+| 1 × 2.0 MiB | the same picture turned into colours: `Vec::from_iter` ← `egui_glow::Painter::set_texture` ← `Painter::paint_and_update_textures` ← `GlowWinitApp` ← `with_event_loop_context` ← `winit::EventLoop` |
+
+**The 5 MB diff, beside those three:**
+
+| Blocks | Owner, top 6 frames |
+|---|---|
+| 4, up to 8.0 MiB, 15.0 together (one growing list) | git's output: `StdGitRunner::run` closure ← `spawn_and_pump` ← `StdGitRunner` ← `CountingGitRunner` ← `LoggingGitRunner` ← `git_engine::run_git` |
+| 1 × 4.8 | the command log takes the whole output although it keeps 20,000 characters: `OutputCapture::push` ← `LoggingGitRunner` ← `run_git` ← `GitModule::execute` ← `run_accepting` ← `get_diff_content` |
+| 1 × 4.8 | the answer: `files::patch_output` ← `files::Read` job ← `Kernel::start_job` ← worker thread |
+| **6 × 4.8, 28.6 together** | **the kernel's safety copy of the whole files state before a command: `String::clone` ← `RawTable<(…, Answer)>::clone` ← `FilesState::clone_box` ← `Ctx::touch` ← `Ctx::session_mut` ← `files::Read::run` (3) and `files::Answered::run` (3)** |
+| 4, up to 8.0 MiB, 15.0 together (one growing list) | the lines: `parse_unified_diff` ← `commit_patch::Prepared::new` ← `file_viewer::draw` ← `diff_tab` ← `lower_pane` ← `native_window` |
+| 1 × 4.8 | the text once more: `commit_patch::Prepared::new` ← `file_viewer::draw` ← `diff_tab` ← `lower_pane` ← `native_window` ← `Ui::push_id` |
+
+So one 5 MB text is copied nine times. An answer behind an `Arc` would make the six copies of the kernel free (RES-L3).
+The long history shows no large block at its first screen: what it needs per commit is many small ones (RES-L1, `heap`).
+
+## RES-L1 step 0 (2026-12-25, read from the code, nothing changed yet)
+
+What grows with the repository, and whether a named limit holds it:
+
+| Structure | Where | Limit |
+|---|---|---|
+| Commits read so far, one `GitRevision` each | `revisions/src/cache.rs` `Rows::rows` | none (3 open queries: `MAX_OPEN_QUERIES`) |
+| **The same commits copied into the page**, all of them again at every further 1,000 | `Query::take` → `Page::revisions` | none |
+| Commit ids and parents, a third copy | `libs/graph` `IncrementalGraphLayout::commits` | none |
+| Graph rows (shared, not copied), each with its id as text and up to 6 small lists | `Page::graph` | none |
+| Highlight flags and lane spans of every row | `revision_grid.rs` `Decorations` | none |
+| Command log | `command-log/src/log.rs` | 1,000 entries, 1,000,000 characters |
+| Drawn lines of a diff, blame or grep result | `diff_layout.rs`, `blame_dialog.rs`, `grep_dialog.rs` | 5,000 lines |
+| File read for the viewer | `files/src/lib.rs` | 8 MiB |
+
+Work that grows with the history, on the drawing thread:
+
+- **Every frame:** `row_graphs` and `head_line` go over all loaded rows, although about 20 are drawn.
+- **Every page of 1,000:** `refresh_decorations` starts a new `IncrementalGraphDecorations`, so it works out all rows again instead of the new ones.
+
+These are the candidates for T1c (11,188 bytes per commit) and T3f (105 ms per frame). The share of each is not measured yet.
 
 ## RES-Z1 detail (2026-12-25)
 

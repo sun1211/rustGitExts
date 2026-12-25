@@ -5,6 +5,10 @@
 //!
 //! Ported (interfaces only): `$SRC` `apps/desktop/src/main/{platform-service,os-integration,native-menu,system-colors}.ts`.
 
+// Why: the tracer reads the call stack with functions of the Mac's own libraries.
+#[cfg(all(feature = "alloc-trace", target_os = "macos"))]
+pub mod alloc_trace;
+
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 

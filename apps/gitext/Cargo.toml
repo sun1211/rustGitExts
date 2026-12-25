@@ -11,6 +11,8 @@ workspace = true
 [features]
 # The control channel exists only in e2e builds (ARCHITECTURE §17.3).
 e2e = ["dep:gx-control", "dep:image", "dep:winit"]
+# Names who asks for each large memory block (RES-M4); a measuring build only, never shipped.
+alloc-trace = ["gx-platform/alloc-trace"]
 
 [dependencies]
 gx-menu-model = { path = "../../libs/menu-model" }

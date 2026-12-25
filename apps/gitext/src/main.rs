@@ -5,6 +5,11 @@ use gitext::compose::{compose, ComposeOptions};
 use gx_screens::about_dialogs::Which;
 use gx_shell::app::ShellApp;
 
+#[cfg(all(feature = "alloc-trace", target_os = "macos"))]
+#[global_allocator]
+static ALLOCATOR: gx_platform::native::alloc_trace::AllocTrace =
+    gx_platform::native::alloc_trace::AllocTrace::new();
+
 /// The eframe adapter around the shell.
 struct GitExtApp {
     shell: ShellApp,
