@@ -78,17 +78,39 @@ impl Driven {
         self.on_repo("workspace.close", Value::Null)
     }
 
-    /// The time of the newest mark with this name.
-    fn last_mark(&self, name: &str) -> Option<f64> {
-        let text = std::fs::read_to_string(&self.marks).ok()?;
-        text.lines()
-            .rev()
-            .find_map(|line| line.strip_prefix(name)?.trim().parse().ok())
+    /// The time of the first mark with this name after `since`, waiting for it.
+    fn mark_after(&self, name: &str, since: f64) -> Result<f64, String> {
+        let limit = Instant::now() + Duration::from_secs(20);
+        loop {
+            let text = std::fs::read_to_string(&self.marks).unwrap_or_default();
+            let times = text
+                .lines()
+                .filter_map(|line| line.strip_prefix(name)?.trim().parse::<f64>().ok());
+            if let Some(at) = times.into_iter().find(|at| *at > since) {
+                return Ok(at);
+            }
+            if Instant::now() > limit {
+                return Err(format!("no {name} came"));
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+
+    /// Waits until the Diff tab lists this file and nothing runs any more.
+    fn file_listed(&mut self, name: &str) -> Result<(), String> {
+        self.app.wait_for(name, |nodes| {
+            nodes
+                .iter()
+                .any(|n| n.id == "diff-file-row" && n.label.as_deref() == Some(name))
+        })?;
+        self.app.wait_settled()
     }
 
     /// Shows the diff of the commit `subject`: its first file.
     fn diff(&mut self, subject: &str) -> Result<(), String> {
         self.app.click_id_with_label("row-commit", subject)?;
+        // Until this commit's list has come, the rows are those of the commit before.
+        self.app.wait_settled()?;
         self.app.wait_for_id("diff-file-row")?;
         self.app.click_id("diff-file-row")
     }
@@ -180,20 +202,25 @@ fn scroll(setup: &Setup, dir: &Path) -> Result<Numbers, String> {
 fn diff_5mb(setup: &Setup, dir: &Path) -> Result<Numbers, String> {
     let path = build(Fixture::BigDiff, &setup.fixtures)?;
     let mut d = start(setup, dir, Some(&path), Vec::new())?;
-    d.diff_tab()?;
-    d.diff("Commit 1")?;
+    // 1. The tab opens on the small commit: nothing has read the big file yet.
+    d.app.wait_for_id("row-commit")?;
+    d.app.click_id_with_label("row-commit", "Commit 1")?;
+    d.app.click_id("tab-diff")?;
+    d.file_listed("a.txt")?;
     let before = d.footprint_mb()?;
+    // 2. The big one is listed first: a click on the list of the commit before would open the wrong file.
     d.app.click_id_with_label("row-commit", "Commit 2")?;
-    d.app.wait_for_id("diff-file-row")?;
+    d.file_listed("large.txt")?;
     let clicked = now_ms();
-    d.app.click_id("diff-file-row")?;
-    let shown = d.last_mark("diff_ready").ok_or("no diff was marked")?;
+    d.app.click_id_with_label("diff-file-row", "large.txt")?;
+    let shown = d.mark_after("diff_ready", clicked)?;
+    // 3. The mark tells that the answer is there; the memory counts once its lines are drawn.
+    d.app.wait_for_id("diff-line-0-0")?;
     let open = d.footprint_mb()?;
     let peak = sample::footprint(d.app.pid())?.peak_bytes as f64 / MB;
     d.diff("Commit 1")?;
     rest(10);
     Ok(Numbers::from([
-        // The diff may be there before the click when the tab picks its only file by itself: then the commit's click counts.
         ("diff_ms".to_owned(), shown - clicked),
         ("frame_time_ms_p95".to_owned(), d.metric("frame_time_ms_p95")?),
         ("before_mb".to_owned(), before),

@@ -137,6 +137,16 @@ None yet.
 | PF-12 | `load averages: 13.28 7.93 5.68` (this repository's own test rounds and release build were running) |
 | PF-2, PF-6 | first release build of `0164166`: `Finished release … in 2m 26s` (part of the libraries was built already), 26,039,072 bytes, sha256 `cd1a0e0d…2183b`; it starts, `footprint` and `vmmap` read it |
 
+## Three full rounds of the app's suites (2026-12-25, code of `c4afb58`)
+
+55 suites, three times, three at once on a busy Mac: round 1 54/55, round 2 55/55, round 3 55/55. The one red is a flake:
+
+| Flake | Seen | Alone |
+|---|---|---|
+| `e2e_command_log` `cl_01_to_05_lists_the_commands_with_their_output_and_clears`: "timed out waiting for the output of git remote -v" | round 1 | 10 of 10 passed |
+
+Later code (icon, scroll fix `e3a58fa`) is not in these rounds.
+
 ## RES-M1 detail (2026-12-25)
 
 - `cargo test -p xtask resource`: 5 failed against empty functions, then 5 passed.
@@ -162,7 +172,7 @@ First number of every gate: **one run each on a busy Mac (load 20 to 76), window
 | T3a first frame | 263 ms | 500 | pass |
 | T3b first rows, 100,000 commits | **648 ms** | 300 | over |
 | T3c first status, 10,000 files | **1,396 ms** | 150 | over |
-| T3d 5 MB diff | 70 ms | 200 | pass |
+| T3d 5 MB diff | ~~70 ms~~ 44 ms | 200 | pass; the first number was wrong, see below |
 | T3e second launch | 24 ms | 300 | pass |
 | T3f frame time at the end of 100,000 commits | **105 ms** | 16.7 | over |
 | T3g CPU until the first frame | 140 ms | 500 | pass |
@@ -174,6 +184,10 @@ First number of every gate: **one run each on a busy Mac (load 20 to 76), window
 - **T2b: `IDLEW` of `top` stands still on a busy machine** for every program (Finder at 16 % CPU: 15295 → 15295), so its 0 is no proof. The harness also reads
   context switches (`CSW`), an upper limit that grows under any load: first look, 36 in 20 s for the idle app.
 - `diff-5mb` and `start-wide` are not in the card's list; T3d and T3c need them.
+- **T3d was measured wrongly until 2026-12-25 08:11.** The scenario clicked a file while the list still showed the commit before, so the big diff was not what
+  it timed (a pass of the baseline even gave -108 ms, and the memory did not move). It now waits until `large.txt` is listed and takes the first `diff_ready`
+  after its click; no mark is an error. Three runs: 44 ms (39 to 62), memory 67 → 88 MB. The soak had the same hasty click and now waits too, so its
+  +49 % above is not a valid number either.
 - Found by the soak: the scroll position of one repository moved another's history. Fixed in `e3a58fa` (P5-02).
 
 ## RES-C1 detail (2026-12-25)
