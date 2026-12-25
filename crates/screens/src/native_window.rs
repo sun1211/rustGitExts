@@ -550,6 +550,9 @@ pub fn native_window(
                 let source = match (&commit, changes.as_ref()) {
                     (Some(id), _) => Source::Commit(id),
                     (None, Some(crate::revision_grid::Primary::Index(_))) => Source::Index,
+                    (None, Some(crate::revision_grid::Primary::Compare { from, to })) => {
+                        Source::Compare { from, to }
+                    }
                     _ => Source::Worktree,
                 };
                 crate::process_sheet::begin_quiet(&mut state.toolbar.sheet, view, session, "Difftool");

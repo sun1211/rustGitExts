@@ -239,3 +239,39 @@ fn xt_04_a_built_in_tool_with_a_path_runs_and_a_missing_tool_is_reported() {
     app.wait_for_id("process-dialog").unwrap();
     assert!(app.quit().unwrap());
 }
+
+/// Two commits: the tool gets the file of the first picked and of the second, not the working tree's (owner, 2026-12-25).
+#[test]
+fn xt_06_the_difftool_compares_the_two_picked_commits() {
+    let repo = TempRepo::in_folder("difftool").unwrap();
+    for (text, subject) in [("a\n", "First"), ("b\n", "Second"), ("c\n", "Third")] {
+        repo.commit_file("a.txt", text, subject).unwrap();
+    }
+    // A change of the working tree, which must not be shown.
+    repo.write("a.txt", "working tree\n").unwrap();
+    let dir = temp_dir("difftool-two").unwrap();
+    let (log, script) = (dir.join("ran"), dir.join("diff.sh"));
+    std::fs::write(
+        &script,
+        format!("#!/bin/sh\ncat \"$1\" \"$2\" >> \"{}\"\n", log.display()),
+    )
+    .unwrap();
+    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+    repo.git(&["config", "diff.tool", "probe"]).unwrap();
+    repo.git(&[
+        "config",
+        "difftool.probe.cmd",
+        &format!("{} \"$LOCAL\" \"$REMOTE\"", script.display()),
+    ])
+    .unwrap();
+    let mut app = launch("xt06", &repo, &script);
+    app.click_id_with_label("row-commit", "First").unwrap();
+    app.click_id_with_label_holding("row-commit", "Second", true, false)
+        .unwrap();
+    app.click_id("tab-diff").unwrap();
+    app.wait_for_id("diff-file-row").unwrap();
+    app.right_click_id("diff-file-row").unwrap();
+    app.click_id("diff-file-menu-difftool").unwrap();
+    assert_eq!(recorded(&log, 2), ["a", "b"]);
+    assert!(app.quit().unwrap());
+}

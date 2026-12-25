@@ -446,7 +446,7 @@ fn file_menu(
     let source = match (primary, &commit) {
         (Primary::Commit { .. }, Some(id)) => Source::Commit(id),
         (Primary::Index(_), _) => Source::Index,
-        (Primary::Compare { .. }, _) => Source::Compare,
+        (Primary::Compare { from, to }, _) => Source::Compare { from, to },
         _ => Source::Worktree,
     };
     let change = crate::diff_file_menu::Change {

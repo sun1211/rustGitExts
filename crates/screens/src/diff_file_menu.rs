@@ -10,8 +10,11 @@ pub enum Source<'a> {
     Commit(&'a str),
     Worktree,
     Index,
-    /// Between two commits.
-    Compare,
+    /// What changed going from the first commit to the second.
+    Compare {
+        from: &'a str,
+        to: &'a str,
+    },
 }
 
 /// What a row does.
@@ -108,8 +111,9 @@ pub fn difftool_params(source: Source<'_>, path: &str) -> serde_json::Value {
     match source {
         Source::Commit(id) => serde_json::json!({ "revisions": [format!("{id}^!")], "path": path }),
         Source::Index => serde_json::json!({ "cached": true, "path": path }),
-        // Two commits have no request of their own in the original (`buildDifftoolRequest`): the tool shows the working tree's change.
-        Source::Worktree | Source::Compare => serde_json::json!({ "path": path }),
+        // Unlike the original, which had no request for two commits and showed the working tree's change (owner, 2026-12-25).
+        Source::Compare { from, to } => serde_json::json!({ "revisions": [from, to], "path": path }),
+        Source::Worktree => serde_json::json!({ "path": path }),
     }
 }
 
@@ -199,5 +203,16 @@ mod tests {
             serde_json::json!({ "revisions": ["abc^!"], "path": "a" })
         );
         assert_eq!(difftool_params(Source::Index, "a")["cached"], true);
+        // Owner, 2026-12-25: two commits are compared with each other (the original showed the working tree's change).
+        assert_eq!(
+            difftool_params(
+                Source::Compare {
+                    from: "abc",
+                    to: "def"
+                },
+                "a"
+            ),
+            serde_json::json!({ "revisions": ["abc", "def"], "path": "a" })
+        );
     }
 }
