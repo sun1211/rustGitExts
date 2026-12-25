@@ -14,6 +14,7 @@ pub mod http_client;
 pub mod js_path;
 pub mod key_value_store;
 pub mod launcher;
+pub mod linux_os;
 pub mod mac_os;
 pub mod native;
 pub mod paths;
@@ -42,6 +43,7 @@ pub use http_client::{
 };
 pub use key_value_store::{JsonFileStore, KeyValueStore};
 pub use launcher::{LaunchKind, LaunchRequest, LaunchResult, Launcher, StdLauncher, SUPPORTED_KINDS};
+pub use linux_os::LinuxOsIntegration;
 pub use mac_os::MacOsIntegration;
 pub use native::{
     Dialogs, NativeMenu, NativeMenuItem, OnMenuCommand, OsIntegration, SystemColors, Unsupported,

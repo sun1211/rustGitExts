@@ -65,22 +65,31 @@ fn xt_01_finder_and_terminal_are_asked_for_the_repository_folder() {
     // 1. The toolbar's File explorer button.
     app.click_id("toolbar-file-explorer").unwrap();
     let line = recorded(&log, 1).remove(0);
-    assert!(
-        line.starts_with("-R ") && line.ends_with(&folder_name),
-        "{line} for {folder}"
-    );
+    // $SRC: `shell.showItemInFolder` selects in Finder on a Mac and asks the desktop's file manager (FileManager1) on Linux.
+    let asked = if cfg!(target_os = "macos") {
+        line.starts_with("-R ") && line.ends_with(&folder_name)
+    } else {
+        line.contains("FileManager1.ShowItems") && line.contains(&format!("/{folder_name} string:"))
+    };
+    assert!(asked, "{line} for {folder}");
     // 2. More > Open in Terminal: the default application.
     app.click_id("toolbar-more").unwrap();
     app.click_id("more-menu-terminal").unwrap();
     let line = recorded(&log, 2).remove(1);
-    assert!(
-        line.starts_with("-a Terminal ") && line.ends_with(&folder_name),
-        "{line}"
-    );
+    // $SRC: `openTerminalAt` names the application and the folder on a Mac; Linux's `x-terminal-emulator` gets no argument (it starts
+    // in the folder, see `crates/platform/tests/linux_os.rs`).
+    let is_terminal = |line: &str| {
+        if cfg!(target_os = "macos") {
+            line.starts_with("-a Terminal ") && line.ends_with(&folder_name)
+        } else {
+            line.is_empty()
+        }
+    };
+    assert!(is_terminal(&line), "{line}");
     // 3. The shortcut does the same.
     app.call("ui.key", json!({"key": "T", "cmd": true, "alt": true}))
         .unwrap();
-    assert!(recorded(&log, 3)[2].starts_with("-a Terminal "));
+    assert!(is_terminal(&recorded(&log, 3)[2]));
     assert!(app.quit().unwrap());
 }
 
