@@ -1567,6 +1567,7 @@ dependencies = [
  "gx-feature-appearance",
  "gx-feature-catalog",
  "gx-feature-command-log",
+ "gx-feature-files",
  "gx-feature-hotkeys",
  "gx-feature-recent",
  "gx-feature-remote",
@@ -5758,6 +5759,7 @@ checksum = "ec7a2a501ed189703dba8b08142f057e887dfc4b2cc4db2d343ac6376ba3e0b9"
 name = "xtask"
 version = "0.0.0"
 dependencies = [
+ "gx-test-support",
  "image",
  "serde_json",
 ]

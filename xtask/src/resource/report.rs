@@ -1,0 +1,81 @@
+//! Budgets (`xtask/budgets/resource.toml`) and what breaks them.
+
+/// A measured number over a limit that may not be passed.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Break {
+    pub id: String,
+    pub rule: &'static str,
+    pub limit: f64,
+    pub value: f64,
+}
+
+/// One gate of PLAN.md §1.2.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Budget {
+    pub id: String,
+    pub hard: Option<f64>,
+    pub goal: Option<f64>,
+    pub ratchet: Option<f64>,
+}
+
+/// Reads the few lines of TOML the budgets need: `[id]` headers, `key = number`, `#` comments.
+pub fn parse_budgets(text: &str) -> Result<Vec<Budget>, String> {
+    let mut all: Vec<Budget> = Vec::new();
+    for (at, raw) in text.lines().enumerate() {
+        let line = raw.split('#').next().unwrap_or_default().trim();
+        if line.is_empty() {
+            continue;
+        }
+        if let Some(id) = line.strip_prefix('[').and_then(|l| l.strip_suffix(']')) {
+            all.push(Budget {
+                id: id.to_owned(),
+                ..Budget::default()
+            });
+            continue;
+        }
+        // Anything else must be a known limit of the gate above it: a typing mistake never turns a gate off.
+        let wrong = || format!("budgets line {}: {raw}", at + 1);
+        let (key, value) = line.split_once('=').ok_or_else(wrong)?;
+        let value = value.trim().parse::<f64>().map_err(|_| wrong())?;
+        let budget = all.last_mut().ok_or_else(wrong)?;
+        match key.trim() {
+            "hard" => budget.hard = Some(value),
+            "goal" => budget.goal = Some(value),
+            "ratchet" => budget.ratchet = Some(value),
+            _ => return Err(wrong()),
+        }
+    }
+    Ok(all)
+}
+
+/// The limits that the measured numbers break. A missed goal is not one of them.
+pub fn broken(budgets: &[Budget], measured: &[(String, f64)]) -> Vec<Break> {
+    let mut found = Vec::new();
+    for budget in budgets {
+        for (_, value) in measured.iter().filter(|(id, _)| *id == budget.id) {
+            for (rule, limit) in [("hard", budget.hard), ("ratchet", budget.ratchet)] {
+                if let Some(limit) = limit.filter(|limit| value > limit) {
+                    found.push(Break {
+                        id: budget.id.clone(),
+                        rule,
+                        limit,
+                        value: *value,
+                    });
+                }
+            }
+        }
+    }
+    found
+}
+
+/// The value below which `share` of the sorted numbers lie (nearest rank); 0 for no numbers.
+pub fn percentile(values: &[f64], share: f64) -> f64 {
+    let mut sorted = values.to_vec();
+    sorted.sort_by(f64::total_cmp);
+    let rank = (share * sorted.len() as f64).ceil().max(1.0) as usize;
+    sorted.get(rank - 1).copied().unwrap_or_default()
+}
+
+pub fn median(values: &[f64]) -> f64 {
+    percentile(values, 0.5)
+}

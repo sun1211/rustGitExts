@@ -1,0 +1,51 @@
+# Gates of docs/plan/05-rust-migration/resource/PLAN.md §1.2. `hard` and `ratchet` may not be passed; a missed `goal` is a warning.
+# The numbers are proposals until the owner confirms them with the baseline (RD1); a card never changes one.
+
+[T1a] # MB, Dashboard, idle
+hard = 80
+goal = 60
+
+[T1b] # MB over T1a, small repository
+hard = 20
+goal = 10
+
+[T1c] # bytes for each loaded commit
+hard = 1000
+goal = 500
+
+[T2a] # % of one core, idle
+hard = 0.05
+goal = 0.01
+
+[T2b] # wake-ups a second, idle
+hard = 1
+goal = 0.2
+
+[T2d-s0] # threads on the Dashboard
+hard = 8
+goal = 6
+
+[T2d-s1] # threads with a repository
+hard = 12
+goal = 9
+
+[T3a-p50] # ms from the start to the first frame
+hard = 500
+goal = 300
+
+[T3a-p95]
+hard = 700
+
+[T3b] # ms from the open to the first rows, 100,000 commits
+hard = 300
+goal = 200
+
+[T3e] # ms until a second launch shows its repository
+hard = 300
+goal = 200
+
+[T3g] # ms of CPU time until the first frame
+hard = 500
+goal = 300
+
+[T4a] # bytes of the stripped program; its ratchet is set by RES-Z1

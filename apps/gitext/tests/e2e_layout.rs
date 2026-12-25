@@ -3316,8 +3316,9 @@ fn ui_s14_03_settings_dialog_pages_and_closing() {
         absent(&nodes, "settings-page-git") && absent(&nodes, "settings-page-general"),
         "a search left pages that do not match"
     );
-    // The click selects the whole text; Backspace empties the box.
+    // Select all; Backspace empties the box.
     app.click_id("settings-search").unwrap();
+    app.key("A", true, false, false).unwrap();
     app.key("Backspace", false, false, false).unwrap();
     app.wait_for_id("settings-page-hotkeys").unwrap();
     assert!(app.has_id("settings-page-gitconfig").unwrap());
@@ -3345,7 +3346,11 @@ fn ui_s14_03_settings_dialog_pages_and_closing() {
             "ok" => app.click_id("settings-ok").unwrap(),
             "close" => app.click_id("dialog-close").unwrap(),
             "escape" => app.key("Escape", false, false, false).unwrap(),
-            _ => app.key("Enter", false, false, false).unwrap(),
+            // From the search box: Enter means nothing while the page list has the keyboard (owner, 2026-12-25; `st_12b`).
+            _ => {
+                app.click_id("settings-search").unwrap();
+                app.key("Enter", false, false, false).unwrap();
+            }
         }
         app.wait_for(how, |n| absent(n, "settings-dialog")).unwrap();
         app.click_id("toolbar-settings").unwrap();
@@ -4112,8 +4117,12 @@ fn ui_s15_09_amend_fills_the_box_and_rewrites_the_last_commit_after_asking() {
     app.click_id_with_label("commit-row", "notes.txt").unwrap();
     app.click_id("toolbar-stage").unwrap();
     wait_for_commit_strip(&mut app, "Staged: 1");
-    app.type_into("commit-message", &format!("{old_message} amended"))
+    // Select all, then type over it. (A click alone replaced the text only when it was the third quick click in a row.)
+    app.click_id("commit-message").unwrap();
+    app.key("A", true, false, false).unwrap();
+    app.call("ui.text", json!({ "text": format!("{old_message} amended") }))
         .unwrap();
+    app.wait_settled().unwrap();
     app.click_id("commit-button").unwrap();
     app.wait_for_id("confirm-dialog").unwrap();
     assert_eq!(only_label(&mut app, "confirm-question"), "Amend the last commit?");

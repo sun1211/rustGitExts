@@ -1,9 +1,10 @@
 //! `cargo xtask <task>`: project tasks (ARCHITECTURE Appendix A `xtask/`).
-//! Tasks: `ci` (fmt, clippy, layers, tests, release check), `layers` (dependency rules §5), `e2e` and `parity`.
+//! Tasks: `ci` (fmt, clippy, layers, tests, release check), `layers` (dependency rules §5), `e2e`, `parity` and `resource`.
 
 mod layers;
 mod parity;
 mod parity_image;
+mod resource;
 
 use std::process::{exit, Command};
 
@@ -132,8 +133,15 @@ fn main() {
                 false
             }
         },
+        "resource" => match resource::run(&std::env::args().skip(2).collect::<Vec<_>>()) {
+            Ok(()) => true,
+            Err(message) => {
+                eprintln!("resource: {message}");
+                false
+            }
+        },
         _ => {
-            eprintln!("usage: cargo xtask <ci|layers|e2e|parity>");
+            eprintln!("usage: cargo xtask <ci|layers|e2e|parity|resource>");
             false
         }
     };
