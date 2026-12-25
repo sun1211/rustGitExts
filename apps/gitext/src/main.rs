@@ -261,6 +261,11 @@ impl eframe::App for GitExtApp {
     }
 
     fn update(&mut self, ctx: &eframe::egui::Context, _frame: &mut eframe::Frame) {
+        // How long the last frame took, for `app.metrics`.
+        #[cfg(feature = "e2e")]
+        if let Some((_, pump)) = self.control.as_mut() {
+            gitext::counters::Counters::frame(&mut pump.frame_times, _frame.info().cpu_usage);
+        }
         // 0. The theme setting decides light or dark (`useAppliedTheme`); "system" follows the OS. The e2e build reads "system" as light, so
         //    a run's pictures do not depend on the hour of the day the Mac switches its own appearance.
         let theme = self
@@ -606,6 +611,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     #[cfg(feature = "e2e")]
                     let control = control.map(|(server, mut pump)| {
                         pump.command_log = Some(composed.command_log.clone());
+                        pump.counters = composed.counters.clone();
                         (server, pump)
                     });
                     // A window of its own gets none of the control channel's input, so under test it is drawn inside the main one

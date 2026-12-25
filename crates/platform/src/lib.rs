@@ -61,6 +61,7 @@ pub use single_instance::{
 };
 pub use text_codec::{EncodingRsCodec, TextCodec, TextCodecError};
 pub use watch::backend::{native_watch_fn, WatchFn, WatchHandle, WatchOpenError, WatchSignal, WatchSink};
+pub use watch::git_dir::OnFallback;
 pub use watch::git_dir::{watch_git_dirs, GitDirWatcher, GitDirWatcherOptions, OnChange};
 pub use watch::git_paths::{
     classify_git_path, is_under_ignored_path, resolve_git_dirs, strongest_reason, top_level_folder_names,

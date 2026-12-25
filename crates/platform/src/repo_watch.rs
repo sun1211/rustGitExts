@@ -16,7 +16,7 @@ use std::time::Duration;
 
 use gx_repo_model::reasons::RepoChangedReason;
 
-use crate::watch::git_dir::{watch_git_dirs, GitDirWatcher, GitDirWatcherOptions, OnChange};
+use crate::watch::git_dir::{watch_git_dirs, GitDirWatcher, GitDirWatcherOptions, OnChange, OnFallback};
 use crate::watch::git_paths::resolve_git_dirs;
 use crate::watch::ignored_folders::{IgnoredFolders, IgnoredFoldersOptions, IGNORED_FOLDERS_RELOAD};
 use crate::watch::native::NativeFileWatcher;
@@ -60,6 +60,16 @@ pub struct RepoWatch {
 impl RepoWatch {
     /// Starts watching `working_dir`; `on_change` is called on a watcher thread.
     pub fn start(working_dir: &Path, load_ignored: LoadIgnoredFolders, on_change: OnRepoChange) -> Self {
+        Self::start_reporting(working_dir, load_ignored, on_change, None)
+    }
+
+    /// [`RepoWatch::start`] that also says when a part of the git dir's watch fell back to polling (diagnostics).
+    pub fn start_reporting(
+        working_dir: &Path,
+        load_ignored: LoadIgnoredFolders,
+        on_change: OnRepoChange,
+        on_fallback: Option<OnFallback>,
+    ) -> Self {
         // 0. The OS names real paths in what it reports (macOS `/var` and `/tmp` are links, and so is any project folder
         //    that is one), so everything below works on the real folder, whatever path the repository was opened by.
         let real = real_folder(working_dir);
@@ -110,6 +120,7 @@ impl RepoWatch {
             GitDirWatcherOptions {
                 // `.git/info/exclude` is the other place ignore rules live.
                 on_exclude_changed: Some(Arc::new(move || for_exclude.rules_changed())),
+                on_fallback,
                 ..GitDirWatcherOptions::default()
             },
         );

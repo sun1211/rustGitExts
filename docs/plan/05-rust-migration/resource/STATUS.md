@@ -12,7 +12,7 @@ with `diff -q`, and one commit with `Refs: RES-<id>`. Last update: 2026-12-24 (S
 | RES-M0 pre-flight, frozen red list, tools | **PARTIAL** (red list open) | pre-flight green, tools compiled, first release build made and started; detail below |
 | RES-M1 `cargo xtask resource` (+ fixtures, `e2e --release`) | **IN PROGRESS** | parsers, budgets, fixtures and the scenarios that watch from outside; open: `open-close-50`, `session-soak`, `git-burst`, `scroll-100k`, `e2e --release`; detail below |
 | RES-M2 perf marks `GITEXT_PERF_LOG` | **DONE** (2026-12-25) | `e2e_perf_marks` 4/4 (3 red with the marks off); real release launch below |
-| RES-M3 app counters (`app.metrics`, e2e) | NOT STARTED | – |
+| RES-M3 app counters (`app.metrics`, e2e) | **DONE** (2026-12-25) | `e2e_harness` 12/12 on the release-profile e2e build (2 red first); shipped build: `strings … \| grep -c app.metrics` → `0` |
 | RES-M4 allocation tracer ≥ 1 MiB | NOT STARTED | – |
 | RES-M5 baseline on frozen `$BASE` (RD1 asked here) | NOT STARTED | – |
 | RES-M6 start-up profile (xctrace) | NOT STARTED | – |
@@ -164,3 +164,10 @@ first_rows 1798157491068.559
 
 Marks with `/` or `=`: 0. Without the variable: no file. `first_frame` is written when the frame is drawn, just before the system shows it.
 One run each, busy Mac, not the baseline: first frame 263 ms after the start, second launch 24 ms, **first rows 648 ms after the open (gate T3b: 300 ms)**.
+
+## RES-M3 detail (2026-12-25)
+
+- On the Dashboard every counter reads 0. After opening the demo repository: `sessions_open` 1, `watchers_running` 1, and `git_processes_started` equals the
+  number of entries in the Command log (**23** git processes for one open), counted by two separate wrappers.
+- `watcher_fallbacks` counts the git dir's watch only (the callback the card names); the working tree's own fallback to polling is not counted.
+- `frame_time_ms_p95` is processor time of the newest 240 frames, not the time between two pictures on the screen.

@@ -139,6 +139,9 @@ pub struct Pump {
     pub menu_choices: Vec<String>,
     /// The app's git calls, for `app.commandLog`.
     pub command_log: Option<gx_feature_command_log::SharedCommandLog>,
+    /// What `app.metrics` counts, and the newest frames' times in milliseconds.
+    pub counters: crate::counters::Counters,
+    pub frame_times: VecDeque<f32>,
     /// Paths `ui.drop` queued.
     drops: Vec<std::path::PathBuf>,
     /// Whether the harness widgets are drawn (`GITEXT_E2E_HARNESS=1`, the harness suite only).
@@ -173,6 +176,8 @@ impl Pump {
             screenshots: Vec::new(),
             harness: HarnessState::default(),
             command_log: None,
+            counters: Default::default(),
+            frame_times: VecDeque::new(),
             menu: serde_json::Value::Null,
             menu_choices: Vec::new(),
             drops: Vec::new(),
@@ -541,7 +546,26 @@ impl Pump {
             // The name the save-file picker was last asked to suggest (null before it was asked).
             "platform.fake.lastSaveName" => Ok(json!(self.last_save_name)),
             "app.metrics" => {
-                Ok(json!({ "frames": shell.frames(), "pendingJobs": shell.kernel.pending_jobs() }))
+                let view = shell.kernel.view();
+                // The rows of every open repository, not only of the one on screen: closed ones must give theirs back.
+                let sessions = view.sessions();
+                let rows: usize = sessions
+                    .iter()
+                    .filter_map(|id| view.session::<gx_feature_revisions::RevisionsState>(*id)?.page())
+                    .map(|page| page.revisions.len())
+                    .sum();
+                let mut all = json!({
+                    "frames": shell.frames(),
+                    "pendingJobs": shell.kernel.pending_jobs(),
+                    "sessions_open": sessions.len(),
+                    "grid_rows_loaded": rows,
+                    "textures_allocated": ctx.tex_manager().read().num_allocated(),
+                    "frame_time_ms_p95": crate::counters::Counters::p95(&self.frame_times),
+                });
+                for (name, number) in self.counters.numbers() {
+                    all[name] = json!(number);
+                }
+                Ok(all)
             }
             "app.quit" => {
                 ctx.send_viewport_cmd(egui::ViewportCommand::Close);

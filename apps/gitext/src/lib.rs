@@ -5,6 +5,10 @@ pub mod compose;
 pub mod dialogs;
 pub mod native_menu;
 
+/// The numbers of `app.metrics`: e2e builds only.
+#[cfg(feature = "e2e")]
+pub mod counters;
+
 /// Test hooks: exist only in e2e builds (`cargo xtask ci` checks the release build has none).
 #[cfg(feature = "e2e")]
 pub mod e2e;

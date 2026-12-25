@@ -153,3 +153,52 @@ fn an_idle_app_draws_no_frames_once_settled() {
         "frames kept running while idle: {before} -> {after}"
     );
 }
+
+/// The counters of RES-M3 that say how much is going on; `textures_allocated` and `frame_time_ms_p95` are never zero in a window.
+const COUNTERS: [&str; 6] = [
+    "git_processes_started",
+    "git_processes_running",
+    "sessions_open",
+    "watchers_running",
+    "watcher_fallbacks",
+    "grid_rows_loaded",
+];
+
+#[test]
+fn app_metrics_lists_every_registered_name_at_zero() {
+    let mut app = launch();
+    app.wait_settled().unwrap();
+    let metrics = app.call("app.metrics", json!({})).unwrap();
+    for name in COUNTERS {
+        assert_eq!(metrics[name], json!(0), "{name} in {metrics}");
+    }
+    assert!(metrics["textures_allocated"].as_u64().unwrap() > 0, "{metrics}");
+    assert!(metrics["frame_time_ms_p95"].as_f64().unwrap() > 0.0, "{metrics}");
+}
+
+#[test]
+fn opening_the_demo_repo_sets_sessions_open_to_one_and_counts_git_processes() {
+    let (repo, _remote) = gx_test_support::TempRepo::demo().unwrap();
+    let mut app = launch_app(&LaunchOptions {
+        binary: env!("CARGO_BIN_EXE_gitext").into(),
+        env: repo.env(),
+        args: vec![repo.path().to_string_lossy().into_owned()],
+        data_dir: None,
+    })
+    .unwrap();
+    app.wait_for_id("row-commit").unwrap();
+    app.wait_settled().unwrap();
+    // The Command log counts the same git calls on its own.
+    let logged = app.call("app.commandLog", json!({})).unwrap();
+    let metrics = app.call("app.metrics", json!({})).unwrap();
+    let logged = logged.as_array().unwrap().len();
+    assert!(logged > 0);
+    assert_eq!(metrics["git_processes_started"], json!(logged), "{metrics}");
+    assert_eq!(metrics["git_processes_running"], json!(0));
+    assert_eq!(metrics["sessions_open"], json!(1));
+    assert_eq!(metrics["watchers_running"], json!(1));
+    assert_eq!(metrics["watcher_fallbacks"], json!(0));
+    // The six commits; the stash and the row of uncommitted changes are counted when git lists them as rows.
+    let rows = metrics["grid_rows_loaded"].as_u64().unwrap();
+    assert!((6..=8).contains(&rows), "{metrics}");
+}

@@ -14,9 +14,9 @@ use gx_platform::MacOsIntegration;
 #[cfg(any(feature = "e2e", not(target_os = "macos")))]
 use gx_platform::UnsupportedPlatform;
 use gx_platform::{
-    discover_system_git, native_repo_watch_starter, AskpassSetup, Clock, CredentialBroker, FileSystem,
-    HttpClient, JsonFileStore, KeyValueStore, KeyringSecureStore, Launcher, MemorySecureStore, OsIntegration,
-    Paths, SecureStore, StdFileSystem, StdGitRunner, StdLauncher, SystemClock, UreqHttpClient,
+    discover_system_git, AskpassSetup, Clock, CredentialBroker, FileSystem, HttpClient, JsonFileStore,
+    KeyValueStore, KeyringSecureStore, Launcher, MemorySecureStore, OsIntegration, Paths, SecureStore,
+    StdFileSystem, StdGitRunner, StdLauncher, SystemClock, UreqHttpClient,
 };
 
 /// What can go wrong while composing.
@@ -76,6 +76,9 @@ pub struct Composed {
     pub command_log: SharedCommandLog,
     pub paths: Paths,
     pub inbox: InboxHandle,
+    /// The numbers of `app.metrics`.
+    #[cfg(feature = "e2e")]
+    pub counters: crate::counters::Counters,
 }
 
 /// The OS service: a Mac's Finder, terminal and browser. An e2e build never opens the real ones: `GITEXT_E2E_REVEAL_LOG` records what
@@ -174,14 +177,16 @@ pub fn compose(options: &ComposeOptions) -> Result<Composed, ComposeError> {
     crate::perf::mark("git_found");
     let clock: Arc<dyn Clock> = Arc::new(SystemClock);
     let log = SharedCommandLog::new(Arc::clone(&clock));
-    let runner = LoggingGitRunner::new(
-        Arc::new(StdGitRunner::new(
-            git.path.clone(),
-            git.version.clone(),
-            git.path_prepend.clone(),
-        )),
-        log.clone(),
-    );
+    let real = StdGitRunner::new(git.path.clone(), git.version.clone(), git.path_prepend.clone());
+    // E2E builds count the processes and the watches; the shipped build has neither the counters nor the way to read them.
+    #[cfg(feature = "e2e")]
+    let mut counters = crate::counters::Counters::default();
+    #[cfg(feature = "e2e")]
+    let real = crate::counters::CountingGitRunner {
+        inner: real,
+        counters: counters.clone(),
+    };
+    let runner = LoggingGitRunner::new(Arc::new(real), log.clone());
     // 3. Services that features look up by type.
     let secure: Arc<dyn SecureStore> = if options.memory_secure_store {
         Arc::new(MemorySecureStore::default())
@@ -190,7 +195,19 @@ pub fn compose(options: &ComposeOptions) -> Result<Composed, ComposeError> {
     };
     let broker = Arc::new(CredentialBroker::new(secure));
     let executable = std::env::current_exe().unwrap_or_else(|_| PathBuf::from("gitext"));
-    let host = RepoWatchHost::new(native_repo_watch_starter());
+    #[cfg(not(feature = "e2e"))]
+    let host = RepoWatchHost::new(gx_platform::native_repo_watch_starter());
+    #[cfg(feature = "e2e")]
+    let host = {
+        let on_fallback = counters.on_fallback();
+        RepoWatchHost::new(Arc::new(move |dir, load, on_change| {
+            gx_platform::RepoWatch::start_reporting(dir, load, on_change, Some(Arc::clone(&on_fallback)))
+        }))
+    };
+    #[cfg(feature = "e2e")]
+    {
+        counters.watches = Some(host.clone());
+    }
     let mut services = Services::new();
     services.insert::<Arc<dyn FileSystem>>(Arc::new(StdFileSystem));
     services.insert::<Arc<dyn HttpClient>>(Arc::new(UreqHttpClient));
@@ -238,5 +255,7 @@ pub fn compose(options: &ComposeOptions) -> Result<Composed, ComposeError> {
         command_log: log,
         paths,
         inbox,
+        #[cfg(feature = "e2e")]
+        counters,
     })
 }
