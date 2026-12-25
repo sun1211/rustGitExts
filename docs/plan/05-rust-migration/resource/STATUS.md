@@ -85,6 +85,8 @@ macOS is unchanged. Medians of 3 runs, raw files in [`results/linux-after-memory
 | Above the Dashboard after those cycles (T1e) | 19 MB | **4 MB** | 10 MB: within |
 | Small repository open | 49 MB | 46 MB | within |
 
+- **Measured again** (code of `ee29305`, [`results/linux-ee29305/`](results/linux-ee29305/report.txt)): 56 MB (+19 %), growth 3.3 MB, 4 MB above the Dashboard; Dashboard 39 MB, small repository 47 MB, idle 0 % and 0.125 %, first
+  frame 73 ms, first rows 137 ms, 5 MB diff 225 ms, scrolling 8.6 ms a frame. The same nine limits are missed.
 - **Price:** old and new program in turn, 4 rounds of 6 starts: the first rows of 100,000 commits come about 10 ms later (225 against 235 ms from the start). Scrolling, the 5 MB diff and a burst of git runs: no difference above the noise.
 - **Red first:** without the return the kernel's test reads `3 -> Some(102) MB at rest`; without the shared store a block of another thread lies outside the first one.
 - **What is left of T1d:** free pieces smaller than a page between blocks in use, by the look of the regions; not proven. T1c, T2, T3d and T4a are not touched by this.

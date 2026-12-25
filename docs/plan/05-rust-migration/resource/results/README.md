@@ -9,6 +9,7 @@ What the numbers in `../STATUS.md` were read from. Written by `cargo xtask resou
 | `after-03d60f0/` | size, start-up and idle again after the last fixes; `report.md` is the table of all limits, the other rows from `ac7c933` |
 | `linux-e5c7d23/` | the app of `e5c7d23` on Linux; `report.txt` is the table of all limits |
 | `linux-after-memory-fix/` | the same after the memory fix; its `"commit"` is the one before the fix |
+| `linux-ee29305/` | the whole measurement once more with the committed fix |
 
 - **`"commit"` in `before/` is wrong:** the tool writes the commit of the folder it runs in, not of the program. `before/` is one and the same old program.
 - **Not kept as JSON:** ten of the "before" scenarios have only their printed table (`.txt`) (middle, lowest and highest value, without the single runs).

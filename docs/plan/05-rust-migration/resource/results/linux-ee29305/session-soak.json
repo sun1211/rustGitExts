@@ -1,0 +1,99 @@
+{
+  "binary": "target/release/gitext",
+  "commit": "ee293056f9f79260f1031394ce20c520d237a34e",
+  "load": "16:44:30 up 16 min,  0 user,  load average: 0.00, 0.09, 0.15",
+  "machine": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+  "os": "Ubuntu 24.04.5 LTS",
+  "runs": [
+    {
+      "busy_mb": 82.3515625,
+      "drift_percent": 19.460039630118885,
+      "git_processes_running": 1.0,
+      "s1_mb": 47.3125,
+      "s2_mb": 56.51953125,
+      "sessions_open": 1.0,
+      "textures_allocated": 52.0,
+      "watchers_running": 1.0
+    },
+    {
+      "busy_mb": 81.2265625,
+      "drift_percent": 18.589375153953537,
+      "git_processes_running": 1.0,
+      "s1_mb": 47.57421875,
+      "s2_mb": 56.41796875,
+      "sessions_open": 1.0,
+      "textures_allocated": 52.0,
+      "watchers_running": 1.0
+    },
+    {
+      "busy_mb": 82.703125,
+      "drift_percent": 19.03465346534654,
+      "git_processes_running": 1.0,
+      "s1_mb": 47.34375,
+      "s2_mb": 56.35546875,
+      "sessions_open": 1.0,
+      "textures_allocated": 52.0,
+      "watchers_running": 1.0
+    }
+  ],
+  "scenario": "session-soak",
+  "summary": {
+    "busy_mb": {
+      "max": 82.703125,
+      "median": 82.3515625,
+      "min": 81.2265625,
+      "p50": 82.3515625,
+      "p95": 82.703125
+    },
+    "drift_percent": {
+      "max": 19.460039630118885,
+      "median": 19.03465346534654,
+      "min": 18.589375153953537,
+      "p50": 19.03465346534654,
+      "p95": 19.460039630118885
+    },
+    "git_processes_running": {
+      "max": 1.0,
+      "median": 1.0,
+      "min": 1.0,
+      "p50": 1.0,
+      "p95": 1.0
+    },
+    "s1_mb": {
+      "max": 47.57421875,
+      "median": 47.34375,
+      "min": 47.3125,
+      "p50": 47.34375,
+      "p95": 47.57421875
+    },
+    "s2_mb": {
+      "max": 56.51953125,
+      "median": 56.41796875,
+      "min": 56.35546875,
+      "p50": 56.41796875,
+      "p95": 56.51953125
+    },
+    "sessions_open": {
+      "max": 1.0,
+      "median": 1.0,
+      "min": 1.0,
+      "p50": 1.0,
+      "p95": 1.0
+    },
+    "textures_allocated": {
+      "max": 52.0,
+      "median": 52.0,
+      "min": 52.0,
+      "p50": 52.0,
+      "p95": 52.0
+    },
+    "watchers_running": {
+      "max": 1.0,
+      "median": 1.0,
+      "min": 1.0,
+      "p50": 1.0,
+      "p95": 1.0
+    }
+  },
+  "window_s": 300
+}

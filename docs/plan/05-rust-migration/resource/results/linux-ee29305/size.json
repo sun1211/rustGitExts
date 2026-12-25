@@ -1,0 +1,47 @@
+{
+  "binary": "target/release/gitext",
+  "commit": "ee293056f9f79260f1031394ce20c520d237a34e",
+  "load": "16:28:18 up 0 min,  0 user,  load average: 0.00, 0.00, 0.00",
+  "machine": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+  "os": "Ubuntu 24.04.5 LTS",
+  "runs": [
+    {
+      "binary_bytes": 25466192.0,
+      "gz_bytes": 11301643.0,
+      "stripped_bytes": 25466192.0,
+      "xz_bytes": 7789024.0
+    }
+  ],
+  "scenario": "size",
+  "summary": {
+    "binary_bytes": {
+      "max": 25466192.0,
+      "median": 25466192.0,
+      "min": 25466192.0,
+      "p50": 25466192.0,
+      "p95": 25466192.0
+    },
+    "gz_bytes": {
+      "max": 11301643.0,
+      "median": 11301643.0,
+      "min": 11301643.0,
+      "p50": 11301643.0,
+      "p95": 11301643.0
+    },
+    "stripped_bytes": {
+      "max": 25466192.0,
+      "median": 25466192.0,
+      "min": 25466192.0,
+      "p50": 25466192.0,
+      "p95": 25466192.0
+    },
+    "xz_bytes": {
+      "max": 7789024.0,
+      "median": 7789024.0,
+      "min": 7789024.0,
+      "p50": 7789024.0,
+      "p95": 7789024.0
+    }
+  },
+  "window_s": 300
+}
