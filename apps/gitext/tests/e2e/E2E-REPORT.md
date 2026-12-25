@@ -91,7 +91,8 @@ Good to know:
 - The same cases press each platform's own keys. `hx_01` … `hx_07` are macOS only. New for Linux: `hl_01` Ctrl+Shift+T opens Settings, `hl_02` F12 the Command log, `hl_03` Ctrl+O the app's own folder browser; `mb_08` clicks the
   strip and runs items from its menus.
 - App errors found here and fixed: the commit card came up over the grid's open menu (`hc_02`), the wheel scrolled the page behind the embedded Command log (`cl_01`), a window saved on a missing display stayed out of sight (`restore_06`).
-- Wayland (Weston 13, headless, GL): `harness` 12 of 12; the full run is not recorded yet.
+- Wayland (Weston 13, headless, GL), one full run: **583 of 590**. Known failures: `ui_s6_05` and `ui_s14_02` with the same differences as on X11; `wt_14` (the program from before its fix); `refresh_05` and `ss_05` with one
+  render thread (both pass with four); `restore_03` and `restore_06`: "no outer rect", Wayland tells no program where its window is, so the app cannot bring the window back to its place there.
 
 ### walking_skeleton steps
 1. Fresh data folder: dashboard shows no `dashboard-repo` rows.

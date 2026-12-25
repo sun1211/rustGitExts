@@ -27,7 +27,7 @@ branch rebuilds the earlier Electron version as one native Rust program of 16.5 
 > | System | State |
 > |---|---|
 > | macOS | Works; tested on one Apple silicon Mac |
-> | Linux | Works; tested on Ubuntu 24.04 with X11 on a virtual display, not yet on a real desktop computer |
+> | Linux | Works; tested on Ubuntu 24.04 with X11 and Wayland on virtual displays, not yet on a real desktop computer. On Wayland the window does not come back to its last place |
 > | Windows | Not started: opening a terminal, a folder or a file is missing there |
 
 <p align="center">
@@ -150,7 +150,7 @@ cargo xtask resource --scenario size,start-window --runs 3    # results in targe
 | Needed for | What | How to get it |
 |---|---|---|
 | Running | macOS (tested on macOS 27.3, Apple silicon only) | |
-| Running | or Linux with X11 or Wayland and OpenGL (tested on Ubuntu 24.04, X11) | `sudo apt install libxkbcommon-x11-0` |
+| Running | or Linux with X11 or Wayland and OpenGL (tested on Ubuntu 24.04) | `sudo apt install libxkbcommon-x11-0` |
 | Running on Linux, optional | File dialogs: a desktop portal or `zenity`. Remembered passwords: GNOME Keyring or KWallet. "Open in Terminal": `x-terminal-emulator`, or name yours in Settings | `sudo apt install zenity gnome-keyring` |
 | Running | Git 2.43 or newer | `brew install git` or `sudo apt install git` |
 | Building | macOS: Xcode command line tools. Linux: a C compiler | `xcode-select --install` or `sudo apt install build-essential` |
