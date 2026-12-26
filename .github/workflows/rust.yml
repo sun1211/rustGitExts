@@ -15,6 +15,9 @@ jobs:
     # A test that hangs must not hold the runner for GitHub's own limit of 6 hours.
     timeout-minutes: 60
     steps:
+      # Some file names of the original's source are longer than what git for Windows writes by default.
+      - if: runner.os == 'Windows'
+        run: git config --global core.longpaths true
       - uses: actions/checkout@v4
       # The toolchain version comes from rust-toolchain.toml.
       - run: rustup show
