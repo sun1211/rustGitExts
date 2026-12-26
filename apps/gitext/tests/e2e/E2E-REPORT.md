@@ -126,6 +126,45 @@ see at most 3 new frames (`App::wait_idle`).
 9. fake_folder_picker_answers_in_order_then_cancels: two queued answers then `(cancelled)`.
 10. an_idle_app_draws_no_frames_once_settled: one idle second adds at most 4 frames.
 
+## Windows run, 2026-12-26
+
+Machine: Windows 11 Enterprise 10.0.26200 (x64), i7-12700H, 150 % scaling, git 2.56.1.windows.2, real window. Code: `8831d56`.
+**Result: FAIL. 520 passed, 108 failed** (includes the app's 56 unit tests). The results in the table above are macOS results and were not
+re-run. Cases changed for Windows (paths, escaping, clone setup, rounded window size) have not been re-run on macOS or Linux.
+
+`p6_04_01_create_branch_dialog` is intermittent on Windows (passed 2 of 3 runs alone). `e2e_mac_native` has no cases on Windows.
+
+| Suite | Passed / failed | Main reason |
+|---|---|---|
+| layout | 85 / 31 | macOS reference layouts and labels; the menu strip's 22 px (24 failed with the strip off) |
+| hotkeys_defaults | 11 / 13 | tests press the macOS Cmd/Option keys |
+| menu_bar | 1 / 8 | macOS menu items and ids (Windows menu has other items) |
+| menu_dialogs | 2 / 6 | dialogs are opened from macOS menu items (Windows menu has other items) |
+| scripts | 13 / 6 | user scripts are `.sh` files; menu items |
+| settings | 38 / 6 | macOS key chords and layout |
+| app_dialogs | 0 / 5 | menu strip (5 / 0 with it off) |
+| external_tools | 1 / 5 | fake tools are `.sh` files, which Windows cannot start |
+| a11y | 3 / 4 | menu strip (7 / 0 with it off) |
+| hotkeys | 2 / 3 | macOS key chords |
+| parity | 0 / 3 | menu strip (3 / 0 with it off) |
+| repo_banner | 10 / 2 | menu strip (12 / 0 with it off) |
+| repo_tools | 3 / 2 | menu strip (5 / 0 with it off) |
+| view_menu | 1 / 2 | macOS key chords and menu |
+| bisect | 9 / 1 | menu strip (10 / 0 with it off) |
+| browse_layout | 11 / 1 | menu strip (12 / 0 with it off) |
+| command_log | 1 / 1 | macOS key chord |
+| dashboard | 15 / 1 | Windows paths are not shortened to `~` |
+| file_list | 3 / 1 | menu strip (4 / 0 with it off) |
+| grid_columns | 4 / 1 | menu strip (5 / 0 with it off) |
+| grid_selection | 1 / 1 | menu strip (2 / 0 with it off) |
+| long_history | 2 / 1 | the test uses a Unix process tool |
+| open_parent_folder | 5 / 1 | a path over the Windows length limit, with git's system settings off in tests |
+| toolbar_widths | 2 / 1 | toolbar inset differs from macOS |
+| window_details | 4 / 1 | macOS key chord (Command+Period) |
+| worktrees | 14 / 1 | the layout expects long paths to wrap |
+
+Every suite not listed passed. Details: `docs/review/2026-12-26-windows-adaptation/README.md`.
+
 ## `$SRC` suites not yet ported (59 files, about 660 cases by grep; the original report counts 699 entries including `.each` rows)
 
 | `$SRC` file | Cases (grep) | Status | Owner step |
