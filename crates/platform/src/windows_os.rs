@@ -41,9 +41,12 @@ fn terminal_candidates(app: &str) -> Option<Vec<(&str, &'static [&'static str])>
 fn spawn_detached(command: &mut Command) -> bool {
     match command.spawn() {
         Ok(mut child) => {
-            std::thread::spawn(move || {
-                let _ = child.wait();
-            });
+            // Reaps it when it ends. No thread to do that with: the handle is dropped, which Windows allows.
+            let _ = std::thread::Builder::new()
+                .name("reap-launched".to_owned())
+                .spawn(move || {
+                    let _ = child.wait();
+                });
             true
         }
         Err(_) => false,

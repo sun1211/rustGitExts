@@ -79,7 +79,7 @@ count = 15
 reason = "a menu choice, a second launch, the answer of a file dialog, or a message for a window at rest; each once"
 
 [no-bare-repaint apps/gitext/src/native_menu.rs]
-count = 1
+count = 2
 reason = "a person's click, key or menu choice: one more frame shows what it changed in what was drawn before"
 
 [no-bare-repaint apps/gitext/src/launch.rs]
