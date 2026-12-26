@@ -164,6 +164,8 @@ mod tests {
     // Spec `buildFileMenu`: the entries each source shows, and the difftool request.
     #[test]
     fn the_entries_follow_where_the_change_lives() {
+        // Quick Look is a Mac's own panel: elsewhere the list starts after it.
+        let skipped = usize::from(!cfg!(target_os = "macos"));
         assert_eq!(
             labels(Source::Commit("abc"), false),
             [
@@ -175,7 +177,7 @@ mod tests {
                 "Open in difftool",
                 "File history",
                 "Blame"
-            ]
+            ][skipped..]
         );
         assert_eq!(
             labels(Source::Worktree, true),

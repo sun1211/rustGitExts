@@ -146,6 +146,7 @@ fn at_open_a_day_old_graph_gets_a_split_write_never_a_full_rewrite() {
     // Older than a day by the fake clock: file time = fake now - 2 days (far in the past of real time).
     let old =
         SystemTime::UNIX_EPOCH + Duration::from_millis(u64::try_from(CLOCK_START_MS - 2 * DAY_MS).unwrap());
+    gx_test_support::make_writable(&graph_file(&repo)).unwrap();
     std::fs::OpenOptions::new()
         .write(true)
         .open(graph_file(&repo))
@@ -175,6 +176,7 @@ fn a_graph_just_under_a_day_old_is_still_fresh() {
     repo.git(&["commit-graph", "write", "--reachable"]).unwrap();
     let almost = SystemTime::UNIX_EPOCH
         + Duration::from_millis(u64::try_from(CLOCK_START_MS - DAY_MS + 60_000).unwrap());
+    gx_test_support::make_writable(&graph_file(&repo)).unwrap();
     std::fs::OpenOptions::new()
         .write(true)
         .open(graph_file(&repo))

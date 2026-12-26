@@ -91,6 +91,7 @@ mod tests {
     use super::*;
 
     // Spec `buildOpenInTerminalArgs` (os-integration.test.ts).
+    #[cfg(unix)] // a Mac path is not absolute on Windows
     #[test]
     fn the_terminal_arguments_refuse_what_is_not_an_application() {
         let args = |app: &str, dir: &str| terminal_args(app, Path::new(dir));

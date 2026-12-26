@@ -599,15 +599,11 @@ fn bisect_walks_to_the_first_bad_commit_and_stop_puts_head_back() {
         let n: u32 = content.trim().parse().unwrap();
         let action = if n >= 4 { "bad" } else { "good" };
         on(&mut k, id, "history.bisect", json!({ "action": action })).unwrap();
-        if last(&k, id).stdout.contains("is the first bad commit") {
+        if found_the_commit(&last(&k, id).stdout) {
             break;
         }
     }
-    assert!(
-        last(&k, id).stdout.contains("is the first bad commit"),
-        "{}",
-        last(&k, id).stdout
-    );
+    assert!(found_the_commit(&last(&k, id).stdout), "{}", last(&k, id).stdout);
     on(&mut k, id, "history.bisect", json!({ "action": "stop" })).unwrap();
     assert_eq!(last(&k, id).outcome, Outcome::Succeeded);
     assert_eq!(head(&repo), bad);
@@ -770,4 +766,9 @@ fn the_conflict_list_is_read_only_after_it_was_asked_for_and_not_for_a_config_ch
     assert_eq!(conflict_reads(&k), asked);
     on(&mut k, id, "status.repoChanged", json!({ "reason": "worktree" })).unwrap();
     assert_eq!(conflict_reads(&k), asked + 1);
+}
+
+/// Git's own sentence; newer versions quote the term (`the first 'bad' commit`).
+fn found_the_commit(stdout: &str) -> bool {
+    stdout.replace('\'', "").contains("is the first bad commit")
 }

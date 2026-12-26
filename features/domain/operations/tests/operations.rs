@@ -240,11 +240,7 @@ fn hook_started(repo: &TempRepo) -> bool {
 }
 
 fn sleepers(pattern: &str) -> bool {
-    std::process::Command::new("pgrep")
-        .args(["-f", pattern])
-        .output()
-        .map(|o| !o.stdout.is_empty())
-        .unwrap_or(false)
+    gx_test_support::is_process_running(pattern)
 }
 
 // -- ported from operation-service.test.ts ---------------------------------------------------------------------
