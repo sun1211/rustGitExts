@@ -1,0 +1,17 @@
+
+running 12 tests
+test an_idle_app_draws_no_frames_once_settled ... ok
+test app_metrics_lists_every_registered_name_at_zero ... ok
+test click_counts_each_click ... ok
+test clicking_an_unknown_id_is_an_error_not_a_hang ... ok
+test engine_execute_runs_a_command_with_origin_control ... ok
+test fake_folder_picker_answers_in_order_then_cancels ... ok
+test inspect_finds_a_widget_by_test_id_and_unknown_ids_are_absent ... ok
+test key_chord_reaches_the_app ... ok
+test launch_and_quit ... ok
+test opening_the_demo_repo_sets_sessions_open_to_one_and_counts_git_processes ... ok
+test screenshot_writes_a_png_of_the_window ... ok
+test typing_reaches_the_focused_text_field ... ok
+
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 9.62s
+

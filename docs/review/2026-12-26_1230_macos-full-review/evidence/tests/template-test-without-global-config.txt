@@ -1,0 +1,7 @@
+$ GIT_CONFIG_GLOBAL=/dev/null cargo test -p gx-feature-commit --test commit
+test stages_and_unstages_files_including_odd_names ... ok
+test stages_only_the_lines_of_a_patch_then_unstages_them_again ... ok
+test refuses_to_commit_while_conflicts_are_unresolved_and_allows_it_once_resolved ... ok
+
+test result: ok. 22 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.01s
+

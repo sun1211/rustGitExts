@@ -1,0 +1,24 @@
+
+running 19 tests
+test sc_01_adds_a_script_runs_it_with_run_and_deletes_it ... ok
+test sc_02_a_script_survives_reopening_the_dialog ... ok
+test sc_03_cancel_does_not_take_a_script_back ... ok
+test sc_04_the_event_select_stores_the_event_and_manual_clears_it ... ok
+test sc_05_the_check_boxes_store_their_state ... ok
+test sc_06_a_script_needs_a_name_and_a_command ... ok
+test sc_07_cancelling_the_question_keeps_the_script ... ok
+test sc_08_run_runs_the_script_in_the_open_folder ... ok
+test sc_09_the_row_pressed_is_the_script_edited ... ok
+test sc_10_escape_closes_the_event_list_and_not_the_dialog ... ok
+test sc_11_the_page_is_laid_out_as_the_original ... ok
+test sc_12_a_script_of_the_menu_bar_has_a_button_under_the_toolbar ... ok
+test sc_13_the_strip_holds_only_enabled_menu_bar_scripts_and_the_banner_is_under_it ... ok
+test sc_14_a_failing_before_commit_script_blocks_the_commit ... ok
+test sc_15_before_and_after_scripts_run_around_the_commit ... ok
+test sc_16_a_script_that_asks_runs_only_after_yes ... ok
+test sc_17_fetch_scripts_run_for_fetch_and_not_for_refresh ... ok
+test sc_18_push_checkout_and_merge_have_their_scripts ... ok
+test sc_19_a_button_fills_the_commit_tokens_and_says_how_it_ended ... ok
+
+test result: ok. 19 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 68.47s
+

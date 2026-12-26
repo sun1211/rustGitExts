@@ -1,0 +1,6 @@
+$ cargo xtask resource-rules
+no-bare-repaint: 372 files, 36 found, 0 offenders
+no-unnamed-thread: 372 files, 14 found, 0 offenders
+bounded-caches: 45 files, 1 found, 0 offenders
+no-egui-extras-io: 53 files, 0 found, 0 offenders
+exit 0

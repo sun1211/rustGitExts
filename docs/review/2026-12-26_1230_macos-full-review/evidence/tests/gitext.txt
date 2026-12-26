@@ -1,0 +1,402 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.30s
+     Running unittests src/lib.rs (target/debug/deps/gitext-7e6a1fe8a2e5c370)
+
+running 28 tests
+test dialogs::tests::only_the_settings_browse_wants_a_file ... ok
+test session::tests::a_folder_that_is_gone_starts_on_the_dashboard ... ok
+test session::tests::a_change_is_written_when_the_window_stopped_changing_for_400_ms ... ok
+test session::tests::a_change_back_to_what_the_file_has_writes_nothing ... ok
+test session::tests::a_maximized_or_full_screen_window_keeps_the_place_it_had_before ... ok
+test session::tests::a_normal_window_is_stored_as_whole_numbers ... ok
+test session::tests::a_path_on_the_command_line_is_opened_instead_of_the_restore ... ok
+test session::tests::a_place_on_a_display_that_is_gone_is_dropped ... ok
+test session::tests::a_wake_up_is_never_shorter_than_a_few_frames ... ok
+test session::tests::a_window_that_keeps_moving_is_not_written_until_it_rests ... ok
+test native_menu::tests::only_what_can_run_is_enabled ... ok
+test session::tests::a_window_that_looks_as_the_file_says_is_not_written ... ok
+test native_menu::tests::every_item_has_an_id_of_its_own ... ok
+test session::tests::closing_writes_a_change_that_is_still_waiting ... ok
+test session::tests::nothing_opened_yet_starts_on_the_dashboard ... ok
+test session::tests::the_newest_repository_comes_back_when_the_setting_is_on ... ok
+test session::tests::the_setting_counts_only_when_it_is_exactly_true ... ok
+test session::tests::the_setting_off_starts_on_the_dashboard ... ok
+test session::tests::the_stored_corner_is_the_frames_and_the_size_is_the_contents ... ok
+test session::tests::the_stored_text_reads_back_as_the_same_window ... ok
+test session::tests::the_file_is_written_and_read_in_the_data_folder ... ok
+test session::tests::a_stored_window_comes_back_with_its_size_and_position ... ok
+test session::tests::maximized_and_full_screen_come_back_as_they_were ... ok
+test session::tests::a_window_with_nothing_stored_has_the_default_size_and_no_position ... ok
+test session::tests::a_stored_window_without_a_position_is_placed_by_the_os ... ok
+test session::tests::the_window_has_the_apps_own_icon ... ok
+test launch::tests::only_the_five_verbs_run_something_and_only_after_a_frame_with_their_repository ... ok
+test intents::tests::a_request_of_the_window_keeps_the_current_tab_from_going_idle ... ok
+
+test result: ok. 28 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.20s
+
+     Running unittests src/main.rs (target/debug/deps/gitext-d5658317ee1c4234)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/compose.rs (target/debug/deps/compose-901b8f71512ad3e9)
+
+running 7 tests
+test askpass_mode_needs_port_token_and_a_prompt ... ok
+test app_mode_parses_verb_and_smoke_flag ... ok
+test single_instance_second_launch_forwards_its_arguments ... ok
+test a_browse_hands_the_folder_back_to_the_dialog_and_runs_nothing ... ok
+test compose_hands_out_an_inbox_for_platform_threads ... ok
+test compose_builds_a_kernel_that_opens_a_real_repository_and_records_it ... ok
+test intents_run_commands_answer_pickers_and_report_failures ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.42s
+
+     Running tests/e2e_a11y.rs (target/debug/deps/e2e_a11y-113665276bacbf89)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/e2e_app_dialogs.rs (target/debug/deps/e2e_app_dialogs-09877ffcbe80f34e)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/e2e_archive.rs (target/debug/deps/e2e_archive-a221c4e7c8461de6)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/e2e_bisect.rs (target/debug/deps/e2e_bisect-9ca21f6125cc5216)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/e2e_browse_layout.rs (target/debug/deps/e2e_browse_layout-6c300ae971eda640)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/e2e_cli_and_instance.rs (target/debug/deps/e2e_cli_and_instance-c41e9f2f51c62cb3)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/e2e_command_log.rs (target/debug/deps/e2e_command_log-dd1e32f265cf92ef)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/e2e_commit_hover.rs (target/debug/deps/e2e_commit_hover-e3e7353e23bdf4cb)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/e2e_conflicts.rs (target/debug/deps/e2e_conflicts-7ceda3b23cdee56f)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/e2e_dashboard.rs (target/debug/deps/e2e_dashboard-9613803b6c8cc5b8)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/e2e_delete_branch.rs (target/debug/deps/e2e_delete_branch-d2db08739c8775b4)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/e2e_diff_options.rs (target/debug/deps/e2e_diff_options-034f9e4e58d9c6d2)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/e2e_diff_tab.rs (target/debug/deps/e2e_diff_tab-aca44321d8e17d6b)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/e2e_external_refs.rs (target/debug/deps/e2e_external_refs-fe5505367c61818d)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/e2e_external_tools.rs (target/debug/deps/e2e_external_tools-1b4da7d990c21a2f)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/e2e_file_history_blame.rs (target/debug/deps/e2e_file_history_blame-ddcdfbe83e1d9c2c)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/e2e_file_list.rs (target/debug/deps/e2e_file_list-00a544ef76b93527)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/e2e_grep.rs (target/debug/deps/e2e_grep-09387979a7757e4a)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/e2e_grid_columns.rs (target/debug/deps/e2e_grid_columns-c388dcbd51e0ccb1)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/e2e_grid_selection.rs (target/debug/deps/e2e_grid_selection-1789b3329c4fad97)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/e2e_harness.rs (target/debug/deps/e2e_harness-2e5c47327535e13b)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/e2e_history_operations.rs (target/debug/deps/e2e_history_operations-d7b1b55b3f812c96)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/e2e_hotkeys.rs (target/debug/deps/e2e_hotkeys-8a6e7af50e967bd6)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/e2e_hotkeys_defaults.rs (target/debug/deps/e2e_hotkeys_defaults-216ed4b2196839dc)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/e2e_idle_release.rs (target/debug/deps/e2e_idle_release-94f0332aa35e63ce)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/e2e_layout.rs (target/debug/deps/e2e_layout-18eaf401119fc464)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/e2e_long_history.rs (target/debug/deps/e2e_long_history-5ba20eb13a2c4488)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/e2e_mac_native.rs (target/debug/deps/e2e_mac_native-e7863106efaa10e5)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/e2e_menu_bar.rs (target/debug/deps/e2e_menu_bar-5dd28cb99480d975)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/e2e_menu_dialogs.rs (target/debug/deps/e2e_menu_dialogs-e1e16288534b1b49)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/e2e_menu_toolbar.rs (target/debug/deps/e2e_menu_toolbar-958a61343a1a8c19)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/e2e_notes.rs (target/debug/deps/e2e_notes-bfc90f9b2d6749ab)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/e2e_open_directory.rs (target/debug/deps/e2e_open_directory-d8d0f8aa682d6ce2)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/e2e_open_parent_folder.rs (target/debug/deps/e2e_open_parent_folder-26fc920df77419f2)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/e2e_parity.rs (target/debug/deps/e2e_parity-f0aa867eed019c61)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/e2e_perf_counts.rs (target/debug/deps/e2e_perf_counts-9ae719fea16294e9)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/e2e_perf_marks.rs (target/debug/deps/e2e_perf_marks-e0bebc801dc93451)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/e2e_rebase.rs (target/debug/deps/e2e_rebase-6d27c298cc483b73)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/e2e_refresh.rs (target/debug/deps/e2e_refresh-f190aca0e3653698)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/e2e_repaint.rs (target/debug/deps/e2e_repaint-7e1a63a66967d1c9)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/e2e_repo_banner.rs (target/debug/deps/e2e_repo_banner-1fb4322ff6b04f6e)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/e2e_repo_tabs.rs (target/debug/deps/e2e_repo_tabs-ef06b03e2f10d5a9)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/e2e_repo_tools.rs (target/debug/deps/e2e_repo_tools-5962b452d581347a)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/e2e_reset_clean.rs (target/debug/deps/e2e_reset_clean-e95d874db611c798)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/e2e_revision_dialogs.rs (target/debug/deps/e2e_revision_dialogs-5eb5df90334637af)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/e2e_scripts.rs (target/debug/deps/e2e_scripts-8a4c9a05013ebe8d)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/e2e_session_restore.rs (target/debug/deps/e2e_session_restore-421c3b9bd50d8d63)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/e2e_settings.rs (target/debug/deps/e2e_settings-b9634192039791be)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/e2e_settings_effects.rs (target/debug/deps/e2e_settings_effects-ce22fd817d1020a3)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/e2e_smart_search.rs (target/debug/deps/e2e_smart_search-cc8f20e631aa1978)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/e2e_submodules.rs (target/debug/deps/e2e_submodules-985d2e7d430d9fb4)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/e2e_toolbar_widths.rs (target/debug/deps/e2e_toolbar_widths-0084a20712bf454f)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/e2e_user_flows.rs (target/debug/deps/e2e_user_flows-374db3896e5ef502)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/e2e_view_menu.rs (target/debug/deps/e2e_view_menu-72e4475b02bf535c)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/e2e_walking_skeleton.rs (target/debug/deps/e2e_walking_skeleton-e73c330b24c77850)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/e2e_window_details.rs (target/debug/deps/e2e_window_details-b6894082aa967ab6)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/e2e_worktrees.rs (target/debug/deps/e2e_worktrees-ec0672efa771eda9)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests gitext
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

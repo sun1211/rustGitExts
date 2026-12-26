@@ -1,0 +1,19 @@
+
+running 14 tests
+test rc_01_reset_another_moves_the_other_branch_and_leaves_the_checked_out_one ... ok
+test rc_02_soft_reset_keeps_the_undone_changes_staged ... ok
+test rc_03_the_sheet_starts_on_mixed ... ok
+test rc_04_hard_reset_discards_the_work_and_the_reflog_still_holds_the_old_tip ... ok
+test rc_05_cancel_and_escape_change_nothing ... ok
+test rc_06_the_left_panels_branch_menu_resets_the_current_branch_to_that_branch ... ok
+test rc_07_a_detached_head_has_no_reset_current_row ... ok
+test rc_08_git_refusing_shows_its_words_and_keeps_the_sheet ... ok
+test rc_09_reset_changes_discards_everything_after_the_question_and_the_box_deletes_new_files ... ok
+test rc_10_the_box_starts_off_so_new_files_stay ... ok
+test rc_11_with_only_new_files_deleting_them_is_not_a_choice ... ok
+test rc_12_with_only_tracked_files_the_box_is_fixed_off ... ok
+test rc_13_enter_and_escape_cancel ... ok
+test rc_14_the_uncommitted_rows_menus ... ok
+
+test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 39.45s
+

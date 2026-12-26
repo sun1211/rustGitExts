@@ -1,0 +1,13 @@
+
+running 8 tests
+test dt_01_a_hunk_and_single_lines_are_staged_from_the_diff_tab ... ok
+test dt_02_discard_hunk_asks_and_takes_only_that_hunk ... ok
+test dt_03_whole_files_are_staged_and_unstaged_from_the_diff_tab ... ok
+test dt_04_a_commits_diff_has_no_staging_controls ... ok
+test dt_05_the_file_menu_sets_gits_flags_and_stops_tracking ... ok
+test dt_06_the_uncommitted_rows_say_how_many_files_changed ... ok
+test dt_07_a_hunks_header_stays_while_its_lines_scroll ... ok
+test dt_08_a_diff_that_cannot_be_read_offers_to_try_again ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 24.25s
+

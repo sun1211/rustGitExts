@@ -1,0 +1,7 @@
+
+running 2 tests
+test db_01_a_merged_branch_is_asked_about_until_the_person_says_not_to ... ok
+test db_02_an_unmerged_branch_is_deleted_only_after_a_yes ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 12.02s
+

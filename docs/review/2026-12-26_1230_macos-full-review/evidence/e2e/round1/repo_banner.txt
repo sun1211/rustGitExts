@@ -1,0 +1,17 @@
+
+running 12 tests
+test ban_01_a_merge_with_conflicts_shows_the_banner_and_pushes_the_body_down ... ok
+test ban_02_resolve_theirs_then_continue_finishes_the_merge ... ok
+test ban_03_abort_asks_first_and_cancel_leaves_the_merge_alone ... ok
+test ban_04_a_rebase_has_skip_and_it_drops_the_conflicting_commit ... ok
+test ban_05_abort_leaves_the_rebased_branch_exactly_as_it_was ... ok
+test ban_06_continue_finishes_a_cherry_pick_settled_outside ... ok
+test ban_07_abort_ends_a_conflicting_revert ... ok
+test ban_08_skip_drops_the_patch_a_mailbox_apply_stopped_on ... ok
+test ban_09_a_continue_git_refuses_shows_the_failure_and_frees_the_buttons ... ok
+test ban_10_a_merge_without_conflicts_can_be_continued_at_once ... ok
+test ban_11_a_merge_that_stops_on_conflicts_hands_over_to_the_banner ... ok
+test ban_12_a_merge_git_refuses_stays_in_the_dialog_with_its_words ... ok
+
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 45.38s
+

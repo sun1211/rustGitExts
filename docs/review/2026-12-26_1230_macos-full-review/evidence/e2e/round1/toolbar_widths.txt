@@ -1,0 +1,8 @@
+
+running 3 tests
+test tw_01_a_narrow_window_folds_buttons_into_more_and_covers_none ... ok
+test tw_02_a_wide_window_shows_everything_and_no_more_button ... ok
+test tw_03_fetch_push_and_the_branch_show_how_far_the_branch_is_from_its_upstream ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 7.73s
+

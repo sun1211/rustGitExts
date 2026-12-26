@@ -1,0 +1,11 @@
+
+running 6 tests
+test opf_01_offers_repositories_at_every_depth_including_clones_many_levels_below_the_folder ... ok
+test opf_02_filters_the_list_and_select_all_none_act_only_on_what_the_filter_shows ... ok
+test opf_03_starts_a_big_folder_with_nothing_selected_so_open_never_silently_opens_dozens ... ok
+test opf_04_says_when_a_huge_folders_list_was_cut_instead_of_silently_showing_fewer ... ok
+test opf_05_opens_the_chosen_repositories ... ok
+test opf_06_a_path_longer_than_the_list_wraps_inside_the_sheet ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 11.21s
+

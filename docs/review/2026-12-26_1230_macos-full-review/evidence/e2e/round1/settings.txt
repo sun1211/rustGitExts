@@ -1,0 +1,49 @@
+
+running 44 tests
+test st_01_the_tree_lists_every_page_of_the_registry ... ok
+test st_02_only_the_instant_page_has_the_note_and_apply_starts_off ... ok
+test st_03_general_edits_are_applied_then_saved_by_ok ... ok
+test st_04_appearance_selects_and_the_number_are_saved_by_ok ... ok
+test st_05_every_confirmation_can_be_switched ... ok
+test st_06_the_terminal_application_is_a_text_setting ... ok
+test st_07_a_dependent_box_waits_for_its_controller ... ok
+test st_08_cancel_escape_and_the_close_control_discard_the_edits ... ok
+test st_09_saved_values_survive_a_restart ... ok
+test st_10_a_number_outside_the_schema_is_not_applied ... ok
+test st_11_a_select_list_closes_alone_and_picks ... ok
+test st_12_enter_saves_and_closes ... ok
+test st_12b_enter_in_the_page_list_does_nothing ... ok
+test st_13_the_pages_sit_where_chromium_puts_them ... ok
+test st_14_the_git_page_is_an_introduction_without_a_source_strip ... ok
+test st_15_effective_and_system_are_read_only_and_each_source_shows_its_own_values ... ok
+test st_16_every_git_control_is_written_at_the_local_source ... ok
+test st_17_clearing_a_text_removes_the_key_and_a_key_never_set_is_no_error ... ok
+test st_18_a_failed_git_write_is_reported_and_the_edit_is_kept ... ok
+test st_19_apply_writes_edits_of_two_sources_and_the_app_settings_together ... ok
+test st_20_cancel_leaves_git_config_alone ... ok
+test st_21_the_git_pages_sit_where_chromium_puts_them ... ok
+test st_22_only_the_source_choices_carry_a_help_icon ... ok
+test st_23_each_source_has_its_own_help_stacked_one_under_the_other ... ok
+test st_24_picking_an_executable_for_the_mergetool_names_it_and_writes_its_command ... ok
+test st_25_picking_an_executable_for_the_difftool_does_the_same ... ok
+test st_26_a_chosen_built_in_tool_keeps_its_name_and_only_takes_the_path ... ok
+test st_27_only_a_source_that_can_be_written_offers_browse ... ok
+test st_28_cancelling_the_picker_changes_nothing ... ok
+test st_29_browse_after_a_path_puts_the_file_into_its_box ... ok
+test st_30_a_browse_button_sits_where_chromium_puts_it ... ok
+test st_31_the_colors_page_edits_the_graph_options_the_theme_and_colorblind ... ok
+test st_32_the_theme_applies_when_ok_is_pressed_and_survives_a_restart ... ok
+test st_33_the_colors_page_sits_where_chromium_puts_it ... ok
+test st_34_a_revision_link_rule_is_added_edited_stored_and_removed ... ok
+test st_35_each_field_edits_the_selected_rule_only ... ok
+test st_36_cancel_keeps_a_new_rule_out_of_the_file ... ok
+test st_37_the_revision_links_page_sits_where_chromium_puts_it ... ok
+test st_38_a_chord_is_recorded_applied_cleared_and_reset ... ok
+test st_39_a_chord_another_command_uses_or_macos_keeps_cannot_be_applied ... ok
+test st_40_scopes_clash_across_browse_and_the_grid_only_and_choosing_resets_the_box ... ok
+test st_41_an_applied_key_stays_after_reopening_and_after_a_restart ... ok
+test st_42_escape_and_enter_are_recorded_in_the_box_and_do_not_close_or_save_the_dialog ... ok
+test st_43_the_hotkeys_page_sits_where_chromium_puts_it ... ok
+
+test result: ok. 44 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 149.67s
+

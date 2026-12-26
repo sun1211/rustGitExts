@@ -1,0 +1,7 @@
+
+running 2 tests
+test gs_01_two_commits_are_compared_from_the_first_picked_to_the_second ... ok
+test gs_02_shift_extends_command_toggles_and_the_keys_bring_the_row_into_view ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 11.82s
+

@@ -1,0 +1,10 @@
+
+running 5 tests
+test refresh_01_a_commit_made_outside_shows_without_pressing_refresh ... ok
+test refresh_02_refresh_fetches_all_remotes_and_returns_to_head ... ok
+test refresh_03_the_grid_jumps_to_the_new_head_after_a_checkout ... ok
+test refresh_04_regaining_focus_looks_at_the_repository_once_per_interval ... ok
+test refresh_05_the_button_says_it_is_refreshing_and_a_failed_fetch_is_told ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 33.99s
+

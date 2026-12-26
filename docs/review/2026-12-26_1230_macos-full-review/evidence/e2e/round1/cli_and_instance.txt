@@ -1,0 +1,10 @@
+
+running 5 tests
+test ci_01_each_verb_opens_its_window_over_the_repository_of_its_path ... ok
+test ci_02_a_verb_without_a_path_does_nothing_and_a_bare_path_only_browses ... ok
+test ci_03_a_second_launch_ends_and_the_running_window_opens_its_path ... ok
+test ci_04_a_dropped_file_opens_its_repository ... ok
+test ci_05_a_path_that_is_not_there_is_refused_with_an_alert_and_no_verb ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 14.85s
+

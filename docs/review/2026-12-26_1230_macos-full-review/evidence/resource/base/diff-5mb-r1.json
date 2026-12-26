@@ -1,0 +1,95 @@
+{
+  "binary": "/private/tmp/claude-501/s/436622832809/scratchpad/bin/base",
+  "commit": "b463e996c6996ecd82bc9e66c37589927e925264",
+  "load": "15:23  up  8:33, 2 users, load averages: 4.87 3.24 2.22",
+  "machine": "Macmini9,1",
+  "os": "27.3",
+  "runs": [
+    {
+      "before_mb": 68.0,
+      "closed_mb": 87.0,
+      "diff_ms": 35.916015625,
+      "frame_time_ms_p95": 3.6457509994506836,
+      "open_mb": 89.0,
+      "peak_mb": 89.0
+    },
+    {
+      "before_mb": 66.0,
+      "closed_mb": 89.0,
+      "diff_ms": 37.4267578125,
+      "frame_time_ms_p95": 2.5595409870147705,
+      "open_mb": 87.0,
+      "peak_mb": 87.0
+    },
+    {
+      "before_mb": 66.0,
+      "closed_mb": 89.0,
+      "diff_ms": 38.679931640625,
+      "frame_time_ms_p95": 2.714416980743408,
+      "open_mb": 87.0,
+      "peak_mb": 87.0
+    },
+    {
+      "before_mb": 66.0,
+      "closed_mb": 89.0,
+      "diff_ms": 37.970947265625,
+      "frame_time_ms_p95": 2.4063737392425537,
+      "open_mb": 87.0,
+      "peak_mb": 87.0
+    },
+    {
+      "before_mb": 66.0,
+      "closed_mb": 88.0,
+      "diff_ms": 37.575927734375,
+      "frame_time_ms_p95": 2.648707866668701,
+      "open_mb": 87.0,
+      "peak_mb": 87.0
+    }
+  ],
+  "scenario": "diff-5mb",
+  "summary": {
+    "before_mb": {
+      "max": 68.0,
+      "median": 66.0,
+      "min": 66.0,
+      "p50": 66.0,
+      "p95": 68.0
+    },
+    "closed_mb": {
+      "max": 89.0,
+      "median": 89.0,
+      "min": 87.0,
+      "p50": 89.0,
+      "p95": 89.0
+    },
+    "diff_ms": {
+      "max": 38.679931640625,
+      "median": 37.575927734375,
+      "min": 35.916015625,
+      "p50": 37.575927734375,
+      "p95": 38.679931640625
+    },
+    "frame_time_ms_p95": {
+      "max": 3.6457509994506836,
+      "median": 2.648707866668701,
+      "min": 2.4063737392425537,
+      "p50": 2.648707866668701,
+      "p95": 3.6457509994506836
+    },
+    "open_mb": {
+      "max": 89.0,
+      "median": 87.0,
+      "min": 87.0,
+      "p50": 87.0,
+      "p95": 89.0
+    },
+    "peak_mb": {
+      "max": 89.0,
+      "median": 87.0,
+      "min": 87.0,
+      "p50": 87.0,
+      "p95": 89.0
+    }
+  },
+  "window_s": 60
+}

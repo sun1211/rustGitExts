@@ -1,0 +1,7 @@
+
+running 2 tests
+test hc_01_resting_on_a_commit_shows_its_card_and_leaving_closes_it ... ok
+test hc_02_the_card_takes_no_click_and_a_menu_has_no_card_over_it ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.86s
+

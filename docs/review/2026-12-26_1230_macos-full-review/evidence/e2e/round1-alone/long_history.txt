@@ -1,0 +1,8 @@
+
+running 3 tests
+test lh_01_scrolling_reads_page_after_page_and_a_terminal_commit_keeps_them_in_order ... ok
+test lh_02_a_checked_out_commit_beyond_the_first_page_is_found_and_shown ... ok
+test lh_03_an_idle_app_stops_the_paused_git_log_and_a_scroll_reads_on ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 18.83s
+

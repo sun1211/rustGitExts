@@ -1,0 +1,14 @@
+
+running 9 tests
+test hist_01_cherry_pick_a_commit_from_another_branch ... ok
+test hist_02_revert_a_commit_from_the_grid_menu ... ok
+test hist_03_cherry_pick_without_a_commit_only_stages_the_change ... ok
+test hist_04_the_reference_box_adds_the_cherry_picked_from_line ... ok
+test hist_05_revert_without_a_commit_leaves_the_inverse_change_staged ... ok
+test hist_06_a_merge_lists_its_parents_and_reverts_against_the_first_by_default ... ok
+test hist_07_the_parent_that_is_picked_is_the_mainline ... ok
+test hist_08_no_parents_for_an_ordinary_commit_cancel_and_a_blank_box ... ok
+test hist_09_a_cherry_pick_that_conflicts_shows_the_failure ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 30.82s
+

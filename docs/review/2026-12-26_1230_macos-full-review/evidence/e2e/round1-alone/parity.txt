@@ -1,0 +1,8 @@
+
+running 3 tests
+test photograph_the_menu_dialogs_in_the_dark_theme ... ok
+test photograph_the_menu_dialogs_in_the_light_theme ... ok
+test photograph_the_reference_states ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 80.88s
+

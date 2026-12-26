@@ -1,0 +1,12 @@
+
+running 7 tests
+test a11y_tree_every_widget_that_takes_a_click_has_a_role_and_a_name ... ok
+test keyboard_paths_a_closed_dialog_gives_the_keyboard_back ... ok
+test keyboard_paths_a_dialog_keeps_tab_and_enter_presses_the_focused_button ... ok
+test keyboard_paths_a_dialog_opens_in_its_first_field ... ok
+test keyboard_paths_a_question_presses_the_button_that_has_the_keyboard ... ok
+test keyboard_paths_the_main_window_is_reached_and_used_by_keyboard ... ok
+test keyboard_paths_the_trees_are_walked_with_the_arrows ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 69.50s
+

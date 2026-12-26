@@ -1,0 +1,8 @@
+
+running 3 tests
+test a_running_job_draws_at_most_12_frames_per_second_while_it_waits ... ok
+test a_spinner_draws_at_most_22_frames_per_second_and_stops_with_its_job ... ok
+test an_idle_window_draws_no_frame_in_5_seconds ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 59.73s
+

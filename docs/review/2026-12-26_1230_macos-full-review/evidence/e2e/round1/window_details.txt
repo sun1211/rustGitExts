@@ -1,0 +1,10 @@
+
+running 5 tests
+test wd_01_the_title_names_the_repository_and_its_branch ... ok
+test wd_02_command_period_cancels_a_dialog ... ok
+test wd_03_the_filter_field_matches_what_its_menu_says ... ok
+test wd_04_the_toolbars_buttons_explain_themselves ... ok
+test wd_05_a_row_shows_only_the_title_of_a_long_message ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 11.64s
+

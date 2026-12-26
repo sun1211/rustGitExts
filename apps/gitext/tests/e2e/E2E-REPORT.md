@@ -6,6 +6,15 @@ Same purpose and format as `$SRC` `apps/desktop/e2e/E2E-REPORT.md`: one row per 
 Run a suite with `cargo xtask e2e --suite <name> [--repeat N]` (builds the `e2e` binary, runs under `xvfb-run` when there is no display).
 On macOS the test windows open behind every other window and take no focus (see "Window placement"); `GITEXT_E2E_BEHIND=0 cargo xtask e2e …` keeps them in front.
 
+## Latest full run on macOS (2026-12-26, code of `9e9a498`)
+
+**All 57 suites pass: 596 of 596 tests, one round.** mac-primary (macOS 27.3 arm64), real windows, debug build. 50 suites ran three at a time while the Mac was busy (load up to 160); `harness`,
+`perf_counts`, `perf_marks`, `idle_release`, `repaint`, `long_history` and `parity` ran alone. The 4 cases for other systems (`hl_01` to `hl_03`, `mb_08`) are not part of a macOS build. This is newer
+than the results in the table below, for every suite, and includes `wt_14` after its fix. Output of each suite:
+[`docs/review/2026-12-26_1230_macos-full-review/evidence/e2e`](../../../../docs/review/2026-12-26_1230_macos-full-review/evidence/e2e).
+
+The screen locked at 12:49. The suites that ended after that, among them the seven that run alone, passed with a locked screen; they still have to be repeated with it unlocked.
+
 ## Ported suites
 
 | Suite | Test file | Cases | Latest result | Linux (2026-12-25, 3 runs) |

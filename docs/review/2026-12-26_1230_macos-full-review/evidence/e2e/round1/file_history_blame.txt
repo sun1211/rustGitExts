@@ -1,0 +1,33 @@
+
+running 28 tests
+test fb_01_the_file_trees_header_is_there_for_a_selected_file_only_and_holds_the_blame_button ... ok
+test fb_02_the_dialog_lists_the_files_lines_and_blame_previous_revision_goes_back_one_commit ... ok
+test fb_03_blame_this_revision_shows_the_file_as_it_was_at_the_lines_commit ... ok
+test fb_04_the_gutter_labels_the_first_line_of_each_run_with_the_commits_author_and_day ... ok
+test fb_05_the_two_switches_remove_their_part_of_the_label_and_are_remembered ... ok
+test fb_06_the_dialog_blames_the_file_as_it_is_in_the_selected_commit ... ok
+test fb_07_a_revision_git_refuses_is_reported_in_the_dialog ... ok
+test fb_08_a_file_of_more_than_5000_lines_is_cut_with_a_note ... ok
+test fb_09_the_dialog_has_the_originals_measures ... ok
+test fb_10_the_gutter_is_tinted_by_age ... ok
+test fb_11_close_enter_and_escape_close_the_dialog_and_escape_closes_an_open_menu_first ... ok
+test fb_12_the_header_has_a_file_history_button_before_the_blame_button ... ok
+test fb_13_detect_and_follow_renames_decides_whether_the_history_goes_back_through_the_rename ... ok
+test fb_14_the_tabs_show_the_selected_commits_message_change_file_and_blame ... ok
+test fb_15_a_click_and_the_keys_move_the_selected_commit_and_the_tabs_follow ... ok
+test fb_16_the_grid_cells_are_the_authors_name_the_relative_date_and_eight_characters_of_the_id ... ok
+test fb_17_a_file_that_is_not_on_the_checked_out_branch_has_no_history ... ok
+test fb_18_the_view_tab_of_the_commit_that_deleted_the_file_says_it_is_gone ... ok
+test fb_19_the_dialog_has_the_originals_measures ... ok
+test fb_20_page_keys_move_by_a_page_and_end_scrolls_the_oldest_commit_into_view ... ok
+test fb_21_the_splitter_moves_within_its_minimums_and_the_height_is_remembered ... ok
+test fb_22_a_right_click_selects_the_row_and_opens_the_menu_and_escape_closes_the_menu_first ... ok
+test fb_23_revert_from_the_menu_reverts_that_commit_quietly ... ok
+test fb_24_cherry_pick_from_the_menu_applies_that_commit_on_top ... ok
+test fb_25_a_revert_that_conflicts_opens_the_process_window_over_the_dialog ... ok
+test fb_26_browsing_the_history_does_not_change_what_the_file_tree_shows ... ok
+test fb_27_every_tab_has_its_icon_drawn_in_the_labels_colour ... ok
+test fb_28_the_blame_tab_follows_the_selected_commit ... ok
+
+test result: ok. 28 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 104.78s
+

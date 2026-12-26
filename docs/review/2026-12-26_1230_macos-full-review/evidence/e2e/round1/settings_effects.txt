@@ -1,0 +1,17 @@
+
+running 12 tests
+test eff_01_user_name_and_email_sign_the_commits_made_in_the_app ... ok
+test eff_02_credential_helper_is_used_by_git_when_it_asks_for_credentials ... ok
+test eff_03_core_editor_is_what_git_reports_as_its_editor ... ok
+test eff_04_core_autocrlf_decides_the_line_endings_staged_in_the_app ... ok
+test eff_05_commit_template_pre_fills_the_commit_message ... ok
+test eff_06_files_encoding_is_saved_to_the_repository_config ... ok
+test eff_07_fetch_prune_decides_whether_refresh_removes_deleted_remote_branches ... ok
+test eff_08_pull_rebase_makes_the_pull_dialog_rebase_instead_of_merge ... ok
+test eff_09_merge_autostash_lets_a_merge_run_over_local_changes ... ok
+test eff_10_rebase_autostash_lets_a_rebase_run_over_local_changes ... ok
+test eff_11_rebase_settings_pre_set_the_rebase_dialogs_options ... ok
+test eff_12_rerere_records_resolutions_and_autoupdate_stages_them ... ok
+
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 78.36s
+

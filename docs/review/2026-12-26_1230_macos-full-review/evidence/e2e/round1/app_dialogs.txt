@@ -1,0 +1,10 @@
+
+running 5 tests
+test ad_01_the_name_follows_the_location_and_a_bad_name_is_refused ... ok
+test ad_02_create_over_a_repository_keeps_its_history ... ok
+test ad_03_a_dialog_starts_in_its_field_enter_submits_and_a_failure_keeps_it ... ok
+test ad_04_escape_closes_the_top_dialog_and_enter_never_confirms_a_destructive_question ... ok
+test ad_05_checkout_after_create_decides_whether_the_branch_becomes_current ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 16.04s
+

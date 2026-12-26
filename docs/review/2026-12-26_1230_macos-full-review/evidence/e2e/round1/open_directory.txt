@@ -1,0 +1,9 @@
+
+running 4 tests
+test od_01_open_waits_for_text_and_go_up_removes_a_segment ... ok
+test od_02_a_folder_that_is_no_repository_is_refused_in_words ... ok
+test od_03_browse_enter_and_the_recent_suggestion ... ok
+test od_04_cmd_o_opens_the_folder_the_system_picker_answers ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 8.63s
+

@@ -1,0 +1,15 @@
+
+running 10 tests
+test bs_01_nothing_shows_outside_a_bisect ... ok
+test bs_02_a_bisect_shows_its_banner_with_the_dot_strip_and_four_buttons ... ok
+test bs_03_the_dots_are_green_blue_and_red ... ok
+test bs_04_the_grid_menu_has_the_four_rows_for_one_commit_and_two_for_several ... ok
+test bs_05_marking_the_ends_from_the_menu_finds_the_first_bad_commit_and_stop_ends_the_bisect ... ok
+test bs_06_the_banners_buttons_mark_the_checked_out_revision ... ok
+test bs_07_skip_records_the_checked_out_revision_as_skipped ... ok
+test bs_08_a_mark_git_refuses_opens_the_process_window_with_its_failure ... ok
+test bs_09_the_buttons_are_on_again_once_the_operation_ended ... ok
+test bs_10_the_menus_skip_and_stop_act_on_the_bisect ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 36.30s
+

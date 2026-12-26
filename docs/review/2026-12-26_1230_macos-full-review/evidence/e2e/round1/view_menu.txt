@@ -1,0 +1,8 @@
+
+running 3 tests
+test vw_01_a_column_hides_shows_and_stays_hidden_after_a_restart ... ok
+test vw_02_the_details_hide_by_the_menu_and_the_key_and_the_grid_takes_their_room ... ok
+test vw_03_the_details_stand_right_or_left_of_the_grid ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 9.59s
+

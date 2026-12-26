@@ -1,0 +1,167 @@
+{
+  "binary": "/private/tmp/claude-501/s/436622832809/scratchpad/bin/head",
+  "commit": "9e9a49800e3250f908f53c0244bdefb7ddb0cafa",
+  "load": "12:59  up  6:08, 2 users, load averages: 3.53 16.01 42.50",
+  "machine": "Macmini9,1",
+  "os": "27.3",
+  "runs": [
+    {
+      "__DATA.__data": 6912.0,
+      "__DATA.__la_symbol_ptr": 2704.0,
+      "__DATA.__thread_data": 105.0,
+      "__DATA.__thread_vars": 456.0,
+      "__DATA_CONST.__const": 418488.0,
+      "__DATA_CONST.__got": 608.0,
+      "__DATA_CONST.__mod_init_func": 16.0,
+      "__TEXT.__const": 3320280.0,
+      "__TEXT.__cstring": 149857.0,
+      "__TEXT.__eh_frame": 861536.0,
+      "__TEXT.__gcc_except_tab": 459292.0,
+      "__TEXT.__stub_helper": 4080.0,
+      "__TEXT.__stubs": 4056.0,
+      "__TEXT.__text": 10936640.0,
+      "__TEXT.__unwind_info": 147584.0,
+      "binary_bytes": 16542976.0,
+      "gz_bytes": 8208929.0,
+      "stripped_bytes": 16543000.0,
+      "xz_bytes": 5516448.0
+    }
+  ],
+  "scenario": "size",
+  "summary": {
+    "__DATA.__data": {
+      "max": 6912.0,
+      "median": 6912.0,
+      "min": 6912.0,
+      "p50": 6912.0,
+      "p95": 6912.0
+    },
+    "__DATA.__la_symbol_ptr": {
+      "max": 2704.0,
+      "median": 2704.0,
+      "min": 2704.0,
+      "p50": 2704.0,
+      "p95": 2704.0
+    },
+    "__DATA.__thread_data": {
+      "max": 105.0,
+      "median": 105.0,
+      "min": 105.0,
+      "p50": 105.0,
+      "p95": 105.0
+    },
+    "__DATA.__thread_vars": {
+      "max": 456.0,
+      "median": 456.0,
+      "min": 456.0,
+      "p50": 456.0,
+      "p95": 456.0
+    },
+    "__DATA_CONST.__const": {
+      "max": 418488.0,
+      "median": 418488.0,
+      "min": 418488.0,
+      "p50": 418488.0,
+      "p95": 418488.0
+    },
+    "__DATA_CONST.__got": {
+      "max": 608.0,
+      "median": 608.0,
+      "min": 608.0,
+      "p50": 608.0,
+      "p95": 608.0
+    },
+    "__DATA_CONST.__mod_init_func": {
+      "max": 16.0,
+      "median": 16.0,
+      "min": 16.0,
+      "p50": 16.0,
+      "p95": 16.0
+    },
+    "__TEXT.__const": {
+      "max": 3320280.0,
+      "median": 3320280.0,
+      "min": 3320280.0,
+      "p50": 3320280.0,
+      "p95": 3320280.0
+    },
+    "__TEXT.__cstring": {
+      "max": 149857.0,
+      "median": 149857.0,
+      "min": 149857.0,
+      "p50": 149857.0,
+      "p95": 149857.0
+    },
+    "__TEXT.__eh_frame": {
+      "max": 861536.0,
+      "median": 861536.0,
+      "min": 861536.0,
+      "p50": 861536.0,
+      "p95": 861536.0
+    },
+    "__TEXT.__gcc_except_tab": {
+      "max": 459292.0,
+      "median": 459292.0,
+      "min": 459292.0,
+      "p50": 459292.0,
+      "p95": 459292.0
+    },
+    "__TEXT.__stub_helper": {
+      "max": 4080.0,
+      "median": 4080.0,
+      "min": 4080.0,
+      "p50": 4080.0,
+      "p95": 4080.0
+    },
+    "__TEXT.__stubs": {
+      "max": 4056.0,
+      "median": 4056.0,
+      "min": 4056.0,
+      "p50": 4056.0,
+      "p95": 4056.0
+    },
+    "__TEXT.__text": {
+      "max": 10936640.0,
+      "median": 10936640.0,
+      "min": 10936640.0,
+      "p50": 10936640.0,
+      "p95": 10936640.0
+    },
+    "__TEXT.__unwind_info": {
+      "max": 147584.0,
+      "median": 147584.0,
+      "min": 147584.0,
+      "p50": 147584.0,
+      "p95": 147584.0
+    },
+    "binary_bytes": {
+      "max": 16542976.0,
+      "median": 16542976.0,
+      "min": 16542976.0,
+      "p50": 16542976.0,
+      "p95": 16542976.0
+    },
+    "gz_bytes": {
+      "max": 8208929.0,
+      "median": 8208929.0,
+      "min": 8208929.0,
+      "p50": 8208929.0,
+      "p95": 8208929.0
+    },
+    "stripped_bytes": {
+      "max": 16543000.0,
+      "median": 16543000.0,
+      "min": 16543000.0,
+      "p50": 16543000.0,
+      "p95": 16543000.0
+    },
+    "xz_bytes": {
+      "max": 5516448.0,
+      "median": 5516448.0,
+      "min": 5516448.0,
+      "p50": 5516448.0,
+      "p95": 5516448.0
+    }
+  },
+  "window_s": 60
+}

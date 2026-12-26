@@ -1,0 +1,21 @@
+
+running 16 tests
+test dash_01_empty_state ... ok
+test dash_02_the_most_recent_repository_is_listed_first ... ok
+test dash_03_the_search_filters_by_path_ignoring_case ... ok
+test dash_04_a_rows_menu_has_five_entries_and_escape_closes_it ... ok
+test dash_05_show_in_folder_reveals_the_repository ... ok
+test dash_06_pin_moves_a_repository_to_the_rail_and_unpin_returns_it ... ok
+test dash_07_remove_drops_one_entry_and_keeps_the_folder ... ok
+test dash_08_clicking_a_row_opens_the_repository ... ok
+test dash_09_the_menus_open_entry_opens_the_repository ... ok
+test dash_10_categories_group_the_list_and_a_duplicate_name_is_refused ... ok
+test dash_11_the_menu_opens_at_the_pointer_and_stays_inside_the_window ... ok
+test dash_12_a_repository_that_was_opened_and_closed_is_listed_as_recent ... ok
+test dash_13_the_caption_has_the_path_with_a_tilde_the_branch_and_when ... ok
+test dash_14_a_folder_that_is_gone_gets_a_warning_row_with_locate ... ok
+test dash_15_locate_replaces_the_stale_entry_with_the_folder_picked_and_opens_it ... ok
+test dash_16_a_cancelled_locate_changes_nothing ... ok
+
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 35.22s
+
