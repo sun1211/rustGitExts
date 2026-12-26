@@ -110,8 +110,11 @@ fn finish_stores_the_limit_plus_the_marker_for_a_far_longer_output() {
     let id = start(&mut log);
     log.finish(id, 0, &captured(&"z".repeat(50_000)), &none(), 1500);
     let entry = &log.list(0)[0];
-    assert_eq!(entry.stdout, format!("{}{MARKER}", "z".repeat(MAX_OUTPUT_CHARS)));
-    assert_eq!(entry.stderr, "");
+    assert_eq!(
+        &*entry.stdout,
+        format!("{}{MARKER}", "z".repeat(MAX_OUTPUT_CHARS))
+    );
+    assert_eq!(&*entry.stderr, "");
     assert_eq!(entry.exit_code, Some(0));
     assert_eq!(entry.duration_ms, Some(500));
 }
@@ -124,7 +127,7 @@ fn finish_redacts_a_url_whose_password_starts_100_characters_before_the_cut() {
     let mut log = CommandLog::new();
     let id = start(&mut log);
     log.finish(id, 0, &captured(&text), &none(), 1000);
-    let stored = log.list(0)[0].stdout.clone();
+    let stored = log.list(0)[0].stdout.to_string();
     assert!(!stored.contains("secret-password"));
     assert!(stored.contains("https://***@example.com"));
     assert!(stored.ends_with(MARKER));
@@ -142,7 +145,7 @@ fn finish_drops_a_url_left_unfinished_at_the_cut_when_its_userinfo_is_longer_tha
     let mut log = CommandLog::new();
     let id = start(&mut log);
     log.finish(id, 0, &captured(&text), &none(), 1000);
-    let stored = log.list(0)[0].stdout.clone();
+    let stored = log.list(0)[0].stdout.to_string();
     assert!(!stored.contains("S3CR3T"));
     assert!(!stored.contains("user:"));
 }
@@ -158,7 +161,7 @@ fn finish_drops_only_the_unfinished_url_when_a_separator_precedes_it() {
     let mut log = CommandLog::new();
     let id = start(&mut log);
     log.finish(id, 0, &captured(&text), &none(), 1000);
-    let stored = log.list(0)[0].stdout.clone();
+    let stored = log.list(0)[0].stdout.to_string();
     assert_eq!(stored, format!("{} {MARKER}", "a".repeat(MAX_OUTPUT_CHARS - 100)));
     assert!(!stored.contains("https"));
     assert!(stored.ends_with(MARKER));
@@ -176,7 +179,10 @@ fn finish_still_redacts_a_short_output() {
         &none(),
         1000,
     );
-    assert_eq!(log.list(0)[0].stdout, "origin\thttps://***@host/r.git (fetch)\n");
+    assert_eq!(
+        &*log.list(0)[0].stdout,
+        "origin\thttps://***@host/r.git (fetch)\n"
+    );
 }
 
 // Ported: command-log.test.ts "finds an entry by id after the oldest ones were dropped"
@@ -226,10 +232,10 @@ fn command_is_redacted_quoted_and_prefixed_with_git() {
         1,
     );
     assert_eq!(
-        log.list(0)[0].command,
+        &*log.list(0)[0].command,
         r#"git -c "user.name=A B" clone https://***@host/r.git "" "it's" plain "say \"hi\"" --token=***"#
     );
-    assert_eq!(log.list(0)[0].working_dir, "/r");
+    assert_eq!(&*log.list(0)[0].working_dir, "/r");
     assert_eq!(log.list(0)[0].started_at, 1);
     assert_eq!(log.list(0)[0].exit_code, None);
     assert_eq!(log.list(0)[0].duration_ms, None);
@@ -258,7 +264,7 @@ fn budget_keeps_at_most_the_stored_limit_dropping_the_oldest_output_first() {
     let held: usize = entries
         .iter()
         .map(|e| {
-            if e.stdout == OUTPUT_DROPPED_MARKER {
+            if &*e.stdout == OUTPUT_DROPPED_MARKER {
                 0
             } else {
                 e.stdout.chars().count() + e.stderr.chars().count()
@@ -267,11 +273,11 @@ fn budget_keeps_at_most_the_stored_limit_dropping_the_oldest_output_first() {
         .sum();
     assert_eq!(held, log.stored_output_chars());
     // 2. The newest keep their output, the oldest show the marker and keep command and exit code.
-    assert_eq!(entries[199].stdout, "o".repeat(MAX_OUTPUT_CHARS));
-    assert_eq!(entries[0].stdout, OUTPUT_DROPPED_MARKER);
-    assert_eq!(entries[0].stderr, "");
+    assert_eq!(&*entries[199].stdout, "o".repeat(MAX_OUTPUT_CHARS));
+    assert_eq!(&*entries[0].stdout, OUTPUT_DROPPED_MARKER);
+    assert_eq!(&*entries[0].stderr, "");
     assert_eq!(entries[0].exit_code, Some(0));
-    assert_eq!(entries[0].command, "git log");
+    assert_eq!(&*entries[0].command, "git log");
 }
 
 // Ported: command-log.test.ts "a long-running command that finishes after newer ones is trimmed like any other, and clear() resets the count"
@@ -285,7 +291,7 @@ fn budget_trims_a_long_running_command_like_any_other_and_clear_resets_the_count
     }
     log.finish(stream, 0, &captured(&"s".repeat(MAX_OUTPUT_CHARS)), &none(), 1000);
     assert!(log.stored_output_chars() <= MAX_STORED_OUTPUT_CHARS);
-    assert_eq!(log.list(0)[0].stdout, OUTPUT_DROPPED_MARKER);
+    assert_eq!(&*log.list(0)[0].stdout, OUTPUT_DROPPED_MARKER);
     log.clear();
     assert_eq!(log.stored_output_chars(), 0);
 }
@@ -392,7 +398,7 @@ fn runner_hands_the_caller_every_byte_unchanged_while_logging_a_bounded_copy() {
     assert_eq!(seen.len(), 40 * 64 * 1024);
     assert!(seen.iter().all(|b| *b == b'q'));
     assert_eq!(
-        log.entries(0)[0].stdout,
+        &*log.entries(0)[0].stdout,
         format!("{}{MARKER}", "q".repeat(MAX_OUTPUT_CHARS))
     );
 }
@@ -415,8 +421,8 @@ fn runner_decodes_a_split_character_on_both_streams_even_when_chunks_interleave(
         .unwrap();
     let entry = &log.entries(0)[0];
     // With one decoder shared by both streams, the stderr bytes would have corrupted the stdout character.
-    assert_eq!(entry.stdout, "€");
-    assert_eq!(entry.stderr, "é");
+    assert_eq!(&*entry.stdout, "€");
+    assert_eq!(&*entry.stderr, "é");
 }
 
 #[test]
@@ -440,7 +446,7 @@ fn runner_run_logs_the_collected_output_and_exit_code_and_returns_it_unchanged()
     );
     let entry = &log.entries(0)[0];
     assert_eq!(
-        (entry.stdout.as_str(), entry.stderr.as_str(), entry.exit_code),
+        (&*entry.stdout, &*entry.stderr, entry.exit_code),
         ("out", "err", Some(3))
     );
     assert_eq!(entry.started_at, 5000);
@@ -500,7 +506,7 @@ fn runner_many_threads_log_without_losing_or_mixing_entries() {
     // Every entry's output and exit code belong together.
     assert!(entries
         .iter()
-        .all(|e| e.stdout == format!("t{}", e.exit_code.unwrap())));
+        .all(|e| *e.stdout == format!("t{}", e.exit_code.unwrap())));
     let mut ids: Vec<u64> = entries.iter().map(|e| e.id).collect();
     ids.dedup();
     assert_eq!(ids.len(), 200);
@@ -633,4 +639,23 @@ fn the_clear_command_is_available_from_the_ui_and_has_a_catalogue_label() {
         k.kernel.i18n().lookup("commandLog.title"),
         Some("Git command log")
     );
+}
+
+// T1e: a thousand entries of the same few commands must not hold a thousand copies.
+#[test]
+fn the_same_command_with_the_same_answer_is_in_memory_once() {
+    let mut log = CommandLog::new();
+    for _ in 0..2 {
+        let id = start(&mut log);
+        log.finish(id, 0, &captured("same answer"), &none(), 1500);
+    }
+    let entries = log.list(0);
+    let (a, b) = (&entries[0], &entries[1]);
+    for (first, second) in [
+        (&a.command, &b.command),
+        (&a.working_dir, &b.working_dir),
+        (&a.stdout, &b.stdout),
+    ] {
+        assert!(std::sync::Arc::ptr_eq(first, second), "two copies of {first:?}");
+    }
 }
