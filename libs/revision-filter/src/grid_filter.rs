@@ -1,4 +1,4 @@
-//! The revision grid's default query, defined once (docs/plan/04-performance R4-02). Ported: $SRC
+//! The revision grid's default query, defined once ($SRC docs/plan/04-performance R4-02). Ported: $SRC
 //! `features/revision-filter/grid-filter.ts`.
 //!
 //! The main process reads the first page of history while the window is still loading, and the UI's first request

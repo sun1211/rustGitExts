@@ -1,0 +1,169 @@
+{
+  "binary": "target/release/gitext",
+  "commit": "640effcb0e3d1fe0d62e87f896b90c5d223a4783",
+  "load": "15:25:37 up  1:08,  0 user,  load average: 0.35, 0.23, 0.99",
+  "machine": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+  "os": "Ubuntu 24.04.5 LTS",
+  "runs": [
+    {
+      "cpu_ms": 340.0,
+      "first_frame_ms": 103.98046875,
+      "git_found_ms": 9.719482421875,
+      "kernel_ready_ms": 3.048583984375,
+      "main_entered_ms": 2.286376953125,
+      "repo_opened_ms": 103.990478515625,
+      "status_ready_ms": 249.757568359375,
+      "window_created_ms": 92.05859375
+    },
+    {
+      "cpu_ms": 360.0,
+      "first_frame_ms": 90.79833984375,
+      "git_found_ms": 10.064453125,
+      "kernel_ready_ms": 3.181396484375,
+      "main_entered_ms": 2.4833984375,
+      "repo_opened_ms": 90.809326171875,
+      "status_ready_ms": 273.04345703125,
+      "window_created_ms": 79.46728515625
+    },
+    {
+      "cpu_ms": 330.0,
+      "first_frame_ms": 86.304931640625,
+      "git_found_ms": 9.798828125,
+      "kernel_ready_ms": 3.19482421875,
+      "main_entered_ms": 2.4228515625,
+      "repo_opened_ms": 86.31591796875,
+      "status_ready_ms": 223.373779296875,
+      "window_created_ms": 72.957763671875
+    },
+    {
+      "cpu_ms": 370.0,
+      "first_frame_ms": 82.7109375,
+      "git_found_ms": 9.7919921875,
+      "kernel_ready_ms": 3.213134765625,
+      "main_entered_ms": 2.380126953125,
+      "repo_opened_ms": 82.719970703125,
+      "status_ready_ms": 263.5400390625,
+      "window_created_ms": 73.876953125
+    },
+    {
+      "cpu_ms": 360.0,
+      "first_frame_ms": 89.769287109375,
+      "git_found_ms": 10.80029296875,
+      "kernel_ready_ms": 3.334228515625,
+      "main_entered_ms": 2.50634765625,
+      "repo_opened_ms": 89.7802734375,
+      "status_ready_ms": 241.21533203125,
+      "window_created_ms": 77.6181640625
+    },
+    {
+      "cpu_ms": 400.0,
+      "first_frame_ms": 91.8115234375,
+      "git_found_ms": 9.970703125,
+      "kernel_ready_ms": 3.28857421875,
+      "main_entered_ms": 2.40869140625,
+      "repo_opened_ms": 91.820556640625,
+      "status_ready_ms": 277.795654296875,
+      "window_created_ms": 82.07958984375
+    },
+    {
+      "cpu_ms": 290.0,
+      "first_frame_ms": 81.950927734375,
+      "git_found_ms": 8.8740234375,
+      "kernel_ready_ms": 3.14208984375,
+      "main_entered_ms": 2.388916015625,
+      "repo_opened_ms": 81.958984375,
+      "status_ready_ms": 212.64208984375,
+      "window_created_ms": 72.261962890625
+    },
+    {
+      "cpu_ms": 320.0,
+      "first_frame_ms": 80.941162109375,
+      "git_found_ms": 8.8173828125,
+      "kernel_ready_ms": 2.600341796875,
+      "main_entered_ms": 1.75732421875,
+      "repo_opened_ms": 80.9501953125,
+      "status_ready_ms": 225.79833984375,
+      "window_created_ms": 71.54736328125
+    },
+    {
+      "cpu_ms": 310.0,
+      "first_frame_ms": 86.65478515625,
+      "git_found_ms": 8.926025390625,
+      "kernel_ready_ms": 2.614013671875,
+      "main_entered_ms": 1.866943359375,
+      "repo_opened_ms": 86.664794921875,
+      "status_ready_ms": 220.7919921875,
+      "window_created_ms": 74.56494140625
+    },
+    {
+      "cpu_ms": 310.0,
+      "first_frame_ms": 90.517822265625,
+      "git_found_ms": 9.64990234375,
+      "kernel_ready_ms": 3.252685546875,
+      "main_entered_ms": 2.370849609375,
+      "repo_opened_ms": 90.52978515625,
+      "status_ready_ms": 232.48974609375,
+      "window_created_ms": 78.134765625
+    }
+  ],
+  "scenario": "start-wide",
+  "summary": {
+    "cpu_ms": {
+      "max": 400.0,
+      "median": 330.0,
+      "min": 290.0,
+      "p50": 330.0,
+      "p95": 400.0
+    },
+    "first_frame_ms": {
+      "max": 103.98046875,
+      "median": 86.65478515625,
+      "min": 80.941162109375,
+      "p50": 86.65478515625,
+      "p95": 103.98046875
+    },
+    "git_found_ms": {
+      "max": 10.80029296875,
+      "median": 9.719482421875,
+      "min": 8.8173828125,
+      "p50": 9.719482421875,
+      "p95": 10.80029296875
+    },
+    "kernel_ready_ms": {
+      "max": 3.334228515625,
+      "median": 3.181396484375,
+      "min": 2.600341796875,
+      "p50": 3.181396484375,
+      "p95": 3.334228515625
+    },
+    "main_entered_ms": {
+      "max": 2.50634765625,
+      "median": 2.380126953125,
+      "min": 1.75732421875,
+      "p50": 2.380126953125,
+      "p95": 2.50634765625
+    },
+    "repo_opened_ms": {
+      "max": 103.990478515625,
+      "median": 86.664794921875,
+      "min": 80.9501953125,
+      "p50": 86.664794921875,
+      "p95": 103.990478515625
+    },
+    "status_ready_ms": {
+      "max": 277.795654296875,
+      "median": 232.48974609375,
+      "min": 212.64208984375,
+      "p50": 232.48974609375,
+      "p95": 277.795654296875
+    },
+    "window_created_ms": {
+      "max": 92.05859375,
+      "median": 74.56494140625,
+      "min": 71.54736328125,
+      "p50": 74.56494140625,
+      "p95": 92.05859375
+    }
+  },
+  "window_s": 300
+}

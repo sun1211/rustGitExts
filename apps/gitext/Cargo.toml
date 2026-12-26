@@ -57,7 +57,11 @@ winit = { version = "0.30", default-features = false, optional = true }
 # The macOS menu bar (ARCHITECTURE SD4).
 muda = { version = "0.22", default-features = false }
 
-# The system's open and save dialogs (owner decision 2026-12-24). macOS and Windows only: Linux is on hold, and there the pickers
-# keep answering "cancelled" rather than pulling in a toolkit.
+# The system's open and save dialogs (owner decision 2026-12-24; Linux: P9-02).
 [target.'cfg(any(target_os = "macos", target_os = "windows"))'.dependencies.rfd]
 version = "0.18"
+# Linux: the desktop portal (`zenity` where there is none), so no toolkit is linked.
+[target.'cfg(target_os = "linux")'.dependencies.rfd]
+version = "0.18"
+default-features = false
+features = ["xdg-portal"]

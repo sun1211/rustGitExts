@@ -211,8 +211,13 @@ fn diff_5mb(setup: &Setup, dir: &Path) -> Result<Numbers, String> {
     // 2. The big one is listed first: a click on the list of the commit before would open the wrong file.
     d.app.click_id_with_label("row-commit", "Commit 2")?;
     d.file_listed("large.txt")?;
+    // The clock starts with the click itself: the client's own click first polls until the window is settled, about 95 of 225 ms on
+    // Linux, which is no part of the diff. The row is known to be there.
     let clicked = now_ms();
-    d.app.click_id_with_label("diff-file-row", "large.txt")?;
+    d.app.call(
+        "ui.clickId",
+        json!({ "id": "diff-file-row", "label": "large.txt" }),
+    )?;
     let shown = d.mark_after("diff_ready", clicked)?;
     // 3. The mark tells that the answer is there; the memory counts once its lines are drawn.
     d.app.wait_for_id("diff-line-0-0")?;

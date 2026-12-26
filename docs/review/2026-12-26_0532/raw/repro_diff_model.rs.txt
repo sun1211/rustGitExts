@@ -1,0 +1,45 @@
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+use gx_diff_model::{build_partial_patch, parse_unified_diff, BuildPartialPatchOptions, DiffLineKind};
+use gx_test_support::TempRepo;
+use std::io::Write;
+use std::process::{Command, Output, Stdio};
+
+fn git(repo: &TempRepo, args: &[&str], input: &[u8]) -> Output {
+    let mut c = Command::new("git").args(args).current_dir(repo.path()).envs(repo.env())
+        .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().unwrap();
+    c.stdin.take().unwrap().write_all(input).unwrap();
+    c.wait_with_output().unwrap()
+}
+
+#[test]
+fn f5_unstage_one_of_two_added_lines() {
+    let repo = TempRepo::new().unwrap();
+    let file = repo.path().join("f.txt");
+    std::fs::write(&file, "x\ny\n").unwrap();
+    git(&repo, &["add", "."], b""); git(&repo, &["commit", "-qm", "i"], b"");
+    std::fs::write(&file, "x\nA\nB\ny\n").unwrap();
+    git(&repo, &["add", "."], b"");
+    let diff = parse_unified_diff(&String::from_utf8(git(&repo, &["diff", "--cached"], b"").stdout).unwrap());
+    let sel = |h: usize, l: usize| { let line = &diff.hunks[h].lines[l]; line.kind == DiffLineKind::Added && line.content == "A" };
+    let patch = build_partial_patch(&diff, &BuildPartialPatchOptions { path: "f.txt" }, &sel).unwrap();
+    let out = git(&repo, &["apply", "--check", "--cached", "--reverse", "-"], patch.as_bytes());
+    println!("F5 patch:\n{patch}F5 exit={:?} stderr={}", out.status.code(), String::from_utf8_lossy(&out.stderr));
+}
+
+#[test]
+fn f2_stage_a_latin1_line() {
+    let repo = TempRepo::new().unwrap();
+    let file = repo.path().join("l.txt");
+    std::fs::write(&file, b"x\ny\n").unwrap();
+    git(&repo, &["add", "."], b""); git(&repo, &["commit", "-qm", "i"], b"");
+    std::fs::write(&file, b"x\ncaf\xe9\ny\n").unwrap();
+    // The same decode as features/domain/files patch_output (git-parsers decode = from_utf8_lossy).
+    let text = String::from_utf8_lossy(&git(&repo, &["diff"], b"").stdout).into_owned();
+    let diff = parse_unified_diff(&text);
+    let patch = build_partial_patch(&diff, &BuildPartialPatchOptions { path: "l.txt" }, &|_, _| true).unwrap();
+    let check = git(&repo, &["apply", "--check", "--cached", "-"], patch.as_bytes());
+    let apply = git(&repo, &["apply", "--cached", "-"], patch.as_bytes());
+    println!("F2 check={:?} apply={:?}", check.status.code(), apply.status.code());
+    println!("F2 work file bytes: {:02x?}", std::fs::read(&file).unwrap());
+    println!("F2 index     bytes: {:02x?}", git(&repo, &["show", ":l.txt"], b"").stdout);
+}

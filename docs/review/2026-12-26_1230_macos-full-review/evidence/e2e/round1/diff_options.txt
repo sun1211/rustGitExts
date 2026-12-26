@@ -1,0 +1,10 @@
+
+running 5 tests
+test do_01_split_puts_the_old_line_beside_the_new_one_and_stages_from_there ... ok
+test do_02_context_lines_and_the_rows_between_hunks ... ok
+test do_03_whitespace_and_wrap_are_remembered_after_a_restart ... ok
+test do_04_a_change_of_spaces_only_leaves_no_differences ... ok
+test do_05_alt_and_the_arrows_go_from_hunk_to_hunk_under_the_pointer ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 15.90s
+

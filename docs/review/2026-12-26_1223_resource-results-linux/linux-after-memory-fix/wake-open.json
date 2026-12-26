@@ -1,0 +1,50 @@
+{
+  "binary": "target/release/gitext",
+  "commit": "640effcb0e3d1fe0d62e87f896b90c5d223a4783",
+  "load": "15:25:41 up  1:08,  0 user,  load average: 0.32, 0.23, 0.98",
+  "machine": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+  "os": "Ubuntu 24.04.5 LTS",
+  "runs": [
+    {
+      "open_ms": 29.677978515625
+    },
+    {
+      "open_ms": 37.614013671875
+    },
+    {
+      "open_ms": 30.428955078125
+    },
+    {
+      "open_ms": 35.591064453125
+    },
+    {
+      "open_ms": 36.51904296875
+    },
+    {
+      "open_ms": 29.18798828125
+    },
+    {
+      "open_ms": 32.06201171875
+    },
+    {
+      "open_ms": 35.81201171875
+    },
+    {
+      "open_ms": 40.136962890625
+    },
+    {
+      "open_ms": 35.128173828125
+    }
+  ],
+  "scenario": "wake-open",
+  "summary": {
+    "open_ms": {
+      "max": 40.136962890625,
+      "median": 35.128173828125,
+      "min": 29.18798828125,
+      "p50": 35.128173828125,
+      "p95": 40.136962890625
+    }
+  },
+  "window_s": 300
+}

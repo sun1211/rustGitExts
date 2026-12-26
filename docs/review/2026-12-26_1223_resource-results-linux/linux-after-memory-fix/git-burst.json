@@ -1,0 +1,59 @@
+{
+  "binary": "target/release/gitext",
+  "commit": "640effcb0e3d1fe0d62e87f896b90c5d223a4783",
+  "load": "15:30:04 up  1:12,  0 user,  load average: 2.27, 0.99, 1.07",
+  "machine": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+  "os": "Ubuntu 24.04.5 LTS",
+  "runs": [
+    {
+      "cpu_ms": 1390.0,
+      "frame_time_ms_p95": 7.525409698486328,
+      "git_processes": 1.0,
+      "seen_ms": 650.368709
+    },
+    {
+      "cpu_ms": 1660.0,
+      "frame_time_ms_p95": 10.870528221130371,
+      "git_processes": 1.0,
+      "seen_ms": 689.836873
+    },
+    {
+      "cpu_ms": 1320.0,
+      "frame_time_ms_p95": 7.22666072845459,
+      "git_processes": 1.0,
+      "seen_ms": 646.416819
+    }
+  ],
+  "scenario": "git-burst",
+  "summary": {
+    "cpu_ms": {
+      "max": 1660.0,
+      "median": 1390.0,
+      "min": 1320.0,
+      "p50": 1390.0,
+      "p95": 1660.0
+    },
+    "frame_time_ms_p95": {
+      "max": 10.870528221130371,
+      "median": 7.525409698486328,
+      "min": 7.22666072845459,
+      "p50": 7.525409698486328,
+      "p95": 10.870528221130371
+    },
+    "git_processes": {
+      "max": 1.0,
+      "median": 1.0,
+      "min": 1.0,
+      "p50": 1.0,
+      "p95": 1.0
+    },
+    "seen_ms": {
+      "max": 689.836873,
+      "median": 650.368709,
+      "min": 646.416819,
+      "p50": 650.368709,
+      "p95": 689.836873
+    }
+  },
+  "window_s": 300
+}

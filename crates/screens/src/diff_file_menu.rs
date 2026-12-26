@@ -164,12 +164,14 @@ mod tests {
     // Spec `buildFileMenu`: the entries each source shows, and the difftool request.
     #[test]
     fn the_entries_follow_where_the_change_lives() {
-        // Quick Look is a Mac's own panel: elsewhere the list starts after it.
-        let skipped = usize::from(!cfg!(target_os = "macos"));
+        // Quick Look is a Mac's (`os-integration.ts`: "a no-op off macOS"): it is the first row there and absent elsewhere.
+        let mut commit = labels(Source::Commit("abc"), false);
+        if cfg!(target_os = "macos") {
+            assert_eq!(commit.remove(0), "Quick Look");
+        }
         assert_eq!(
-            labels(Source::Commit("abc"), false),
+            commit,
             [
-                "Quick Look",
                 "Copy path(s)",
                 "Show in folder",
                 "Open working directory file",
@@ -177,7 +179,7 @@ mod tests {
                 "Open in difftool",
                 "File history",
                 "Blame"
-            ][skipped..]
+            ]
         );
         assert_eq!(
             labels(Source::Worktree, true),

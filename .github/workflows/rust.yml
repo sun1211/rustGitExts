@@ -2,9 +2,9 @@
 name: rust
 on:
   push:
-    branches: [rust_migrate]
+    branches: [main]
   pull_request:
-    branches: [rust_migrate]
+    branches: [main]
 jobs:
   ci:
     strategy:
@@ -12,11 +12,20 @@ jobs:
       matrix:
         os: [macos-latest, windows-latest, ubuntu-latest]
     runs-on: ${{ matrix.os }}
+    # A test that hangs must not hold the runner for GitHub's own limit of 6 hours.
+    timeout-minutes: 60
     steps:
+      # Some file names of the original's source are longer than what git for Windows writes by default.
+      - if: runner.os == 'Windows'
+        run: git config --global core.longpaths true
       - uses: actions/checkout@v4
       # The toolchain version comes from rust-toolchain.toml.
       - run: rustup show
-      - run: cargo xtask ci
+      # Linux runners have no display; the tests that open a window get a virtual one.
+      - if: runner.os == 'Linux'
+        run: xvfb-run -a -s "-screen 0 1600x1200x24 -noreset" cargo xtask ci
+      - if: runner.os != 'Linux'
+        run: cargo xtask ci
       # The size table of the release program (RES-Z1); the tools read Mach-O files.
       - if: matrix.os == 'macos-latest'
         # The program is built without symbols (`strip`); the by-crate table needs them, and the tool strips its own copy.

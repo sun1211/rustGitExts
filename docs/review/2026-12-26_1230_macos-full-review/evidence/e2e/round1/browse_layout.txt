@@ -1,0 +1,17 @@
+
+running 12 tests
+test blay_01_the_window_starts_with_the_original_sizes_and_both_splitters ... ok
+test blay_02_dragging_the_left_splitter_resizes_the_panel_within_its_minimums ... ok
+test blay_03_dragging_the_bottom_splitter_resizes_the_lower_pane_within_its_minimums ... ok
+test blay_04_the_splitters_take_the_keyboard ... ok
+test blay_05_the_two_sizes_are_remembered_after_a_restart ... ok
+test blay_06_a_junk_stored_size_is_the_default ... ok
+test blay_07_the_panel_being_hidden_is_remembered_after_a_restart ... ok
+test blay_08_the_selected_lower_tab_is_remembered_after_a_restart ... ok
+test blay_09_the_category_toggles_are_remembered_after_a_restart ... ok
+test blay_10_the_tabs_dividers_move_and_are_remembered ... ok
+test ftm_01_a_file_in_the_tree_has_a_menu_and_a_folder_has_none ... ok
+test ftm_02_the_uncommitted_row_shows_the_tree_of_head ... ok
+
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 55.34s
+

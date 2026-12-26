@@ -1,0 +1,11 @@
+
+running 6 tests
+test pm_01_a_start_writes_the_start_marks_in_order ... ok
+test pm_02_opening_a_repo_writes_repo_opened_then_first_rows ... ok
+test pm_03_without_the_variable_nothing_is_written ... ok
+test pm_04_no_mark_holds_a_path_or_a_value ... ok
+test pm_06_the_first_frame_does_not_wait_for_the_git_probe ... ok
+test pm_07_without_git_the_app_says_so_and_ends ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.67s
+

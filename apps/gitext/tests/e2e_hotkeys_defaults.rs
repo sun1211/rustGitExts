@@ -16,6 +16,10 @@
 //!   open the Finder: NOT BUILT;
 //! - ⌥↓ and ⌥↑ (the next and previous hunk of the diff): the diff tab has no hunk navigation: NOT BUILT;
 //! - "Ctrl+Shift+T is bound to Settings (the original's Tools)": the Mac keymap has no such key (Settings is ⌘,, `hd_06`).
+//!
+//! On Linux the same cases press the Windows/Linux keymap's keys, exactly the original's list (Ctrl+↓, Ctrl+., F12, …); `hx_01` … `hx_07` are
+//! keys only the Mac keymap has, and `hl_01` … `hl_03` are the original's keys that only the Windows/Linux keymap has. Ctrl+O and
+//! Ctrl+Shift+O are pressed in `open_directory` (`od_04`) and `external_tools` (`xt_01`).
 #![cfg(feature = "e2e")]
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 // Why: tests assert by panicking.
@@ -99,7 +103,7 @@ fn launch(repo: &TempRepo, data: &Path) -> App {
     app
 }
 
-/// Presses `key` with the modifiers named by `flags` (m = ⌘, s = ⇧, a = ⌥) and waits for the window to settle.
+/// Presses `key` with the modifiers named by `flags` (m = the keymap's `mod`: ⌘ on a Mac, Ctrl elsewhere; s = ⇧; a = ⌥ or Alt) and waits for the window to settle.
 fn chord(app: &mut App, key: &str, flags: &str) {
     app.call(
         "ui.key",
@@ -112,6 +116,15 @@ fn chord(app: &mut App, key: &str, flags: &str) {
     )
     .unwrap();
     app.wait_settled().unwrap();
+}
+
+/// The key of a command in this platform's keymap: `mac` on a Mac, `other` elsewhere.
+fn by_platform<T>(mac: T, other: T) -> T {
+    if cfg!(target_os = "macos") {
+        mac
+    } else {
+        other
+    }
 }
 
 /// Whether no node has this id.
@@ -187,7 +200,7 @@ fn hd_01_f5_refreshes() {
     assert!(app.quit().unwrap());
 }
 
-/// "%s opens %s": ⌥⌘↓ opens the Pull dialog.
+/// "%s opens %s": ⌥⌘↓ (Ctrl+↓) opens the Pull dialog.
 #[test]
 fn hd_02_alt_cmd_down_opens_pull() {
     // The key is taken out of the window's input: the grid, which moves its selection on an arrow, does not see it (Second is the newest
@@ -195,7 +208,7 @@ fn hd_02_alt_cmd_down_opens_pull() {
     let (fx, mut app) = fixture("hd-pull");
     focus_grid(&mut app, "Second");
     wait_for_selected(&mut app, &fx.second, "the newer commit is selected");
-    chord(&mut app, "ArrowDown", "ma");
+    chord(&mut app, "ArrowDown", by_platform("ma", "m"));
     app.wait_for_id("pull-dialog").unwrap();
     app.key("Escape", false, false, false).unwrap();
     app.wait_for("the dialog is gone", |n| absent(n, "pull-dialog"))
@@ -204,22 +217,23 @@ fn hd_02_alt_cmd_down_opens_pull() {
     assert!(app.quit().unwrap());
 }
 
-/// ⌥⌘↑ opens the Push dialog.
+/// ⌥⌘↑ (Ctrl+↑) opens the Push dialog.
 #[test]
 fn hd_03_alt_cmd_up_opens_push() {
-    key_opens("hd-push", "ArrowUp", "ma", "push-dialog");
+    key_opens("hd-push", "ArrowUp", by_platform("ma", "m"), "push-dialog");
 }
 
-/// ⌥⌘B opens the Checkout branch dialog.
+/// ⌥⌘B (Ctrl+.) opens the Checkout branch dialog.
 #[test]
 fn hd_04_alt_cmd_b_opens_checkout_branch() {
-    key_opens("hd-checkout", "B", "ma", "checkout-branch-dialog");
+    let (key, flags) = by_platform(("B", "ma"), ("Period", "m"));
+    key_opens("hd-checkout", key, flags, "checkout-branch-dialog");
 }
 
-/// ⇧⌘G opens the Go to commit dialog.
+/// ⇧⌘G (Ctrl+G) opens the Go to commit dialog.
 #[test]
 fn hd_05_shift_cmd_g_opens_go_to_commit() {
-    key_opens("hd-goto", "G", "ms", "go-to-commit-dialog");
+    key_opens("hd-goto", "G", by_platform("ms", "m"), "go-to-commit-dialog");
 }
 
 /// ⌘, opens the Settings dialog.
@@ -272,7 +286,8 @@ fn hd_09_shift_cmd_s_stashes_the_changes() {
 /// "Ctrl+Enter opens the commit dialog": ⌥⌘C does on a Mac (⌘⏎ is the Commit dialog's own key).
 #[test]
 fn hd_10_alt_cmd_c_opens_the_commit_dialog() {
-    key_opens("hd-commit", "C", "ma", "commit-dialog");
+    let (key, flags) = by_platform(("C", "ma"), ("Enter", "m"));
+    key_opens("hd-commit", key, flags, "commit-dialog");
 }
 
 /// RevisionGrid scope, "opens the dialog for the selected commit": ⇧⌘C opens Cherry pick with the selected commit typed.
@@ -319,12 +334,17 @@ fn hd_14_in_a_text_field_editing_keys_stay_and_menu_keys_and_f5_run() {
         absent(&app.inspect().unwrap().0, "pull-dialog"),
         "⌘↓ ran Pull in a text field"
     );
-    // 2. ⌥⌘↓ is the menu's key for Pull: it runs there.
-    chord(&mut app, "ArrowDown", "ma");
-    app.wait_for_id("pull-dialog").unwrap();
-    app.key("Escape", false, false, false).unwrap();
-    app.wait_for("the dialog is gone", |n| absent(n, "pull-dialog"))
-        .unwrap();
+    // 2. ⌥⌘↓ is the menu's key for Pull: it runs there. Elsewhere a function key does: F12 opens the Command log.
+    if cfg!(target_os = "macos") {
+        chord(&mut app, "ArrowDown", "ma");
+        app.wait_for_id("pull-dialog").unwrap();
+        app.key("Escape", false, false, false).unwrap();
+        app.wait_for("the dialog is gone", |n| absent(n, "pull-dialog"))
+            .unwrap();
+    } else {
+        chord(&mut app, "F12", "");
+        app.wait_for_id("command-log-window").unwrap();
+    }
     // 3. F5 with the keyboard in the field refreshes.
     app.click_id("toolbar-search").unwrap();
     fx.push_elsewhere("Pushed elsewhere");
@@ -396,7 +416,10 @@ fn hd_17_the_commit_keys_inside_the_commit_dialog_open_no_second_dialog() {
     app.click_id("toolbar-commit").unwrap();
     app.wait_for_id("commit-dialog").unwrap();
     app.click_id("commit-message").unwrap();
-    chord(&mut app, "C", "ma");
+    // (With the Windows/Linux keymap the window's Commit key is the dialog's own: Ctrl+Enter.)
+    if cfg!(target_os = "macos") {
+        chord(&mut app, "C", "ma");
+    }
     chord(&mut app, "Enter", "m");
     app.wait_idle().unwrap();
     let (nodes, _, _) = app.inspect().unwrap();
@@ -410,6 +433,8 @@ fn hd_17_the_commit_keys_inside_the_commit_dialog_open_no_second_dialog() {
 
 /// Not in the original: ⌥⌘S hides the left panel and shows it again, and the grid's keys open their dialogs with the panel hidden
 /// (the grid's menu and keys ask the window for them, and the window used to look at those asks only while the panel was shown).
+// Why: only the Mac keymap has this key.
+#[cfg(target_os = "macos")]
 #[test]
 fn hx_01_alt_cmd_s_toggles_the_sidebar_and_the_grid_keys_work_without_it() {
     let (fx, mut app) = fixture("hx-sidebar");
@@ -432,6 +457,8 @@ fn hx_01_alt_cmd_s_toggles_the_sidebar_and_the_grid_keys_work_without_it() {
 }
 
 /// Not in the original: ⇧⌘B opens the Create branch sheet, from the selected commit.
+// Why: only the Mac keymap has this key.
+#[cfg(target_os = "macos")]
 #[test]
 fn hx_02_shift_cmd_b_opens_create_branch_from_the_selected_commit() {
     let (fx, mut app) = fixture("hx-new-branch");
@@ -447,12 +474,16 @@ fn hx_02_shift_cmd_b_opens_create_branch_from_the_selected_commit() {
 }
 
 /// Not in the original: ⌥⌘M opens the Merge branches sheet.
+// Why: only the Mac keymap has this key.
+#[cfg(target_os = "macos")]
 #[test]
 fn hx_03_alt_cmd_m_opens_merge() {
     key_opens("hx-merge", "M", "ma", "merge-dialog");
 }
 
 /// Not in the original: ⇧⌘D shows the Dashboard.
+// Why: only the Mac keymap has this key.
+#[cfg(target_os = "macos")]
 #[test]
 fn hx_04_shift_cmd_d_shows_the_dashboard() {
     let (_fx, mut app) = fixture("hx-dashboard");
@@ -462,6 +493,8 @@ fn hx_04_shift_cmd_d_shows_the_dashboard() {
 }
 
 /// Not in the original: ⌘[ selects the parent of the selected commit and ⌘] its child.
+// Why: only the Mac keymap has this key.
+#[cfg(target_os = "macos")]
 #[test]
 fn hx_05_cmd_brackets_go_to_the_parent_and_the_child() {
     let (fx, mut app) = fixture("hx-parent");
@@ -475,6 +508,8 @@ fn hx_05_cmd_brackets_go_to_the_parent_and_the_child() {
 }
 
 /// Not in the original: ⌥⌘F gives the filter field the keyboard with its text selected, so the next typing replaces it.
+// Why: only the Mac keymap has this key.
+#[cfg(target_os = "macos")]
 #[test]
 fn hx_06_alt_cmd_f_focuses_the_filter_with_its_text_selected() {
     let (_fx, mut app) = fixture("hx-filter");
@@ -499,6 +534,8 @@ fn hx_06_alt_cmd_f_focuses_the_filter_with_its_text_selected() {
 }
 
 /// Not in the original: ⌘W asks to close the repository (the same question as the repository tab's), and the yes shows the Dashboard.
+// Why: only the Mac keymap has this key.
+#[cfg(target_os = "macos")]
 #[test]
 fn hx_07_cmd_w_asks_before_closing_the_repository() {
     let (fx, mut app) = fixture("hx-close");
@@ -513,4 +550,25 @@ fn hx_07_cmd_w_asks_before_closing_the_repository() {
     app.click_id("dialog-ok").unwrap();
     app.wait_for_id("dashboard").unwrap();
     assert!(app.quit().unwrap());
+}
+
+/// "Ctrl+Shift+T is bound to Settings (the original's Tools)".
+#[cfg(not(target_os = "macos"))]
+#[test]
+fn hl_01_ctrl_shift_t_opens_settings() {
+    key_opens("hl-tools", "T", "ms", "settings-dialog");
+}
+
+/// "F12 opens command-log-dialog" (here a window of its own).
+#[cfg(not(target_os = "macos"))]
+#[test]
+fn hl_02_f12_opens_the_command_log() {
+    key_opens("hl-log", "F12", "", "command-log-window");
+}
+
+/// "Control+o opens open-directory-dialog".
+#[cfg(not(target_os = "macos"))]
+#[test]
+fn hl_03_ctrl_o_opens_open_directory() {
+    key_opens("hl-open", "O", "m", "open-directory-dialog");
 }

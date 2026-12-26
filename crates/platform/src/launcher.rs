@@ -102,16 +102,26 @@ impl Launcher for StdLauncher {
                 exit_code: command.status().ok().and_then(|s| s.code()),
             };
         }
-        // 2. Tools: start and let go. A new process group keeps Ctrl+C in a terminal that started the app from killing them.
-        #[cfg(unix)]
-        {
-            use std::os::unix::process::CommandExt;
-            command.process_group(0);
-        }
-        if let Ok(child) = command.spawn() {
-            reap_in_background(child);
-        }
+        // 2. Tools: start and let go; a program that cannot start looks the same to the caller.
+        start_detached(command);
         LaunchResult { exit_code: None }
+    }
+}
+
+/// Starts `command` and lets it go; false when it cannot start. A new process group keeps Ctrl+C in a terminal that started the app from
+/// killing it.
+pub(crate) fn start_detached(mut command: Command) -> bool {
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        command.process_group(0);
+    }
+    match command.spawn() {
+        Ok(child) => {
+            reap_in_background(child);
+            true
+        }
+        Err(_) => false,
     }
 }
 

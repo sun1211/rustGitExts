@@ -2,7 +2,7 @@
 //! colours, and the egui style built from them. This is the "native" look of the Electron reference pictures; the
 //! `$SRC` `AppColor` themes in `theme/mod.rs` stay the source of the classic skin.
 //!
-//! The values live in `design_data.rs`, generated from the snapshot by `tools/gen-design-tokens.mjs`; a test re-reads the
+//! The values live in `design_data.rs`, taken from the snapshot; a test re-reads the
 //! snapshot and compares every field, so a drifting snapshot fails here.
 
 use egui::{Color32, CornerRadius, Stroke, Visuals};
@@ -336,8 +336,8 @@ mod tests {
         assert_eq!(size, 13.0);
     }
 
-    /// The generated token table is the snapshot's: regenerating gives the same file (run `node tools/gen-design-tokens.mjs`
-    /// after a snapshot change).
+    /// The generated token table is the snapshot's: after a snapshot change, change
+    /// `design_data.rs` by hand until this passes.
     #[test]
     fn the_generated_table_matches_the_snapshot() {
         let html = snapshot();

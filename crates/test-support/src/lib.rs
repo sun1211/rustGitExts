@@ -6,27 +6,15 @@ mod fake_runner;
 mod git_http_server;
 mod kernel;
 mod process_runner;
+mod program;
 mod temp_repo;
 
 pub use fake_runner::{FakeGitRunner, FakeResult};
 pub use git_http_server::GitHttpServer;
 pub use kernel::{FakeClock, RecordingRunner, TestKernel, TestKernelBuilder};
 pub use process_runner::ProcessGitRunner;
+pub use program::write_program;
 pub use temp_repo::{parse_recipe, RecipeError, RecipeStep, TempRepo};
-
-/// Marks a script a test wrote as runnable. Why: Unix needs the execute bits; Windows has none, and Git for Windows runs
-/// hooks and helpers through its own `sh`, which reads the `#!` line.
-pub fn make_executable(path: &std::path::Path) -> std::io::Result<()> {
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755))
-    }
-    #[cfg(not(unix))]
-    {
-        std::fs::metadata(path).map(|_| ())
-    }
-}
 
 /// A symbolic link to a file. Why: each OS has its own call; Windows allows it only in Developer Mode or elevated.
 pub fn symlink_file(target: &std::path::Path, link: &std::path::Path) -> std::io::Result<()> {

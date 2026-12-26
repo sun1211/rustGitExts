@@ -25,7 +25,7 @@ use gx_git_commands::commands::remote::{
 use gx_git_commands::operation::{Guard, Hooks, OperationSpec};
 use gx_git_commands::GitCommand;
 use gx_git_engine::{ExecuteOptions, GitModule};
-use gx_git_parsers::find_latest_progress;
+use gx_git_parsers::{find_latest_progress, is_authentication_failure};
 use gx_kernel::{
     Command, CommandError, CommandMeta, CommandRequest, Ctx, Feature, FeatureKind, InboxHandle, InstallError,
     Installer, JobSpec, Pool, SessionId, Slice,
@@ -366,6 +366,12 @@ operation_command!(PushRefs, "remote.pushRefs", PushRefsParams, false, |p| {
         }
         check_force(r.force, p.confirmed)?;
     }
+    // 3. Deleting is as unrecoverable here as in `remote.deleteBranches`: it needs the same yes.
+    if p.refs.iter().any(|r| r.delete) && !p.confirmed {
+        return Err(CommandError::NeedsConfirm(gx_contracts::Message::new(
+            "remote.confirmDelete",
+        )));
+    }
     Ok::<_, CommandError>(one("Push", built(push_multiple(&p.remote, &p.refs))?))
 });
 
@@ -668,6 +674,11 @@ fn run_clone(
     );
     drop(bridge);
     if let Some(setup) = &askpass {
+        if let Err(gx_git_model::GitExtError::Git { stderr, .. }) = &result {
+            if is_authentication_failure(stderr) {
+                setup.broker.forget_saved(0, "clone");
+            }
+        }
         setup.broker.cancel(0, "clone");
     }
     match result {

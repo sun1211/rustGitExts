@@ -1,7 +1,7 @@
 //! "Open local repository" (spec: `dialogs/repo-tools-dialogs.tsx` `OpenDirectoryDialog`, 640 px): a Directory box with "Go up" and
 //! "Browse…", suggestions from the recent repositories, Open / Cancel; Enter opens. It is what the Dashboard's "Open Repository…",
-//! "Locate…" and the left panel's "Open another repo…" open; ⌘O and the Open menu command go straight to the system folder picker, as
-//! the original does on macOS. Git's answer to a folder that is no repository comes from the workspace, as before.
+//! "Locate…" and the left panel's "Open another repo…" open; ⌘O and the Open menu command go straight to the system folder picker on
+//! macOS and open this dialog elsewhere, as in the original. Git's answer to a folder that is no repository comes from the workspace, as before.
 //!
 //! Adaptation: the browser's suggestion popup (`<datalist>`) is a list of rows under the box.
 

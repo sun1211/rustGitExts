@@ -1,0 +1,35 @@
+{
+  "binary": "/private/tmp/claude-501/s/436622832809/scratchpad/bin/base",
+  "commit": "b463e996c6996ecd82bc9e66c37589927e925264",
+  "load": "15:23  up  8:32, 2 users, load averages: 6.78 3.37 2.23",
+  "machine": "Macmini9,1",
+  "os": "27.3",
+  "runs": [
+    {
+      "open_ms": 28.225830078125
+    },
+    {
+      "open_ms": 20.615966796875
+    },
+    {
+      "open_ms": 29.181884765625
+    },
+    {
+      "open_ms": 24.115966796875
+    },
+    {
+      "open_ms": 15.14208984375
+    }
+  ],
+  "scenario": "wake-open",
+  "summary": {
+    "open_ms": {
+      "max": 29.181884765625,
+      "median": 24.115966796875,
+      "min": 15.14208984375,
+      "p50": 24.115966796875,
+      "p95": 29.181884765625
+    }
+  },
+  "window_s": 60
+}

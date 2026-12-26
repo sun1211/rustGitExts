@@ -269,15 +269,13 @@ fn askpass_raw_client_that_sends_only_a_token_gets_nothing() {
 /// A stand-in for the `gitext` executable in askpass mode: speaks the wire format with bash's `/dev/tcp`.
 #[cfg(unix)]
 fn write_helper(dir: &Path) -> std::path::PathBuf {
-    use std::os::unix::fs::PermissionsExt;
     let path = dir.join("askpass-helper.sh");
     let script = "#!/bin/bash\n\
         exec 3<>\"/dev/tcp/127.0.0.1/${GITEXT_ASKPASS_PORT}\" || exit 1\n\
         printf '%s\\n%s\\n' \"$GITEXT_ASKPASS_TOKEN\" \"$1\" >&3\n\
         IFS= read -r answer <&3 || exit 1\n\
         printf '%s' \"$answer\"\n";
-    std::fs::write(&path, script).unwrap();
-    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    gx_test_support::write_program(&path, script);
     path
 }
 

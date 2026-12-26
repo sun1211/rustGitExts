@@ -1,5 +1,6 @@
 //! P5-04b: the Diff tab on uncommitted changes (`diff-tab.tsx`, `file-viewer.tsx`): the diff of a changed, a staged and an untracked file, and
 //! staging, unstaging and discarding from it. What git holds afterwards is read with git itself.
+#![cfg(feature = "e2e")]
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use gx_e2e_client::{launch_app, temp_dir, App, LaunchOptions, Node};

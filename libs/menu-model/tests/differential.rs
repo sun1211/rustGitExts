@@ -2,8 +2,8 @@
 // unwrap/expect/panic are relaxed here only.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-//! Differential test (P2-04): replays what the REAL `$SRC` app-menu code produced (`fixtures/menu/cases.json`, made by
-//! `fixtures/menu/export.ts`): whole menu trees for both specs over four keymaps and random contexts, recent labels,
+//! Differential test (P2-04): replays what the REAL `$SRC` app-menu code produced (`fixtures/menu/cases.json`, see
+//! `fixtures/README.md`): whole menu trees for both specs over four keymaps and random contexts, recent labels,
 //! context derivation, separator tidying and the hotkey <-> app-command bridge.
 
 use gx_git_model::RepoState;

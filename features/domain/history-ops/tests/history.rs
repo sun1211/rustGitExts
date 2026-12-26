@@ -593,17 +593,20 @@ fn bisect_walks_to_the_first_bad_commit_and_stop_puts_head_back() {
     )
     .unwrap();
     assert_eq!(last(&k, id).outcome, Outcome::Succeeded);
+    // Git's wording: newer versions put the term in quotes (2.43: `first bad commit`, 2.56: `first 'bad' commit`).
+    let found =
+        |text: &str| text.contains("is the first bad commit") || text.contains("is the first 'bad' commit");
     // Test each midpoint: "bad" from c4 on.
     for _ in 0..6 {
         let content = read(&repo, "f.txt");
         let n: u32 = content.trim().parse().unwrap();
         let action = if n >= 4 { "bad" } else { "good" };
         on(&mut k, id, "history.bisect", json!({ "action": action })).unwrap();
-        if found_the_commit(&last(&k, id).stdout) {
+        if found(&last(&k, id).stdout) {
             break;
         }
     }
-    assert!(found_the_commit(&last(&k, id).stdout), "{}", last(&k, id).stdout);
+    assert!(found(&last(&k, id).stdout), "{}", last(&k, id).stdout);
     on(&mut k, id, "history.bisect", json!({ "action": "stop" })).unwrap();
     assert_eq!(last(&k, id).outcome, Outcome::Succeeded);
     assert_eq!(head(&repo), bad);
@@ -766,9 +769,4 @@ fn the_conflict_list_is_read_only_after_it_was_asked_for_and_not_for_a_config_ch
     assert_eq!(conflict_reads(&k), asked);
     on(&mut k, id, "status.repoChanged", json!({ "reason": "worktree" })).unwrap();
     assert_eq!(conflict_reads(&k), asked + 1);
-}
-
-/// Git's own sentence; newer versions quote the term (`the first 'bad' commit`).
-fn found_the_commit(stdout: &str) -> bool {
-    stdout.replace('\'', "").contains("is the first bad commit")
 }

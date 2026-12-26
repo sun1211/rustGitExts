@@ -236,7 +236,7 @@ pub fn browse(
                 tag(ui.ctx(), &response, Some("row-commit"));
                 name(ui.ctx(), &response, &revision.subject);
             }
-            1 => drop(ui.label(revision.author.clone().unwrap_or_default())),
+            1 => drop(ui.label(revision.author.as_deref().unwrap_or_default())),
             _ => drop(ui.label(format_date(revision.author_unix_time))),
         }
     });

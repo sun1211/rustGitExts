@@ -1,0 +1,79 @@
+{
+  "binary": "target/release/gitext",
+  "commit": "38f776083787210ee1b694ea607299a6761e22c4",
+  "load": "03:08:34 up  1:08,  0 user,  load average: 0.79, 1.26, 2.05",
+  "machine": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+  "os": "Ubuntu 24.04.5 LTS",
+  "runs": [
+    {
+      "busy_mb": 80.296875,
+      "drift_percent": 6.13673805601318,
+      "git_processes_running": 1.0,
+      "s1_mb": 47.421875,
+      "s2_mb": 50.33203125,
+      "sessions_open": 1.0,
+      "textures_allocated": 52.0,
+      "watchers_running": 1.0
+    }
+  ],
+  "scenario": "session-soak",
+  "summary": {
+    "busy_mb": {
+      "max": 80.296875,
+      "median": 80.296875,
+      "min": 80.296875,
+      "p50": 80.296875,
+      "p95": 80.296875
+    },
+    "drift_percent": {
+      "max": 6.13673805601318,
+      "median": 6.13673805601318,
+      "min": 6.13673805601318,
+      "p50": 6.13673805601318,
+      "p95": 6.13673805601318
+    },
+    "git_processes_running": {
+      "max": 1.0,
+      "median": 1.0,
+      "min": 1.0,
+      "p50": 1.0,
+      "p95": 1.0
+    },
+    "s1_mb": {
+      "max": 47.421875,
+      "median": 47.421875,
+      "min": 47.421875,
+      "p50": 47.421875,
+      "p95": 47.421875
+    },
+    "s2_mb": {
+      "max": 50.33203125,
+      "median": 50.33203125,
+      "min": 50.33203125,
+      "p50": 50.33203125,
+      "p95": 50.33203125
+    },
+    "sessions_open": {
+      "max": 1.0,
+      "median": 1.0,
+      "min": 1.0,
+      "p50": 1.0,
+      "p95": 1.0
+    },
+    "textures_allocated": {
+      "max": 52.0,
+      "median": 52.0,
+      "min": 52.0,
+      "p50": 52.0,
+      "p95": 52.0
+    },
+    "watchers_running": {
+      "max": 1.0,
+      "median": 1.0,
+      "min": 1.0,
+      "p50": 1.0,
+      "p95": 1.0
+    }
+  },
+  "window_s": 60
+}

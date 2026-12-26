@@ -5,6 +5,14 @@ Branch `windows-adapt` (from `main` @ `b463e99`). Windows only; macOS and Linux 
 Machine: Windows 11 Enterprise 10.0.26200, i7-12700H (14 cores / 20 threads), 34 GB RAM, Intel Iris Xe + RTX 3060, screen at 150 %
 scaling, git 2.56.1.windows.2, Rust 1.97.0.
 
+## Update: merged with `main` (`92051ab`)
+
+- **Menu (section 2 is settled):** `main` shows the Mac menu's items in a strip inside the window on systems without a menu bar
+  (its recorded owner decision of 2026-12-25). The merge keeps that, which is choice B; this branch's Windows-menu strip is gone.
+- After the merge: clippy (with and without `gitext/e2e`), format, `layers`, `idle-audit` and `resource-rules` pass; app unit tests 28/0; the
+  other unit and integration tests 2960 passed, 1 failed. That one (file names Windows does not allow) was then changed and **not re-run**.
+- **E2E and performance were not re-run after the merge.** The numbers below are from before it.
+
 ## 1. Verdict
 
 - The app did not compile on Windows before this branch. It now builds, starts and works with a real repository.

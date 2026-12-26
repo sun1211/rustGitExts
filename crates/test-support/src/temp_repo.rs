@@ -365,10 +365,11 @@ mod tests {
             repo.git(&["status", "--porcelain"]).unwrap(),
             "M src/app.ts\n?? notes.txt"
         );
+        // UTC is `+00:00` in older versions of git and `Z` in newer ones.
         assert_eq!(
             repo.git(&["log", "-1", "--format=%an <%ae> %aI", "main"])
                 .unwrap()
-                .split('+')
+                .split(['+', 'Z'])
                 .next()
                 .unwrap(),
             "Demo Dev <dev@example.com> 2025-03-01T10:00:00"

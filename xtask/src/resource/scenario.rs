@@ -139,6 +139,10 @@ impl Drop for Running {
 
 /// Hides the app the way ⌘H does. The other programs are left as they are.
 fn hide(pid: u32) -> Result<(), String> {
+    // App Nap and hiding a program are macOS's.
+    if !cfg!(target_os = "macos") {
+        return Err("a hidden app is measured on macOS only".to_owned());
+    }
     let script =
         format!("tell application \"System Events\" to set visible of (first process whose unix id is {pid}) to false");
     sample::tool("osascript", &["-e", &script]).map(|_| ())
@@ -173,8 +177,15 @@ fn idle(setup: &Setup, dir: &Path, fixture: Option<Fixture>, case: IdleCase) -> 
     numbers.insert("footprint_mb".to_owned(), settled);
     // 3. The categories, kept as a file beside the numbers.
     app.until(100)?;
-    let map = sample::tool("vmmap", &["-summary", &app.pid().to_string()])?;
-    std::fs::write(dir.join("vmmap.txt"), map).map_err(|e| e.to_string())?;
+    std::fs::write(dir.join("vmmap.txt"), sample::memory_map(app.pid())?).map_err(|e| e.to_string())?;
+    if cfg!(target_os = "linux") {
+        // What the number above leaves out, and the part that is Mesa's when there is no graphics card.
+        for (name, bytes) in sample::footprint(app.pid())?.dirty {
+            numbers.insert(format!("{}_mb", name.to_lowercase()), bytes as f64 / MB);
+        }
+        let drawing = sample::software_drawing_threads(app.pid())?;
+        numbers.insert("software_drawing_threads".to_owned(), drawing as f64);
+    }
     // 4. The quiet window.
     let before = sample::cpu_time_ms(app.pid())?;
     let top = sample::top_window(app.pid(), setup.window)?;

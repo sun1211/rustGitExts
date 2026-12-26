@@ -1,0 +1,1022 @@
+   Compiling gx-platform v0.0.0 (/home/user/rustGitExts/crates/platform)
+   Compiling gx-kernel v0.0.0 (/home/user/rustGitExts/crates/kernel)
+   Compiling gx-feature-remote v0.0.0 (/home/user/rustGitExts/features/domain/remote)
+   Compiling gx-feature-scripts v0.0.0 (/home/user/rustGitExts/features/core/scripts)
+   Compiling gx-feature-command-log v0.0.0 (/home/user/rustGitExts/features/core/command-log)
+   Compiling gx-feature-reset-clean v0.0.0 (/home/user/rustGitExts/features/domain/reset-clean)
+   Compiling gx-feature-commit v0.0.0 (/home/user/rustGitExts/features/domain/commit)
+   Compiling gx-feature-operations v0.0.0 (/home/user/rustGitExts/features/domain/operations)
+   Compiling gx-feature-workspace v0.0.0 (/home/user/rustGitExts/features/domain/workspace)
+   Compiling gx-feature-history-ops v0.0.0 (/home/user/rustGitExts/features/domain/history-ops)
+   Compiling gx-feature-hotkeys v0.0.0 (/home/user/rustGitExts/features/core/hotkeys)
+   Compiling gx-feature-search v0.0.0 (/home/user/rustGitExts/features/domain/search)
+   Compiling gx-feature-ui-prefs v0.0.0 (/home/user/rustGitExts/features/core/ui-prefs)
+   Compiling gx-feature-stash v0.0.0 (/home/user/rustGitExts/features/domain/stash)
+   Compiling gx-feature-revisions v0.0.0 (/home/user/rustGitExts/features/domain/revisions)
+   Compiling gx-feature-repo-tools v0.0.0 (/home/user/rustGitExts/features/domain/repo-tools)
+   Compiling gx-feature-settings v0.0.0 (/home/user/rustGitExts/features/core/settings)
+   Compiling gx-feature-updates v0.0.0 (/home/user/rustGitExts/features/domain/updates)
+   Compiling gx-feature-status v0.0.0 (/home/user/rustGitExts/features/domain/status)
+   Compiling gx-feature-refs v0.0.0 (/home/user/rustGitExts/features/domain/refs)
+   Compiling gx-feature-recent v0.0.0 (/home/user/rustGitExts/features/core/recent)
+   Compiling gx-feature-files v0.0.0 (/home/user/rustGitExts/features/domain/files)
+   Compiling gx-feature-appearance v0.0.0 (/home/user/rustGitExts/features/core/appearance)
+   Compiling gx-shell v0.0.0 (/home/user/rustGitExts/crates/shell)
+   Compiling gx-feature-external v0.0.0 (/home/user/rustGitExts/features/domain/external)
+   Compiling gx-feature-branches v0.0.0 (/home/user/rustGitExts/features/domain/branches)
+   Compiling gx-feature-integration v0.0.0 (/home/user/rustGitExts/features/domain/integration)
+   Compiling gx-screens v0.0.0 (/home/user/rustGitExts/crates/screens)
+   Compiling gx-feature-catalog v0.0.0 (/home/user/rustGitExts/features/catalog)
+   Compiling gx-test-support v0.0.0 (/home/user/rustGitExts/crates/test-support)
+   Compiling gitext v0.0.0 (/home/user/rustGitExts/apps/gitext)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 25.33s
+     Running tests/e2e_a11y.rs (target/debug/deps/e2e_a11y-54974a6ecf7d9a55)
+
+running 7 tests
+test keyboard_paths_a_dialog_opens_in_its_first_field ... ok
+test keyboard_paths_a_dialog_keeps_tab_and_enter_presses_the_focused_button ... ok
+test keyboard_paths_a_question_presses_the_button_that_has_the_keyboard ... ok
+test keyboard_paths_a_closed_dialog_gives_the_keyboard_back ... ok
+test a11y_tree_every_widget_that_takes_a_click_has_a_role_and_a_name has been running for over 60 seconds
+test keyboard_paths_the_trees_are_walked_with_the_arrows ... ok
+test a11y_tree_every_widget_that_takes_a_click_has_a_role_and_a_name ... ok
+test keyboard_paths_the_main_window_is_reached_and_used_by_keyboard ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 73.68s
+
+     Running tests/e2e_app_dialogs.rs (target/debug/deps/e2e_app_dialogs-dfc00b2e3eeaa5d2)
+
+running 5 tests
+test ad_02_create_over_a_repository_keeps_its_history ... ok
+test ad_04_escape_closes_the_top_dialog_and_enter_never_confirms_a_destructive_question ... ok
+test ad_03_a_dialog_starts_in_its_field_enter_submits_and_a_failure_keeps_it ... ok
+test ad_01_the_name_follows_the_location_and_a_bad_name_is_refused ... ok
+test ad_05_checkout_after_create_decides_whether_the_branch_becomes_current ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 12.38s
+
+     Running tests/e2e_archive.rs (target/debug/deps/e2e_archive-f55a2bc2aa060bcc)
+
+running 9 tests
+test ar_04_a_cancelled_save_dialog_changes_nothing_and_the_next_press_works ... ok
+test ar_02_save_as_writes_a_zip_of_the_revision_to_the_chosen_file ... ok
+test ar_01_the_grid_menu_opens_the_dialog_on_one_commit_only ... ok
+test ar_03_tar_and_a_path_filter_write_a_tar_with_just_those_files ... ok
+test ar_05_a_revision_that_names_no_commit_says_so_and_asks_for_no_file ... ok
+test ar_06_the_changed_files_between_two_revisions_are_archived_without_the_deleted_ones ... ok
+test ar_08_choose_puts_the_pick_in_the_box ... ok
+test ar_07_enter_submits_from_the_revision_box_and_is_a_new_line_in_the_paths_box ... ok
+test ar_09_the_dialog_is_laid_out_by_the_css_numbers ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 24.57s
+
+     Running tests/e2e_bisect.rs (target/debug/deps/e2e_bisect-b7eca8c056f705a6)
+
+running 10 tests
+test bs_03_the_dots_are_green_blue_and_red ... ok
+test bs_01_nothing_shows_outside_a_bisect ... ok
+test bs_02_a_bisect_shows_its_banner_with_the_dot_strip_and_four_buttons ... ok
+test bs_04_the_grid_menu_has_the_four_rows_for_one_commit_and_two_for_several ... ok
+test bs_07_skip_records_the_checked_out_revision_as_skipped ... ok
+test bs_06_the_banners_buttons_mark_the_checked_out_revision ... ok
+test bs_05_marking_the_ends_from_the_menu_finds_the_first_bad_commit_and_stop_ends_the_bisect ... ok
+test bs_08_a_mark_git_refuses_opens_the_process_window_with_its_failure ... ok
+test bs_09_the_buttons_are_on_again_once_the_operation_ended ... ok
+test bs_10_the_menus_skip_and_stop_act_on_the_bisect ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 20.37s
+
+     Running tests/e2e_browse_layout.rs (target/debug/deps/e2e_browse_layout-ed9c052dabb5225c)
+
+running 12 tests
+test blay_01_the_window_starts_with_the_original_sizes_and_both_splitters ... ok
+test blay_02_dragging_the_left_splitter_resizes_the_panel_within_its_minimums ... ok
+test blay_03_dragging_the_bottom_splitter_resizes_the_lower_pane_within_its_minimums ... ok
+test blay_06_a_junk_stored_size_is_the_default ... ok
+test blay_05_the_two_sizes_are_remembered_after_a_restart ... ok
+test blay_07_the_panel_being_hidden_is_remembered_after_a_restart ... ok
+test blay_08_the_selected_lower_tab_is_remembered_after_a_restart ... ok
+test blay_09_the_category_toggles_are_remembered_after_a_restart ... ok
+test blay_04_the_splitters_take_the_keyboard ... ok
+test ftm_02_the_uncommitted_row_shows_the_tree_of_head ... ok
+test blay_10_the_tabs_dividers_move_and_are_remembered ... ok
+test ftm_01_a_file_in_the_tree_has_a_menu_and_a_folder_has_none ... ok
+
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 35.88s
+
+     Running tests/e2e_cli_and_instance.rs (target/debug/deps/e2e_cli_and_instance-c3af466e84191e65)
+
+running 5 tests
+test ci_04_a_dropped_file_opens_its_repository ... ok
+test ci_03_a_second_launch_ends_and_the_running_window_opens_its_path ... ok
+test ci_05_a_path_that_is_not_there_is_refused_with_an_alert_and_no_verb ... ok
+test ci_02_a_verb_without_a_path_does_nothing_and_a_bare_path_only_browses ... ok
+test ci_01_each_verb_opens_its_window_over_the_repository_of_its_path ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 6.34s
+
+     Running tests/e2e_command_log.rs (target/debug/deps/e2e_command_log-bdcf2f426d64fa52)
+
+running 2 tests
+test cl_06_the_system_window_opens_once ... ok
+test cl_01_to_05_lists_the_commands_with_their_output_and_clears ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 8.34s
+
+     Running tests/e2e_commit_hover.rs (target/debug/deps/e2e_commit_hover-bbff5316d4e6b033)
+
+running 2 tests
+test hc_01_resting_on_a_commit_shows_its_card_and_leaving_closes_it ... ok
+test hc_02_the_card_takes_no_click_and_a_menu_has_no_card_over_it ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.73s
+
+     Running tests/e2e_conflicts.rs (target/debug/deps/e2e_conflicts-88297ff94d555889)
+
+running 8 tests
+test conf_02_ours_and_theirs_settle_a_file_with_that_side ... ok
+test conf_04_back_changes_nothing_and_mark_as_solved_takes_the_file_as_it_is ... ok
+test conf_03_edit_manually_saves_and_marks_the_file_resolved ... ok
+test conf_01_the_dialog_lists_the_conflicts_and_names_each_kind ... ok
+test conf_06_the_list_follows_git_and_an_empty_list_says_all_resolved ... ok
+test conf_05_delete_file_settles_a_delete_modify_conflict ... ok
+test conf_07_start_mergetool_hands_the_file_to_the_configured_tool ... ok
+test conf_08_escape_and_close_leave_the_commit_dialog_open_and_settle_nothing ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 22.68s
+
+     Running tests/e2e_dashboard.rs (target/debug/deps/e2e_dashboard-7ca23701f910e55d)
+
+running 16 tests
+test dash_01_empty_state ... ok
+test dash_02_the_most_recent_repository_is_listed_first ... ok
+test dash_04_a_rows_menu_has_five_entries_and_escape_closes_it ... ok
+test dash_05_show_in_folder_reveals_the_repository ... ok
+test dash_03_the_search_filters_by_path_ignoring_case ... ok
+test dash_07_remove_drops_one_entry_and_keeps_the_folder ... ok
+test dash_06_pin_moves_a_repository_to_the_rail_and_unpin_returns_it ... ok
+test dash_08_clicking_a_row_opens_the_repository ... ok
+test dash_09_the_menus_open_entry_opens_the_repository ... ok
+test dash_13_the_caption_has_the_path_with_a_tilde_the_branch_and_when ... ok
+test dash_12_a_repository_that_was_opened_and_closed_is_listed_as_recent ... ok
+test dash_11_the_menu_opens_at_the_pointer_and_stays_inside_the_window ... ok
+test dash_14_a_folder_that_is_gone_gets_a_warning_row_with_locate ... ok
+test dash_16_a_cancelled_locate_changes_nothing ... ok
+test dash_15_locate_replaces_the_stale_entry_with_the_folder_picked_and_opens_it ... ok
+test dash_10_categories_group_the_list_and_a_duplicate_name_is_refused ... ok
+
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 23.37s
+
+     Running tests/e2e_delete_branch.rs (target/debug/deps/e2e_delete_branch-da8bfefb780ac3c3)
+
+running 2 tests
+test db_02_an_unmerged_branch_is_deleted_only_after_a_yes ... ok
+test db_01_a_merged_branch_is_asked_about_until_the_person_says_not_to ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 13.51s
+
+     Running tests/e2e_diff_options.rs (target/debug/deps/e2e_diff_options-0087def2383ccec7)
+
+running 5 tests
+test do_04_a_change_of_spaces_only_leaves_no_differences ... ok
+test do_01_split_puts_the_old_line_beside_the_new_one_and_stages_from_there ... ok
+test do_02_context_lines_and_the_rows_between_hunks ... ok
+test do_05_alt_and_the_arrows_go_from_hunk_to_hunk_under_the_pointer ... ok
+test do_03_whitespace_and_wrap_are_remembered_after_a_restart ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 13.38s
+
+     Running tests/e2e_diff_tab.rs (target/debug/deps/e2e_diff_tab-7cb62134189f561c)
+
+running 8 tests
+test dt_04_a_commits_diff_has_no_staging_controls ... ok
+test dt_01_a_hunk_and_single_lines_are_staged_from_the_diff_tab ... ok
+test dt_02_discard_hunk_asks_and_takes_only_that_hunk ... ok
+test dt_03_whole_files_are_staged_and_unstaged_from_the_diff_tab ... ok
+test dt_06_the_uncommitted_rows_say_how_many_files_changed ... ok
+test dt_07_a_hunks_header_stays_while_its_lines_scroll ... ok
+test dt_08_a_diff_that_cannot_be_read_offers_to_try_again ... ok
+test dt_05_the_file_menu_sets_gits_flags_and_stops_tracking ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 14.58s
+
+     Running tests/e2e_external_refs.rs (target/debug/deps/e2e_external_refs-597691a498d6e3fc)
+
+running 1 test
+test xr_01_to_03_changes_made_outside_show_up_on_their_own ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 21.16s
+
+     Running tests/e2e_external_tools.rs (target/debug/deps/e2e_external_tools-0f185421b2a9bfef)
+
+running 6 tests
+test xt_02_a_revision_link_opens_in_the_browser ... ok
+test xt_01_finder_and_terminal_are_asked_for_the_repository_folder ... ok
+test xt_03_the_file_menu_runs_the_difftool_and_opens_history ... ok
+test xt_04_a_built_in_tool_with_a_path_runs_and_a_missing_tool_is_reported ... ok
+test xt_05_a_working_file_and_the_authors_address_open_in_the_system ... ok
+test xt_06_the_difftool_compares_the_two_picked_commits ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 11.46s
+
+     Running tests/e2e_file_history_blame.rs (target/debug/deps/e2e_file_history_blame-c05d13fcf666b527)
+
+running 28 tests
+test fb_04_the_gutter_labels_the_first_line_of_each_run_with_the_commits_author_and_day ... ok
+test fb_01_the_file_trees_header_is_there_for_a_selected_file_only_and_holds_the_blame_button ... ok
+test fb_03_blame_this_revision_shows_the_file_as_it_was_at_the_lines_commit ... ok
+test fb_02_the_dialog_lists_the_files_lines_and_blame_previous_revision_goes_back_one_commit ... ok
+test fb_06_the_dialog_blames_the_file_as_it_is_in_the_selected_commit ... ok
+test fb_08_a_file_of_more_than_5000_lines_is_cut_with_a_note ... ok
+test fb_07_a_revision_git_refuses_is_reported_in_the_dialog ... ok
+test fb_05_the_two_switches_remove_their_part_of_the_label_and_are_remembered ... ok
+test fb_09_the_dialog_has_the_originals_measures ... ok
+test fb_10_the_gutter_is_tinted_by_age ... ok
+test fb_12_the_header_has_a_file_history_button_before_the_blame_button ... ok
+test fb_11_close_enter_and_escape_close_the_dialog_and_escape_closes_an_open_menu_first ... ok
+test fb_13_detect_and_follow_renames_decides_whether_the_history_goes_back_through_the_rename ... ok
+test fb_16_the_grid_cells_are_the_authors_name_the_relative_date_and_eight_characters_of_the_id ... ok
+test fb_14_the_tabs_show_the_selected_commits_message_change_file_and_blame ... ok
+test fb_15_a_click_and_the_keys_move_the_selected_commit_and_the_tabs_follow ... ok
+test fb_17_a_file_that_is_not_on_the_checked_out_branch_has_no_history ... ok
+test fb_18_the_view_tab_of_the_commit_that_deleted_the_file_says_it_is_gone ... ok
+test fb_19_the_dialog_has_the_originals_measures ... ok
+test fb_23_revert_from_the_menu_reverts_that_commit_quietly ... ok
+test fb_20_page_keys_move_by_a_page_and_end_scrolls_the_oldest_commit_into_view ... ok
+test fb_22_a_right_click_selects_the_row_and_opens_the_menu_and_escape_closes_the_menu_first ... ok
+test fb_21_the_splitter_moves_within_its_minimums_and_the_height_is_remembered ... ok
+test fb_24_cherry_pick_from_the_menu_applies_that_commit_on_top ... ok
+test fb_25_a_revert_that_conflicts_opens_the_process_window_over_the_dialog ... ok
+test fb_26_browsing_the_history_does_not_change_what_the_file_tree_shows ... ok
+test fb_27_every_tab_has_its_icon_drawn_in_the_labels_colour ... ok
+test fb_28_the_blame_tab_follows_the_selected_commit ... ok
+
+test result: ok. 28 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 76.28s
+
+     Running tests/e2e_file_list.rs (target/debug/deps/e2e_file_list-4bee9f85e5bfefe2)
+
+running 4 tests
+test fl_03_uncommitted_changes_have_counts_too_and_an_untracked_file_none ... ok
+test fl_04_the_stash_and_compare_lists_are_trees_with_their_own_choice ... ok
+test fl_01_the_diff_tab_shows_a_folder_tree_with_counts_and_a_footer ... ok
+test fl_02_the_group_menu_regroups_the_diff_tab_and_is_remembered ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 10.52s
+
+     Running tests/e2e_grep.rs (target/debug/deps/e2e_grep-64f0d7f863e205c2)
+
+running 10 tests
+test gr_03_a_pattern_that_is_nowhere_says_no_matches ... ok
+test gr_01_finds_a_pattern_in_the_files_at_the_chosen_revision ... ok
+test gr_02_the_ignore_case_box_decides_whether_case_matters ... ok
+test gr_04_the_search_is_scoped_to_the_commit_it_was_opened_from ... ok
+test gr_07_matches_past_5000_are_cut_with_a_note ... ok
+test gr_06_a_pattern_git_refuses_is_reported_and_the_next_search_replaces_it ... ok
+test gr_08_the_dialog_has_the_originals_measures ... ok
+test gr_05_a_blank_pattern_sends_nothing_and_keeps_what_is_on_screen ... ok
+test gr_09_the_view_submenu_has_a_disabled_file_history_row_and_the_grep_row ... ok
+test gr_10_escape_closes_the_dialog ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 31.73s
+
+     Running tests/e2e_grid_columns.rs (target/debug/deps/e2e_grid_columns-bd4f2df98f2a8b41)
+
+running 5 tests
+test gc_04_the_parent_and_child_links_go_to_that_commit ... ok
+test gc_03_a_narrow_graph_scrolls_inside_its_column ... ok
+test gc_02_columns_wider_than_the_grid_scroll_sideways ... ok
+test gc_01_a_dragged_edge_changes_the_width_and_it_is_remembered ... ok
+test gc_05_a_double_click_opens_the_diff_or_the_commit_dialog ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 10.61s
+
+     Running tests/e2e_grid_selection.rs (target/debug/deps/e2e_grid_selection-f6ab400b980176fb)
+
+running 2 tests
+test gs_02_shift_extends_command_toggles_and_the_keys_bring_the_row_into_view ... ok
+test gs_01_two_commits_are_compared_from_the_first_picked_to_the_second ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 9.81s
+
+     Running tests/e2e_harness.rs (target/debug/deps/e2e_harness-cfa3e48fc57bd7cb)
+
+running 12 tests
+test app_metrics_lists_every_registered_name_at_zero ... ok
+test clicking_an_unknown_id_is_an_error_not_a_hang ... ok
+test click_counts_each_click ... ok
+test an_idle_app_draws_no_frames_once_settled ... ok
+test engine_execute_runs_a_command_with_origin_control ... ok
+test inspect_finds_a_widget_by_test_id_and_unknown_ids_are_absent ... ok
+test launch_and_quit ... ok
+test key_chord_reaches_the_app ... ok
+test fake_folder_picker_answers_in_order_then_cancels ... ok
+test opening_the_demo_repo_sets_sessions_open_to_one_and_counts_git_processes ... ok
+test screenshot_writes_a_png_of_the_window ... ok
+test typing_reaches_the_focused_text_field ... ok
+
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.02s
+
+     Running tests/e2e_history_operations.rs (target/debug/deps/e2e_history_operations-8d7cc9415ad958b0)
+
+running 9 tests
+test hist_02_revert_a_commit_from_the_grid_menu ... ok
+test hist_03_cherry_pick_without_a_commit_only_stages_the_change ... ok
+test hist_04_the_reference_box_adds_the_cherry_picked_from_line ... ok
+test hist_01_cherry_pick_a_commit_from_another_branch ... ok
+test hist_05_revert_without_a_commit_leaves_the_inverse_change_staged ... ok
+test hist_06_a_merge_lists_its_parents_and_reverts_against_the_first_by_default ... ok
+test hist_07_the_parent_that_is_picked_is_the_mainline ... ok
+test hist_08_no_parents_for_an_ordinary_commit_cancel_and_a_blank_box ... ok
+test hist_09_a_cherry_pick_that_conflicts_shows_the_failure ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 23.73s
+
+     Running tests/e2e_hotkeys.rs (target/debug/deps/e2e_hotkeys-87e38b724358949c)
+
+running 5 tests
+test hk_01_a_shortcut_runs_when_focus_is_outside_a_text_field ... ok
+test hk_02_a_shortcut_does_not_run_while_typing_in_the_commit_message ... ok
+test hk_03_f5_works_inside_a_text_field_and_refreshes_the_window_behind_the_dialog ... ok
+test hk_04_rebinding_a_shortcut_takes_effect_immediately ... ok
+test hk_05_the_recording_box_takes_f5_and_cmd_r_and_nothing_refreshes ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 19.28s
+
+     Running tests/e2e_hotkeys_defaults.rs (target/debug/deps/e2e_hotkeys_defaults-d2619da17c4466a6)
+
+running 20 tests
+test hd_04_alt_cmd_b_opens_checkout_branch ... ok
+test hd_03_alt_cmd_up_opens_push ... ok
+test hd_02_alt_cmd_down_opens_pull ... ok
+test hd_01_f5_refreshes ... ok
+test hd_05_shift_cmd_g_opens_go_to_commit ... ok
+test hd_06_cmd_comma_opens_settings ... ok
+test hd_07_shift_cmd_f_fetches_in_the_process_window ... ok
+test hd_08_shift_cmd_h_jumps_to_the_current_revision ... ok
+test hd_09_shift_cmd_s_stashes_the_changes ... ok
+test hd_10_alt_cmd_c_opens_the_commit_dialog ... ok
+test hd_11_shift_cmd_c_opens_cherry_pick_for_the_selected_commit ... ok
+test hd_12_shift_cmd_r_opens_revert ... ok
+test hd_13_shift_cmd_k_opens_checkout_revision ... ok
+test hd_14_in_a_text_field_editing_keys_stay_and_menu_keys_and_f5_run ... ok
+test hd_15_cmd_enter_commits_from_the_message_box ... ok
+test hd_17_the_commit_keys_inside_the_commit_dialog_open_no_second_dialog ... ok
+test hl_01_ctrl_shift_t_opens_settings ... ok
+test hd_16_shift_cmd_enter_amends_after_confirming ... ok
+test hl_02_f12_opens_the_command_log ... ok
+test hl_03_ctrl_o_opens_open_directory ... ok
+
+test result: ok. 20 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 33.82s
+
+     Running tests/e2e_idle_release.rs (target/debug/deps/e2e_idle_release-a73eada8274d0cba)
+
+running 1 test
+test ir_02_after_a_release_a_terminal_commit_still_shows_and_a_smart_search_still_answers ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 13.27s
+
+     Running tests/e2e_layout.rs (target/debug/deps/e2e_layout-85ab6d7cdb7eb15c)
+
+running 116 tests
+test p6_02_02_a_credential_helper_stores_erases_and_is_asked_again ... ok
+test p5_05_01_the_grid_menu_offers_what_git_has_on_the_clicked_commit ... ok
+test p6_01_01_a_refused_open_is_told_in_an_alert ... ok
+test p6_02_01_a_credential_question_is_answered_in_the_dialog ... ok
+test p6_04_04_remote_branches_are_deleted_on_their_remote_and_the_local_ones_only_when_asked ... ok
+test p6_04_01_create_branch_dialog ... ok
+test p6_04_02_checkout_branch_dialog ... ok
+test p6_04_03_branch_menus_rename_and_delete ... ok
+test p6_05_01_stashes_are_listed_previewed_applied_popped_and_dropped ... ok
+test p6_05_02_changes_are_stashed_all_or_ticked_with_a_message_and_the_index_kept ... ok
+test p6_04_06_delete_tag_dialog ... ok
+test p6_04_05_create_tag_dialog ... ok
+test p6_05_04_the_left_panel_stash_menus_apply_pop_drop_and_stash ... ok
+test p6_06_01_fetch_menu_rows_and_place ... ok
+test p6_05_03_the_split_and_the_two_boxes_are_remembered ... ok
+test p6_06_03_pull_without_an_upstream_fails_visibly ... ok
+test p6_06_04_pull_dialog_layout_and_fields ... ok
+test p6_06_02_fetch_menu_rows_run_git ... ok
+test p6_06_06_pull_dialog_defaults_urls_and_branch_list ... ok
+test p6_06_08_push_tabs_layout ... ok
+test p6_06_07_pull_rebase_config_and_a_picked_merge ... ok
+test p6_06_09_push_branch_force_modes_ask_first ... ok
+test p6_06_10_push_questions_follow_the_settings ... ok
+test p6_06_11_push_tags_tab ... ok
+test p6_06_05_pull_dialog_runs_git ... ok
+test p6_06_13_remotes_dialog_layout_and_stacking ... ok
+test p6_06_12_push_multiple_branches_tab ... ok
+test p6_06_15_remotes_are_pruned_and_deleted ... ok
+test p6_06_16_default_pull_behaviour_is_saved_per_branch ... ok
+test p6_06_19_browse_puts_the_picked_folders_into_the_clone_dialog ... ok
+test p6_06_17_a_clone_shows_its_sheet_and_ends_with_gits_words ... ok
+test p6_06_18_a_running_clone_can_be_stopped ... ok
+test p6_06_14_remotes_are_edited_renamed_coloured_and_added ... ok
+test p6_06_20_a_clone_that_needs_a_password_asks_for_it ... ok
+test p6_07_02_a_new_merge_commit_says_the_typed_message_and_the_log_lines_asked_for ... ok
+test p6_07_01_merge_dialog_opens_from_the_branch_menus_refuses_in_gits_words_and_fast_forwards ... ok
+test p6_07_03_unrelated_histories_squash_and_do_not_commit ... ok
+test ui_s10_01_recent_row_rectangles ... ok
+test ui_s10_02_recent_row_pixels ... ok
+test ui_s10_03_recent_row_favourite_and_open ... ok
+test ui_s11_01_push_dialog_rectangles ... ok
+test ui_s11_02_push_dialog_pixels ... ok
+test p6_07_04_the_strategy_select_and_the_entries_of_the_grid_and_the_remote_branches ... ok
+test ui_s12_01_init_dialog_rectangles ... ok
+test ui_s12_02_init_dialog_pixels ... ok
+test ui_s11_03_push_dialog_opens_filled_and_closes ... ok
+test ui_s11_05_push_dialog_pushes_to_the_remote ... ok
+test ui_s12_03_init_dialog_form_and_modal ... ok
+test ui_s13_01_clone_dialog_rectangles ... ok
+test ui_s12_04_init_dialog_creates_repositories ... ok
+test ui_s13_02_clone_dialog_pixels ... ok
+test ui_s14_01_settings_dialog_rectangles ... ok
+test ui_s13_03_clone_dialog_form_and_modal ... ok
+test ui_s13_04_clone_dialog_clones_a_repository ... ok
+test ui_s14_02_settings_dialog_pixels ... FAILED
+test ui_s11_04_push_dialog_form_behaviour ... ok
+test ui_s14_04_settings_checklist_reads_the_repository_config ... ok
+test ui_s15_02_commit_dialog_pixels ... ok
+test ui_s15_01_commit_dialog_rectangles ... ok
+test ui_s15_05_commit_dialog_stash_staged ... ok
+test ui_s15_03_commit_dialog_selecting_and_staging ... ok
+test ui_s14_03_settings_dialog_pages_and_closing ... ok
+test ui_s15_04_commit_dialog_message_checks_and_commit ... ok
+test ui_s15_06_a_refused_commit_keeps_the_message_and_says_why ... ok
+test ui_s15_07_commit_and_push ... ok
+test ui_s15_08_reset_all_changes_asks_first_and_discards_on_yes ... ok
+test ui_s15_11_reset_soft_undoes_the_last_commit_after_asking ... ok
+test ui_s15_09_amend_fills_the_box_and_rewrites_the_last_commit_after_asking ... ok
+test ui_s15_10_reset_author_makes_the_amended_commit_yours ... ok
+test ui_s15_12_a_refused_reset_soft_says_why_and_keeps_the_dialog ... ok
+test ui_s15_13_the_options_menu_lists_its_rows_and_closes ... ok
+test ui_s15_15_the_closing_options ... ok
+test ui_s15_14_sign_off_and_no_verify_reach_git_and_are_remembered ... ok
+test ui_s15_16_the_signing_choice_reaches_git ... ok
+test ui_s15_17_the_message_menu_lists_earlier_messages_and_chooses_one ... ok
+test ui_s15_20_the_commit_filter_is_a_regular_expression_and_goes_red_when_it_is_not_one ... ok
+test ui_s15_21_the_diff_tab_filter_is_the_same_regular_expression ... ok
+test ui_s15_19_the_commit_shortcuts_commit_and_amend_from_the_message_box ... ok
+test ui_s15_18_the_templates_dialog_edits_and_keeps_the_templates ... ok
+test ui_s15_23_the_row_menus_stage_reset_ignore_and_assume ... ok
+test ui_s15_25_a_merge_with_conflicts_puts_the_solve_button_above_the_viewer ... ok
+test ui_s15_22_the_group_menu_regroups_the_list_and_remembers_the_choice ... ok
+test ui_s15_26_single_lines_and_hunks_are_staged_and_unstaged ... ok
+test ui_s15_24_the_splitters_resize_the_dialog_and_remember_the_sizes ... ok
+test ui_s17_01_set_author_asks_for_text_and_keeps_the_answer ... ok
+test ui_s1_02_pills_and_commit_badge ... ok
+test ui_s1_01_toolbar_rectangles ... ok
+test ui_s2_01_left_panel_rectangles ... ok
+test ui_s2_02_tree_rows_of_the_demo_repository ... ok
+test ui_s17_02_the_specific_gpg_key_reaches_git ... ok
+test ui_s2_04_sidebar_toggle_hides_and_shows_the_panel ... ok
+test ui_s3_01_grid_and_row_rectangles ... ok
+test ui_s2_03_twisties_toggles_and_search ... ok
+test ui_s2_05_double_click_checks_out_and_the_tab_closes ... ok
+test ui_s3_02_row_tints_header_rule_and_head_selected ... ok
+test ui_s4_01_commit_tab_rectangles ... ok
+test ui_s4_02_diff_tab_rectangles ... ok
+test ui_s5_01_dashboard_start_buttons_and_list ... ok
+test ui_s4_03_file_tree_tab_rectangles ... ok
+test ui_s3_03_order_click_selects_and_arrow_moves ... ok
+test ui_s5_02_dashboard_button_labels ... ok
+test ui_s4_04_file_tree_lists_opens_and_reads ... ok
+test ui_s6_01_repo_popover_rectangles ... ok
+test ui_s6_03_more_popover_rectangles ... ok
+test ui_s6_02_branch_popover_rectangles ... ok
+test ui_s6_05_branch_popover_pixels ... FAILED
+test ui_s7_01_hidden_left_panel_rectangles ... ok
+test ui_s6_06_repo_popover_switches_between_recent_repositories ... ok
+test ui_s6_04_popovers_list_filter_check_out_and_close ... ok
+test ui_s7_03_refresh_selects_the_head_row ... ok
+test ui_s9_01_process_sheet_rectangles ... ok
+test ui_s8_01_right_click_selects_the_row ... ok
+test ui_s9_02_process_sheet_pixels ... ok
+test ui_s9_04_sheet_texts_sit_at_the_reference_height ... ok
+test ui_s9_03_process_sheet_behaviour ... ok
+test ui_s7_02_search_focus_ring_toggles_and_smart_mode has been running for over 60 seconds
+test ui_s7_02_search_focus_ring_toggles_and_smart_mode ... ok
+
+failures:
+
+---- ui_s14_02_settings_dialog_pixels stdout ----
+
+thread 'ui_s14_02_settings_dialog_pixels' (8504) panicked at apps/gitext/tests/e2e_layout.rs:3218:5:
+2 differences:
+root Git Extensions chevron ink box (x0, x1, y0, y1, ink): Rust (156, 162, 128, 130, 10124), Electron (152, 167, 118, 141, 10498) (ratio 0.96)
+check-git detail ink box (x0, x1, y0, y1, ink): Rust (1001, 1103, 208, 220, 50658), Electron (1006, 1104, 209, 220, 37489) (ratio 1.35)
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+---- ui_s6_05_branch_popover_pixels stdout ----
+
+thread 'ui_s6_05_branch_popover_pixels' (26296) panicked at apps/gitext/tests/e2e_layout.rs:981:9:
+011-toolbar-toolbar-branch: shadow at (393,360): Rust [231, 235, 242], Electron [226, 232, 239]
+
+
+failures:
+    ui_s14_02_settings_dialog_pixels
+    ui_s6_05_branch_popover_pixels
+
+test result: FAILED. 114 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 561.23s
+
+error: test failed, to rerun pass `-p gitext --test e2e_layout`
+     Running tests/e2e_long_history.rs (target/debug/deps/e2e_long_history-6f594da4cf8a7b0f)
+
+running 3 tests
+test lh_02_a_checked_out_commit_beyond_the_first_page_is_found_and_shown ... ok
+test lh_03_an_idle_app_stops_the_paused_git_log_and_a_scroll_reads_on ... ok
+test lh_01_scrolling_reads_page_after_page_and_a_terminal_commit_keeps_them_in_order ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 16.58s
+
+     Running tests/e2e_mac_native.rs (target/debug/deps/e2e_mac_native-66cc23eb53f5d119)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/e2e_menu_bar.rs (target/debug/deps/e2e_menu_bar-1844e644684c2eb1)
+
+running 10 tests
+test mb_02_quit_closes_the_app ... ok
+test mb_04_about_and_changelog_open_with_and_without_a_repository ... ok
+test mb_03_the_operation_in_progress_is_run_from_the_menu ... ok
+test mb_01_the_menu_follows_the_window_and_runs_commands ... ok
+test mb_05_the_recent_repositories_settings_pin_unpin_and_forget ... ok
+test mb_06_the_menus_their_order_their_keys_and_the_settings_over_the_dashboard ... ok
+test mb_07_undo_last_commit_asks_and_keeps_the_changes_and_is_off_during_a_merge ... ok
+test mb_08_the_strip_in_the_window_opens_its_menus_and_runs_their_items ... ok
+test mb_08_the_history_menu_follows_the_selected_commits_and_the_selected_file ... ok
+test mb_09_stash_fetch_pull_and_bisect_run_from_the_menu ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 31.77s
+
+     Running tests/e2e_menu_dialogs.rs (target/debug/deps/e2e_menu_dialogs-0869a31cd3b18fc2)
+
+running 8 tests
+test md_03_bisect_starts_and_stops_from_its_dialog ... ok
+test md_02_sparse_checkout_limits_the_files_and_disable_brings_them_back ... ok
+test md_04_reflog_lists_a_reference_and_opens_a_branch_dialog_on_a_row ... ok
+test md_01_cleanup_previews_asks_and_deletes_only_what_was_chosen ... ok
+test md_07_view_patch_lists_the_files_and_changes_nothing ... ok
+test md_05_format_patch_writes_one_file_per_chosen_commit ... ok
+test md_06_apply_patch_takes_a_mail_a_folder_and_a_plain_diff ... ok
+test md_08_lost_commits_are_listed_looked_at_recovered_and_removed ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 19.44s
+
+     Running tests/e2e_menu_toolbar.rs (target/debug/deps/e2e_menu_toolbar-ddbcc61b798b652a)
+
+running 1 test
+test menu_strip_and_toolbar ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.01s
+
+     Running tests/e2e_notes.rs (target/debug/deps/e2e_notes-ea2633893efb7b71)
+
+running 13 tests
+test nt_02_the_uncommitted_rows_have_no_menu ... ok
+test nt_01_the_tab_of_a_commit_has_the_originals_menu ... ok
+test nt_04_an_existing_note_is_loaded_and_replaced ... ok
+test nt_03_a_note_is_added_and_shown_under_the_message ... ok
+test nt_05_the_dialog_reads_the_note_afresh_every_time ... ok
+test nt_06_blank_cannot_be_saved_and_enter_is_a_line_break ... ok
+test nt_08_git_refusing_keeps_the_dialog_and_the_text ... ok
+test nt_07_cancel_and_escape_write_nothing ... ok
+test nt_09_branch_rows_list_ten_until_show_all ... ok
+test nt_11_a_row_wraps_instead_of_leaving_the_pane ... ok
+test nt_12_a_long_tab_scrolls ... ok
+test nt_10_tag_rows_have_their_own_switch ... ok
+test nt_13_another_commit_starts_at_the_top ... ok
+
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 31.11s
+
+     Running tests/e2e_open_directory.rs (target/debug/deps/e2e_open_directory-4dbab24a0aa680a5)
+
+running 4 tests
+test od_02_a_folder_that_is_no_repository_is_refused_in_words ... ok
+test od_01_open_waits_for_text_and_go_up_removes_a_segment ... ok
+test od_04_cmd_o_opens_the_folder_the_system_picker_answers ... ok
+test od_03_browse_enter_and_the_recent_suggestion ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 6.54s
+
+     Running tests/e2e_open_parent_folder.rs (target/debug/deps/e2e_open_parent_folder-abcfbadf1a14d8a4)
+
+running 6 tests
+test opf_01_offers_repositories_at_every_depth_including_clones_many_levels_below_the_folder ... ok
+test opf_03_starts_a_big_folder_with_nothing_selected_so_open_never_silently_opens_dozens ... ok
+test opf_04_says_when_a_huge_folders_list_was_cut_instead_of_silently_showing_fewer ... ok
+test opf_06_a_path_longer_than_the_list_wraps_inside_the_sheet ... ok
+test opf_02_filters_the_list_and_select_all_none_act_only_on_what_the_filter_shows ... ok
+test opf_05_opens_the_chosen_repositories ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 10.71s
+
+     Running tests/e2e_parity.rs (target/debug/deps/e2e_parity-2586197a4e384810)
+
+running 3 tests
+test photograph_the_menu_dialogs_in_the_dark_theme has been running for over 60 seconds
+test photograph_the_menu_dialogs_in_the_light_theme has been running for over 60 seconds
+test photograph_the_reference_states has been running for over 60 seconds
+test photograph_the_reference_states ... ok
+test photograph_the_menu_dialogs_in_the_dark_theme ... ok
+test photograph_the_menu_dialogs_in_the_light_theme ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 69.86s
+
+     Running tests/e2e_perf_counts.rs (target/debug/deps/e2e_perf_counts-c672d2cd94751378)
+
+running 1 test
+test pc_01_to_03_a_save_and_a_focus_cost_one_status_and_a_merge_adds_only_its_state ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 30.49s
+
+     Running tests/e2e_perf_marks.rs (target/debug/deps/e2e_perf_marks-316b569a327f5d1a)
+
+running 6 tests
+test pm_03_without_the_variable_nothing_is_written ... ok
+test pm_01_a_start_writes_the_start_marks_in_order ... ok
+test pm_07_without_git_the_app_says_so_and_ends ... ok
+test pm_04_no_mark_holds_a_path_or_a_value ... ok
+test pm_02_opening_a_repo_writes_repo_opened_then_first_rows ... ok
+test pm_06_the_first_frame_does_not_wait_for_the_git_probe ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.73s
+
+     Running tests/e2e_rebase.rs (target/debug/deps/e2e_rebase-0204c5ef5069e578)
+
+running 13 tests
+test reb_01_the_dialog_lists_the_commits_and_the_switch_turns_the_editor_on ... ok
+test reb_02_a_dropped_commit_is_gone_from_the_rebased_branch ... ok
+test reb_03_a_fixup_folds_a_commit_into_the_one_before ... ok
+test reb_04_a_reworded_commit_gets_the_message_typed_in_its_box ... ok
+test reb_05_the_arrows_reorder_the_commits ... ok
+test reb_06_a_list_git_would_refuse_shows_why_and_nothing_runs ... ok
+test reb_09_a_conflicting_rebase_leaves_the_banner_and_abort_puts_the_branch_back ... ok
+test reb_08_the_configuration_presets_the_switches ... ok
+test reb_07_the_switches_are_what_git_is_given ... ok
+test reb_11_cancel_and_escape_close_it_and_nothing_runs ... ok
+test reb_10_rebase_needs_a_branch_and_enter_says_so_when_there_is_none ... ok
+test reb_13_the_menu_offers_rebase_for_another_local_branch_only ... ok
+test reb_12_auto_stash_carries_a_local_change_over_the_rebase ... ok
+
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 51.47s
+
+     Running tests/e2e_refresh.rs (target/debug/deps/e2e_refresh-b34aff38428ef7e3)
+
+running 5 tests
+test refresh_01_a_commit_made_outside_shows_without_pressing_refresh ... ok
+test refresh_02_refresh_fetches_all_remotes_and_returns_to_head ... ok
+test refresh_03_the_grid_jumps_to_the_new_head_after_a_checkout ... ok
+test refresh_05_the_button_says_it_is_refreshing_and_a_failed_fetch_is_told ... ok
+test refresh_04_regaining_focus_looks_at_the_repository_once_per_interval ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 16.24s
+
+     Running tests/e2e_repaint.rs (target/debug/deps/e2e_repaint-028687316a514a54)
+
+running 3 tests
+test a_spinner_draws_at_most_22_frames_per_second_and_stops_with_its_job ... FAILED
+test a_running_job_draws_at_most_12_frames_per_second_while_it_waits ... ok
+test an_idle_window_draws_no_frame_in_5_seconds ... ok
+
+failures:
+
+---- a_spinner_draws_at_most_22_frames_per_second_and_stops_with_its_job stdout ----
+35 frames, 6 of them for the looks
+
+thread 'a_spinner_draws_at_most_22_frames_per_second_and_stops_with_its_job' (21100) panicked at apps/gitext/tests/e2e_repaint.rs:150:5:
+13.73495762064381 frames per second
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    a_spinner_draws_at_most_22_frames_per_second_and_stops_with_its_job
+
+test result: FAILED. 2 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 41.24s
+
+error: test failed, to rerun pass `-p gitext --test e2e_repaint`
+     Running tests/e2e_repo_banner.rs (target/debug/deps/e2e_repo_banner-5c87a6ea9d7ff4b8)
+
+running 12 tests
+test ban_01_a_merge_with_conflicts_shows_the_banner_and_pushes_the_body_down ... ok
+test ban_04_a_rebase_has_skip_and_it_drops_the_conflicting_commit ... ok
+test ban_03_abort_asks_first_and_cancel_leaves_the_merge_alone ... ok
+test ban_02_resolve_theirs_then_continue_finishes_the_merge ... ok
+test ban_05_abort_leaves_the_rebased_branch_exactly_as_it_was ... ok
+test ban_06_continue_finishes_a_cherry_pick_settled_outside ... ok
+test ban_08_skip_drops_the_patch_a_mailbox_apply_stopped_on ... ok
+test ban_07_abort_ends_a_conflicting_revert ... ok
+test ban_09_a_continue_git_refuses_shows_the_failure_and_frees_the_buttons ... ok
+test ban_10_a_merge_without_conflicts_can_be_continued_at_once ... ok
+test ban_11_a_merge_that_stops_on_conflicts_hands_over_to_the_banner ... ok
+test ban_12_a_merge_git_refuses_stays_in_the_dialog_with_its_words ... ok
+
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 23.44s
+
+     Running tests/e2e_repo_tabs.rs (target/debug/deps/e2e_repo_tabs-f2f9b6b756ba02cf)
+
+running 7 tests
+test rt_02_the_dashboard_closes_nothing ... ok
+test rt_04_a_half_written_commit_message_waits_in_its_own_repository ... ok
+test rt_01_a_tab_per_repository_and_nothing_of_one_shows_in_the_other ... ok
+test rt_03_closing_asks_and_falls_back_to_the_repository_that_stays ... ok
+test rt_06_the_rest_of_a_wheel_turn_does_not_scroll_the_next_repository ... ok
+test rt_07_a_repository_that_opens_late_stays_behind_the_last_choice ... ok
+test rt_05_a_scrolled_history_does_not_scroll_the_other_repository ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 12.85s
+
+     Running tests/e2e_repo_tools.rs (target/debug/deps/e2e_repo_tools-7feeea7f66fc8019)
+
+running 5 tests
+test rt_02_add_files_previews_without_staging_then_adds_all_but_the_ignored ... ok
+test rt_03_compress_runs_and_the_index_lock_goes_with_a_notice ... ok
+test rt_05_a_repository_is_created_from_inside_another_with_browse ... ok
+test rt_04_a_new_file_is_ignored_from_the_file_menu_with_a_live_preview ... ok
+test rt_01_gits_text_files_are_edited_and_saved ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 9.56s
+
+     Running tests/e2e_reset_clean.rs (target/debug/deps/e2e_reset_clean-3d28218b560e0403)
+
+running 14 tests
+test rc_02_soft_reset_keeps_the_undone_changes_staged ... ok
+test rc_03_the_sheet_starts_on_mixed ... ok
+test rc_04_hard_reset_discards_the_work_and_the_reflog_still_holds_the_old_tip ... ok
+test rc_01_reset_another_moves_the_other_branch_and_leaves_the_checked_out_one ... ok
+test rc_07_a_detached_head_has_no_reset_current_row ... ok
+test rc_06_the_left_panels_branch_menu_resets_the_current_branch_to_that_branch ... ok
+test rc_05_cancel_and_escape_change_nothing ... ok
+test rc_08_git_refusing_shows_its_words_and_keeps_the_sheet ... ok
+test rc_09_reset_changes_discards_everything_after_the_question_and_the_box_deletes_new_files ... ok
+test rc_10_the_box_starts_off_so_new_files_stay ... ok
+test rc_11_with_only_new_files_deleting_them_is_not_a_choice ... ok
+test rc_12_with_only_tracked_files_the_box_is_fixed_off ... ok
+test rc_13_enter_and_escape_cancel ... ok
+test rc_14_the_uncommitted_rows_menus ... ok
+
+test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 29.16s
+
+     Running tests/e2e_revision_dialogs.rs (target/debug/deps/e2e_revision_dialogs-7baed820549671f1)
+
+running 32 tests
+test rv_03_an_unknown_revision_is_reported_inline_and_nothing_changes ... ok
+test rv_02_force_throws_away_the_local_changes_that_block_the_checkout ... ok
+test rv_04_a_typed_revision_is_checked_out_detached_and_the_branch_button_says_so ... ok
+test rv_01_the_detached_head_warning_shows_for_anything_but_a_local_branch_name ... ok
+test rv_05_the_grid_selects_the_new_head_after_an_in_app_checkout_of_an_older_commit ... ok
+test rv_06_a_tags_menu_checks_it_out_detached ... ok
+test rv_07_cancel_and_escape_change_nothing ... ok
+test rv_08_choose_lists_every_branch_filters_and_puts_the_pick_in_the_box ... ok
+test rv_09_a_double_click_picks_and_escape_closes_only_the_chooser ... ok
+test rv_10_create_tag_chooser_pick_is_where_the_tag_points ... ok
+test rv_11_cherry_pick_chooser_pick_is_the_commit_that_is_applied ... ok
+test rv_13_go_to_commit_is_off_until_typed_then_selects_what_the_expression_names ... ok
+test rv_12_navigate_moves_the_selection_to_the_parent_the_child_and_the_current_revision ... ok
+test rv_14_a_tag_or_a_branch_picked_from_the_lists_jumps_at_once ... ok
+test rv_15_an_expression_that_names_nothing_is_reported_and_the_sheet_stays ... ok
+test rv_16_the_same_expression_typed_again_is_answered_again ... ok
+test rv_18_enter_without_a_selection_cancel_and_the_close_control_touch_only_the_chooser ... ok
+test rv_17_a_hidden_selection_stays_and_the_arrow_keys_and_enter_work_on_the_list ... ok
+test rv_19_the_filter_reads_author_and_id_and_a_row_is_30_px_with_a_tinted_selection ... ok
+test rv_20_the_compare_rows_follow_the_selection_and_compare_selected_opens_the_dialog ... ok
+test rv_21_compare_with_the_current_branch_resolves_both_boxes_lists_the_files_and_shows_the_diff ... ok
+test rv_22_compare_to_a_branch_then_merge_base_and_swap_change_the_list_as_git_says ... ok
+test rv_24_advanced_records_fixup_squash_and_amend_commits_of_the_clicked_commit ... ok
+test rv_25_advanced_rebase_on_this_commit_opens_the_rebase_panel_with_the_commit_typed ... ok
+test rv_23_choose_fills_one_box_and_the_splitter_keeps_its_limits_and_its_width ... ok
+test rv_28_current_branch_only_hides_the_side_branch_and_unticking_it_brings_it_back ... ok
+test rv_29_the_dialog_lays_out_nine_boxes_and_four_check_boxes_as_the_css_does ... ok
+test rv_30_copy_to_clipboard_lists_the_six_texts_and_the_refs_of_the_commit ... ok
+test rv_26_advanced_filter_narrows_by_author_message_limit_and_merges_and_reset_clears_it ... ok
+test rv_31_go_to_a_commit_beyond_the_loaded_page ... ok
+test rv_32_select_in_left_panel_opens_the_folders_of_the_branch ... ok
+test rv_27_advanced_filter_narrows_by_diff_path_committer_dates_and_branches_and_cancel_changes_nothing ... ok
+
+test result: ok. 32 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 126.15s
+
+     Running tests/e2e_scripts.rs (target/debug/deps/e2e_scripts-1970f4cee9d9d5c7)
+
+running 19 tests
+test sc_04_the_event_select_stores_the_event_and_manual_clears_it ... ok
+test sc_03_cancel_does_not_take_a_script_back ... ok
+test sc_01_adds_a_script_runs_it_with_run_and_deletes_it ... ok
+test sc_02_a_script_survives_reopening_the_dialog ... ok
+test sc_05_the_check_boxes_store_their_state ... ok
+test sc_06_a_script_needs_a_name_and_a_command ... ok
+test sc_07_cancelling_the_question_keeps_the_script ... ok
+test sc_08_run_runs_the_script_in_the_open_folder ... ok
+test sc_11_the_page_is_laid_out_as_the_original ... ok
+test sc_10_escape_closes_the_event_list_and_not_the_dialog ... ok
+test sc_09_the_row_pressed_is_the_script_edited ... ok
+test sc_13_the_strip_holds_only_enabled_menu_bar_scripts_and_the_banner_is_under_it ... ok
+test sc_14_a_failing_before_commit_script_blocks_the_commit ... ok
+test sc_15_before_and_after_scripts_run_around_the_commit ... ok
+test sc_16_a_script_that_asks_runs_only_after_yes ... ok
+test sc_17_fetch_scripts_run_for_fetch_and_not_for_refresh ... ok
+test sc_12_a_script_of_the_menu_bar_has_a_button_under_the_toolbar ... ok
+test sc_19_a_button_fills_the_commit_tokens_and_says_how_it_ended ... ok
+test sc_18_push_checkout_and_merge_have_their_scripts ... ok
+
+test result: ok. 19 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 56.37s
+
+     Running tests/e2e_session_restore.rs (target/debug/deps/e2e_session_restore-e5f55c94e7978959)
+
+running 6 tests
+test restore_03_restores_the_windows_size_and_position ... ok
+test restore_01_reopens_the_last_repository_when_the_setting_is_on ... ok
+test restore_04_a_repository_that_is_gone_starts_on_the_dashboard_without_an_alert ... ok
+test restore_02_starts_on_the_dashboard_when_the_setting_is_off ... ok
+test restore_06_a_window_saved_on_a_display_that_is_gone_opens_on_one_that_is_there ... ok
+test restore_05_a_folder_that_is_no_longer_a_repository_starts_on_the_dashboard_without_an_alert ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 10.20s
+
+     Running tests/e2e_settings.rs (target/debug/deps/e2e_settings-5cd399c097d6a9e6)
+
+running 44 tests
+test st_01_the_tree_lists_every_page_of_the_registry ... ok
+test st_02_only_the_instant_page_has_the_note_and_apply_starts_off ... ok
+test st_03_general_edits_are_applied_then_saved_by_ok ... ok
+test st_06_the_terminal_application_is_a_text_setting ... ok
+test st_04_appearance_selects_and_the_number_are_saved_by_ok ... ok
+test st_05_every_confirmation_can_be_switched ... ok
+test st_07_a_dependent_box_waits_for_its_controller ... ok
+test st_11_a_select_list_closes_alone_and_picks ... ok
+test st_08_cancel_escape_and_the_close_control_discard_the_edits ... ok
+test st_09_saved_values_survive_a_restart ... ok
+test st_10_a_number_outside_the_schema_is_not_applied ... ok
+test st_12_enter_saves_and_closes ... ok
+test st_12b_enter_in_the_page_list_does_nothing ... ok
+test st_14_the_git_page_is_an_introduction_without_a_source_strip ... ok
+test st_13_the_pages_sit_where_chromium_puts_them ... ok
+test st_15_effective_and_system_are_read_only_and_each_source_shows_its_own_values ... ok
+test st_18_a_failed_git_write_is_reported_and_the_edit_is_kept ... ok
+test st_17_clearing_a_text_removes_the_key_and_a_key_never_set_is_no_error ... ok
+test st_19_apply_writes_edits_of_two_sources_and_the_app_settings_together ... ok
+test st_20_cancel_leaves_git_config_alone ... ok
+test st_21_the_git_pages_sit_where_chromium_puts_them ... ok
+test st_23_each_source_has_its_own_help_stacked_one_under_the_other ... ok
+test st_22_only_the_source_choices_carry_a_help_icon ... ok
+test st_24_picking_an_executable_for_the_mergetool_names_it_and_writes_its_command ... ok
+test st_25_picking_an_executable_for_the_difftool_does_the_same ... ok
+test st_26_a_chosen_built_in_tool_keeps_its_name_and_only_takes_the_path ... ok
+test st_27_only_a_source_that_can_be_written_offers_browse ... ok
+test st_16_every_git_control_is_written_at_the_local_source has been running for over 60 seconds
+test st_28_cancelling_the_picker_changes_nothing ... ok
+test st_16_every_git_control_is_written_at_the_local_source ... ok
+test st_29_browse_after_a_path_puts_the_file_into_its_box ... ok
+test st_30_a_browse_button_sits_where_chromium_puts_it ... ok
+test st_31_the_colors_page_edits_the_graph_options_the_theme_and_colorblind ... ok
+test st_33_the_colors_page_sits_where_chromium_puts_it ... ok
+test st_36_cancel_keeps_a_new_rule_out_of_the_file ... ok
+test st_32_the_theme_applies_when_ok_is_pressed_and_survives_a_restart ... ok
+test st_35_each_field_edits_the_selected_rule_only ... ok
+test st_34_a_revision_link_rule_is_added_edited_stored_and_removed ... ok
+test st_37_the_revision_links_page_sits_where_chromium_puts_it ... ok
+test st_39_a_chord_another_command_uses_or_macos_keeps_cannot_be_applied ... ok
+test st_38_a_chord_is_recorded_applied_cleared_and_reset ... ok
+test st_42_escape_and_enter_are_recorded_in_the_box_and_do_not_close_or_save_the_dialog ... ok
+test st_40_scopes_clash_across_browse_and_the_grid_only_and_choosing_resets_the_box ... ok
+test st_41_an_applied_key_stays_after_reopening_and_after_a_restart ... ok
+test st_43_the_hotkeys_page_sits_where_chromium_puts_it ... ok
+
+test result: ok. 44 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 158.99s
+
+     Running tests/e2e_settings_effects.rs (target/debug/deps/e2e_settings_effects-c88ce40782e123ac)
+
+running 12 tests
+test eff_02_credential_helper_is_used_by_git_when_it_asks_for_credentials ... ok
+test eff_03_core_editor_is_what_git_reports_as_its_editor ... ok
+test eff_01_user_name_and_email_sign_the_commits_made_in_the_app ... ok
+test eff_06_files_encoding_is_saved_to_the_repository_config ... ok
+test eff_07_fetch_prune_decides_whether_refresh_removes_deleted_remote_branches ... ok
+test eff_04_core_autocrlf_decides_the_line_endings_staged_in_the_app ... ok
+test eff_08_pull_rebase_makes_the_pull_dialog_rebase_instead_of_merge ... ok
+test eff_05_commit_template_pre_fills_the_commit_message ... ok
+test eff_09_merge_autostash_lets_a_merge_run_over_local_changes ... ok
+test eff_10_rebase_autostash_lets_a_rebase_run_over_local_changes ... ok
+test eff_11_rebase_settings_pre_set_the_rebase_dialogs_options ... ok
+test eff_12_rerere_records_resolutions_and_autoupdate_stages_them ... ok
+
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 75.28s
+
+     Running tests/e2e_smart_search.rs (target/debug/deps/e2e_smart_search-8a74c8240a6a9407)
+
+running 5 tests
+test ss_01_keywords_exact_ids_escape_and_the_shortcut ... ok
+test ss_04_the_plain_filter_narrows_the_grid ... ok
+test ss_02_toggles_meaning_operators_and_notices ... ok
+test ss_03_scope_click_enter_and_arrows ... ok
+test ss_05_every_toggle_explains_itself ... FAILED
+
+failures:
+
+---- ss_05_every_toggle_explains_itself stdout ----
+
+thread 'ss_05_every_toggle_explains_itself' (767) panicked at apps/gitext/tests/e2e_smart_search.rs:327:10:
+called `Result::unwrap()` on an `Err` value: "timed out waiting for the tooltip of match-case: Match case"
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    ss_05_every_toggle_explains_itself
+
+test result: FAILED. 4 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 47.08s
+
+error: test failed, to rerun pass `-p gitext --test e2e_smart_search`
+     Running tests/e2e_submodules.rs (target/debug/deps/e2e_submodules-30af5b6c04b2a31a)
+
+running 17 tests
+test sm_01_the_submodule_menus_have_the_originals_rows ... ok
+test sm_03_update_all_does_every_submodule ... ok
+test sm_02_update_brings_one_submodule_back ... ok
+test sm_04_synchronize_copies_the_urls_of_gitmodules ... ok
+test sm_05_a_submodule_opens_as_a_repository ... ok
+test sm_06_a_worktree_opens_and_is_revealed ... ok
+test sm_08_the_details_show_what_git_says ... ok
+test sm_07_a_submodule_is_added_from_a_local_path_and_listed ... ok
+test sm_09_synchronize_and_update_run_in_the_process_window ... ok
+test sm_10_pull_takes_the_remote_branch_where_update_keeps_the_recorded_commit ... ok
+test sm_11_remove_asks_first_and_takes_the_submodule_away ... ok
+test sm_12_a_remote_git_refuses_stays_in_the_sheet_with_its_words ... ok
+test sm_14_the_empty_sections_button_adds_a_submodule ... ok
+test sm_13_an_empty_local_path_takes_the_remotes_name_and_a_branch_is_recorded ... ok
+test sm_16_the_dialog_is_laid_out_as_the_originals_markup_is ... ok
+test sm_15_close_escape_and_the_sheet_over_the_dialog ... ok
+test sm_17_a_refused_update_leaves_gits_words_under_the_panes ... ok
+
+test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 45.06s
+
+     Running tests/e2e_toolbar_widths.rs (target/debug/deps/e2e_toolbar_widths-694de2e6bb3116a2)
+
+running 3 tests
+test tw_03_fetch_push_and_the_branch_show_how_far_the_branch_is_from_its_upstream ... ok
+test tw_02_a_wide_window_shows_everything_and_no_more_button ... ok
+test tw_01_a_narrow_window_folds_buttons_into_more_and_covers_none ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 7.76s
+
+     Running tests/e2e_user_flows.rs (target/debug/deps/e2e_user_flows-3e33c96507e8b301)
+
+running 4 tests
+test flow_12_open_close_with_a_question_and_reopen_from_the_recent_list ... ok
+test flow_08_stash_work_in_progress_and_pop_it_back ... ok
+test flow_11_revert_from_the_grid_then_cherry_pick_onto_a_new_branch ... ok
+test flow_01_to_05_clone_branch_commit_push_merge_tag_and_clean_up ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 56.61s
+
+     Running tests/e2e_view_menu.rs (target/debug/deps/e2e_view_menu-503191b464f53217)
+
+running 3 tests
+test vw_02_the_details_hide_by_the_menu_and_the_key_and_the_grid_takes_their_room ... ok
+test vw_01_a_column_hides_shows_and_stays_hidden_after_a_restart ... ok
+test vw_03_the_details_stand_right_or_left_of_the_grid ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 7.94s
+
+     Running tests/e2e_walking_skeleton.rs (target/debug/deps/e2e_walking_skeleton-adc0533d14732dd7)
+
+running 1 test
+test walking_skeleton ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 6.77s
+
+     Running tests/e2e_window_details.rs (target/debug/deps/e2e_window_details-f0b3420971b43f7f)
+
+running 5 tests
+test wd_02_command_period_cancels_a_dialog ... ok
+test wd_01_the_title_names_the_repository_and_its_branch ... ok
+test wd_05_a_row_shows_only_the_title_of_a_long_message ... ok
+test wd_04_the_toolbars_buttons_explain_themselves ... ok
+test wd_03_the_filter_field_matches_what_its_menu_says ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 11.67s
+
+     Running tests/e2e_worktrees.rs (target/debug/deps/e2e_worktrees-440500f6634db029)
+
+running 15 tests
+test wt_04_a_double_click_opens_the_worktree ... ok
+test wt_01_the_worktree_menus_have_the_originals_rows_and_open_the_dialog ... ok
+test wt_02_the_table_lists_what_git_lists_and_the_buttons_follow_the_choice ... ok
+test wt_03_open_selected_opens_the_worktree_and_closes_the_dialog ... ok
+test wt_07_prune_forgets_a_worktree_whose_folder_is_gone ... ok
+test wt_06_a_refused_delete_leaves_gits_words_and_the_worktree ... ok
+test wt_05_delete_asks_first_and_removes_the_worktree ... ok
+test wt_08_create_checks_out_an_existing_branch_into_a_new_worktree ... ok
+test wt_10_browse_fills_the_directory_box ... ok
+test wt_12_the_empty_sections_button_opens_the_sheet ... ok
+test wt_09_create_makes_a_new_branch_from_the_current_commit ... ok
+test wt_11_a_refusal_of_git_stays_in_the_sheet ... ok
+test wt_14_the_dialog_and_the_sheet_are_laid_out_as_the_originals_markup_is ... ok
+test wt_15_two_quick_presses_on_different_rows_open_nothing ... ok
+test wt_13_close_escape_and_the_sheet_over_the_dialog ... ok
+
+test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 35.99s
+
+error: 3 targets failed:
+    `-p gitext --test e2e_layout`
+    `-p gitext --test e2e_repaint`
+    `-p gitext --test e2e_smart_search`

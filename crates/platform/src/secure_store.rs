@@ -1,5 +1,5 @@
 //! `SecureStore` (ARCHITECTURE 7.4): remembers an askpass answer the user chose to keep, in the OS credential store
-//! (macOS Keychain, Windows Credential Manager, the Linux kernel keyring), keyed by the prompt text.
+//! (macOS Keychain, Windows Credential Manager, the Linux Secret Service), keyed by the prompt text.
 //!
 //! Ported: `$SRC` `apps/desktop/src/main/electron-secure-store.ts` (Electron `safeStorage` blobs in a JSON file).
 //! Approved difference (ARCHITECTURE section 13): v1.2 `credentials.json` is not readable here; the user is asked once more

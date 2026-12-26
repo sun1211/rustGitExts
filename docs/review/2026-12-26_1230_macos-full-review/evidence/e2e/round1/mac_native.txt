@@ -1,0 +1,7 @@
+
+running 2 tests
+test mn_01_the_dock_badge_and_the_edited_dot_follow_the_repository ... ok
+test mn_02_quick_look_previews_the_chosen_file ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 5.32s
+

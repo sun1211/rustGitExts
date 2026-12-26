@@ -1185,7 +1185,7 @@ fn file_viewer(
     if toggled {
         out.push(whole(vec![entry.name.as_str()]));
     }
-    if let Some(patch) = asked_patch(&mut state.shown, &entry.name, &drawn) {
+    if let Some(patch) = asked_patch(&mut state.shown, &entry.name, &drawn, mode == Mode::Unstage) {
         state.apply(view, session, apply_params(mode == Mode::Unstage, &patch), out);
     }
     if let (Some(hunk), Some(diff)) = (drawn.discard, state.shown.diff()) {

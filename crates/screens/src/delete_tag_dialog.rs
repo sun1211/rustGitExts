@@ -60,6 +60,12 @@ pub fn remote_delete_params(remote: &str, tag: &str) -> Value {
     })
 }
 
+/// The command's parameters with the person's yes.
+fn consented(mut params: Value) -> Value {
+    params["confirmed"] = Value::Bool(true);
+    params
+}
+
 /// The name of that operation in the process sheet (`Delete tag <tag> from <remote>`).
 pub fn remote_label(tag: &str, remote: &str) -> String {
     format!("Delete tag {} from {remote}", tag.trim())
@@ -155,7 +161,8 @@ pub fn show(
                 process_sheet::begin(sheet, view, session, &remote_label(&tag_name, &from));
                 out.push(Intent::Run {
                     id: "remote.pushRefs".to_owned(),
-                    params: remote_delete_params(&from, &tag_name),
+                    // Why `confirmed`: core asks before any remote delete; the person ticked the box and pressed Delete.
+                    params: consented(remote_delete_params(&from, &tag_name)),
                     repo: Some(session.0),
                 });
             }
@@ -428,5 +435,6 @@ mod tests {
             json!({ "remote": "origin", "refs": [{ "localBranch": "", "remoteBranch": "refs/tags/v1", "delete": true }] })
         );
         assert_eq!(remote_label("v1", "origin"), "Delete tag v1 from origin");
+        assert_eq!(consented(remote_delete_params("origin", "v1"))["confirmed"], true);
     }
 }

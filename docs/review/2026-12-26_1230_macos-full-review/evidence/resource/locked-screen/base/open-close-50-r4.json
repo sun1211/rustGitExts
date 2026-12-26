@@ -1,0 +1,103 @@
+{
+  "binary": "/private/tmp/claude-501/s/436622832809/scratchpad/bin/base",
+  "commit": "b463e996c6996ecd82bc9e66c37589927e925264",
+  "load": "13:19  up  6:28, 2 users, load averages: 2.10 2.44 11.74",
+  "machine": "Macmini9,1",
+  "os": "27.3",
+  "runs": [
+    {
+      "after_10_mb": 77.0,
+      "after_1_mb": 74.0,
+      "after_50_mb": 80.0,
+      "grid_rows_loaded": 0.0,
+      "growth_mb": 6.0,
+      "over_s0_mb": 14.0,
+      "s0_mb": 52.0,
+      "sessions_open": 0.0,
+      "settled_mb": 66.0,
+      "textures_allocated": 35.0,
+      "watchers_running": 0.0
+    }
+  ],
+  "scenario": "open-close-50",
+  "summary": {
+    "after_10_mb": {
+      "max": 77.0,
+      "median": 77.0,
+      "min": 77.0,
+      "p50": 77.0,
+      "p95": 77.0
+    },
+    "after_1_mb": {
+      "max": 74.0,
+      "median": 74.0,
+      "min": 74.0,
+      "p50": 74.0,
+      "p95": 74.0
+    },
+    "after_50_mb": {
+      "max": 80.0,
+      "median": 80.0,
+      "min": 80.0,
+      "p50": 80.0,
+      "p95": 80.0
+    },
+    "grid_rows_loaded": {
+      "max": 0.0,
+      "median": 0.0,
+      "min": 0.0,
+      "p50": 0.0,
+      "p95": 0.0
+    },
+    "growth_mb": {
+      "max": 6.0,
+      "median": 6.0,
+      "min": 6.0,
+      "p50": 6.0,
+      "p95": 6.0
+    },
+    "over_s0_mb": {
+      "max": 14.0,
+      "median": 14.0,
+      "min": 14.0,
+      "p50": 14.0,
+      "p95": 14.0
+    },
+    "s0_mb": {
+      "max": 52.0,
+      "median": 52.0,
+      "min": 52.0,
+      "p50": 52.0,
+      "p95": 52.0
+    },
+    "sessions_open": {
+      "max": 0.0,
+      "median": 0.0,
+      "min": 0.0,
+      "p50": 0.0,
+      "p95": 0.0
+    },
+    "settled_mb": {
+      "max": 66.0,
+      "median": 66.0,
+      "min": 66.0,
+      "p50": 66.0,
+      "p95": 66.0
+    },
+    "textures_allocated": {
+      "max": 35.0,
+      "median": 35.0,
+      "min": 35.0,
+      "p50": 35.0,
+      "p95": 35.0
+    },
+    "watchers_running": {
+      "max": 0.0,
+      "median": 0.0,
+      "min": 0.0,
+      "p50": 0.0,
+      "p95": 0.0
+    }
+  },
+  "window_s": 60
+}

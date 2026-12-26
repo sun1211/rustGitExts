@@ -13,7 +13,8 @@ gx-contracts = { path = "../../../crates/contracts" }
 gx-kernel = { path = "../../../crates/kernel" }
 gx-platform = { path = "../../../crates/platform" }
 gx-redact = { path = "../../../libs/redact" }
-serde = { version = "1", features = ["derive"] }
+# Why "rc": equal texts of the log are shared.
+serde = { version = "1", features = ["derive", "rc"] }
 serde_json = "1"
 
 [dev-dependencies]

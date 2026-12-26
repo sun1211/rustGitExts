@@ -3,7 +3,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 //! Differential test (P2-06): replays what the REAL `$SRC` desktop code produced (`fixtures/desktop-model/cases.json`,
-//! made by `fixtures/desktop-model/export.ts`): CLI verbs, external-tool config, `gitext://` links, notification and
+//! see `fixtures/README.md`): CLI verbs, external-tool config, `gitext://` links, notification and
 //! update text, native dialog sanitising, window chrome and window-state fitting.
 
 use gx_desktop_model::cli_verbs::*;

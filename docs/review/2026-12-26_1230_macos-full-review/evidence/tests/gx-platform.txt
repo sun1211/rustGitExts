@@ -1,0 +1,386 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.30s
+     Running unittests src/lib.rs (target/debug/deps/gx_platform-21dff5ea3ad22302)
+
+running 10 tests
+test paths::tests::only_microsofts_kernels_are_wsl ... ok
+test mac_os::tests::the_terminal_arguments_refuse_what_is_not_an_application ... ok
+test watch::backend::tests::a_change_below_a_folder_reached_through_a_link_is_seen ... ok
+test linux_os::tests::the_default_setting_is_the_systems_terminal_and_a_name_is_that_program ... ok
+test linux_os::tests::a_path_becomes_an_escaped_file_address ... ok
+test watch::backend::tests::a_change_below_a_folder_written_with_dots_is_seen ... ok
+test git_late::tests::the_end_of_the_search_is_told_before_and_after_it ... ok
+test watch::backend::tests::the_watched_folder_itself_is_the_given_path_and_others_are_left_alone ... ok
+test git_late::tests::without_git_every_call_fails_and_nobody_waits_for_ever ... ok
+test git_late::tests::a_command_that_needs_git_waits_for_the_probe ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.22s
+
+     Running tests/askpass.rs (target/debug/deps/askpass-4122df632e4225e8)
+
+running 18 tests
+test askpass_client_without_a_listening_server_fails ... ok
+test askpass_environment_points_git_and_ssh_at_the_executable ... ok
+test askpass_close_stops_the_server_and_is_idempotent ... ok
+test askpass_answers_a_second_prompt_on_a_new_connection ... ok
+test askpass_gives_no_answer_when_the_user_cancels ... ok
+test askpass_a_stalled_client_does_not_block_another ... ok
+test askpass_folds_a_newline_in_the_prompt_into_a_space ... ok
+test askpass_a_line_of_exactly_the_limit_is_refused_and_one_byte_less_is_accepted ... ok
+test askpass_raw_client_that_sends_only_a_token_gets_nothing ... ok
+test askpass_refuses_an_oversized_line ... ok
+test askpass_refuses_a_wrong_token_without_asking_the_user ... ok
+test askpass_round_trips_a_prompt_and_its_answer ... ok
+test askpass_tokens_differ_per_session_and_are_long ... ok
+test askpass_keeps_the_answer_exactly_as_typed ... ok
+test askpass_real_git_reports_an_ordinary_failure_when_the_user_cancels ... ok
+test askpass_real_git_credential_fill_gets_the_answers_through_askpass ... ok
+test askpass_drops_a_client_that_stalls_longer_than_the_read_timeout ... ok
+test askpass_a_slow_user_does_not_block_another_prompt ... ok
+
+test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.61s
+
+     Running tests/blocking_pool.rs (target/debug/deps/blocking_pool-7003667a00dab1fa)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/credentials.rs (target/debug/deps/credentials-7fadb2ca8dcff2cb)
+
+running 9 tests
+test an_answer_for_nothing_that_waits_is_reported_stale ... ok
+test with_nobody_to_ask_a_prompt_fails_fast ... ok
+test an_answer_goes_only_to_its_own_repository_and_operation ... ok
+test an_answer_reaches_the_waiting_prompt_and_the_app_was_told_who_asks ... ok
+test cancel_frees_a_waiting_prompt ... ok
+test giving_up_ends_the_prompt_with_nothing ... ok
+test remember_saves_the_value_and_the_next_prompt_does_not_ask ... ok
+test without_remember_nothing_is_saved ... ok
+test a_stopped_operation_does_not_leave_the_prompt_waiting ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+
+     Running tests/differential.rs (target/debug/deps/differential-f41e3077add224d1)
+
+running 4 tests
+test windows_path_prepend_matches_src ... ok
+test text_encoding_matches_iconv_lite ... ok
+test text_decoding_matches_iconv_lite ... ok
+test node_paths_match_src ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s
+
+     Running tests/git_discovery.rs (target/debug/deps/git_discovery-02f26bd975729958)
+
+running 14 tests
+test discovery_is_off_on_windows_by_default ... ok
+test discovery_can_be_turned_off_everywhere ... ok
+test discovery_derives_mingw64_bin_and_usr_bin_from_the_exec_path ... ok
+test discovery_keeps_the_launcher_when_exec_path_fails_or_prints_nothing ... ok
+test discovery_edge_path_lookup_comes_first_and_well_known_paths_are_tried_in_order ... ok
+test discovery_edge_posix_exec_path_is_normalized_before_the_check ... ok
+test discovery_keeps_the_launcher_when_the_candidate_is_missing_or_not_executable ... ok
+test discovery_keeps_the_launcher_when_the_candidate_reports_a_different_exec_path ... ok
+test discovery_keeps_the_launcher_when_the_candidate_reports_a_different_version ... ok
+test discovery_keeps_the_launcher_when_the_exec_path_is_relative ... ok
+test discovery_replaces_the_launcher_with_the_real_binary_when_it_is_the_same_git ... ok
+test discovery_on_windows_with_the_opt_in_spawns_the_inner_binary_and_prepends_the_launchers_folders ... ok
+test discovery_edge_the_real_system_answers_for_the_trait_helpers ... ok
+test discovery_finds_a_working_git_binary_in_this_environment ... ok
+
+test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+
+     Running tests/git_runner.rs (target/debug/deps/git_runner-02f1b5b57a042a0c)
+
+running 16 tests
+test contract_holds_for_the_test_runner_too ... ok
+test git_missing_is_a_spawn_error_not_a_panic ... ok
+test contract_holds_for_the_production_runner ... ok
+test cancel_lets_git_remove_the_folder_a_half_made_clone_started ... ok
+test info_reports_the_version_discovery_found ... ok
+test non_utf8_output_arrives_as_the_exact_bytes ... ok
+test cancel_while_streaming_stops_the_stream_and_keeps_the_chunks_already_delivered ... ok
+test path_is_exactly_as_inherited_without_a_prepend ... ok
+test path_prepend_puts_the_folders_in_front_of_the_inherited_path ... ok
+test large_output_and_large_input_do_not_deadlock ... ok
+test stream_delivers_chunks_in_order_while_the_process_lives ... ok
+test runs_status_in_a_real_temp_repo ... ok
+test git_always_runs_unlocalized_and_without_prompts_or_an_editor ... ok
+test a_sink_that_does_not_return_makes_git_wait ... ok
+test cancel_kills_git_and_the_processes_it_started ... ok
+test cancel_still_ends_a_process_that_ignores_the_polite_stop ... ok
+
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.54s
+
+     Running tests/http_client.rs (target/debug/deps/http_client-99a8db0a25085a4d)
+
+running 14 tests
+test http_a_cancelled_token_stops_the_request_before_it_connects ... ok
+test http_default_limits_are_a_cap_of_ten_megabytes_and_fifteen_seconds ... ok
+test http_a_refused_connection_is_a_failure ... ok
+test http_a_body_without_a_content_length_is_capped_too ... ok
+test http_a_body_exactly_at_the_cap_is_accepted_and_one_byte_more_is_refused ... ok
+test http_a_non_2xx_status_is_an_answer_not_an_error ... ok
+test http_get_returns_status_headers_and_body ... ok
+test http_follows_a_redirect ... ok
+test http_post_sends_method_headers_and_body ... ok
+test http_only_absolute_http_and_https_urls_are_accepted ... ok
+test http_every_method_is_sent_as_itself ... ok
+test http_a_server_that_never_answers_times_out_within_the_limit ... ok
+test http_a_server_that_stalls_in_the_middle_of_the_body_times_out ... ok
+test http_a_token_cancelled_while_waiting_drops_the_answer ... ok
+
+test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.41s
+
+     Running tests/launcher.rs (target/debug/deps/launcher-4a1f1e5ebaa6677a)
+
+running 7 tests
+test launcher_supports_every_tool_kind_and_scripts ... ok
+test launcher_a_missing_program_gives_no_exit_code_for_any_kind ... ok
+test launcher_runs_in_the_requested_folder ... ok
+test launcher_a_script_killed_by_a_signal_has_no_exit_code ... ok
+test launcher_passes_arguments_as_argv_never_through_a_shell ... ok
+test launcher_a_script_returns_its_exit_code ... ok
+test launcher_a_tool_is_started_detached_without_waiting_for_it ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.05s
+
+     Running tests/linux_os.rs (target/debug/deps/linux_os-e6db41590c2a0cc5)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/memory.rs (target/debug/deps/memory-18fb0a842df754af)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/native_unsupported.rs (target/debug/deps/native_unsupported-942a8db042e45aa6)
+
+running 5 tests
+test native_system_colors_are_empty_so_the_ui_uses_its_static_tokens ... ok
+test native_dialogs_report_unsupported_never_a_cancel_or_a_fake_answer ... ok
+test native_os_integration_reports_unsupported_for_every_call ... ok
+test native_menu_install_reports_unsupported_and_never_calls_back ... ok
+test native_the_error_text_says_what_is_wrong ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/repo_watch.rs (target/debug/deps/repo_watch-79be1b9cbaec63dc)
+
+running 16 tests
+test a_change_of_the_git_dir_is_reported_once_with_its_own_reason_whoever_sees_it_first ... ok
+test a_saved_file_is_a_worktree_change ... ok
+test an_edit_of_gitmodules_is_a_config_change ... ok
+test a_new_commit_is_a_watcher_change_when_the_repository_is_opened_through_a_symlink ... ok
+test check_now_after_stop_does_nothing ... ok
+test a_list_that_cannot_be_read_skips_nothing ... ok
+test a_saved_file_is_a_worktree_change_when_the_repository_is_opened_through_a_symlink ... ok
+test a_new_commit_outside_the_app_is_a_watcher_change ... ok
+test check_now_with_nothing_changed_raises_one_worktree_event_and_says_the_git_dir_did_not_differ ... ok
+test nothing_is_reported_while_nothing_changes ... ok
+test head_changes_in_a_linked_worktree_are_seen ... ok
+test nothing_is_reported_after_stop ... ok
+test writes_under_an_ignored_folder_are_silent_but_a_tracked_file_is_reported ... ok
+test the_ignored_folders_are_read_again_after_gitignore_changes ... ok
+test the_ignored_folders_are_read_again_after_info_exclude_changes ... ok
+test stopping_right_after_start_leaves_nothing_behind ... ok
+
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 10.51s
+
+     Running tests/scan.rs (target/debug/deps/scan-b223b4a4aad4b09c)
+
+running 32 tests
+test scan_default_depth_is_deep_enough_for_real_project_trees ... ok
+test scan_accepts_a_git_pointer_file_as_a_repository ... ok
+test links::scan_skips_links_when_asked_not_to_follow_them ... ok
+test links::scan_lists_a_repository_once_when_two_routes_lead_to_it ... ok
+test links::scan_does_not_loop_on_a_link_to_one_of_its_own_ancestors ... ok
+test links::scan_ignores_a_broken_link_and_a_link_to_a_file ... ok
+test scan_fails_when_the_token_is_already_cancelled ... ok
+test links::scan_follows_a_link_to_a_folder_of_repositories ... ok
+test scan_does_not_claim_truncation_when_exactly_at_the_limit ... ok
+test scan_does_not_search_inside_a_repository_by_default ... ok
+test scan_ignore_list_is_dependency_output_and_cache_folders_never_dot_git ... ok
+test scan_includes_the_root_itself_when_it_is_a_repository ... ok
+test scan_finds_repositories_in_child_folders_sorted_by_name ... ok
+test scan_honours_a_callers_own_ignore_list_instead_of_the_default ... ok
+test scan_is_not_truncated_when_it_simply_finished ... ok
+test scan_cuts_at_max_results_says_so_and_keeps_the_shallow_ones ... ok
+test scan_orders_names_case_insensitively_with_lower_case_first_on_a_tie ... ok
+test scan_reports_the_folders_name_and_path ... ok
+test scan_returns_nothing_for_an_empty_or_missing_folder ... ok
+test scan_never_searches_inside_the_default_ignored_folders ... ok
+test scan_gives_up_when_the_time_budget_is_spent_and_says_so ... ok
+test scan_finds_repositories_far_below_the_folder ... ok
+test scan_returns_exactly_max_results_when_more_exist ... ok
+test scan_skips_a_folder_that_merely_carries_an_ignored_name ... ok
+test scan_searches_inside_repositories_when_asked ... ok
+test scan_same_name_in_two_parents_sorts_by_path ... ok
+test scan_still_finds_a_repository_whose_own_name_is_on_the_ignore_list ... ok
+test scan_stops_below_max_depth_and_depth_zero_means_only_the_root ... ok
+test scan_keeps_the_alphabetically_first_repository_when_it_cuts_at_max_results ... ok
+test scan_gives_up_after_max_folders_and_says_so ... ok
+test scan_returns_the_same_list_whatever_the_concurrency ... ok
+test scan_finds_every_repository_of_a_folder_with_hundreds_of_them ... ok
+
+test result: ok. 32 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.12s
+
+     Running tests/secure_store.rs (target/debug/deps/secure_store-6364308443eda9e6)
+
+running 4 tests
+test secure_memory_store_follows_the_contract ... ok
+test secure_memory_store_is_shared_between_threads ... ok
+test secure_os_store_failures_read_as_nothing_saved ... ok
+test secure_os_store_follows_the_contract_when_it_is_available ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.59s
+
+     Running tests/single_instance.rs (target/debug/deps/single_instance-455527255108403b)
+
+running 14 tests
+test single_creates_the_data_folder_when_missing ... ok
+test single_different_data_folders_are_independent ... ok
+test single_dropping_the_primary_frees_the_lock_and_the_port ... ok
+test single_an_empty_argument_list_is_delivered_as_empty ... ok
+test single_a_bad_argument_line_with_the_right_token_is_dropped ... ok
+test single_a_sender_that_stalls_does_not_block_the_next_launch ... ok
+test single_a_stale_port_file_from_a_crashed_instance_does_not_stop_the_next_one ... ok
+test single_a_second_launch_hands_its_arguments_to_the_first ... ok
+test single_the_first_launch_is_primary_and_the_second_is_secondary ... ok
+test single_several_launches_arrive_in_order_of_delivery_each_once ... ok
+test single_forwarding_with_no_primary_fails_after_the_wait ... ok
+test single_a_sender_that_stalls_longer_than_the_read_timeout_is_dropped ... ok
+test single_a_sender_without_the_token_is_ignored ... ok
+test single_the_launch_that_arrives_while_the_first_is_still_starting_is_retried ... ok
+
+test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.38s
+
+     Running tests/storage.rs (target/debug/deps/storage-5a7de0c0c9b3accb)
+
+running 31 tests
+test fs_read_of_a_missing_file_is_not_found ... ok
+test fs_read_dir_lists_names_sorted ... ok
+test crash_before_the_rename_leaves_the_old_file_and_no_temp ... ok
+test a_stale_temp_from_a_real_crash_does_not_disturb_load_or_the_next_write ... ok
+test fs_write_does_not_create_missing_parent_folders ... ok
+test fs_stat_reports_kind_size_and_a_recent_mtime ... ok
+test fs_remove_semantics_match_node_rm_with_force ... ok
+test fs_remove_of_a_symlink_never_touches_the_target ... ok
+test fs_create_dir_all_is_idempotent_and_recursive ... ok
+test kv_a_utf8_bom_is_tolerated ... ok
+test kv_deleting_an_absent_key_does_not_create_the_file ... ok
+test fs_write_then_read_round_trips_bytes ... ok
+test atomic_write_replaces_content_completely ... ok
+test kv_creates_missing_folders_on_first_write ... ok
+test kv_duplicate_keys_in_the_file_last_value_wins_at_first_position ... ok
+test kv_failed_write_leaves_memory_and_disk_unchanged ... ok
+test kv_delete_removes_the_key ... ok
+test kv_non_string_values_are_absent_to_get_but_survive_a_write ... ok
+test kv_empty_store_after_last_delete_is_an_empty_object ... ok
+test kv_starts_empty_when_the_file_is_missing ... ok
+test paths_use_the_app_folder_and_the_v1_2_file_names ... ok
+test system_clock_is_after_2024_and_does_not_go_backwards ... ok
+test kv_persists_values_across_instances ... ok
+test kv_corrupt_or_non_object_files_start_empty ... ok
+test log_sink_appends_one_json_line_per_entry_and_omits_absent_context ... ok
+test kv_unicode_and_escapes_round_trip ... ok
+test kv_overwrite_keeps_the_key_position_and_new_keys_append ... ok
+test v1_2_unknown_keys_survive_a_change_to_another_key ... ok
+test v1_2_files_round_trip_byte_equal_after_a_no_change_rewrite ... ok
+test log_sink_appends_across_instances_and_threads_without_mixing_lines ... ok
+test kv_concurrent_writers_never_corrupt_the_file ... ok
+
+test result: ok. 31 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.04s
+
+     Running tests/text_codec.rs (target/debug/deps/text_codec-70edaa029cdb7280)
+
+running 10 tests
+test round_trips_utf8_text ... ok
+test edge_unknown_encodings_are_an_error_not_a_guess ... ok
+test decodes_a_view_into_a_larger_buffer_without_stray_bytes ... ok
+test still_decodes_the_other_encodings ... ok
+test edge_encoding_utf16_is_real_utf16_and_unmappable_characters_become_question_marks ... ok
+test decodes_a_non_utf8_encoding ... ok
+test edge_a_byte_order_mark_only_counts_for_its_own_encoding ... ok
+test utf8_decoding_is_the_same_whatever_the_spelling ... ok
+test edge_multi_byte_legacy_encodings_round_trip ... ok
+test decodes_twenty_megabytes_of_log_output_correctly_and_quickly ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.48s
+
+     Running tests/watch.rs (target/debug/deps/watch-bc2df8c31ab34400)
+
+running 55 tests
+test watch_classify_understands_windows_separators ... ok
+test watch_classify_table ... ok
+test watch_check_now_reports_a_change_the_events_missed_with_the_right_reason ... ok
+test watch_falls_back_to_polling_when_a_recursive_watch_cannot_be_opened_and_still_sees_a_nested_ref ... ok
+test watch_check_now_reports_config_and_worktree_with_their_own_reason_and_the_strongest_when_several ... ok
+test watch_drops_events_replayed_inside_the_settle_window ... ok
+test watch_can_pause_the_fallback_poll_and_resume_it ... ok
+test watch_ignored_compares_what_arrived_before_the_first_read_finished_with_its_listing ... ok
+test watch_ignored_does_not_read_again_for_a_one_segment_path_or_dot_git ... ok
+test watch_ignored_path_matches_the_folder_itself_and_anything_inside_on_whole_segments ... ok
+test watch_ignored_path_understands_windows_separators_and_an_empty_list ... ok
+test watch_ignored_does_not_read_again_for_folders_that_existed_at_the_last_read ... ok
+test watch_ignored_reads_again_after_the_quiet_period_when_a_new_top_level_folder_appears ... ok
+test watch_ignored_reads_once_at_start_and_nothing_is_skipped_before_that ... ok
+test watch_ignored_keeps_the_last_list_when_a_read_fails_and_works_afterwards ... ok
+test watch_does_not_poll_just_because_logs_refs_does_not_exist_yet ... ok
+test watch_ignored_reads_again_when_the_rules_change_debounced ... ok
+test watch_ignored_treats_every_folder_as_new_once_when_the_top_level_cannot_be_listed ... ok
+test watch_ignored_asks_for_one_read_per_new_folder_however_many_events ... ok
+test watch_native_drops_events_replayed_inside_the_settle_window ... ok
+test watch_ignored_does_nothing_after_stop ... ok
+test watch_native_falls_back_to_polling_when_the_recursive_watch_cannot_open ... ok
+test watch_ignored_runs_one_read_at_a_time_and_reads_again_when_asked_meanwhile ... ok
+test watch_native_does_not_report_what_happened_before_it_started ... ok
+test watch_does_not_announce_an_events_change_a_second_time_when_check_now_follows ... ok
+test watch_does_not_report_what_happened_before_it_started ... ok
+test watch_polling_reports_a_created_file_on_the_next_poll ... ok
+test watch_native_ignore_paths_drops_an_ignored_folder_and_follows_a_list_filled_in_later ... ok
+test watch_polling_reports_update_and_delete_and_skips_git_and_node_modules ... ok
+test watch_polling_reports_nothing_after_the_guard_is_dropped ... ok
+test watch_polling_treats_the_first_walk_as_the_baseline ... ok
+test watch_native_stop_ends_its_threads ... ok
+test watch_native_reports_a_changed_file_batched ... ok
+test watch_native_ignores_git_and_node_modules ... ok
+test watch_is_silent_for_gits_own_noise ... ok
+test watch_reports_a_branch_created_in_a_nested_folder ... ok
+test watch_reports_a_change_made_inside_the_start_up_settle_window_once_it_is_over ... ok
+test watch_resolve_a_relative_gitdir_pointer_is_relative_to_the_working_dir ... ok
+test watch_reports_a_config_change_as_config_only ... ok
+test watch_resolve_is_one_directory_for_a_normal_repository ... ok
+test watch_resolve_without_a_dot_git_guesses_the_plain_directory ... ok
+test watch_strongest_reason_ranks_watcher_over_config_over_worktree ... ok
+test watch_resolve_splits_a_linked_worktree_into_git_dir_and_common_dir ... ok
+test watch_reports_a_moved_nested_remote_ref ... ok
+test watch_top_level_does_not_count_a_path_of_one_segment ... ok
+test watch_top_level_names_the_first_segment_of_every_path_inside_a_folder ... ok
+test watch_top_level_never_names_dot_git ... ok
+test watch_top_level_reads_windows_separators_and_a_leading_dot_slash ... ok
+test watch_reports_a_remote_tracking_ref_written_the_way_a_fetch_writes_it ... ok
+test watch_reports_a_stash ... ok
+test watch_reports_staging_as_worktree_only ... ok
+test watch_reports_changes_in_a_linked_worktree_and_in_the_main_checkout ... ok
+test watch_tells_the_caller_when_the_ignore_rules_change ... ok
+test watch_survives_git_gc_and_reports_it_as_history ... ok
+test watch_reports_nothing_after_stop ... ok
+
+test result: ok. 55 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 6.51s
+
+     Running tests/watch_threads.rs (target/debug/deps/watch_threads-f5a19db71bd17f3b)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests gx_platform
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

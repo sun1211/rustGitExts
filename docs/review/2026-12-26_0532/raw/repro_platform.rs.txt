@@ -1,0 +1,15 @@
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
+use std::os::unix::fs::PermissionsExt;
+#[test]
+fn f6_mode_after_atomic_write() {
+    let dir = std::env::temp_dir().join(format!("gx-f6-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let f = dir.join("run.sh");
+    std::fs::write(&f, "#!/bin/sh\n").unwrap();
+    std::fs::set_permissions(&f, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let mode = || std::fs::metadata(&f).unwrap().permissions().mode() & 0o777;
+    println!("F6 before={:o}", mode());
+    gx_platform::write_atomic(&f, b"#!/bin/sh\necho 1\n").unwrap();
+    println!("F6 after={:o}", mode());
+    std::fs::remove_dir_all(&dir).unwrap();
+}

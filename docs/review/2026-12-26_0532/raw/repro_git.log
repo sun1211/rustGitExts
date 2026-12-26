@@ -1,0 +1,28 @@
+== F1 glob discard
+before:
+ M a1.txt
+ M a[1].txt
+after 'git checkout -- a[1].txt':
+a1.txt=o
+== F3 force is global
+remote B before: theirs
+To /tmp/claude-0/s/169506111970/scratchpad/repro2/r.git
+   f9b62de..4a914a9  A -> A
+ + cb3a51c...f9b62de B -> B (forced update)
+remote B after: base
+== F4 stash pop
+status: [ M sub]
+No local changes to save
+push exit=0
+On branch master
+Changes not staged for commit:
+  (use "git add <file>..." to update what will be committed)
+  (use "git restore <file>..." to discard changes in working directory)
+  (commit or discard the untracked or modified content in submodules)
+	modified:   f
+	modified:   sub (modified content)
+
+no changes added to commit (use "git add" and/or "git commit -a")
+Dropped refs/stash@{0} (c7b5855467e1b62e3a118195369d9307836e7aec)
+pop exit=0
+f=OLD-WORK; stashes=0

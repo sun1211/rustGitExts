@@ -1,0 +1,129 @@
+{
+  "binary": "target/release/gitext",
+  "commit": "640effcb0e3d1fe0d62e87f896b90c5d223a4783",
+  "load": "15:00:30 up 43 min,  0 user,  load average: 0.80, 1.23, 2.28",
+  "machine": "Intel(R) Xeon(R) Processor @ 2.10GHz",
+  "os": "Ubuntu 24.04.5 LTS",
+  "runs": [
+    {
+      "after_10_mb": 49.24609375,
+      "after_1_mb": 48.28125,
+      "after_50_mb": 51.30078125,
+      "grid_rows_loaded": 0.0,
+      "growth_mb": 3.01953125,
+      "over_s0_mb": 4.03125,
+      "s0_mb": 39.17578125,
+      "sessions_open": 0.0,
+      "settled_mb": 43.20703125,
+      "textures_allocated": 38.0,
+      "watchers_running": 0.0
+    },
+    {
+      "after_10_mb": 49.640625,
+      "after_1_mb": 48.12109375,
+      "after_50_mb": 51.80859375,
+      "grid_rows_loaded": 0.0,
+      "growth_mb": 3.6875,
+      "over_s0_mb": 3.8984375,
+      "s0_mb": 39.60546875,
+      "sessions_open": 0.0,
+      "settled_mb": 43.50390625,
+      "textures_allocated": 38.0,
+      "watchers_running": 0.0
+    },
+    {
+      "after_10_mb": 49.375,
+      "after_1_mb": 47.8984375,
+      "after_50_mb": 51.6015625,
+      "grid_rows_loaded": 0.0,
+      "growth_mb": 3.703125,
+      "over_s0_mb": 4.08203125,
+      "s0_mb": 39.12890625,
+      "sessions_open": 0.0,
+      "settled_mb": 43.2109375,
+      "textures_allocated": 38.0,
+      "watchers_running": 0.0
+    }
+  ],
+  "scenario": "open-close-50",
+  "summary": {
+    "after_10_mb": {
+      "max": 49.640625,
+      "median": 49.375,
+      "min": 49.24609375,
+      "p50": 49.375,
+      "p95": 49.640625
+    },
+    "after_1_mb": {
+      "max": 48.28125,
+      "median": 48.12109375,
+      "min": 47.8984375,
+      "p50": 48.12109375,
+      "p95": 48.28125
+    },
+    "after_50_mb": {
+      "max": 51.80859375,
+      "median": 51.6015625,
+      "min": 51.30078125,
+      "p50": 51.6015625,
+      "p95": 51.80859375
+    },
+    "grid_rows_loaded": {
+      "max": 0.0,
+      "median": 0.0,
+      "min": 0.0,
+      "p50": 0.0,
+      "p95": 0.0
+    },
+    "growth_mb": {
+      "max": 3.703125,
+      "median": 3.6875,
+      "min": 3.01953125,
+      "p50": 3.6875,
+      "p95": 3.703125
+    },
+    "over_s0_mb": {
+      "max": 4.08203125,
+      "median": 4.03125,
+      "min": 3.8984375,
+      "p50": 4.03125,
+      "p95": 4.08203125
+    },
+    "s0_mb": {
+      "max": 39.60546875,
+      "median": 39.17578125,
+      "min": 39.12890625,
+      "p50": 39.17578125,
+      "p95": 39.60546875
+    },
+    "sessions_open": {
+      "max": 0.0,
+      "median": 0.0,
+      "min": 0.0,
+      "p50": 0.0,
+      "p95": 0.0
+    },
+    "settled_mb": {
+      "max": 43.50390625,
+      "median": 43.2109375,
+      "min": 43.20703125,
+      "p50": 43.2109375,
+      "p95": 43.50390625
+    },
+    "textures_allocated": {
+      "max": 38.0,
+      "median": 38.0,
+      "min": 38.0,
+      "p50": 38.0,
+      "p95": 38.0
+    },
+    "watchers_running": {
+      "max": 0.0,
+      "median": 0.0,
+      "min": 0.0,
+      "p50": 0.0,
+      "p95": 0.0
+    }
+  },
+  "window_s": 300
+}

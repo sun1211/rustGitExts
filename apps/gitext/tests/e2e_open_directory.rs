@@ -132,6 +132,7 @@ fn od_03_browse_enter_and_the_recent_suggestion() {
 }
 
 /// ⌘O is the system folder picker, as the original's `repo.open` on macOS: the folder answered opens, with no dialog of the app's.
+/// Elsewhere Ctrl+O opens this dialog (`hotkeys-defaults.test.ts` "Control+o opens open-directory-dialog").
 #[test]
 fn od_04_cmd_o_opens_the_folder_the_system_picker_answers() {
     let first = repo("od04-first", "One");
@@ -145,7 +146,11 @@ fn od_04_cmd_o_opens_the_folder_the_system_picker_answers() {
     app.call("ui.key", json!({ "key": "O", "cmd": true })).unwrap();
     app.wait_settled().unwrap();
     app.wait_idle().unwrap();
-    assert!(!app.has_id("open-directory-dialog").unwrap());
+    if cfg!(target_os = "macos") {
+        assert!(!app.has_id("open-directory-dialog").unwrap());
+    } else {
+        app.pick_in_open_dialog().unwrap();
+    }
     app.wait_for("the second repository", |n| {
         n.iter()
             .any(|x| x.id == "toolbar-repo" && x.label.as_deref().is_some_and(|l| l.contains("od04-second")))

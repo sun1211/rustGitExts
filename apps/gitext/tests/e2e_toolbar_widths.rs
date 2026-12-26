@@ -1,5 +1,6 @@
 //! P8-04b: the main toolbar at different window widths and its counts (`toolbars.tsx` `useToolbarLevel`, `more-menu.tsx`,
 //! `native-toolbar.test.ts`). The exact places are a unit test against `parity/electron-native/toolbar-widths.json`.
+#![cfg(feature = "e2e")]
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use gx_e2e_client::{launch_app, temp_dir, App, LaunchOptions, Node};

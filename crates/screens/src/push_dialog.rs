@@ -313,14 +313,46 @@ pub struct Submit {
     pub forcing: bool,
     /// The remote name or URL, trimmed (the question names it).
     pub destination: String,
+    /// The branches this push removes from the remote (rows with Delete ticked).
+    pub deletes: Vec<String>,
 }
 
 impl Submit {
+    /// The question to ask before this push. A push that deletes asks its own: red, and no setting turns it off, because a deleted
+    /// branch cannot be taken back from here. One question covers the whole push, so a forced row is warned about in it.
+    pub fn question(&self) -> Confirmation {
+        let plain = question(self.forcing, &self.destination);
+        // 1. Nothing is deleted: the force or the plain question, as the settings decide.
+        if self.deletes.is_empty() {
+            return plain;
+        }
+        // 2. Name what goes; one branch is named in the title too.
+        let what = match self.deletes.as_slice() {
+            [one] => format!("\"{one}\""),
+            many => format!("{} branches", many.len()),
+        };
+        let mut message = format!(
+            "This removes {} from the remote. Commits that are only there could be lost.",
+            self.deletes.join(", ")
+        );
+        if self.forcing {
+            message = format!("{message} {}", plain.message);
+        }
+        Confirmation {
+            question: format!("Delete {what} on \"{}\"?", self.destination),
+            message,
+            ok_label: "Delete and Push".to_owned(),
+            danger: true,
+            asking: Asking::Always,
+            ..plain
+        }
+    }
+
     /// The parameters once the person has agreed (or turned the question off): a plain force push also carries `confirmed`, which
-    /// core demands before it runs one.
+    /// core demands before it runs one. A push that deletes a remote branch needs it too: the person answered that question.
     pub fn consented(&self) -> serde_json::Value {
         let mut params = self.params.clone();
-        if self.forcing {
+        if self.forcing || !self.deletes.is_empty() {
             params["confirmed"] = serde_json::Value::Bool(true);
         }
         params
@@ -472,12 +504,23 @@ impl PushForm {
             PushTab::Tags => ("remote.pushTags", self.tag_params(to)),
             PushTab::Multiple => ("remote.pushRefs", self.refs_params(to)?),
         };
+        // 3. Only the multiple tab can delete.
+        let deletes = match self.tab {
+            PushTab::Multiple => self
+                .rows
+                .iter()
+                .filter(|row| row.delete)
+                .map(|row| row.remote_branch.clone())
+                .collect(),
+            PushTab::Branch | PushTab::Tags => Vec::new(),
+        };
         Ok(Submit {
             label: format!("Push {to}"),
             command,
             params,
             forcing: self.forcing(),
             destination: to.to_owned(),
+            deletes,
         })
     }
 
@@ -646,7 +689,7 @@ pub fn show(
         match state.form.submit() {
             Ok(go) => {
                 state.form.error = None;
-                let asked = question(go.forcing, &go.destination);
+                let asked = go.question();
                 // 2. The settings decide whether the person is asked; when not, the push starts at once.
                 if is_asked(view, asked.asking) {
                     confirm.ask(asked);
@@ -1469,6 +1512,8 @@ mod tests {
             serde_json::json!({ "localBranch": "feature/x", "remoteBranch": "feature/x", "force": "none", "delete": true })
         );
         assert!(!sent.forcing);
+        // The yes to the delete question is the one core asks for before it deletes.
+        assert_eq!(sent.consented()["confirmed"], true);
         // Force on a row that is not pushed is ignored by `isForcing`.
         form.rows[1].delete = false;
         assert!(!form.forcing());
@@ -1509,6 +1554,46 @@ mod tests {
         assert!(
             force.on_ok.is_empty() && plain.on_ok.is_empty(),
             "the dialog starts the push itself"
+        );
+    }
+
+    /// Deleting a remote branch always asks, in red, naming what goes; a forced row in the same push is warned about too.
+    #[test]
+    fn a_deleting_push_asks_in_red_and_names_the_branches() {
+        let mut form = PushForm::initial(&with_tracking());
+        form.tab = PushTab::Multiple;
+        form.unselect_all();
+        form.rows[0].delete = true;
+        let one = form.submit().unwrap().question();
+        assert_eq!(one.question, "Delete \"main\" on \"backup\"?");
+        assert_eq!(
+            one.message,
+            "This removes main from the remote. Commits that are only there could be lost."
+        );
+        assert_eq!(
+            (one.ok_label.as_str(), one.cancel_label.as_str()),
+            ("Delete and Push", "Cancel")
+        );
+        assert!(one.danger);
+        assert_eq!(one.asking, Asking::Always);
+        // Two rows deleted.
+        form.rows[1].delete = true;
+        let two = form.submit().unwrap().question();
+        assert_eq!(two.question, "Delete 2 branches on \"backup\"?");
+        assert!(two
+            .message
+            .starts_with("This removes main, feature/x from the remote."));
+        // One deleted, one forced: one question says both.
+        form.rows[1].delete = false;
+        form.rows[1].push = true;
+        form.rows[1].force = true;
+        let both = form.submit().unwrap().question();
+        assert_eq!(both.question, "Delete \"main\" on \"backup\"?");
+        assert!(
+            both.message
+                .ends_with(&format!(" {}", question(true, "backup").message)),
+            "{}",
+            both.message
         );
     }
 

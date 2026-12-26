@@ -97,22 +97,25 @@ pub struct Geometry {
 /// The app's icon: `docs/gitextensions_v2.svg` drawn at 256 × 256 beforehand, so that a start does not spend time on it.
 const APP_ICON: &[u8] = include_bytes!("../assets/app-icon.png");
 
-/// The stored place without its position when that is (mostly) on none of `displays` (`fitWindowState`): a monitor that was
-/// unplugged. No display known: the place stays as it is.
-pub fn on_a_display(saved: SavedWindowState, displays: &[[f64; 4]]) -> SavedWindowState {
+/// The stored place corrected for the displays that are there (`initialBounds`): a place on a display that is gone is dropped. Without a
+/// list of displays the place stays as it is: on macOS the window system itself brings such a window back.
+pub fn on_a_display(stored: Option<SavedWindowState>, displays: &[[f64; 4]]) -> Option<SavedWindowState> {
+    let saved = stored?;
     if displays.is_empty() {
-        return saved;
+        return stored;
     }
     let areas: Vec<DisplayArea> = displays
         .iter()
         .map(|&[x, y, width, height]| DisplayArea { x, y, width, height })
         .collect();
-    let fitted = fit_window_state(Some(saved), &areas);
-    SavedWindowState {
+    let fitted = fit_window_state(stored, &areas);
+    Some(SavedWindowState {
         x: fitted.x,
         y: fitted.y,
+        width: fitted.width,
+        height: fitted.height,
         ..saved
-    }
+    })
 }
 
 /// The window to open: where and how large it was (`initial_bounds`), else the default size and the place the OS chooses. A window
@@ -432,6 +435,20 @@ mod tests {
     }
 
     // ---- `window-state.ts`: the window's place
+
+    /// `initialBounds`: the place is checked against the displays that are there; where they are not known it stays.
+    #[test]
+    fn a_place_on_a_display_that_is_gone_is_dropped() {
+        let one = [[0.0, 0.0, 1600.0, 1200.0]];
+        let here = Some(saved(40.0, 50.0, 1010.0, 690.0));
+        assert_eq!(on_a_display(here, &one), here);
+        let far = Some(saved(90_000.0, 90_000.0, 1010.0, 690.0));
+        let fitted = on_a_display(far, &one).unwrap();
+        assert_eq!((fitted.x, fitted.y), (None, None));
+        assert_eq!((fitted.width, fitted.height), (1010.0, 690.0));
+        assert_eq!(on_a_display(far, &[]), far);
+        assert_eq!(on_a_display(None, &one), None);
+    }
     fn geometry(x: f64, y: f64, width: f64, height: f64) -> Option<Geometry> {
         Some(Geometry { x, y, width, height })
     }
@@ -601,26 +618,5 @@ mod tests {
         // Garbage in the file reads as nothing.
         std::fs::write(paths.window_state_file(), "{ not json").unwrap();
         assert_eq!(stored(&paths), None);
-    }
-    /// A window saved on a monitor that is gone keeps its size and loses its place; one that is on a display, or with no display known,
-    /// is left alone.
-    #[test]
-    fn a_place_on_no_display_is_dropped() {
-        let at = |x: f64| SavedWindowState {
-            x: Some(x),
-            y: Some(70.0),
-            width: 1000.0,
-            height: 700.0,
-            is_maximized: false,
-            is_full_screen: false,
-        };
-        let displays = [[0.0, 0.0, 1280.0, 800.0], [-1920.0, 0.0, 1920.0, 1080.0]];
-        let gone = on_a_display(at(90_000.0), &displays);
-        assert_eq!(
-            (gone.x, gone.y, gone.width, gone.height),
-            (None, None, 1000.0, 700.0)
-        );
-        assert_eq!(on_a_display(at(-1500.0), &displays), at(-1500.0));
-        assert_eq!(on_a_display(at(90_000.0), &[]), at(90_000.0));
     }
 }

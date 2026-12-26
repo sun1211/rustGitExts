@@ -1,4 +1,4 @@
-//! The macOS menu bar (docs/plan/02-mac-native/menu-spec.md): GitExt, File, Edit, View, Repository, Changes, Branch,
+//! The macOS menu bar ($SRC docs/plan/02-mac-native/menu-spec.md): GitExt, File, Edit, View, Repository, Changes, Branch,
 //! Remote, History, Window, Help. System roles supply their own labels and shortcuts; repository-only items are
 //! disabled (not hidden) while no repository is open. Ported: $SRC `features/app-menu/mac-spec.ts`.
 

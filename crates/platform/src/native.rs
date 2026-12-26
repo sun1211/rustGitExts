@@ -17,6 +17,10 @@ pub(crate) mod windows_job;
 #[cfg(windows)]
 pub mod windows_displays;
 
+/// The bytes in use, for tests that hold a memory budget.
+#[cfg(feature = "alloc-trace")]
+pub mod alloc_count;
+
 /// The Dock icon, the window's document state and Quick Look of a Mac.
 #[cfg(target_os = "macos")]
 pub mod mac_app;

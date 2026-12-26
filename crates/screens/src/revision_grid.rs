@@ -37,8 +37,8 @@ use crate::graph_paint::{
     RowGraph, Shape, Spans, DOT_RADIUS, HEAD_RING, HOLLOW_DASH, LINE_WIDTH,
 };
 use crate::grid_model::{
-    is_authored, is_dimmed, pills, plan_rows, pseudo_caption, relative_date, short_id, Pill, PillKind,
-    RowSlot, INDEX_ROW_ID, WORK_TREE_ROW_ID,
+    is_authored, is_dimmed, pills, plan_rows, pseudo_caption, relative_date, short_id, until_date_changes,
+    Pill, PillKind, RowSlot, INDEX_ROW_ID, WORK_TREE_ROW_ID,
 };
 use crate::lower_model::children_of;
 use crate::Intent;
@@ -1142,8 +1142,13 @@ pub fn native_grid(
     }
     show_menu(ui.ctx(), session, &data, state, out);
     finish_pending_copy(ui.ctx(), &data, state);
-    // 4. The relative dates change once a minute.
-    ui.ctx().request_repaint_after(std::time::Duration::from_secs(60));
+}
+
+/// Draws again when the first of the dates on screen reads differently: at most once a minute, as young commits need it, and at least once
+/// a day. Yesterday's commits do not wake a window that nobody touches (T2a).
+fn redraw_when_a_date_changes(ctx: &egui::Context, seconds: i64) {
+    let wait = u64::try_from(seconds).unwrap_or(0).clamp(60, 86_400);
+    ctx.request_repaint_after(std::time::Duration::from_secs(wait));
 }
 
 /// What of the filter is set, for the words of an empty grid.
@@ -1359,6 +1364,7 @@ fn draw_rows(
     let mut menu_at: Option<Pos2> = None;
     let hovered = std::cell::Cell::new(None);
     let mut drawn_to = 0;
+    let mut date_changes_in = i64::MAX;
     egui::ScrollArea::vertical()
         .id_salt("revision-grid-scroll")
         .auto_shrink([false, false])
@@ -1388,6 +1394,10 @@ fn draw_rows(
             let last = ((viewport.max.y / ROW_HEIGHT).ceil() as usize + 1).min(data.slots.len());
             drawn_to = last;
             for index in first..last {
+                if let RowSlot::Commit(i) = data.slots[index] {
+                    let commit = data.page.revisions[i].author_unix_time;
+                    date_changes_in = date_changes_in.min(until_date_changes(commit, data.now));
+                }
                 let rect = Rect::from_min_size(
                     Pos2::new(grid.min.x, origin.y + index as f32 * ROW_HEIGHT),
                     Vec2::new(grid.width(), ROW_HEIGHT),
@@ -1419,8 +1429,13 @@ fn draw_rows(
                 }
             }
         });
+    redraw_when_a_date_changes(ui.ctx(), date_changes_in);
     // 2b. The commit the pointer rests on shows its card.
-    let under = hovered.get().map(|(index, at)| (&data.page.revisions[index], at));
+    // Not while the grid's menu is open: the menu starts 4 px under the pointer, so the row still has the pointer.
+    let under = hovered
+        .get()
+        .filter(|_| state.menu.is_none())
+        .map(|(index, at)| (&data.page.revisions[index], at));
     let due = crate::commit_hover::is_due(ui.ctx(), under.map(|(r, _)| r.object_id.as_str()));
     if let (true, Some((revision, at))) = (due, under) {
         let refs = data.refs_by_object.get(revision.object_id.as_str());

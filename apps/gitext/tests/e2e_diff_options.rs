@@ -1,5 +1,6 @@
 //! P5-04c: how a diff is shown (`file-viewer.tsx`, `native-diff.test.ts`, `mac-design.test.ts`): Unified and Split, context lines, the
 //! "unchanged lines" rows, whitespace, wrap, the hunk keys, and that the options are remembered.
+#![cfg(feature = "e2e")]
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use std::path::Path;

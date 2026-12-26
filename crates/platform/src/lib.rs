@@ -6,6 +6,7 @@
 pub mod askpass;
 pub mod clock_log;
 pub mod credentials;
+pub mod displays;
 pub mod file_system;
 pub mod git_discovery;
 pub mod git_late;
@@ -14,7 +15,9 @@ pub mod http_client;
 pub mod js_path;
 pub mod key_value_store;
 pub mod launcher;
+pub mod linux_os;
 pub mod mac_os;
+pub mod memory;
 pub mod native;
 pub mod paths;
 mod process;
@@ -33,6 +36,7 @@ pub use askpass::{
 };
 pub use clock_log::{Clock, FileLogSink, LogEntry, LogLevel, LogSink, SystemClock};
 pub use credentials::{AskpassSetup, CredentialBroker, Notifier, PromptNotice};
+pub use displays::displays;
 pub use file_system::{write_atomic, write_atomic_with, FileStat, FileSystem, StdFileSystem};
 pub use git_discovery::{
     discover_git, discover_system_git, resolve_direct_git, windows_path_prepend_for, DiscoveredGit,
@@ -45,12 +49,14 @@ pub use http_client::{
 };
 pub use key_value_store::{JsonFileStore, KeyValueStore};
 pub use launcher::{LaunchKind, LaunchRequest, LaunchResult, Launcher, StdLauncher, SUPPORTED_KINDS};
+pub use linux_os::LinuxOsIntegration;
 pub use mac_os::MacOsIntegration;
+pub use memory::{return_free_memory, share_one_store};
 pub use native::{
     Dialogs, NativeMenu, NativeMenuItem, OnMenuCommand, OsIntegration, SystemColors, Unsupported,
     UnsupportedPlatform,
 };
-pub use paths::Paths;
+pub use paths::{is_wsl, Paths};
 pub use repo_watch::{
     native_repo_watch_starter, LoadIgnoredFolders, OnRepoChange, RepoWatch, RepoWatchStarter,
 };

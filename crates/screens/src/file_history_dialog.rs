@@ -133,7 +133,7 @@ pub fn column_widths(total: f32) -> [f32; 4] {
 pub fn row_texts(revision: &GitRevision, now: i64) -> [String; 4] {
     [
         revision.subject.clone(),
-        revision.author.clone().unwrap_or_default(),
+        revision.author.as_deref().unwrap_or_default().to_owned(),
         relative_date(revision.author_unix_time, now),
         short_id(revision.object_id.as_str(), ID_LENGTH),
     ]
@@ -1168,7 +1168,7 @@ mod tests {
             refs: Vec::new(),
             parent_ids: None,
             tree_id: None,
-            author: Some(author.to_owned()),
+            author: Some(author.into()),
             author_email: None,
             author_unix_time: time,
             committer: None,

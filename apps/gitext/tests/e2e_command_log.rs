@@ -1,6 +1,7 @@
 //! Port of `native-windows.test.ts` "command log window" (P7-11). The window is drawn inside the main one under test, so it can be
 //! driven; `cl_06` keeps the real window and counts them. Not ported: the classic dialog's cases (word wrap, height), which this
 //! window does not have.
+#![cfg(feature = "e2e")]
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use gx_e2e_client::{launch_app, temp_dir, App, LaunchOptions};
@@ -32,9 +33,17 @@ fn launch_with(label: &str, repo: &TempRepo, extra: &[(&str, &str)]) -> App {
     app
 }
 
+/// The Command log's key: ⌥⌘L on a Mac, F12 elsewhere (`keymap.ts`).
+fn log_key() -> serde_json::Value {
+    if cfg!(target_os = "macos") {
+        json!({"key": "L", "cmd": true, "alt": true})
+    } else {
+        json!({"key": "F12"})
+    }
+}
+
 fn open_log(app: &mut App) {
-    app.call("ui.key", json!({"key": "L", "cmd": true, "alt": true}))
-        .unwrap();
+    app.call("ui.key", log_key()).unwrap();
     app.wait_for_id("command-log-window").unwrap();
 }
 
@@ -79,6 +88,16 @@ fn cl_01_to_05_lists_the_commands_with_their_output_and_clears() {
         .into_iter()
         .find(|row| row.contains("git remote -v"))
         .expect("git remote -v was logged");
+    // The commands run side by side, so its place differs from run to run: the row is brought to the top of the list before it is pressed.
+    let (nodes, _, _) = app.inspect().unwrap();
+    let top = |id: &str, label: Option<&str>| {
+        let node = nodes
+            .iter()
+            .find(|n| n.id == id && (label.is_none() || n.label.as_deref() == label));
+        node.expect("the node").rect[1]
+    };
+    let down = top("command-log-row", Some(&remote)) - top("command-log-list", None) - 20.0;
+    app.scroll_id("command-log-list", down).unwrap();
     app.click_id_with_label("command-log-row", &remote).unwrap();
     app.wait_for("the output of git remote -v", |n| {
         n.iter().any(|x| {
@@ -116,8 +135,7 @@ fn cl_06_the_system_window_opens_once() {
     app.click_id("more-menu-command-log").unwrap();
     app.wait_idle().unwrap();
     assert_eq!(windows(&mut app), json!(2));
-    app.call("ui.key", json!({"key": "L", "cmd": true, "alt": true}))
-        .unwrap();
+    app.call("ui.key", log_key()).unwrap();
     app.wait_idle().unwrap();
     assert_eq!(windows(&mut app), json!(2));
     assert!(app.quit().unwrap());

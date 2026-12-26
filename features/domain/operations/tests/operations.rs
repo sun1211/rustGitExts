@@ -212,12 +212,10 @@ fn slow_commit_hook(repo: &TempRepo, body: &str) -> String {
         NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1
     );
     let hook = repo.path().join(".git/hooks/pre-commit");
-    std::fs::write(
+    gx_test_support::write_program(
         &hook,
         format!("#!/bin/sh\n{body}\ntouch \"$(git rev-parse --git-dir)/hook-started\"\nsleep {length}\n"),
-    )
-    .unwrap();
-    gx_test_support::make_executable(&hook).unwrap();
+    );
     repo.write("b.txt", "two\n").unwrap();
     repo.git(&["add", "b.txt"]).unwrap();
     format!("sleep {length}")

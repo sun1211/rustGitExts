@@ -8,7 +8,7 @@
 //! once, otherwise the notifier tells the app (which shows the dialog) and the thread waits until
 //! [`CredentialBroker::answer`] arrives, the operation is cancelled, or [`CredentialBroker::cancel`] is called.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
@@ -48,6 +48,9 @@ pub struct CredentialBroker {
     /// Answers given during an operation, by prompt text: git (and the sub-commands it starts, e.g. push negotiation)
     /// may ask the same thing again within one run, and the person must not be asked twice. Dropped by `cancel`.
     given: Mutex<HashMap<(u64, String, String), String>>,
+    /// The prompts whose answer is in the store and was used, or saved, by an operation that is still running: what to forget when the
+    /// server refuses it. Dropped by `cancel`.
+    saved: Mutex<HashSet<(u64, String, String)>>,
     wake: Condvar,
 }
 
@@ -64,6 +67,7 @@ impl CredentialBroker {
             notifier: Mutex::new(None),
             pending: Mutex::new(HashMap::new()),
             given: Mutex::new(HashMap::new()),
+            saved: Mutex::new(HashSet::new()),
             wake: Condvar::new(),
         }
     }
@@ -84,6 +88,7 @@ impl CredentialBroker {
     ) -> Option<String> {
         // 1. A remembered answer never asks again.
         if let Some(saved) = self.store.get(prompt) {
+            lock(&self.saved).insert((scope, operation.to_owned(), prompt.to_owned()));
             return Some(saved);
         }
         // 1b. The same question again in the same operation gets the same answer.
@@ -175,6 +180,7 @@ impl CredentialBroker {
         // 1. Remember first: the answer is on its way to git either way, and a store failure must not block it.
         if let (true, Some(value)) = (remember, value.as_ref()) {
             let _ = self.store.set(&waiting.prompt, value);
+            lock(&self.saved).insert((scope, operation.to_owned(), waiting.prompt.clone()));
         }
         waiting.answer = Some(value);
         drop(pending);
@@ -182,10 +188,21 @@ impl CredentialBroker {
         true
     }
 
+    /// The server refused the sign-in of this operation: the saved answers it used are deleted, so that the person is asked again.
+    pub fn forget_saved(&self, scope: u64, operation: &str) {
+        for (s, o, prompt) in lock(&self.saved).iter() {
+            if *s == scope && o == operation {
+                // A store that cannot delete leaves the answer: the next attempt fails the same way and tries again.
+                let _ = self.store.delete(prompt);
+            }
+        }
+    }
+
     /// Drops what an operation still waits for (it ended).
     pub fn cancel(&self, scope: u64, operation: &str) {
         lock(&self.pending).remove(&(scope, operation.to_owned()));
         lock(&self.given).retain(|(s, o, _), _| !(*s == scope && o == operation));
+        lock(&self.saved).retain(|(s, o, _)| !(*s == scope && o == operation));
         self.wake.notify_all();
     }
 }

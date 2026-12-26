@@ -1,0 +1,10 @@
+
+running 5 tests
+test ss_01_keywords_exact_ids_escape_and_the_shortcut ... ok
+test ss_02_toggles_meaning_operators_and_notices ... ok
+test ss_03_scope_click_enter_and_arrows ... ok
+test ss_04_the_plain_filter_narrows_the_grid ... ok
+test ss_05_every_toggle_explains_itself ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 20.24s
+

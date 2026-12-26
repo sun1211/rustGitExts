@@ -2,6 +2,7 @@
 //! processes with redacted command line, duration, exit code and bounded output, plus a change feed for views.
 
 use std::collections::VecDeque;
+use std::sync::Arc;
 
 use gx_redact::{redact_argv, redact_urls_in_text};
 use serde::Serialize;
@@ -29,15 +30,15 @@ pub struct CommandLogEntry {
     /// `None` while the process runs.
     pub duration_ms: Option<i64>,
     /// `git` plus the redacted, quoted argv.
-    pub command: String,
+    pub command: Arc<str>,
     /// Working directory.
-    pub working_dir: String,
+    pub working_dir: Arc<str>,
     /// `None` while the process runs.
     pub exit_code: Option<i32>,
     /// Redacted, bounded standard output.
-    pub stdout: String,
+    pub stdout: Arc<str>,
     /// Redacted, bounded standard error.
-    pub stderr: String,
+    pub stderr: Arc<str>,
 }
 
 /// What changed since a revision a view already holds.
@@ -137,7 +138,7 @@ fn to_stored_text(captured: &CapturedOutput) -> String {
 
 /// Output characters an entry holds (its two streams); the dropped-output marker counts as none.
 fn output_length(entry: &CommandLogEntry) -> usize {
-    if entry.stdout == OUTPUT_DROPPED_MARKER {
+    if &*entry.stdout == OUTPUT_DROPPED_MARKER {
         return 0;
     }
     entry.stdout.chars().count() + entry.stderr.chars().count()
@@ -150,6 +151,17 @@ impl CommandLog {
             next_id: 1,
             ..Self::default()
         }
+    }
+
+    /// `text`, taken from an entry that already holds the same one: the app runs the same few commands all day, mostly with the same answer.
+    fn shared(&self, text: &str) -> Arc<str> {
+        let known = self.entries.iter().rev().find_map(|s| {
+            let e = &s.entry;
+            [&e.command, &e.working_dir, &e.stdout, &e.stderr]
+                .into_iter()
+                .find(|t| &***t == text)
+        });
+        known.map_or_else(|| Arc::from(text), Arc::clone)
     }
 
     /// Output characters the log holds right now.
@@ -165,17 +177,19 @@ impl CommandLog {
         // 1. Redact the argv, quote each token, prefix `git`.
         let mut parts = vec!["git".to_owned()];
         parts.extend(redact_argv(argv).iter().map(|t| quote_if_needed(t)));
+        let (command, working_dir) = (self.shared(&parts.join(" ")), self.shared(cwd));
+        let nothing = self.shared("");
         self.entries.push_back(StoredEntry {
             revision: self.revision,
             entry: CommandLogEntry {
                 id,
                 started_at: now_ms,
                 duration_ms: None,
-                command: parts.join(" "),
-                working_dir: cwd.to_owned(),
+                command,
+                working_dir,
                 exit_code: None,
-                stdout: String::new(),
-                stderr: String::new(),
+                stdout: Arc::clone(&nothing),
+                stderr: nothing,
             },
         });
         // 2. Past the cap the oldest entry goes, with whatever output it still held.
@@ -201,7 +215,10 @@ impl CommandLog {
         };
         self.revision += 1;
         let revision = self.revision;
-        let stored_text = (to_stored_text(stdout), to_stored_text(stderr));
+        let stored_text = (
+            self.shared(&to_stored_text(stdout)),
+            self.shared(&to_stored_text(stderr)),
+        );
         let Some(stored) = self.entries.get_mut(index) else {
             return;
         };
@@ -218,14 +235,18 @@ impl CommandLog {
     /// Drops the output of the oldest entries until the log is within `MAX_STORED_OUTPUT_CHARS`. The entries keep their
     /// revision: a view that already shows the output keeps it until it reloads.
     fn trim_to_budget(&mut self) {
+        if self.stored_chars <= MAX_STORED_OUTPUT_CHARS {
+            return;
+        }
+        let (marker, nothing) = (self.shared(OUTPUT_DROPPED_MARKER), self.shared(""));
         let mut index = 0;
         while index < self.entries.len() && self.stored_chars > MAX_STORED_OUTPUT_CHARS {
             if let Some(stored) = self.entries.get_mut(index) {
                 let held = output_length(&stored.entry);
                 // A running entry has no output yet and a trimmed one has only the marker: pass them over.
                 if held > 0 {
-                    stored.entry.stdout = OUTPUT_DROPPED_MARKER.to_owned();
-                    stored.entry.stderr = String::new();
+                    stored.entry.stdout = Arc::clone(&marker);
+                    stored.entry.stderr = Arc::clone(&nothing);
                     self.stored_chars = self.stored_chars.saturating_sub(held);
                 }
             }

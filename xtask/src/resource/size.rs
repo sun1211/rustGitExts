@@ -98,7 +98,10 @@ pub fn run(setup: &Setup, dir: &Path) -> Result<Numbers, String> {
             Err(e) => return Err(e),
         }
     }
-    // 3. The sections.
+    // 3. The sections. The two steps below read macOS's program format.
+    if !cfg!(target_os = "macos") {
+        return Ok(numbers);
+    }
     let sections = sections(&sample::tool("size", &["-m", &to])?);
     let code = sections
         .iter()

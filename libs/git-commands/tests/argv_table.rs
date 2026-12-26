@@ -4,7 +4,7 @@
 
 //! Argv table: replays every row exported from `$SRC` (fixtures/argv/<group>/<builder>.json) through the Rust
 //! builders and compares argv, both flags and kind byte for byte. The rows were produced by running the TypeScript
-//! builders (`fixtures/argv/export.ts`), so the expected values never come from the Rust code under test.
+//! builders (see `fixtures/README.md`), so the expected values never come from the Rust code under test.
 
 use gx_git_commands::commands::{local, read, remote};
 use gx_git_commands::{GitCommand, GitCommandKind};

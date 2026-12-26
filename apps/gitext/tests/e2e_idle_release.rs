@@ -1,4 +1,5 @@
 //! Port of `idle-release.test.ts` case 2. Case 1 (a paused `git log` stops, scrolling reads on) is `lh_03` of `e2e_long_history.rs`.
+#![cfg(feature = "e2e")]
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 #[cfg(target_os = "macos")]
@@ -52,6 +53,7 @@ fn ir_02_after_a_release_a_terminal_commit_still_shows_and_a_smart_search_still_
 
 #[cfg(target_os = "macos")]
 /// `count` commits without files in one line, "Commit 1" the oldest.
+#[cfg(target_os = "macos")]
 fn long_history(count: usize) -> TempRepo {
     let repo = TempRepo::in_folder("closed-history").unwrap();
     let mut script = String::new();
@@ -75,6 +77,7 @@ fn long_history(count: usize) -> TempRepo {
 
 #[cfg(target_os = "macos")]
 /// What the system charges the process for, in MB (`footprint -p`).
+#[cfg(target_os = "macos")]
 fn footprint_mb(pid: u32) -> f64 {
     let out = std::process::Command::new("footprint")
         .args(["-p", &pid.to_string(), "-f", "bytes"])

@@ -5,6 +5,7 @@
 
 use crate::args::{js_trim, ArgBuilder, ArgError, GitArgBuilder, GitConfigItem};
 use crate::command::{mutate_command, read_command, GitCommand};
+use gx_git_model::literal_pathspec;
 use serde::Deserialize;
 
 /// Builds a mutating command from literal tokens that never need blank-skipping (the TS array form).
@@ -23,17 +24,22 @@ fn m_opt(tokens: &[&str], name: Option<&str>) -> GitCommand {
 // Staging
 // ---------------------------------------------------------------------------
 
+/// Picked file names as pathspecs that mean only themselves: git would read `a[1].txt` as a pattern and also take `a1.txt`.
+fn literal(paths: &[String]) -> Vec<String> {
+    paths.iter().map(|path| literal_pathspec(path)).collect()
+}
+
 /// `git add -- <paths>`.
 pub fn stage_files(paths: &[String]) -> GitCommand {
     let mut b = ArgBuilder::new();
-    b.add("add").add_paths(paths);
+    b.add("add").add_paths(&literal(paths));
     mutate_command(b.to_argv())
 }
 
 /// `git restore --staged -- <paths>`: unstages without touching the working tree.
 pub fn unstage_files(paths: &[String]) -> GitCommand {
     let mut b = ArgBuilder::new();
-    b.add("restore").add("--staged").add_paths(paths);
+    b.add("restore").add("--staged").add_paths(&literal(paths));
     mutate_command(b.to_argv())
 }
 
@@ -57,13 +63,13 @@ pub fn skip_worktree_files(paths: &[String], skip: bool) -> GitCommand {
 
 /// `git rm --cached -- <path>`: stop tracking a file without deleting it from the working tree.
 pub fn stop_tracking_file(path: &str) -> GitCommand {
-    m(&["rm", "--cached", "--", path])
+    m(&["rm", "--cached", "--", &literal_pathspec(path)])
 }
 
 /// `git checkout [<revision>] -- <paths>` (discard working-tree changes to specific files).
 pub fn checkout_files(paths: &[String], revision: Option<&str>) -> GitCommand {
     let mut b = ArgBuilder::new();
-    b.add("checkout").add_opt(revision).add_paths(paths);
+    b.add("checkout").add_opt(revision).add_paths(&literal(paths));
     mutate_command(b.to_argv())
 }
 
@@ -393,7 +399,7 @@ pub fn stash_save(options: &StashSaveOptions) -> GitCommand {
         .add_when(options.staged_only, "-S")
         .add_when(!message.is_empty(), "-m")
         .add_when(!message.is_empty(), message)
-        .add_paths(&options.selected_files);
+        .add_paths(&literal(&options.selected_files));
     mutate_command(b.to_argv())
 }
 

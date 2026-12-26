@@ -1,0 +1,11 @@
+
+running 6 tests
+test restore_01_reopens_the_last_repository_when_the_setting_is_on ... ok
+test restore_02_starts_on_the_dashboard_when_the_setting_is_off ... ok
+test restore_03_restores_the_windows_size_and_position ... ok
+test restore_04_a_repository_that_is_gone_starts_on_the_dashboard_without_an_alert ... ok
+test restore_05_a_folder_that_is_no_longer_a_repository_starts_on_the_dashboard_without_an_alert ... ok
+test restore_06_a_window_saved_on_a_display_that_is_gone_opens_on_one_that_is_there ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 13.71s
+

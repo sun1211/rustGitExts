@@ -1004,17 +1004,29 @@ const REGEX_OFF_IN_SMART_TITLE: &str =
     "Regular expressions apply to the filter, not to Smart search (turn Smart off to use them)";
 const SMART_TITLE: &str = "Smart search: rank commits by words and by meaning, listed above the grid (Cmd/Ctrl+K). Match case and Whole word make it literal (no matches by meaning). Operators: author:name path:src/ since:2026-01-01 \"a phrase\" -exclude";
 
+/// What the button that shows the repository in the file manager is called (`toolbars.tsx`: `buildMacMainItems`, else `buildMainItems`).
+pub const FILE_EXPLORER: &str = match crate::commit_keys::platform() {
+    gx_hotkeys_model::HotkeyPlatform::Mac => "Open in Finder",
+    gx_hotkeys_model::HotkeyPlatform::Other => "File Explorer",
+};
+
+/// The sidebar button's tooltip. The Windows/Linux keymap has no key for the sidebar, so only the Mac's names one.
+const SIDEBAR_TIP: &str = match crate::commit_keys::platform() {
+    gx_hotkeys_model::HotkeyPlatform::Mac => "Show or hide the sidebar (⌥⌘S)",
+    gx_hotkeys_model::HotkeyPlatform::Other => "Show or hide the sidebar",
+};
+
 /// What a button's tooltip says (`buildMacMainItems`); the repository pill's names the repository, the Fetch arrow has none.
 fn button_tip(id: &str) -> &'static str {
     match id {
-        "toolbar-toggle-left" => "Show or hide the sidebar (⌥⌘S)",
+        "toolbar-toggle-left" => SIDEBAR_TIP,
         "toolbar-branch" => "Switch branch",
         "toolbar-pull" => "Fetch from the remotes",
         "toolbar-push" => "Push…",
         "toolbar-commit" => "Commit…",
         "toolbar-stash" => "Stash changes",
         "toolbar-refresh" => "Refresh",
-        "toolbar-file-explorer" => "Open in Finder",
+        "toolbar-file-explorer" => FILE_EXPLORER,
         "toolbar-terminal" => "Open in Terminal",
         "toolbar-command-log" => "Command Log",
         "toolbar-filter-options" => "Filter options",

@@ -568,7 +568,8 @@ fn relative(nodes: &[Node], origin: [f64; 4], id: &str) -> [f64; 4] {
 /// four or five.
 #[test]
 fn wt_14_the_dialog_and_the_sheet_are_laid_out_as_the_originals_markup_is() {
-    let (repo, parent, linked) = with_linked("wt14");
+    let (repo, parent, linked) =
+        with_linked("wt14-in-a-folder-with-a-name-as-long-as-the-ones-macos-gives-its-temporary-files");
     let detached = parent.join("loose-wt");
     repo.git(&["worktree", "add", "-q", "--detach", &detached.to_string_lossy()])
         .unwrap();

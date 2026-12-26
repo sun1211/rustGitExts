@@ -17,7 +17,7 @@ pub enum CommitKey {
 }
 
 /// The platform whose keys the keymap is read for (the one the app runs on).
-pub fn platform() -> HotkeyPlatform {
+pub const fn platform() -> HotkeyPlatform {
     if cfg!(target_os = "macos") {
         HotkeyPlatform::Mac
     } else {

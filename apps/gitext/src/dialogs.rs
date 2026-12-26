@@ -1,4 +1,4 @@
-//! The system's open and save dialogs (`rfd`; macOS and Windows). Each call blocks until the person answered; `None` = cancelled.
+//! The system's open and save dialogs (`rfd`; on Linux the desktop portal, or `zenity` where there is no portal). Each call blocks until the person answered; `None` = cancelled.
 //! An e2e build never comes here: its harness answers in their place.
 
 use gx_screens::BrowseField;
@@ -9,7 +9,6 @@ pub fn wants_file(field: Option<BrowseField>) -> bool {
 }
 
 /// Asks for a folder, or for a file when `field` needs one.
-#[cfg(any(target_os = "macos", target_os = "windows"))]
 pub fn pick(field: Option<BrowseField>) -> Option<String> {
     let dialog = rfd::FileDialog::new();
     let picked = if wants_file(field) {
@@ -21,7 +20,6 @@ pub fn pick(field: Option<BrowseField>) -> Option<String> {
 }
 
 /// Tells the person what is wrong and waits until they have read it (`dialog.showErrorBox`).
-#[cfg(any(target_os = "macos", target_os = "windows"))]
 pub fn error(title: &str, text: &str) {
     rfd::MessageDialog::new()
         .set_level(rfd::MessageLevel::Error)
@@ -30,29 +28,10 @@ pub fn error(title: &str, text: &str) {
         .show();
 }
 
-/// No dialog on this platform yet: the text goes where a terminal shows it.
-#[cfg(not(any(target_os = "macos", target_os = "windows")))]
-pub fn error(title: &str, text: &str) {
-    eprintln!("{title}: {text}");
-}
-
 /// Asks where to write a file, `name` suggested.
-#[cfg(any(target_os = "macos", target_os = "windows"))]
 pub fn save(name: &str) -> Option<String> {
     let picked = rfd::FileDialog::new().set_file_name(name).save_file();
     picked.map(|path| path.to_string_lossy().into_owned())
-}
-
-/// No dialog on this platform yet: the person "cancelled".
-#[cfg(not(any(target_os = "macos", target_os = "windows")))]
-pub fn pick(_field: Option<BrowseField>) -> Option<String> {
-    None
-}
-
-/// No dialog on this platform yet: the person "cancelled".
-#[cfg(not(any(target_os = "macos", target_os = "windows")))]
-pub fn save(_name: &str) -> Option<String> {
-    None
 }
 
 #[cfg(test)]

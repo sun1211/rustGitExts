@@ -289,7 +289,7 @@ pub trait GitRepository: Send + Sync {
     fn get_revision(&self, object_id: &ObjectId) -> Result<Option<GitRevision>, GitExtError>;
     fn get_remotes(&self) -> Result<Vec<Remote>, GitExtError>;
     fn get_stashes(&self) -> Result<Vec<Stash>, GitExtError>;
-    /// The same repository with every read it runs waiting at background priority (docs/plan/04-performance R5-03):
+    /// The same repository with every read it runs waiting at background priority ($SRC docs/plan/04-performance R5-03):
     /// the user's own reads overtake it in the queue and at most two background reads run at once. An engine
     /// without a read queue returns itself.
     fn background(&self) -> Box<dyn GitRepository>;

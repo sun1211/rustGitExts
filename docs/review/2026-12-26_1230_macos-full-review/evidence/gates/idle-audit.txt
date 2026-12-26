@@ -1,0 +1,3 @@
+$ cargo xtask idle-audit --enforce
+idle-audit: 372 files, 8 short waits, 8 with a reason, 0 offenders (enforced)
+exit 0

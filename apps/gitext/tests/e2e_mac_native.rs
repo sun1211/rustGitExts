@@ -1,5 +1,6 @@
 //! The Dock badge, the title bar's folder and "edited" dot, and Quick Look (`browse-window.tsx`, `diff-tab.tsx`, `os-integration.ts`).
 //! What the Dock and the window show is read back from the system (`app.native`).
+#![cfg(feature = "e2e")]
 #![cfg(target_os = "macos")]
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 

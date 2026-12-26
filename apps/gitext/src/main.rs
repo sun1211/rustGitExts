@@ -174,9 +174,9 @@ impl GitExtApp {
                         None,
                         intents,
                     ),
-                    None if id == "repo.open" => intents.push(gx_screens::Intent::PickFolder {
-                        command: "workspace.open".to_owned(),
-                    }),
+                    None if id == "repo.open" => {
+                        intents.push(gx_screens::hotkey_dispatch::open_repository());
+                    }
                     None => {}
                 }
             }
@@ -331,6 +331,7 @@ impl eframe::App for GitExtApp {
         #[cfg(feature = "e2e")]
         if let Some((_, pump)) = self.control.as_mut() {
             pump.menu = serde_json::to_value(self.menu.shown()).unwrap_or_default();
+            pump.title.clone_from(&self.title);
             #[cfg(target_os = "macos")]
             {
                 pump.native = self.mac.shown();
@@ -381,9 +382,15 @@ impl eframe::App for GitExtApp {
         } else {
             eframe::egui::Frame::central_panel(&ctx.style())
         };
-        // The classic layout draws its own strip below.
-        if self.native && !cfg!(target_os = "macos") {
-            self.menu.strip(ctx);
+        // Without a system menu bar the native layout has its menus in the window; the classic one draws its own below.
+        #[cfg(not(target_os = "macos"))]
+        if self.native {
+            let _height = self.menu.strip(ctx);
+            // Tests measure from under the strip, so one set of numbers holds with and without it.
+            #[cfg(feature = "e2e")]
+            if let Some((_, pump)) = self.control.as_mut() {
+                pump.top = _height;
+            }
         }
         eframe::egui::CentralPanel::default()
             .frame(frame)
@@ -599,6 +606,8 @@ fn tell_no_git() {
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
+    // 0. Before any thread starts: memory that is freed later can go back to the system.
+    gx_platform::share_one_store();
     let args: Vec<String> = std::env::args().skip(1).collect();
     let env = |name: &str| std::env::var(name).ok();
     match decide_mode(&args, &env) {
@@ -639,14 +648,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
             // 1. The window opens where and as large as it was (`window-state.json`).
             let stored = gitext::session::stored(&composed.paths);
-            // Windows opens a window where it is told, also on a display that is gone.
-            #[cfg(windows)]
-            let stored = stored.map(|saved| {
-                let displays = gx_platform::native::windows_displays::display_areas();
-                gitext::session::on_a_display(saved, &displays)
-            });
             let options = eframe::NativeOptions {
-                viewport: gitext::session::viewport(stored),
+                viewport: gitext::session::viewport(gitext::session::on_a_display(
+                    stored,
+                    &gx_platform::displays(),
+                )),
                 ..Default::default()
             };
             // e2e on macOS: the window stays behind the other programs when the harness asks for it.

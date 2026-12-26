@@ -116,7 +116,7 @@ impl GitModule {
         &self.inner.read_slots
     }
 
-    /// A view of this same module whose reads wait with `Background` priority (docs/plan/04-performance R5-03):
+    /// A view of this same module whose reads wait with `Background` priority ($SRC docs/plan/04-performance R5-03):
     /// for work nobody waits for (commit-graph write, search index). It shares the slots, cache and runner, so the
     /// limit of 8 still holds for everything together, but a background read never takes a slot a normal read is
     /// waiting for, and at most two run at once.

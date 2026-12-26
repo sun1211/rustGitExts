@@ -1,0 +1,37 @@
+
+running 32 tests
+test rv_01_the_detached_head_warning_shows_for_anything_but_a_local_branch_name ... ok
+test rv_02_force_throws_away_the_local_changes_that_block_the_checkout ... ok
+test rv_03_an_unknown_revision_is_reported_inline_and_nothing_changes ... ok
+test rv_04_a_typed_revision_is_checked_out_detached_and_the_branch_button_says_so ... ok
+test rv_05_the_grid_selects_the_new_head_after_an_in_app_checkout_of_an_older_commit ... ok
+test rv_06_a_tags_menu_checks_it_out_detached ... ok
+test rv_07_cancel_and_escape_change_nothing ... ok
+test rv_08_choose_lists_every_branch_filters_and_puts_the_pick_in_the_box ... ok
+test rv_09_a_double_click_picks_and_escape_closes_only_the_chooser ... ok
+test rv_10_create_tag_chooser_pick_is_where_the_tag_points ... ok
+test rv_11_cherry_pick_chooser_pick_is_the_commit_that_is_applied ... ok
+test rv_12_navigate_moves_the_selection_to_the_parent_the_child_and_the_current_revision ... ok
+test rv_13_go_to_commit_is_off_until_typed_then_selects_what_the_expression_names ... ok
+test rv_14_a_tag_or_a_branch_picked_from_the_lists_jumps_at_once ... ok
+test rv_15_an_expression_that_names_nothing_is_reported_and_the_sheet_stays ... ok
+test rv_16_the_same_expression_typed_again_is_answered_again ... ok
+test rv_17_a_hidden_selection_stays_and_the_arrow_keys_and_enter_work_on_the_list ... ok
+test rv_18_enter_without_a_selection_cancel_and_the_close_control_touch_only_the_chooser ... ok
+test rv_19_the_filter_reads_author_and_id_and_a_row_is_30_px_with_a_tinted_selection ... ok
+test rv_20_the_compare_rows_follow_the_selection_and_compare_selected_opens_the_dialog ... ok
+test rv_21_compare_with_the_current_branch_resolves_both_boxes_lists_the_files_and_shows_the_diff ... ok
+test rv_22_compare_to_a_branch_then_merge_base_and_swap_change_the_list_as_git_says ... ok
+test rv_23_choose_fills_one_box_and_the_splitter_keeps_its_limits_and_its_width ... ok
+test rv_24_advanced_records_fixup_squash_and_amend_commits_of_the_clicked_commit ... ok
+test rv_25_advanced_rebase_on_this_commit_opens_the_rebase_panel_with_the_commit_typed ... ok
+test rv_26_advanced_filter_narrows_by_author_message_limit_and_merges_and_reset_clears_it ... ok
+test rv_27_advanced_filter_narrows_by_diff_path_committer_dates_and_branches_and_cancel_changes_nothing ... ok
+test rv_28_current_branch_only_hides_the_side_branch_and_unticking_it_brings_it_back ... ok
+test rv_29_the_dialog_lays_out_nine_boxes_and_four_check_boxes_as_the_css_does ... ok
+test rv_30_copy_to_clipboard_lists_the_six_texts_and_the_refs_of_the_commit ... ok
+test rv_31_go_to_a_commit_beyond_the_loaded_page ... ok
+test rv_32_select_in_left_panel_opens_the_folders_of_the_branch ... ok
+
+test result: ok. 32 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 133.93s
+

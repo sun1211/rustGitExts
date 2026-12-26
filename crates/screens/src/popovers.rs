@@ -7,7 +7,7 @@ use gx_feature_hotkeys::HotkeyState;
 use gx_feature_recent::RecentState;
 use gx_feature_refs::RefsState;
 use gx_feature_status::StatusState;
-use gx_hotkeys_model::{find_binding, format_binding, HotkeyCommand, HotkeyPlatform, HotkeyScope};
+use gx_hotkeys_model::{find_binding, format_binding, HotkeyCommand, HotkeyScope};
 use gx_kernel::{ReadView, SessionId};
 use gx_ui_kit::widgets::popover_menu::{self, Entry, Lead, Row, SearchSlot};
 
@@ -107,12 +107,13 @@ pub struct Shortcuts {
     pub checkout: Option<String>,
 }
 
-/// The shortcut of a command in the mac glyph style (this popover only exists in the mac skin), or `None` when unbound.
+/// The shortcut of a command as this platform writes it ("⇧⌘D", "Ctrl+Shift+D"), or `None` when unbound. The original always uses the mac
+/// style, because there the popover only exists in the mac skin; here Linux has the popover too.
 fn shortcut_text(keymap: &[gx_hotkeys_model::HotkeyDefinition], command: HotkeyCommand) -> Option<String> {
     // A command the Hotkeys page cleared keeps its entry with no key: that is unbound, not an empty shortcut.
     find_binding(keymap, HotkeyScope::Browse, command)
         .filter(|b| !b.key.is_empty())
-        .map(|b| format_binding(b, HotkeyPlatform::Mac))
+        .map(|b| format_binding(b, crate::commit_keys::platform()))
 }
 
 /// What a row does.
@@ -305,7 +306,7 @@ pub fn more_entries(level: u8) -> Vec<Entry> {
         (
             "file-explorer",
             "more-menu-file-explorer",
-            "Open in Finder",
+            crate::native_toolbar::FILE_EXPLORER,
             "folder-search",
             2,
         ),
@@ -698,9 +699,14 @@ mod tests {
     #[test]
     fn a_cleared_command_shows_no_shortcut_and_a_bound_one_does() {
         let mut keymap = gx_hotkeys_model::default_hotkeys_mac().to_vec();
+        // `formatBinding`: signs on a Mac, words elsewhere.
+        let bound = match crate::commit_keys::platform() {
+            gx_hotkeys_model::HotkeyPlatform::Mac => "⇧⌘B",
+            _ => "Ctrl+Shift+B",
+        };
         assert_eq!(
             shortcut_text(&keymap, HotkeyCommand::NewBranch).as_deref(),
-            Some("⇧⌘B")
+            Some(bound)
         );
         keymap = gx_hotkeys_model::set_hotkey_binding(
             &keymap,
@@ -822,7 +828,7 @@ mod tests {
             labels(&more_entries(1)),
             [
                 "Stash…",
-                "Open in Finder",
+                crate::native_toolbar::FILE_EXPLORER,
                 "Open in Terminal",
                 "Command Log",
                 "Settings"
@@ -833,7 +839,7 @@ mod tests {
             [
                 "Stash…",
                 "Refresh",
-                "Open in Finder",
+                crate::native_toolbar::FILE_EXPLORER,
                 "Open in Terminal",
                 "Command Log",
                 "Settings"

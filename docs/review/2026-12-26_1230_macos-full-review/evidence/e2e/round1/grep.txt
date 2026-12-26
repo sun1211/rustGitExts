@@ -1,0 +1,15 @@
+
+running 10 tests
+test gr_01_finds_a_pattern_in_the_files_at_the_chosen_revision ... ok
+test gr_02_the_ignore_case_box_decides_whether_case_matters ... ok
+test gr_03_a_pattern_that_is_nowhere_says_no_matches ... ok
+test gr_04_the_search_is_scoped_to_the_commit_it_was_opened_from ... ok
+test gr_05_a_blank_pattern_sends_nothing_and_keeps_what_is_on_screen ... ok
+test gr_06_a_pattern_git_refuses_is_reported_and_the_next_search_replaces_it ... ok
+test gr_07_matches_past_5000_are_cut_with_a_note ... ok
+test gr_08_the_dialog_has_the_originals_measures ... ok
+test gr_09_the_view_submenu_has_a_disabled_file_history_row_and_the_grep_row ... ok
+test gr_10_escape_closes_the_dialog ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 34.46s
+

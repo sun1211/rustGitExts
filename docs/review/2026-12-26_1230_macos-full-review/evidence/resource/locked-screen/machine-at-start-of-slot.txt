@@ -1,0 +1,10 @@
+Sat Dec 26 13:31:02 +07 2026
+13:31  up  6:40, 2 users, load averages: 1.91 2.31 6.64
+ %CPU    RSS COMM
+ 20.4 248896 claude
+  9.3  47888 /System/Library/CoreServices/loginwindow.app/Contents/MacOS/loginwindow
+  7.5  35856 /Applications/Stats.app/Contents/MacOS/Stats
+  5.0 238720 claude
+  4.5   3040 /bin/zsh
+  2.9  50240 /System/Library/PrivateFrameworks/SkyLight.framework/Resources/WindowServer
+  2.3 362432 /Applications/Visual Studio Code.app/Contents/Frameworks/Code Helper (Renderer).app/Contents/MacOS/Code Helper (Renderer)

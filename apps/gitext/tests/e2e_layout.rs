@@ -3932,8 +3932,7 @@ fn ui_s15_06_a_refused_commit_keeps_the_message_and_says_why() {
     let (repo, _remote) = TempRepo::demo().unwrap();
     // A hook that refuses every commit and says so on stderr.
     let hook = repo.path().join(".git/hooks/pre-commit");
-    std::fs::write(&hook, "#!/bin/sh\necho 'hook says no' >&2\nexit 1\n").unwrap();
-    gx_test_support::make_executable(&hook).unwrap();
+    gx_test_support::write_program(&hook, "#!/bin/sh\necho 'hook says no' >&2\nexit 1\n");
     let mut app = launch(&data);
     open_commit_dialog(&mut app, &repo);
     let before = repo.git(&["rev-list", "--count", "HEAD"]).unwrap();
@@ -4366,8 +4365,7 @@ fn choose_option(app: &mut App, row: &str) {
 /// Makes `.git/hooks/<name>` an executable shell script with this body.
 fn write_hook(repo: &TempRepo, name: &str, body: &str) {
     let hook = repo.path().join(".git/hooks").join(name);
-    std::fs::write(&hook, format!("#!/bin/sh\n{body}\n")).unwrap();
-    gx_test_support::make_executable(&hook).unwrap();
+    gx_test_support::write_program(&hook, format!("#!/bin/sh\n{body}\n"));
 }
 
 /// UI-S15g: the Options button opens a menu under itself with the original's nine rows in order; Escape closes the menu and not the
@@ -4568,8 +4566,7 @@ fn ui_s15_16_the_signing_choice_reaches_git() {
     let (repo, _remote) = TempRepo::demo().unwrap();
     // A signing program that always fails, and a repository that signs every commit.
     let program = repo.path().join(".git/fake-gpg");
-    std::fs::write(&program, "#!/bin/sh\necho 'fake gpg refuses' >&2\nexit 1\n").unwrap();
-    gx_test_support::make_executable(&program).unwrap();
+    gx_test_support::write_program(&program, "#!/bin/sh\necho 'fake gpg refuses' >&2\nexit 1\n");
     repo.git(&["config", "gpg.program", program.to_str().unwrap()])
         .unwrap();
     repo.git(&["config", "commit.gpgsign", "true"]).unwrap();
@@ -4750,15 +4747,13 @@ fn ui_s17_02_the_specific_gpg_key_reaches_git() {
     // A signing program that logs the arguments git gave it and then fails, so no commit is made.
     let program = repo.path().join(".git/fake-gpg");
     let log = repo.path().join(".git/fake-gpg.log");
-    std::fs::write(
+    gx_test_support::write_program(
         &program,
         format!(
             "#!/bin/sh\necho \"$@\" >> '{}'\necho 'fake gpg refuses' >&2\nexit 1\n",
             log.display()
         ),
-    )
-    .unwrap();
-    gx_test_support::make_executable(&program).unwrap();
+    );
     repo.git(&["config", "gpg.program", program.to_str().unwrap()])
         .unwrap();
     let mut app = launch(&data);
@@ -6426,7 +6421,7 @@ fn p6_02_02_a_credential_helper_stores_erases_and_is_asked_again() {
         other.git(&["rev-parse", "HEAD"]).unwrap().trim().to_owned()
     };
     let (store, calls, script) = (bin.join("stored"), bin.join("calls"), bin.join("helper.sh"));
-    std::fs::write(
+    gx_test_support::write_program(
         &script,
         format!(
             "#!/bin/sh\necho \"$1\" >> \"{calls}\"\ncase \"$1\" in\n  get) if [ -f \"{store}\" ]; then cat \"{store}\"; fi ;;\n  store) grep -E '^(username|password)=' > \"{store}\" ;;\n  erase) rm -f \"{store}\"; cat > /dev/null ;;\nesac\n",
@@ -6434,9 +6429,7 @@ fn p6_02_02_a_credential_helper_stores_erases_and_is_asked_again() {
             calls = calls.to_string_lossy().replace('\\', "/"),
             store = store.to_string_lossy().replace('\\', "/"),
         ),
-    )
-    .unwrap();
-    gx_test_support::make_executable(&script).unwrap();
+    );
     repo.git(&[
         "config",
         "credential.helper",
@@ -6560,7 +6553,9 @@ fn open_create_branch(app: &mut App) {
 fn retype(app: &mut App, id: &str, text: &str) {
     app.click_id(id).unwrap();
     app.key("A", true, false, false).unwrap();
-    app.type_into(id, text).unwrap();
+    // Typed straight over the selection: another click (`type_into`) keeps it only when it counts as a double click.
+    app.call("ui.text", json!({ "text": text })).unwrap();
+    app.wait_settled().unwrap();
 }
 
 /// P6-04 (Create branch; spec `branch-dialogs.tsx` `CreateBranchDialog`, `pickers.tsx` `CommitSummary`, `styles.css` `.dialog-error`, `mac.css`
@@ -8590,12 +8585,10 @@ fn p6_04_06_delete_tag_dialog() {
     repo.git(&["push", "-q", "denying", "den"]).unwrap();
     // `denying` now refuses every update with its own words (`receive.denyDeletes` guards branches only: git deleted a tag on it).
     let hook = denying.join("hooks/pre-receive");
-    std::fs::write(
+    gx_test_support::write_program(
         &hook,
         "#!/bin/sh\necho 'refused by the test remote' >&2\nexit 1\n",
-    )
-    .unwrap();
-    gx_test_support::make_executable(&hook).unwrap();
+    );
     let mut app = launch(&data);
     open_demo_with_refs(&mut app, &repo);
     app.wait_for_id("row-worktree").unwrap();
@@ -9554,10 +9547,10 @@ fn answer_push_question(app: &mut App, question: &str, message: &str, ok: &str, 
         "the button says {ok}"
     );
     // The Push dialog under the question has buttons with the same ids (and "Push" as a label), so a press by id would land on it: the
-    // question is answered by its own label ("Force Push"), by Enter (a plain question's default is OK) or by Escape (No).
+    // question is answered by its own label (a red one: "Force Push", "Delete and Push"), by Enter (a plain question's default is OK) or by Escape (No).
     if !yes {
         app.key("Escape", false, false, false).unwrap();
-    } else if ok == "Force Push" {
+    } else if ok == "Force Push" || ok == "Delete and Push" {
         app.click_id_with_label("dialog-ok", ok).unwrap();
     } else {
         app.key("Enter", false, false, false).unwrap();
@@ -9967,13 +9960,27 @@ fn p6_06_12_push_multiple_branches_tab() {
     assert_eq!(remote_heads(&repo, "origin"), ["login-remote", "main", "topic"]);
     assert_eq!(remote_tip(&repo, "login-remote"), feature_new);
     assert_ne!(feature_old, feature_new);
-    // 5. Delete Remote Branch: `topic` goes from the remote and stays here; nothing else is pushed.
+    // 5. Delete Remote Branch: a red question first; No deletes nothing, yes takes `topic` from the remote and keeps it here.
     open_push(&mut app);
     app.click_id("tab-multiple").unwrap();
     app.wait_for_id("push-grid").unwrap();
     app.click_id("push-unselect-all").unwrap();
     app.click_id("push-row-topic-delete").unwrap();
-    app.click_id("dialog-ok").unwrap();
+    for yes in [false, true] {
+        app.click_id("dialog-ok").unwrap();
+        answer_push_question(
+            &mut app,
+            "Delete \"topic\" on \"origin\"?",
+            "This removes topic from the remote. Commits that are only there could be lost.",
+            "Delete and Push",
+            yes,
+        );
+        if !yes {
+            app.wait_idle().unwrap();
+            assert!(!app.has_id("process-dialog").unwrap(), "No still ran the push");
+            assert_eq!(remote_heads(&repo, "origin"), ["login-remote", "main", "topic"]);
+        }
+    }
     assert_eq!(push_ends(&mut app), "Done");
     assert_eq!(
         remote_heads(&repo, "origin"),

@@ -13,7 +13,7 @@ const NAMES: &[(&str, &str)] = &[
     ("toolbar-smart", "Smart search"),
     ("toolbar-filter-options", "Filter options"),
     ("toolbar-refresh", "Refresh"),
-    ("toolbar-file-explorer", "Open in Finder"),
+    ("toolbar-file-explorer", crate::native_toolbar::FILE_EXPLORER),
     ("toolbar-settings", "Settings"),
     ("toolbar-more", "More"),
     // The left panel and the dashboard.

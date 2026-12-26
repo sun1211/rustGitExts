@@ -2,8 +2,8 @@
 // unwrap/expect/panic are relaxed here only.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-//! Differential test (P2-05): replays what the REAL `$SRC` search code produced (`fixtures/search/cases.json`, made by
-//! `fixtures/search/export.ts`): tokenizer, stop words, concepts, hash embeddings (f32-exact), BM25, vector scan,
+//! Differential test (P2-05): replays what the REAL `$SRC` search code produced (`fixtures/search/cases.json`, see
+//! `fixtures/README.md`): tokenizer, stop words, concepts, hash embeddings (f32-exact), BM25, vector scan,
 //! fusion, literal matching, the query parser (time zone pinned to UTC), request normalisation, search docs and the
 //! ranking of the labelled corpus.
 

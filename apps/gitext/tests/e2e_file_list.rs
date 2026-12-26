@@ -1,5 +1,6 @@
 //! P5-04a: the changed-files list of the Diff tab, the Stash dialog and the Compare dialog (`file-status-list.tsx`, `mac.css`
 //! `.file-status-*`): a folder tree with line counts and a footer, the "Group files" menu, a filter, one remembered choice per list.
+#![cfg(feature = "e2e")]
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use std::path::Path;

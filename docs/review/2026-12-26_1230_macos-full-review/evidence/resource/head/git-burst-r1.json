@@ -1,0 +1,47 @@
+{
+  "binary": "/private/tmp/claude-501/s/436622832809/scratchpad/bin/head",
+  "commit": "9e9a49800e3250f908f53c0244bdefb7ddb0cafa",
+  "load": "15:28  up  8:37, 2 users, load averages: 2.18 2.35 2.06",
+  "machine": "Macmini9,1",
+  "os": "27.3",
+  "runs": [
+    {
+      "cpu_ms": 140.0,
+      "frame_time_ms_p95": 4.703499794006348,
+      "git_processes": 1.0,
+      "seen_ms": 676.9457920000001
+    }
+  ],
+  "scenario": "git-burst",
+  "summary": {
+    "cpu_ms": {
+      "max": 140.0,
+      "median": 140.0,
+      "min": 140.0,
+      "p50": 140.0,
+      "p95": 140.0
+    },
+    "frame_time_ms_p95": {
+      "max": 4.703499794006348,
+      "median": 4.703499794006348,
+      "min": 4.703499794006348,
+      "p50": 4.703499794006348,
+      "p95": 4.703499794006348
+    },
+    "git_processes": {
+      "max": 1.0,
+      "median": 1.0,
+      "min": 1.0,
+      "p50": 1.0,
+      "p95": 1.0
+    },
+    "seen_ms": {
+      "max": 676.9457920000001,
+      "median": 676.9457920000001,
+      "min": 676.9457920000001,
+      "p50": 676.9457920000001,
+      "p95": 676.9457920000001
+    }
+  },
+  "window_s": 60
+}

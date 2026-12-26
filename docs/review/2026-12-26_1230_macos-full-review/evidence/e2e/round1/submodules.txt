@@ -1,0 +1,22 @@
+
+running 17 tests
+test sm_01_the_submodule_menus_have_the_originals_rows ... ok
+test sm_02_update_brings_one_submodule_back ... ok
+test sm_03_update_all_does_every_submodule ... ok
+test sm_04_synchronize_copies_the_urls_of_gitmodules ... ok
+test sm_05_a_submodule_opens_as_a_repository ... ok
+test sm_06_a_worktree_opens_and_is_revealed ... ok
+test sm_07_a_submodule_is_added_from_a_local_path_and_listed ... ok
+test sm_08_the_details_show_what_git_says ... ok
+test sm_09_synchronize_and_update_run_in_the_process_window ... ok
+test sm_10_pull_takes_the_remote_branch_where_update_keeps_the_recorded_commit ... ok
+test sm_11_remove_asks_first_and_takes_the_submodule_away ... ok
+test sm_12_a_remote_git_refuses_stays_in_the_sheet_with_its_words ... ok
+test sm_13_an_empty_local_path_takes_the_remotes_name_and_a_branch_is_recorded ... ok
+test sm_14_the_empty_sections_button_adds_a_submodule ... ok
+test sm_15_close_escape_and_the_sheet_over_the_dialog ... ok
+test sm_16_the_dialog_is_laid_out_as_the_originals_markup_is ... ok
+test sm_17_a_refused_update_leaves_gits_words_under_the_panes ... ok
+
+test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 56.08s
+

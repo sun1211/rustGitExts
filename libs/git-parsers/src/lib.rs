@@ -26,7 +26,9 @@ pub mod worktree;
 pub use blame::parse_blame_porcelain;
 pub use branch_tracking::parse_branch_tracking;
 pub use config::{get_last_config_value, parse_config_list_output, GitConfigEntry};
-pub use credential::{build_credential_input, parse_credential_output, FilledCredential};
+pub use credential::{
+    build_credential_input, is_authentication_failure, parse_credential_output, FilledCredential,
+};
 pub use diff::{parse_diff_name_status, parse_diff_numstat, DiffNumstatEntry};
 pub use fsck::{parse_fsck_output, FsckObject, FsckObjectType, FsckState};
 pub use grep::{parse_grep_output, GrepMatch};

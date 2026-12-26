@@ -1,0 +1,53 @@
+gitext|apps/gitext|3556|36327|gx-menu-model gx-feature-hotkeys gx-control gx-kernel gx-contracts gx-platform gx-shell gx-ui-kit gx-desktop-model gx-git-model gx-feature-catalog gx-feature-command-log gx-feature-files gx-feature-revisions gx-feature-status gx-feature-recent gx-feature-settings gx-feature-remote gx-feature-scripts gx-scripts-model gx-screens gx-feature-external gx-feature-refs gx-settings-model gx-feature-workspace gx-hotkeys-model gx-feature-appearance 
+gx-contracts|crates/contracts|450|0|
+gx-control|crates/control|150|155|
+gx-e2e-client|crates/e2e-client|536|0|
+gx-kernel|crates/kernel|1809|1235|gx-contracts gx-platform 
+gx-platform|crates/platform|5912|5214|gx-contracts gx-repo-model 
+gx-screens|crates/screens|71280|408|gx-ui-kit gx-kernel gx-git-model gx-feature-search gx-feature-command-log gx-diff-model gx-repo-model gx-revision-filter gx-menu-model gx-feature-recent gx-feature-hotkeys gx-feature-scripts gx-scripts-model gx-contracts gx-shell gx-hotkeys-model gx-feature-status gx-feature-history-ops gx-feature-repo-tools gx-feature-revisions gx-feature-refs gx-feature-stash gx-feature-files gx-feature-commit gx-feature-ui-prefs gx-feature-operations gx-feature-remote gx-feature-workspace gx-feature-reset-clean gx-feature-updates gx-feature-settings gx-settings-model gx-links gx-desktop-model gx-git-parsers gx-graph 
+gx-shell|crates/shell|330|355|gx-ui-kit gx-kernel gx-contracts gx-menu-model gx-hotkeys-model gx-desktop-model 
+gx-test-support|crates/test-support|1260|0|gx-contracts gx-kernel gx-platform 
+gx-ui-kit|crates/ui-kit|10623|2318|
+gx-desktop-model|libs/desktop-model|1105|1393|gx-git-model gx-settings-model 
+gx-diff-model|libs/diff-model|865|390|
+gx-git-commands|libs/git-commands|3802|311|gx-git-model 
+gx-git-engine|libs/git-engine|3487|811|gx-contracts gx-git-model gx-git-commands gx-git-parsers gx-redact 
+gx-git-model|libs/git-model|2431|0|
+gx-git-parsers|libs/git-parsers|2734|73|gx-git-model 
+gx-graph|libs/graph|2883|317|gx-git-model 
+gx-hotkeys-model|libs/hotkeys-model|1048|207|
+gx-links|libs/links|514|579|
+gx-menu-model|libs/menu-model|2170|853|gx-git-model gx-hotkeys-model gx-contracts 
+gx-redact|libs/redact|353|0|
+gx-repo-model|libs/repo-model|634|886|
+gx-revision-filter|libs/revision-filter|559|113|
+gx-scripts-model|libs/scripts-model|850|209|
+gx-search|libs/search|2191|2105|gx-git-model 
+gx-settings-model|libs/settings-model|2112|216|
+gx-feature-appearance|features/core/appearance|213|208|gx-contracts gx-kernel gx-platform gx-settings-model 
+gx-feature-command-log|features/core/command-log|606|661|gx-contracts gx-kernel gx-platform gx-redact 
+gx-feature-hotkeys|features/core/hotkeys|235|428|gx-contracts gx-hotkeys-model gx-kernel gx-platform 
+gx-feature-recent|features/core/recent|294|413|gx-contracts gx-kernel gx-platform gx-repo-model 
+gx-feature-scripts|features/core/scripts|752|566|gx-contracts gx-git-commands gx-kernel gx-platform gx-scripts-model 
+gx-feature-settings|features/core/settings|655|907|gx-contracts gx-git-commands gx-git-engine gx-git-model gx-git-parsers gx-kernel gx-platform gx-settings-model 
+gx-feature-ui-prefs|features/core/ui-prefs|127|180|gx-contracts gx-kernel gx-platform 
+gx-feature-branches|features/domain/branches|399|513|gx-contracts gx-git-commands gx-kernel 
+gx-feature-browse|features/domain/browse|1|0|
+gx-feature-commit|features/domain/commit|622|687|gx-contracts gx-git-commands gx-git-engine gx-git-model gx-platform gx-kernel 
+gx-feature-external|features/domain/external|713|467|gx-contracts gx-desktop-model gx-git-commands gx-git-engine gx-git-parsers gx-platform gx-kernel 
+gx-feature-files|features/domain/files|623|825|gx-contracts gx-git-commands gx-git-engine gx-git-model gx-git-parsers gx-kernel 
+gx-feature-history-ops|features/domain/history-ops|780|772|gx-contracts gx-git-commands gx-git-engine gx-git-model gx-git-parsers gx-repo-model gx-platform gx-kernel 
+gx-feature-integration|features/domain/integration|198|203|gx-contracts gx-desktop-model gx-kernel 
+gx-feature-operations|features/domain/operations|707|906|gx-contracts gx-git-commands gx-git-engine gx-git-model gx-git-parsers gx-kernel gx-platform 
+gx-feature-refs|features/domain/refs|498|434|gx-contracts gx-git-commands gx-git-engine gx-git-model gx-kernel gx-repo-model 
+gx-feature-remote|features/domain/remote|863|1275|gx-contracts gx-git-commands gx-git-engine gx-git-model gx-git-parsers gx-platform gx-kernel 
+gx-feature-repo-tools|features/domain/repo-tools|925|732|gx-contracts gx-git-commands gx-git-engine gx-git-model gx-git-parsers gx-repo-model gx-platform gx-kernel 
+gx-feature-reset-clean|features/domain/reset-clean|419|361|gx-contracts gx-git-commands gx-git-engine gx-git-model gx-git-parsers gx-repo-model gx-platform gx-kernel 
+gx-feature-revisions|features/domain/revisions|2144|1887|gx-contracts gx-git-commands gx-git-engine gx-git-model gx-git-parsers gx-graph gx-kernel gx-repo-model gx-revision-filter 
+gx-feature-search|features/domain/search|1293|1785|gx-contracts gx-git-commands gx-git-engine gx-git-model gx-kernel gx-repo-model gx-search 
+gx-feature-stash|features/domain/stash|316|313|gx-contracts gx-git-commands gx-git-engine gx-git-model gx-repo-model gx-kernel 
+gx-feature-status|features/domain/status|876|789|gx-contracts gx-git-commands gx-git-engine gx-git-model gx-kernel gx-platform gx-repo-model 
+gx-feature-updates|features/domain/updates|464|253|gx-contracts gx-desktop-model gx-platform gx-kernel 
+gx-feature-workspace|features/domain/workspace|1714|874|gx-contracts gx-git-commands gx-git-engine gx-kernel gx-platform 
+gx-feature-catalog|features/catalog|81|88|gx-kernel gx-platform gx-hotkeys-model gx-settings-model gx-feature-appearance gx-feature-ui-prefs gx-feature-command-log gx-feature-hotkeys gx-feature-recent gx-feature-scripts gx-feature-settings gx-feature-branches gx-feature-commit gx-feature-external gx-feature-files gx-feature-history-ops gx-feature-integration gx-feature-operations gx-feature-refs gx-feature-remote gx-feature-repo-tools gx-feature-reset-clean gx-feature-revisions gx-feature-search gx-feature-stash gx-feature-status gx-feature-updates gx-feature-workspace 
+gx-safety-tests|features/tests|0|0|

@@ -1,5 +1,6 @@
 //! P8-04e: the card of the commit the pointer rests on (`commit-hover-card.tsx`; `revision-grid.test.ts` "hovering a commit for a moment shows
 //! a card with its subject, author and id").
+#![cfg(feature = "e2e")]
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use gx_e2e_client::{launch_app, temp_dir, App, LaunchOptions, Node};

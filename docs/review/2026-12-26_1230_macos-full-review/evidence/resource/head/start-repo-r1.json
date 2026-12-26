@@ -1,0 +1,131 @@
+{
+  "binary": "/private/tmp/claude-501/s/436622832809/scratchpad/bin/head",
+  "commit": "9e9a49800e3250f908f53c0244bdefb7ddb0cafa",
+  "load": "15:22  up  8:31, 1 user, load averages: 3.40 2.01 1.69",
+  "machine": "Macmini9,1",
+  "os": "27.3",
+  "runs": [
+    {
+      "cpu_ms": 280.0,
+      "first_frame_ms": 202.710205078125,
+      "first_rows_ms": 344.28125,
+      "git_found_ms": 27.18310546875,
+      "kernel_ready_ms": 5.341064453125,
+      "main_entered_ms": 4.840087890625,
+      "repo_opened_ms": 202.748046875,
+      "status_ready_ms": 322.800048828125,
+      "window_created_ms": 155.981201171875
+    },
+    {
+      "cpu_ms": 260.0,
+      "first_frame_ms": 191.0478515625,
+      "first_rows_ms": 297.116943359375,
+      "git_found_ms": 31.65185546875,
+      "kernel_ready_ms": 7.496826171875,
+      "main_entered_ms": 6.283935546875,
+      "repo_opened_ms": 191.0830078125,
+      "status_ready_ms": 290.962890625,
+      "window_created_ms": 147.8330078125
+    },
+    {
+      "cpu_ms": 250.0,
+      "first_frame_ms": 188.270263671875,
+      "first_rows_ms": 306.613037109375,
+      "git_found_ms": 31.326171875,
+      "kernel_ready_ms": 6.770263671875,
+      "main_entered_ms": 6.10205078125,
+      "repo_opened_ms": 188.30810546875,
+      "status_ready_ms": 299.446044921875,
+      "window_created_ms": 147.990234375
+    },
+    {
+      "cpu_ms": 260.0,
+      "first_frame_ms": 187.89501953125,
+      "first_rows_ms": 304.819091796875,
+      "git_found_ms": 31.444091796875,
+      "kernel_ready_ms": 7.22509765625,
+      "main_entered_ms": 6.623046875,
+      "repo_opened_ms": 187.926025390625,
+      "status_ready_ms": 286.4951171875,
+      "window_created_ms": 150.742919921875
+    },
+    {
+      "cpu_ms": 220.0,
+      "first_frame_ms": 221.5869140625,
+      "first_rows_ms": 267.57080078125,
+      "git_found_ms": 31.6337890625,
+      "kernel_ready_ms": 7.43896484375,
+      "main_entered_ms": 6.724853515625,
+      "repo_opened_ms": 221.622802734375,
+      "status_ready_ms": 267.617919921875,
+      "window_created_ms": 181.03076171875
+    }
+  ],
+  "scenario": "start-repo",
+  "summary": {
+    "cpu_ms": {
+      "max": 280.0,
+      "median": 260.0,
+      "min": 220.0,
+      "p50": 260.0,
+      "p95": 280.0
+    },
+    "first_frame_ms": {
+      "max": 221.5869140625,
+      "median": 191.0478515625,
+      "min": 187.89501953125,
+      "p50": 191.0478515625,
+      "p95": 221.5869140625
+    },
+    "first_rows_ms": {
+      "max": 344.28125,
+      "median": 304.819091796875,
+      "min": 267.57080078125,
+      "p50": 304.819091796875,
+      "p95": 344.28125
+    },
+    "git_found_ms": {
+      "max": 31.65185546875,
+      "median": 31.444091796875,
+      "min": 27.18310546875,
+      "p50": 31.444091796875,
+      "p95": 31.65185546875
+    },
+    "kernel_ready_ms": {
+      "max": 7.496826171875,
+      "median": 7.22509765625,
+      "min": 5.341064453125,
+      "p50": 7.22509765625,
+      "p95": 7.496826171875
+    },
+    "main_entered_ms": {
+      "max": 6.724853515625,
+      "median": 6.283935546875,
+      "min": 4.840087890625,
+      "p50": 6.283935546875,
+      "p95": 6.724853515625
+    },
+    "repo_opened_ms": {
+      "max": 221.622802734375,
+      "median": 191.0830078125,
+      "min": 187.926025390625,
+      "p50": 191.0830078125,
+      "p95": 221.622802734375
+    },
+    "status_ready_ms": {
+      "max": 322.800048828125,
+      "median": 290.962890625,
+      "min": 267.617919921875,
+      "p50": 290.962890625,
+      "p95": 322.800048828125
+    },
+    "window_created_ms": {
+      "max": 181.03076171875,
+      "median": 150.742919921875,
+      "min": 147.8330078125,
+      "p50": 150.742919921875,
+      "p95": 181.03076171875
+    }
+  },
+  "window_s": 60
+}

@@ -422,7 +422,7 @@ impl App {
         self.wait_settled()
     }
 
-    /// Presses a key chord with the Command key (the Mac's Cmd; `shift` too when asked).
+    /// Presses a key chord with the keymap's `mod` key (Cmd on a Mac, Ctrl elsewhere; `shift` too when asked).
     pub fn key_cmd(&mut self, key: &str, shift: bool) -> Result<(), String> {
         self.call("ui.key", json!({ "key": key, "cmd": true, "shift": shift }))?;
         self.wait_settled()
@@ -460,6 +460,11 @@ impl App {
     /// fake picker answers) and "Open".
     pub fn open_picked(&mut self, opener: &str) -> Result<(), String> {
         self.click_id(opener)?;
+        self.pick_in_open_dialog()
+    }
+
+    /// The rest of [`App::open_picked`], for a dialog that a menu item or a key opens.
+    pub fn pick_in_open_dialog(&mut self) -> Result<(), String> {
         self.wait_for_id("open-directory-dialog")?;
         self.click_id("open-directory-browse")?;
         self.wait_for("Open to come on", |nodes| {
