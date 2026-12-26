@@ -311,3 +311,38 @@ fn a_change_that_cannot_touch_the_stash_does_not_read_the_list_again() {
     on(&mut k, id, "status.repoChanged", json!({ "reason": "watcher" })).unwrap();
     assert_eq!(reads(&k), before + 1);
 }
+
+/// Bug: stashing one ticked file read its name as a pattern, so stashing `a[1].txt` also took `a1.txt` away.
+#[test]
+fn stashing_a_picked_file_takes_only_that_file() {
+    let repo = repo();
+    repo.commit_file("a[1].txt", "old\n", "picked").unwrap();
+    repo.commit_file("a1.txt", "old\n", "other").unwrap();
+    repo.write("a[1].txt", "new\n").unwrap();
+    repo.write("a1.txt", "new\n").unwrap();
+    let mut k = kernel();
+    let id = open(&mut k, &repo);
+    on(&mut k, id, "stash.save", json!({ "selectedFiles": ["a[1].txt"] })).unwrap();
+    assert_eq!(last(&k, id).outcome, Outcome::Succeeded);
+    assert_eq!(read(&repo, "a[1].txt"), "old\n");
+    assert_eq!(read(&repo, "a1.txt"), "new\n");
+}
+
+#[test]
+fn stashing_a_picked_untracked_file_takes_only_that_file() {
+    let repo = repo();
+    repo.write("new[1].txt", "picked").unwrap();
+    repo.write("new1.txt", "other").unwrap();
+    let mut k = kernel();
+    let id = open(&mut k, &repo);
+    on(
+        &mut k,
+        id,
+        "stash.save",
+        json!({ "untracked": true, "selectedFiles": ["new[1].txt"] }),
+    )
+    .unwrap();
+    assert_eq!(last(&k, id).outcome, Outcome::Succeeded);
+    assert!(!repo.path().join("new[1].txt").exists());
+    assert_eq!(read(&repo, "new1.txt"), "other");
+}

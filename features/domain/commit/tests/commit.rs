@@ -754,3 +754,40 @@ fn line_actions_refuse_a_patch_whose_text_lost_bytes() {
         b"x\ncaf\xe9\ny\n"
     );
 }
+
+/// Bug: stage, unstage and stop tracking read a picked name as a pattern, so `a[1].txt` also took `a1.txt`.
+#[test]
+fn stage_unstage_and_stop_tracking_take_only_the_named_file() {
+    let repo = repo();
+    repo.commit_file("a[1].txt", "old\n", "picked").unwrap();
+    repo.commit_file("a1.txt", "old\n", "other").unwrap();
+    repo.write("a[1].txt", "new\n").unwrap();
+    repo.write("a1.txt", "new\n").unwrap();
+    let mut k = kernel();
+    let id = open(&mut k, &repo);
+    let staged = |repo: &TempRepo| {
+        repo.git(&["diff", "--cached", "--name-only"])
+            .unwrap()
+            .trim()
+            .to_owned()
+    };
+    on(&mut k, id, "commit.stageFiles", json!({ "paths": ["a[1].txt"] })).unwrap();
+    assert_eq!(staged(&repo), "a[1].txt", "stage");
+    repo.git(&["add", "a1.txt"]).unwrap();
+    on(
+        &mut k,
+        id,
+        "commit.unstageFiles",
+        json!({ "paths": ["a[1].txt"] }),
+    )
+    .unwrap();
+    assert_eq!(staged(&repo), "a1.txt", "unstage");
+    repo.git(&["reset", "-q"]).unwrap();
+    on(&mut k, id, "commit.stopTracking", json!({ "path": "a[1].txt" })).unwrap();
+    assert_eq!(
+        repo.git(&["ls-files", "a1.txt"]).unwrap().trim(),
+        "a1.txt",
+        "stop tracking"
+    );
+    assert_eq!(staged(&repo), "a[1].txt");
+}
