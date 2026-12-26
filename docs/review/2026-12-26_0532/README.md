@@ -1,14 +1,14 @@
 # Review of GitExt (Rust), Linux, 2026-12-26
 
-Reviewed code: `d8b805a`. The review itself changed no product code; **F1 and F3 were fixed afterwards** on request. Windows and macOS: on hold by request.
+Reviewed code: `d8b805a`. The review itself changed no product code; **all findings were fixed afterwards** on request. Windows and macOS: on hold by request.
 
 ## Start here: what can go wrong, what to do
 
-1. **FIXED:** discard could throw away, or delete, a second file (names with `[ ]`, `*`, `?`). → [F1](02-logic.md)
-2. **FIXED:** "Force" on one branch force-pushed all rows of a multi-branch push. Force-with-lease still does, but the dialog never sends it. → [F3](02-logic.md)
-3. **Checkout with stash can pop an old stash**; **line staging changes non-UTF-8 bytes**. → [F4, F2](02-logic.md)
-4. Partial unstage fails; saving drops the executable bit; a wrong saved password repeats; one delete path lacks confirmation. → [F5–F8](02-logic.md)
-5. Performance: idle is clean. First open of a large repository without `commit-graph` is slow (385 ms); scrolling uses 3 cores without a GPU. → [04](04-performance.md)
+1. **FIXED:** eight logic defects (F1–F8), force-with-lease covering every branch, and file names read as patterns. Limits that remain
+   are listed per fix. → [02](02-logic.md#fixed-after-the-review-on-request)
+2. **Your call:** the Push dialog asks no separate question before deleting a ticked remote branch. → [02](02-logic.md#fixed-after-the-review-on-request)
+3. **Performance (not changed):** idle is clean. First open of a large repository without `commit-graph` is slow (385 ms); scrolling uses
+   3 cores without a GPU. → [04](04-performance.md)
 
 ## Reports
 
@@ -24,9 +24,8 @@ Reviewed code: `d8b805a`. The review itself changed no product code; **F1 and F3
 
 - **Tested:** the commands shown in reports 03 and 04, and the reproductions in 02.
 - **Assumed:** a virtual X11 display in a container stands in for "normal operation of the OS". It has no GPU, window manager or other desktop load.
-- **Open:** real desktop and Wayland; comparison with the old `$SRC` app; the per-frame costs in 04; F7 and F8 are not reproduced;
-  the code review did not cover all of the code (not reviewed: parts of `git-engine`, most parsers, the watchers, abort/continue paths).
-- **Owner to decide:** Linux limits for threads and program size; fixing F2 and F4–F8 (not started, not requested).
+- **Open:** real desktop and Wayland; comparison with the old `$SRC` app; the per-frame costs in 04; the code review did not cover all of the code (not reviewed: parts of `git-engine`, most parsers, the watchers, abort/continue paths).
+- **Owner to decide:** Linux limits for threads and program size; a delete question in the Push dialog.
 
 ## Task status
 

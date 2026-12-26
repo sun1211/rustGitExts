@@ -28,21 +28,31 @@ Output: `raw/repro_*.log`.
 
 ## Fixed after the review (on request)
 
-| # | Fix | Commit | Proof |
-|---|---|---|---|
-| F1 | Picked file names go to `git checkout` and, from "Reset changes", to `git clean` as literal paths | `6cb0866` | new tests failed first (`a1.txt keeps its change`: `left: "old\n"`), then passed |
-| F3 | A plain force is put on its own ref (`+local:remote`) when another pushed ref is not forced | `23b18ca` | new test failed first (`the row without Force keeps their commit`), then passed |
+All of F1–F8 and the two related gaps are fixed. Each was reproduced by a test that failed before the fix.
+
+| # | Fix | Commit | What the failing test showed | Limit that remains |
+|---|---|---|---|---|
+| F1 | Picked file names go to `checkout` and `clean` as literal paths | `6cb0866` | `a1.txt` lost its change | the Clean dialog's path box still takes patterns, on purpose |
+| F2 | Line actions refuse a patch whose text holds U+FFFD (lost bytes) | `a81923f` | bytes were changed by line staging | a file that really contains U+FFFD can only be staged whole |
+| F3 | A plain force is put on its own ref (`+local:remote`) | `23b18ca` | the row without Force lost their commit | - |
+| F4 | "Has local changes" counts only what `stash` can save | `90faf81` | an older stash was popped (1 stash left 0) | - |
+| F5 | Unstaging lines builds the patch by the reverse rules | `4a518b3` | `error: patch failed: f.txt:1 ... patch does not apply` | - |
+| F6 | Saving a file keeps its mode (Unix) | `d9880cc` | `0755` became `0644` | owner, ACL and extended attributes are not copied; Windows unchanged |
+| F7 | A saved answer is deleted when the server refuses the sign-in | `b122920` | `left: Some("wrong")` | recognised: "Authentication failed for" and SSH "Permission denied"; a translated git message or an HTTP 403 keeps the answer |
+| F8 | `remote.pushRefs` with a delete needs `confirmed` | `d638edc` | the delete returned `Ok` with no yes | the dialogs send the yes themselves (see below) |
+| lease | Force-with-lease names only the leased refs | `419d78b` | another branch was overwritten | - |
+| names | Stage, unstage, stop tracking and stash take picked names literally | `77f82e5` | each also took `a1.txt` with `a[1].txt` | assume-unchanged and skip-worktree use `update-index`, which takes paths, not patterns (checked: only `a[1].txt` was marked) |
 
 The `clean` case of F1 was found while fixing: `git clean -f -d -- 'new[1].txt'` printed `Removing new1.txt` and `Removing new[1].txt`, a permanent delete.
 
-**Still open in the same area:**
+**Decision left to the owner (F8):** in the Push dialog, ticking "Delete" on a row and pressing Push counts as the yes. There is no separate red
+question as there is for Force. Adding one is a change to what the screen shows, so it was not made.
 
-- **Force-with-lease on a multi-branch push** still covers every ref. With the remote-tracking ref current, `git push --force-with-lease origin A B`
-  printed `+ 2f3a48d...f86cd5c B -> B (forced update)`. The push dialog never sends it (it sends `force` or `none`); only a direct `remote.pushRefs` call can.
-- **Stage, unstage and stash** still pass names as patterns (same helper `add_paths`; not reproduced). They can touch an extra file but do not discard content in the working tree by themselves.
-- The Clean dialog's path box still takes patterns, on purpose.
+Two older tests in `features/domain/remote/tests/remote.rs` delete on purpose; they now send `"confirmed": true`. Their expected results are unchanged.
 
-## Confirmed by reading code only (NOT reproduced)
+The findings table below is the review as it was found (`d8b805a`).
+
+## Confirmed by reading code only (not reproduced at review time)
 
 | # | What can go wrong | Where | Evidence | What to do |
 |---|---|---|---|---|
@@ -51,5 +61,5 @@ The `clean` case of F1 was found while fixing: `git clean -f -d -- 'new[1].txt'`
 
 ## Test gap
 
-The 3,021 passing tests do not catch F1–F6. For line staging, `diff-model/tests/apply_real_git.rs` covers forward (stage) patches.
+At review time the 3,021 passing tests did not catch F1–F6 (each fix has added its test). For line staging, `diff-model/tests/apply_real_git.rs` covers forward (stage) patches.
 Add a failing test per finding before fixing (`RULES.md` §5.11).
