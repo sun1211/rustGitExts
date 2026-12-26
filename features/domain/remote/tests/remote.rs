@@ -469,7 +469,7 @@ fn a_tag_is_deleted_on_the_remote_by_a_deleting_ref_that_has_no_local_name() {
         &mut k,
         id,
         "remote.pushRefs",
-        json!({ "remote": "origin", "refs": [{ "localBranch": "", "remoteBranch": "refs/tags/v1", "delete": true }] }),
+        json!({ "remote": "origin", "confirmed": true, "refs": [{ "localBranch": "", "remoteBranch": "refs/tags/v1", "delete": true }] }),
     )
     .unwrap();
     assert_eq!(last(&k, id).outcome, Outcome::Succeeded);
@@ -542,7 +542,7 @@ fn push_all_tags_several_refs_and_deleting_remote_branches() {
         "v1\nv2"
     );
     repo.git(&["branch", "other"]).unwrap();
-    on(&mut k, id, "remote.pushRefs", json!({ "remote": "origin", "refs": [{ "localBranch": "other" }, { "localBranch": "side", "remoteBranch": "side", "delete": true }] })).unwrap();
+    on(&mut k, id, "remote.pushRefs", json!({ "remote": "origin", "confirmed": true, "refs": [{ "localBranch": "other" }, { "localBranch": "side", "remoteBranch": "side", "delete": true }] })).unwrap();
     assert_eq!(last(&k, id).outcome, Outcome::Succeeded);
     let heads = repo.git(&["--git-dir", &gitdir, "branch", "--list"]).unwrap();
     assert!(heads.contains("other") && !heads.contains("side"), "{heads}");
@@ -961,6 +961,54 @@ fn cancelling_the_prompt_fails_the_push_without_hanging() {
     assert_eq!(c.store.get("Password for 'http://alice@127.0.0.1': "), None);
 }
 
+/// Bug: a mistyped or revoked password saved with "Remember" was replayed for ever. A refused sign-in forgets it, so the person is
+/// asked again; a push that fails for another reason keeps it.
+#[test]
+fn a_saved_password_that_the_server_refuses_is_forgotten() {
+    let (repo, server, root) = http_origin("alice", "s3cret");
+    repo.git(&[
+        "remote",
+        "set-url",
+        "origin",
+        &format!(
+            "http://alice@{}/r.git",
+            server.url().trim_start_matches("http://")
+        ),
+    ])
+    .unwrap();
+    let mut c = credential_kernel();
+    let id = open(&mut c.k, &repo);
+    repo.commit_file("b.txt", "b\n", "second").unwrap();
+    start_push(&mut c.k, id, &repo);
+    let (operation, prompt) = wait_prompt(&mut c.k, id);
+    answer(&mut c.k, id, &operation, Some("wrong"), true);
+    finish(&mut c.k, id, 1);
+    assert_eq!(last(&c.k, id).outcome, Outcome::Failed);
+    assert_eq!(c.store.get(&prompt), None, "the refused answer is gone");
+    // The next push asks again; the right answer is kept.
+    start_push(&mut c.k, id, &repo);
+    let (operation, _) = wait_prompt(&mut c.k, id);
+    answer(&mut c.k, id, &operation, Some("s3cret"), true);
+    finish(&mut c.k, id, 2);
+    assert_eq!(last(&c.k, id).outcome, Outcome::Succeeded, "{:?}", last(&c.k, id));
+    // A rejected push (the remote moved) is not a refused sign-in.
+    let bare = root.path().join("r.git");
+    let bare = bare.to_string_lossy();
+    repo.git(&[
+        "--git-dir",
+        &bare,
+        "config",
+        "receive.denyNonFastForwards",
+        "true",
+    ])
+    .unwrap();
+    repo.git(&["commit", "-q", "--amend", "-m", "rewritten"]).unwrap();
+    start_push(&mut c.k, id, &repo);
+    finish(&mut c.k, id, 3);
+    assert_eq!(last(&c.k, id).outcome, Outcome::Failed);
+    assert_eq!(c.store.get(&prompt), Some("s3cret".into()));
+}
+
 #[test]
 fn a_remembered_answer_is_used_without_asking_again() {
     let (repo, server, _root) = http_origin("alice", "s3cret");
@@ -1272,4 +1320,128 @@ fn a_second_clone_is_refused_while_one_runs() {
         c.k.kernel.process_inbox();
         clone_state(&c.k).running().is_none()
     });
+}
+
+/// Bug: `git push --force` covers every ref of the command, so ticking Force on one row of "Push multiple branches" also overwrote the
+/// others. Only the forced row may overwrite; the other one is rejected like any push that is behind.
+#[test]
+fn force_on_one_of_several_pushed_branches_does_not_overwrite_the_others() {
+    let repo = repo();
+    let bare = with_origin(&repo);
+    let current = branch(&repo);
+    repo.git(&["branch", "side"]).unwrap();
+    repo.git(&["push", "-q", "origin", "side"]).unwrap();
+    // The remote's `side` moves ahead, so the local one is behind it; the current branch is rewritten and needs the force.
+    let git_dir = bare.to_string_lossy().into_owned();
+    let theirs = {
+        let tree = repo
+            .git(&["--git-dir", &git_dir, "rev-parse", "side^{tree}"])
+            .unwrap();
+        let commit = repo
+            .git(&[
+                "-c",
+                "user.name=t",
+                "-c",
+                "user.email=t@example.com",
+                "--git-dir",
+                &git_dir,
+                "commit-tree",
+                &tree,
+                "-p",
+                "side",
+                "-m",
+                "theirs",
+            ])
+            .unwrap();
+        repo.git(&["--git-dir", &git_dir, "update-ref", "refs/heads/side", &commit])
+            .unwrap();
+        commit
+    };
+    repo.git(&["commit", "-q", "--amend", "-m", "mine"]).unwrap();
+    let mut k = plain_kernel();
+    let id = open(&mut k, &repo);
+    on(
+        &mut k,
+        id,
+        "remote.pushRefs",
+        json!({ "remote": "origin", "confirmed": true, "refs": [
+            { "localBranch": current, "remoteBranch": current, "force": "force" },
+            { "localBranch": "side", "remoteBranch": "side" },
+        ] }),
+    )
+    .unwrap();
+    let remote = |name: &str| repo.git(&["--git-dir", &git_dir, "rev-parse", name]).unwrap();
+    assert_eq!(
+        remote(&current),
+        repo.git(&["rev-parse", "HEAD"]).unwrap(),
+        "the forced row"
+    );
+    assert_eq!(remote("side"), theirs, "the row without Force keeps their commit");
+    assert_eq!(
+        last(&k, id).outcome,
+        Outcome::Failed,
+        "git says the other row was rejected"
+    );
+}
+
+/// Bug: a bare `--force-with-lease` covers every ref of the command, so a lease on one row also let another, older row overwrite.
+#[test]
+fn force_with_lease_on_one_of_several_pushed_branches_does_not_overwrite_the_others() {
+    let repo = repo();
+    let bare = with_origin(&repo);
+    let current = branch(&repo);
+    // `side` is on the remote with a commit the local branch does not have, and the remote-tracking ref is up to date.
+    repo.git(&["checkout", "-q", "-b", "side"]).unwrap();
+    repo.commit_file("t.txt", "t\n", "theirs").unwrap();
+    repo.git(&["push", "-q", "origin", "side"]).unwrap();
+    let theirs = repo.git(&["rev-parse", "HEAD"]).unwrap();
+    repo.git(&["reset", "-q", "--hard", "HEAD~1"]).unwrap();
+    repo.git(&["checkout", "-q", &current]).unwrap();
+    repo.git(&["commit", "-q", "--amend", "-m", "mine"]).unwrap();
+    let mut k = plain_kernel();
+    let id = open(&mut k, &repo);
+    on(
+        &mut k,
+        id,
+        "remote.pushRefs",
+        json!({ "remote": "origin", "refs": [
+            { "localBranch": current, "remoteBranch": current, "force": "force-with-lease" },
+            { "localBranch": "side", "remoteBranch": "side" },
+        ] }),
+    )
+    .unwrap();
+    let git_dir = bare.to_string_lossy().into_owned();
+    let remote = |name: &str| repo.git(&["--git-dir", &git_dir, "rev-parse", name]).unwrap();
+    assert_eq!(
+        remote(&current),
+        repo.git(&["rev-parse", "HEAD"]).unwrap(),
+        "the leased row"
+    );
+    assert_eq!(remote("side"), theirs, "the row without Force keeps their commit");
+    assert_eq!(last(&k, id).outcome, Outcome::Failed);
+}
+
+/// Bug: `remote.pushRefs` deleted a remote branch with no yes, unlike `remote.deleteBranches`. Deleting asks first, whoever calls.
+#[test]
+fn deleting_a_remote_branch_by_a_multi_ref_push_asks_first() {
+    let repo = repo();
+    let bare = with_origin(&repo);
+    let git_dir = bare.to_string_lossy().into_owned();
+    repo.git(&["push", "-q", "origin", "HEAD:refs/heads/side"])
+        .unwrap();
+    let mut k = plain_kernel();
+    let id = open(&mut k, &repo);
+    let params = |confirmed: bool| json!({ "remote": "origin", "confirmed": confirmed, "refs": [{ "remoteBranch": "side", "localBranch": "", "delete": true }] });
+    let heads = || {
+        repo.git(&["--git-dir", &git_dir, "branch", "--list", "side"])
+            .unwrap()
+    };
+    let before = finished(&k, id);
+    let err = on(&mut k, id, "remote.pushRefs", params(false)).unwrap_err();
+    assert!(matches!(err, CommandError::NeedsConfirm(_)), "{err:?}");
+    assert_eq!(finished(&k, id), before, "nothing ran");
+    assert!(heads().contains("side"));
+    on(&mut k, id, "remote.pushRefs", params(true)).unwrap();
+    assert_eq!(last(&k, id).outcome, Outcome::Succeeded);
+    assert_eq!(heads(), "");
 }

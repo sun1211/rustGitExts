@@ -29,7 +29,7 @@ use gx_git_engine::{ExecuteOptions, GitModule};
 use gx_git_model::rules::repo_state_gating::{
     can_abort_operation, can_commit, can_continue_operation, can_start_new_operation,
 };
-use gx_git_parsers::{find_latest_progress, GitProgress};
+use gx_git_parsers::{find_latest_progress, is_authentication_failure, GitProgress};
 use gx_kernel::{
     Command, CommandError, CommandMeta, CommandRequest, Ctx, Feature, FeatureKind, InstallError, Installer,
     JobSpec, Pool, SessionId, Slice,
@@ -438,6 +438,13 @@ impl Pipeline {
             // 3a3. The step is over: stop the bridge and drop a prompt nobody answered.
             drop(bridge);
             if let Some(setup) = &askpass {
+                // A sign-in the server refused forgets the saved answer it used, before `cancel` drops the note of it.
+                if result
+                    .as_ref()
+                    .is_ok_and(|r| is_authentication_failure(&r.stderr))
+                {
+                    setup.broker.forget_saved(self.session.0, &self.id);
+                }
                 setup.broker.cancel(self.session.0, &self.id);
             }
             last = match result {
@@ -537,9 +544,16 @@ impl Pipeline {
     fn has_local_changes(&self, git: &Arc<dyn gx_contracts::GitRunner>) -> bool {
         let module = GitModule::new(Arc::clone(git), self.cwd.clone());
         let command = gx_git_commands::read_command(
-            ["status", "--porcelain", "--untracked-files=no"]
-                .map(String::from)
-                .to_vec(),
+            // Why `--ignore-submodules=all`: `git stash push` saves no submodule change. Counting one would skip nothing in the push and
+            // then pop an older stash of the person's.
+            [
+                "status",
+                "--porcelain",
+                "--untracked-files=no",
+                "--ignore-submodules=all",
+            ]
+            .map(String::from)
+            .to_vec(),
         );
         // A status that cannot be read counts as dirty: stashing nothing is harmless, skipping a needed stash is not.
         module

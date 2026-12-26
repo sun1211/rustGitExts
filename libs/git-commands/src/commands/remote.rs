@@ -247,6 +247,12 @@ pub fn push_multiple(remote: &str, refs: &[PushRef]) -> Result<GitCommand, ArgEr
     let remote = push_remote(remote)?;
     let mut b = ArgBuilder::new();
     b.add("push").add("--progress").add(remote);
+    // Why: `--force` covers every ref of the command. It is used only when every pushed ref is forced; otherwise the forced ones are
+    // marked one by one (`+ref`), so that a ref without Force is still rejected when it is behind.
+    let all = |mode: ForcePushMode| refs.iter().filter(|r| !r.delete).all(|r| r.force == mode);
+    let all_forced = all(ForcePushMode::Force);
+    // The same for a bare `--force-with-lease`: with other rows in the command, the lease names its ref.
+    let all_leased = all(ForcePushMode::ForceWithLease);
     for r in refs {
         // 1. Delete: a fully qualified ref (`refs/tags/v1`) must not get a second `refs/heads/` in front.
         if let (true, Some(remote_branch)) = (r.delete, r.remote_branch.as_deref()) {
@@ -257,11 +263,18 @@ pub fn push_multiple(remote: &str, refs: &[PushRef]) -> Result<GitCommand, ArgEr
             }
             continue;
         }
-        // 2. Push: optional force flag, then `local[:remote]`.
-        b.add_opt(force_push_token(r.force));
+        // 2. Push: optional force flag, then `local[:remote]`, with `+` for a force of this ref alone.
+        let own_force = r.force == ForcePushMode::Force && !all_forced;
+        if r.force == ForcePushMode::ForceWithLease && !all_leased {
+            let target = r.remote_branch.as_deref().unwrap_or(&r.local_branch);
+            b.add(format!("--force-with-lease={target}"));
+        } else if !own_force {
+            b.add_opt(force_push_token(r.force));
+        }
+        let plus = if own_force { "+" } else { "" };
         match r.remote_branch.as_deref() {
-            Some(rb) => b.add(format!("{}:{rb}", r.local_branch)),
-            None => b.add(&r.local_branch),
+            Some(rb) => b.add(format!("{plus}{}:{rb}", r.local_branch)),
+            None => b.add(format!("{plus}{}", r.local_branch)),
         };
     }
     Ok(remote_command(b.to_argv(), true))

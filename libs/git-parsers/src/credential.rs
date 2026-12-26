@@ -51,6 +51,15 @@ pub fn build_credential_input(url: &str) -> Vec<u8> {
     format!("url={url}\n\n").into_bytes()
 }
 
+/// Whether git's error text says the server refused who we are. Only then is a saved answer known to be wrong. Git says these in the
+/// person's language for pushes and fetches; a translated message is not recognised, and the saved answer then stays.
+pub fn is_authentication_failure(stderr: &str) -> bool {
+    // 1. HTTP(S), then SSH (`Permission denied (publickey,password).`), which is never translated.
+    stderr.contains("Authentication failed for")
+        || stderr.contains("Permission denied (publickey")
+        || stderr.contains("Permission denied, please try again")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

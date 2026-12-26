@@ -283,3 +283,109 @@ fn diff_model_patch_for_the_first_and_last_line_of_a_one_line_file_applies() {
     assert!(run(&repo, &["apply", "--cached", &arg]).status.success());
     assert_eq!(text(&run(&repo, &["show", ":f.txt"])), "ONLY\n");
 }
+
+/// Bug: unstaging only some lines built the patch by the rules of staging, and git refused it. Each row: the committed text (`None`: a
+/// new file), the staged text, the lines to unstage, and what the index holds afterwards.
+#[test]
+fn unstaging_some_lines_leaves_the_others_staged() {
+    type Case = (
+        &'static str,
+        Option<&'static str>,
+        &'static str,
+        &'static [&'static str],
+        &'static str,
+    );
+    let cases: [Case; 8] = [
+        (
+            "one of two added",
+            Some("x\ny\n"),
+            "x\nA\nB\ny\n",
+            &["+A"],
+            "x\nB\ny\n",
+        ),
+        (
+            "one of two removed",
+            Some("x\nA\nB\ny\n"),
+            "x\ny\n",
+            &["-A"],
+            "x\nA\ny\n",
+        ),
+        (
+            "the added half of a change",
+            Some("x\nold\ny\n"),
+            "x\nnew\ny\n",
+            &["+new"],
+            "x\ny\n",
+        ),
+        (
+            "the removed half of a change",
+            Some("x\nold\ny\n"),
+            "x\nnew\ny\n",
+            &["-old"],
+            "x\nold\nnew\ny\n",
+        ),
+        ("one line of a new file", None, "A\nB\n", &["+A"], "B\n"),
+        (
+            "added at an end without newline",
+            Some("x\n"),
+            "x\nA\nB",
+            &["+A"],
+            "x\nB",
+        ),
+        (
+            "the last line without newline",
+            Some("x\n"),
+            "x\nA\nB",
+            &["+B"],
+            "x\nA\n",
+        ),
+        (
+            "one of two hunks' lines",
+            Some("1\n2\n3\n4\n5\n6\n7\n8\n9\n"),
+            "1\nA\n2\n3\n4\n5\n6\n7\n8\nB\nC\n9\n",
+            &["+C"],
+            "1\nA\n2\n3\n4\n5\n6\n7\n8\nB\n9\n",
+        ),
+    ];
+    for (name, old, staged, unstage, expected) in cases {
+        let repo = TempRepo::new().unwrap();
+        repo.write("keep.txt", "k\n").unwrap();
+        if let Some(old) = old {
+            repo.write("f.txt", old).unwrap();
+        }
+        assert!(run(&repo, &["add", "-A"]).status.success());
+        assert!(run(&repo, &["commit", "-qm", "base"]).status.success());
+        repo.write("f.txt", staged).unwrap();
+        assert!(run(&repo, &["add", "f.txt"]).status.success());
+        let diff = parse_unified_diff(&text(&run(&repo, &["diff", "--cached"])));
+        let picked = |h: usize, l: usize| {
+            let line = &diff.hunks[h].lines[l];
+            let marker = match line.kind {
+                DiffLineKind::Added => "+",
+                DiffLineKind::Removed => "-",
+                _ => return false,
+            };
+            unstage.contains(&format!("{marker}{}", line.content).as_str())
+        };
+        let patch =
+            gx_diff_model::build_reverse_patch(&diff, &BuildPartialPatchOptions { path: "f.txt" }, &picked)
+                .expect(name);
+        let file = repo.path().join("..").join("unstage.patch");
+        std::fs::write(&file, &patch).unwrap();
+        let out = run(
+            &repo,
+            &["apply", "--cached", "--reverse", &file.to_string_lossy()],
+        );
+        assert!(
+            out.status.success(),
+            "{name}: {}\n{patch}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        assert_eq!(text(&run(&repo, &["show", ":f.txt"])), expected, "{name}");
+        assert_eq!(
+            std::fs::read_to_string(repo.path().join("f.txt")).unwrap(),
+            staged,
+            "{name}: the file"
+        );
+    }
+}

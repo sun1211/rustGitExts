@@ -511,3 +511,65 @@ fn a_name_that_looks_like_an_option_never_reaches_git() {
     }
     assert_eq!(ops(&k, id), 0);
 }
+
+/// Bug: a moved or edited submodule made the tree count as dirty, `git stash push` saved nothing, and the pop then took an OLDER stash
+/// of the person's and applied it. A checkout with `stash` must leave older stashes alone.
+#[test]
+fn a_change_that_stash_cannot_save_does_not_pop_an_older_stash() {
+    for move_the_commit in [false, true] {
+        let repo = repo();
+        let sub = TempRepo::new().unwrap();
+        sub.commit_file("s.txt", "s\n", "sub").unwrap();
+        let url = sub.path().to_string_lossy().into_owned();
+        repo.git(&[
+            "-c",
+            "protocol.file.allow=always",
+            "submodule",
+            "add",
+            "-q",
+            &url,
+            "sub",
+        ])
+        .unwrap();
+        repo.git(&["commit", "-q", "-m", "add sub"]).unwrap();
+        repo.git(&["branch", "-f", "feature"]).unwrap();
+        // The older work, parked by the person.
+        repo.write("a.txt", "parked\n").unwrap();
+        repo.git(&["stash", "push", "-q", "-m", "older"]).unwrap();
+        repo.write("sub/s.txt", "edited inside the submodule\n").unwrap();
+        if move_the_commit {
+            repo.git(&[
+                "-C",
+                "sub",
+                "-c",
+                "user.name=t",
+                "-c",
+                "user.email=t@example.com",
+                "commit",
+                "-qam",
+                "moved",
+            ])
+            .unwrap();
+        }
+        let mut k = kernel();
+        let id = open(&mut k, &repo);
+        on(
+            &mut k,
+            id,
+            "branches.checkoutBranch",
+            json!({ "name": "feature", "options": { "localChanges": "stash" } }),
+        )
+        .unwrap();
+        assert_eq!(last(&k, id).outcome, Outcome::Succeeded);
+        assert_eq!(head(&repo), "feature");
+        assert_eq!(
+            repo.git(&["stash", "list"]).unwrap().lines().count(),
+            1,
+            "moved={move_the_commit}"
+        );
+        assert_eq!(
+            std::fs::read_to_string(repo.path().join("a.txt")).unwrap(),
+            "one\n"
+        );
+    }
+}

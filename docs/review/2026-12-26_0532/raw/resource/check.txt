@@ -1,0 +1,23 @@
+T1a                 39.379  hard 80     goal 60     PASS
+T1b                  7.281  hard 20     goal 10     PASS
+T1c                962.929  hard 1000   goal 500    PASS (goal missed)
+T1d                  8.011  hard 10     goal 3      PASS (goal missed)
+T1e-growth           1.316  hard 2      goal 0      PASS (goal missed)
+T1e-closed           1.660  hard 10     goal 5      PASS
+T2a                  0.000  hard 0.05   goal 0.01   PASS
+T2b                  0.000  hard 1      goal 0.2    PASS
+T2d-s0              12.000  hard 8      goal 6      FAIL
+T2d-s1              20.000  hard 12     goal 9      FAIL
+T3a-p50             56.395  hard 500    goal 300    PASS
+T3a-p95             58.595  hard 700    goal -      PASS
+T3b                385.601  hard 300    goal 200    FAIL
+T3c                 93.760  hard 150    goal 100    PASS
+T3d                117.685  hard 200    goal 120    PASS
+T3f                  7.450  hard 16.7   goal 12     PASS
+T3e                 21.583  hard 300    goal 200    PASS
+T3g                 50.000  hard 500    goal 300    PASS
+T4a           25481592.000  hard -      goal -      PASS
+T4b-gzip      11309629.000  hard -      goal -      NO LIMIT YET
+T4b-xz         7795096.000  hard -      goal -      NO LIMIT YET
+21 of 21 gates measured
+resource: T2d-s0 is 12.000, over its hard limit 8; T2d-s1 is 20.000, over its hard limit 12; T3b is 385.601, over its hard limit 300; T4a is 25481592.000, over its ratchet limit 16642984

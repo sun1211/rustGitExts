@@ -3,7 +3,9 @@
 
 use std::collections::BTreeSet;
 
-use gx_diff_model::{build_partial_patch, BuildPartialPatchOptions, DiffLineKind, ParsedDiff};
+use gx_diff_model::{
+    build_partial_patch, build_reverse_patch, BuildPartialPatchOptions, DiffLineKind, ParsedDiff,
+};
 use serde_json::{json, Value};
 
 /// The lines the checkboxes have ticked, each by its hunk's and its own position in the parsed diff (`lineKey`).
@@ -40,6 +42,13 @@ pub fn is_change(kind: DiffLineKind) -> bool {
 /// The patch for the ticked lines (`buildPartialPatch(parsed, { path }, selected)`), `None` when nothing is ticked.
 pub fn picked_patch(diff: &ParsedDiff, path: &str, picked: &Picked) -> Option<String> {
     build_partial_patch(diff, &BuildPartialPatchOptions { path }, &|hunk, line| {
+        picked.contains(hunk, line)
+    })
+}
+
+/// [`picked_patch`] for the staged list: the lines are taken back with `git apply --reverse`, which needs the patch built the other way.
+pub fn picked_unstage_patch(diff: &ParsedDiff, path: &str, picked: &Picked) -> Option<String> {
+    build_reverse_patch(diff, &BuildPartialPatchOptions { path }, &|hunk, line| {
         picked.contains(hunk, line)
     })
 }

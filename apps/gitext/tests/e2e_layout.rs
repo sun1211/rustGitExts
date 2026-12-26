@@ -9540,10 +9540,10 @@ fn answer_push_question(app: &mut App, question: &str, message: &str, ok: &str, 
         "the button says {ok}"
     );
     // The Push dialog under the question has buttons with the same ids (and "Push" as a label), so a press by id would land on it: the
-    // question is answered by its own label ("Force Push"), by Enter (a plain question's default is OK) or by Escape (No).
+    // question is answered by its own label (a red one: "Force Push", "Delete and Push"), by Enter (a plain question's default is OK) or by Escape (No).
     if !yes {
         app.key("Escape", false, false, false).unwrap();
-    } else if ok == "Force Push" {
+    } else if ok == "Force Push" || ok == "Delete and Push" {
         app.click_id_with_label("dialog-ok", ok).unwrap();
     } else {
         app.key("Enter", false, false, false).unwrap();
@@ -9953,13 +9953,27 @@ fn p6_06_12_push_multiple_branches_tab() {
     assert_eq!(remote_heads(&repo, "origin"), ["login-remote", "main", "topic"]);
     assert_eq!(remote_tip(&repo, "login-remote"), feature_new);
     assert_ne!(feature_old, feature_new);
-    // 5. Delete Remote Branch: `topic` goes from the remote and stays here; nothing else is pushed.
+    // 5. Delete Remote Branch: a red question first; No deletes nothing, yes takes `topic` from the remote and keeps it here.
     open_push(&mut app);
     app.click_id("tab-multiple").unwrap();
     app.wait_for_id("push-grid").unwrap();
     app.click_id("push-unselect-all").unwrap();
     app.click_id("push-row-topic-delete").unwrap();
-    app.click_id("dialog-ok").unwrap();
+    for yes in [false, true] {
+        app.click_id("dialog-ok").unwrap();
+        answer_push_question(
+            &mut app,
+            "Delete \"topic\" on \"origin\"?",
+            "This removes topic from the remote. Commits that are only there could be lost.",
+            "Delete and Push",
+            yes,
+        );
+        if !yes {
+            app.wait_idle().unwrap();
+            assert!(!app.has_id("process-dialog").unwrap(), "No still ran the push");
+            assert_eq!(remote_heads(&repo, "origin"), ["login-remote", "main", "topic"]);
+        }
+    }
     assert_eq!(push_ends(&mut app), "Done");
     assert_eq!(
         remote_heads(&repo, "origin"),

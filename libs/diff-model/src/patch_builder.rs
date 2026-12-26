@@ -38,7 +38,14 @@ fn rebuild_hunk(
     hunk: &DiffHunk,
     hunk_index: usize,
     is_selected: &dyn Fn(usize, usize) -> bool,
+    reverse: bool,
 ) -> RebuiltHunk {
+    // An unselected line of the side the patch is matched against stays as context, one of the other side is dropped. A forward patch is
+    // matched against the old side, a reversed one against the new side.
+    let (dropped, kept) = match reverse {
+        false => (DiffLineKind::Added, DiffLineKind::Removed),
+        true => (DiffLineKind::Removed, DiffLineKind::Added),
+    };
     let mut lines: Vec<DiffLine> = Vec::new();
     let mut old_line = hunk.old_start;
     let mut new_line = hunk.new_start;
@@ -53,10 +60,10 @@ fn rebuild_hunk(
             //    and git would refuse the patch ("patch does not apply"). Deviation from $SRC, found by the real-git
             //    apply test (e.g. a file losing its final newline, staging only the removal).
             DiffLineKind::NoNewline => {
-                let follows_dropped_add = line_index > 0
-                    && hunk.lines[line_index - 1].kind == DiffLineKind::Added
+                let follows_dropped = line_index > 0
+                    && hunk.lines[line_index - 1].kind == dropped
                     && !is_selected(hunk_index, line_index - 1);
-                if !follows_dropped_add {
+                if !follows_dropped {
                     lines.push(line.clone());
                 }
             }
@@ -72,50 +79,53 @@ fn rebuild_hunk(
                 old_count += 1;
                 new_count += 1;
             }
-            DiffLineKind::Removed => {
-                if is_selected(hunk_index, line_index) {
-                    // 3. Selected removal stays a removal.
-                    lines.push(DiffLine {
-                        old_line_number: Some(old_line),
-                        new_line_number: None,
-                        ..line.clone()
-                    });
-                    old_line += 1;
-                    old_count += 1;
-                    has_change = true;
-                } else {
-                    // 4. Not selected for removal: keep the line's content as unchanged context.
-                    lines.push(DiffLine {
-                        kind: DiffLineKind::Context,
-                        content: line.content.clone(),
-                        old_line_number: Some(old_line),
-                        new_line_number: Some(new_line),
-                    });
-                    old_line += 1;
-                    new_line += 1;
-                    old_count += 1;
-                    new_count += 1;
-                }
+            // 3. A selected change stays as it is.
+            DiffLineKind::Removed if is_selected(hunk_index, line_index) => {
+                lines.push(DiffLine {
+                    old_line_number: Some(old_line),
+                    new_line_number: None,
+                    ..line.clone()
+                });
+                old_line += 1;
+                old_count += 1;
+                has_change = true;
             }
-            DiffLineKind::Added => {
-                // 5. Selected addition stays; an unselected one is dropped entirely (no counter moves).
-                if is_selected(hunk_index, line_index) {
-                    lines.push(DiffLine {
-                        old_line_number: None,
-                        new_line_number: Some(new_line),
-                        ..line.clone()
-                    });
-                    new_line += 1;
-                    new_count += 1;
-                    has_change = true;
-                }
+            DiffLineKind::Added if is_selected(hunk_index, line_index) => {
+                lines.push(DiffLine {
+                    old_line_number: None,
+                    new_line_number: Some(new_line),
+                    ..line.clone()
+                });
+                new_line += 1;
+                new_count += 1;
+                has_change = true;
             }
+            // 4. Not selected, and part of what the patch is matched against: keep the content as unchanged context.
+            kind if kind == kept => {
+                lines.push(DiffLine {
+                    kind: DiffLineKind::Context,
+                    content: line.content.clone(),
+                    old_line_number: Some(old_line),
+                    new_line_number: Some(new_line),
+                });
+                old_line += 1;
+                new_line += 1;
+                old_count += 1;
+                new_count += 1;
+            }
+            // 5. Not selected, and not there on the matched side: dropped entirely (no counter moves).
+            DiffLineKind::Removed | DiffLineKind::Added => {}
         }
     }
 
+    // A new file's hunk starts at line 0; once unselected lines stay as context the old side has a first line.
+    let old_start = match hunk.old_start == 0 && old_count > 0 {
+        true => 1,
+        false => hunk.old_start,
+    };
     let header = format!(
         "@@ -{},{} +{},{} @@",
-        hunk.old_start, old_count, hunk.new_start, new_count
+        old_start, old_count, hunk.new_start, new_count
     );
     RebuiltHunk {
         header,
@@ -133,12 +143,31 @@ pub fn build_partial_patch(
     options: &BuildPartialPatchOptions<'_>,
     is_selected: &dyn Fn(usize, usize) -> bool,
 ) -> Option<String> {
+    build(diff, options, is_selected, false)
+}
+
+/// [`build_partial_patch`] for a patch that is applied with `--reverse` (unstage, discard): unselected added lines stay as context and
+/// unselected removed lines are dropped.
+pub fn build_reverse_patch(
+    diff: &ParsedDiff,
+    options: &BuildPartialPatchOptions<'_>,
+    is_selected: &dyn Fn(usize, usize) -> bool,
+) -> Option<String> {
+    build(diff, options, is_selected, true)
+}
+
+fn build(
+    diff: &ParsedDiff,
+    options: &BuildPartialPatchOptions<'_>,
+    is_selected: &dyn Fn(usize, usize) -> bool,
+    reverse: bool,
+) -> Option<String> {
     // 1. Rebuild every hunk and keep those that still change something.
     let rebuilt: Vec<RebuiltHunk> = diff
         .hunks
         .iter()
         .enumerate()
-        .map(|(index, hunk)| rebuild_hunk(hunk, index, is_selected))
+        .map(|(index, hunk)| rebuild_hunk(hunk, index, is_selected, reverse))
         .filter(|h| h.has_change)
         .collect();
     if rebuilt.is_empty() {
@@ -157,7 +186,12 @@ pub fn build_partial_patch(
         .or(diff.old_path.as_deref())
         .unwrap_or(options.path);
     let mut header_lines = vec![format!("diff --git a/{old_path} b/{new_path}")];
-    if diff.old_path.is_none() {
+    // A new file stays "new" only while nothing of it remains: with context left, a reversed patch edits the file.
+    let stays = reverse
+        && rebuilt
+            .iter()
+            .any(|h| h.lines.iter().any(|l| l.kind == DiffLineKind::Context));
+    if diff.old_path.is_none() && !stays {
         header_lines.push("new file mode 100644".to_string());
         header_lines.push("--- /dev/null".to_string());
     } else {

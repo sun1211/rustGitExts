@@ -359,3 +359,24 @@ fn only_a_job_may_post_a_preview() {
     .unwrap_err();
     assert_eq!(err, CommandError::Forbidden);
 }
+
+/// Bug: `git clean -- new[1].txt` also deleted `new1.txt`. A `:(literal)` path, as the Reset changes dialog sends it, is accepted and
+/// deletes only that file.
+#[test]
+fn cleaning_a_literal_path_leaves_the_file_its_pattern_would_match() {
+    let repo = repo();
+    repo.write("new[1].txt", "x").unwrap();
+    repo.write("new1.txt", "y").unwrap();
+    let mut k = kernel();
+    let id = open(&mut k, &repo);
+    on(
+        &mut k,
+        id,
+        "resetClean.clean",
+        json!({ "mode": "only-non-ignored", "directories": true, "confirmed": true, "paths": [":(literal)new[1].txt"] }),
+    )
+    .unwrap();
+    assert_eq!(last(&k, id).outcome, Outcome::Succeeded);
+    assert!(!repo.path().join("new[1].txt").exists());
+    assert_eq!(read(&repo, "new1.txt"), "y");
+}

@@ -1,0 +1,11 @@
+llvmpipe-0              17.9 s
+llvmpipe-1              17.9 s
+llvmpipe-2              17.7 s
+llvmpipe-3              17.6 s
+gitext-e2e               5.7 s
+gx-cpu-0                 0.4 s
+gx-io-0                  0.1 s
+gx-io-1                  0.1 s
+gx-io-2                  0.1 s
+gitext-:disk$0           0.0 s
+all                     77.6 s

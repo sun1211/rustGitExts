@@ -685,3 +685,109 @@ fn a_repository_without_a_commit_has_no_message_to_amend() {
     on(&mut k, id, "commit.readHeadMessage", json!(null)).unwrap();
     assert_eq!(head_message(&k, id), Some(None));
 }
+
+/// Bug: git reads a path as a pattern, so discarding `a[1].txt` also discarded `a1.txt`. Only the named file may change.
+#[test]
+fn discarding_a_file_with_pattern_characters_in_its_name_leaves_the_other_files_alone() {
+    for (picked, bystander) in [
+        ("a[1].txt", "a1.txt"),
+        ("*.txt", "b.txt"),
+        ("c?.txt", "cd.txt"),
+        (":(top)e.txt", "e.txt"),
+    ] {
+        let repo = repo();
+        repo.commit_file(picked, "old\n", "picked").unwrap();
+        repo.commit_file(bystander, "old\n", "bystander").unwrap();
+        repo.write(picked, "new\n").unwrap();
+        repo.write(bystander, "new\n").unwrap();
+        let mut k = kernel();
+        let id = open(&mut k, &repo);
+        on(
+            &mut k,
+            id,
+            "commit.discardChanges",
+            json!({ "paths": [picked], "confirmed": true }),
+        )
+        .unwrap();
+        assert_eq!(last(&k, id).outcome, Outcome::Succeeded, "{picked}");
+        let read = |name: &str| std::fs::read_to_string(repo.path().join(name)).unwrap();
+        assert_eq!(read(picked), "old\n", "{picked} is discarded");
+        assert_eq!(read(bystander), "new\n", "{bystander} keeps its change");
+    }
+}
+
+/// Bug: a diff is shown as text, so bytes that are not UTF-8 become U+FFFD. Staging or discarding lines of such a patch wrote that
+/// character into the index or the file. The line actions refuse; nothing changes.
+#[test]
+fn line_actions_refuse_a_patch_whose_text_lost_bytes() {
+    let repo = repo();
+    repo.commit_file("l.txt", "x\ny\n", "latin").unwrap();
+    std::fs::write(repo.path().join("l.txt"), b"x\ncaf\xe9\ny\n").unwrap();
+    let patch = String::from_utf8_lossy(
+        &std::process::Command::new("git")
+            .args(["diff", "--", "l.txt"])
+            .current_dir(repo.path())
+            .envs(repo.env())
+            .output()
+            .unwrap()
+            .stdout,
+    )
+    .into_owned();
+    let mut k = kernel();
+    let id = open(&mut k, &repo);
+    for action in ["stage", "discard"] {
+        let err = on(
+            &mut k,
+            id,
+            "commit.lines",
+            json!({ "patch": patch, "action": action, "confirmed": true }),
+        )
+        .unwrap_err();
+        assert!(
+            matches!(err, CommandError::Failed { ref key, .. } if key == "commit.notUtf8"),
+            "{action}: {err:?}"
+        );
+    }
+    assert_eq!(repo.git(&["diff", "--cached", "--name-only"]).unwrap().trim(), "");
+    assert_eq!(
+        std::fs::read(repo.path().join("l.txt")).unwrap(),
+        b"x\ncaf\xe9\ny\n"
+    );
+}
+
+/// Bug: stage, unstage and stop tracking read a picked name as a pattern, so `a[1].txt` also took `a1.txt`.
+#[test]
+fn stage_unstage_and_stop_tracking_take_only_the_named_file() {
+    let repo = repo();
+    repo.commit_file("a[1].txt", "old\n", "picked").unwrap();
+    repo.commit_file("a1.txt", "old\n", "other").unwrap();
+    repo.write("a[1].txt", "new\n").unwrap();
+    repo.write("a1.txt", "new\n").unwrap();
+    let mut k = kernel();
+    let id = open(&mut k, &repo);
+    let staged = |repo: &TempRepo| {
+        repo.git(&["diff", "--cached", "--name-only"])
+            .unwrap()
+            .trim()
+            .to_owned()
+    };
+    on(&mut k, id, "commit.stageFiles", json!({ "paths": ["a[1].txt"] })).unwrap();
+    assert_eq!(staged(&repo), "a[1].txt", "stage");
+    repo.git(&["add", "a1.txt"]).unwrap();
+    on(
+        &mut k,
+        id,
+        "commit.unstageFiles",
+        json!({ "paths": ["a[1].txt"] }),
+    )
+    .unwrap();
+    assert_eq!(staged(&repo), "a1.txt", "unstage");
+    repo.git(&["reset", "-q"]).unwrap();
+    on(&mut k, id, "commit.stopTracking", json!({ "path": "a[1].txt" })).unwrap();
+    assert_eq!(
+        repo.git(&["ls-files", "a1.txt"]).unwrap().trim(),
+        "a1.txt",
+        "stop tracking"
+    );
+    assert_eq!(staged(&repo), "a[1].txt");
+}
