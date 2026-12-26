@@ -4,7 +4,7 @@ Every agent reads this file before every task: the master orchestrator and every
 sources:
 
 - the owner's master rules (§1);
-- the project rules of GitExt (`CLAUDE.md`, `docs/convention.md`), written here in Rust form (§2);
+- the project rules of GitExt (`$SRC` `CLAUDE.md` and `docs/convention.md`; "conv §" below is the latter), written here in Rust form (§2);
 - the reusable blueprint rules (`reusable-rules.md`), the same ones ShareX Rust uses (§3);
 - the owner's VERIFY and TESTING rules (§4, §5).
 
@@ -13,7 +13,7 @@ real app. If a rule here and another doc disagree, this file wins for the migrat
 
 **What "SPEC" means here** (in this order of trust):
 
-1. **The spec** is what `$SRC` (`main` @ `89f2a32`, v1.2.0) does, as written in the step's phase file, `$SRC`'s flow
+1. **The spec** is what `$SRC` (`sun1211/git_extension`, `main` @ `89f2a32`, v1.2.0) does, as written in the step's phase file, `$SRC`'s flow
    and design docs, and the cited `$SRC` source. For a ported behaviour, `$SRC` defines the spec.
 2. **The `$SRC` tests** (unit, integration, E2E) hold the expected values of that spec.
 3. **The Rust code** comes last. It never decides what is right.
@@ -52,7 +52,7 @@ real app. If a rule here and another doc disagree, this file wins for the migrat
 
 ---
 
-## 2. Project rules (inherited from GitExt `CLAUDE.md` + `docs/convention.md`, in Rust form)
+## 2. Project rules (inherited from `$SRC` `CLAUDE.md` + `docs/convention.md`, in Rust form)
 
 ### 2.1 Core rules
 

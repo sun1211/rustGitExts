@@ -139,6 +139,15 @@ fn a_split_graph_chain_counts_as_present() {
     assert!(writes(&k).is_empty(), "a chain is a graph: no full write over it");
 }
 
+/// Gives the graph file another age. Git writes the file read-only, so only root could open it for writing; its owner may change the time
+/// through a handle opened for reading.
+fn set_file_time(repo: &TempRepo, time: SystemTime) {
+    std::fs::File::open(graph_file(repo))
+        .unwrap()
+        .set_modified(time)
+        .unwrap();
+}
+
 #[test]
 fn at_open_a_day_old_graph_gets_a_split_write_never_a_full_rewrite() {
     let repo = repo_with(5);
@@ -146,12 +155,7 @@ fn at_open_a_day_old_graph_gets_a_split_write_never_a_full_rewrite() {
     // Older than a day by the fake clock: file time = fake now - 2 days (far in the past of real time).
     let old =
         SystemTime::UNIX_EPOCH + Duration::from_millis(u64::try_from(CLOCK_START_MS - 2 * DAY_MS).unwrap());
-    std::fs::OpenOptions::new()
-        .write(true)
-        .open(graph_file(&repo))
-        .unwrap()
-        .set_modified(old)
-        .unwrap();
+    set_file_time(&repo, old);
     let mut k = kernel();
     let id = open(&mut k, &repo);
     load(&mut k, id);
@@ -175,12 +179,7 @@ fn a_graph_just_under_a_day_old_is_still_fresh() {
     repo.git(&["commit-graph", "write", "--reachable"]).unwrap();
     let almost = SystemTime::UNIX_EPOCH
         + Duration::from_millis(u64::try_from(CLOCK_START_MS - DAY_MS + 60_000).unwrap());
-    std::fs::OpenOptions::new()
-        .write(true)
-        .open(graph_file(&repo))
-        .unwrap()
-        .set_modified(almost)
-        .unwrap();
+    set_file_time(&repo, almost);
     let mut k = kernel();
     let id = open(&mut k, &repo);
     load(&mut k, id);

@@ -1,4 +1,5 @@
 //! P8-05: what a screen reader is told (`aria-*` attributes of the original; `app-dialogs.test.ts` "every input has an accessible name").
+#![cfg(feature = "e2e")]
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use gx_e2e_client::{launch_app, temp_dir, App, LaunchOptions};

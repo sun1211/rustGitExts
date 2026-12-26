@@ -3,6 +3,7 @@
 use super::refs::GitRef;
 use crate::primitives::ObjectId;
 use serde::{Deserialize, Serialize};
+use std::sync::Arc;
 
 /// A single revision (commit, or an artificial WorkTree / Index / stash row).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -13,12 +14,13 @@ pub struct GitRevision {
     /// `None` when parents have not been read yet (distinct from an empty list = no parents).
     pub parent_ids: Option<Vec<ObjectId>>,
     pub tree_id: Option<ObjectId>,
-    pub author: Option<String>,
-    pub author_email: Option<String>,
+    /// The names and addresses are shared: a long history has few of them and names them again in every commit.
+    pub author: Option<Arc<str>>,
+    pub author_email: Option<Arc<str>>,
     /// Unix seconds; 0 means "not set".
     pub author_unix_time: i64,
-    pub committer: Option<String>,
-    pub committer_email: Option<String>,
+    pub committer: Option<Arc<str>>,
+    pub committer_email: Option<Arc<str>>,
     pub commit_unix_time: i64,
     pub subject: String,
     /// Full message excluding notes. `None` when not loaded and the message is multi-line.

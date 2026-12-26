@@ -1,4 +1,5 @@
 //! P7-07: the repository tools of the menu bar (`repo-tools.test.ts`, `misc-components.test.ts`, `menu-strip.test.ts`, `lower-pane.test.ts`).
+#![cfg(feature = "e2e")]
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use gx_e2e_client::{launch_app, temp_dir, App, LaunchOptions, Node};

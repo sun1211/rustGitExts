@@ -5,7 +5,6 @@
 // Why: integration tests may unwrap; a failure should abort the test with the error shown.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -23,6 +22,13 @@ use serde_json::{json, Value};
 // -- helpers ---------------------------------------------------------------------------------------------------
 
 fn std_runner() -> Arc<dyn gx_contracts::GitRunner> {
+    // git on macOS has the keychain as its password store in the system settings: it would keep the test's login and answer the next
+    // question itself, so no prompt came. The person's own settings may name one too. Set once, for this test binary only.
+    static OWN_SETTINGS: std::sync::Once = std::sync::Once::new();
+    OWN_SETTINGS.call_once(|| {
+        std::env::set_var("GIT_CONFIG_NOSYSTEM", "1");
+        std::env::set_var("GIT_CONFIG_GLOBAL", "/dev/null");
+    });
     Arc::new(gx_platform::StdGitRunner::new(
         "git",
         "git version test",
@@ -52,12 +58,10 @@ fn credential_kernel() -> Credentials {
     let dir = tempfile::tempdir().unwrap();
     let helper = dir.path().join("askpass-helper.sh");
     // The helper speaks the bridge's line protocol (token, prompt) and prints the answer; no answer = exit 1.
-    std::fs::write(
+    gx_test_support::write_program(
         &helper,
         "#!/bin/bash\nexec 3<>\"/dev/tcp/127.0.0.1/${GITEXT_ASKPASS_PORT}\" || exit 1\nprintf '%s\\n%s\\n' \"$GITEXT_ASKPASS_TOKEN\" \"$1\" >&3\nIFS= read -r answer <&3 || exit 1\nprintf '%s' \"$answer\"\n",
-    )
-    .unwrap();
-    std::fs::set_permissions(&helper, std::fs::Permissions::from_mode(0o755)).unwrap();
+    );
     let store = Arc::new(MemorySecureStore::default());
     let broker = Arc::new(CredentialBroker::new(Arc::clone(&store) as Arc<dyn SecureStore>));
     let k = TestKernel::builder()

@@ -1,7 +1,7 @@
 //! RES-L1: what a repository's history costs in memory, and a named limit for everything a session keeps.
 // Why: integration tests may unwrap; a failure should abort the test with the error shown.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
-#![cfg(target_os = "macos")]
+#![cfg(unix)]
 
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -9,7 +9,7 @@ use gx_feature_revisions::RevisionCache;
 use gx_git_engine::RevisionStream;
 use gx_git_model::{GitExtError, GitRevision};
 use gx_graph::{GraphCommit, GraphDecorationsInput, IncrementalGraphDecorations};
-use gx_platform::native::alloc_trace::AllocCount;
+use gx_platform::native::alloc_count::AllocCount;
 
 #[global_allocator]
 static ALLOCATOR: AllocCount = AllocCount::new();

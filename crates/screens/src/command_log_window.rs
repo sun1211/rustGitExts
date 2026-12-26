@@ -169,6 +169,9 @@ const BUTTON: f32 = 28.0;
 fn body(ui: &mut Ui, log: &SharedCommandLog, state: &mut CommandLogState) {
     let d = Design::of(ui.visuals().dark_mode);
     let area = ui.available_rect_before_wrap();
+    // The body is painted, not laid out: without this the embedded window is as high as its title bar for egui, and the wheel goes to the page
+    // behind it.
+    ui.expand_to_include_rect(area);
     let node = ui.interact(area, ui.id().with("command-log-window"), Sense::hover());
     tag(ui.ctx(), &node, Some("command-log-window"));
     let selected = state
@@ -260,7 +263,7 @@ fn body(ui: &mut Ui, log: &SharedCommandLog, state: &mut CommandLogState) {
     };
     if button(ui, "Copy command", "command-log-copy", selected.is_some(), true) {
         if let Some(entry) = &selected {
-            ui.ctx().copy_text(entry.command.clone());
+            ui.ctx().copy_text(entry.command.to_string());
         }
     }
     if button(ui, "Clear", "command-log-clear", true, false) {
@@ -282,11 +285,11 @@ mod tests {
             id,
             started_at: 0,
             duration_ms: exit_code.map(|_| 1_234),
-            command: format!("git {id}"),
-            working_dir: "/r".to_owned(),
+            command: format!("git {id}").into(),
+            working_dir: "/r".into(),
             exit_code,
-            stdout: String::new(),
-            stderr: String::new(),
+            stdout: "".into(),
+            stderr: "".into(),
         }
     }
     fn changes(entries: Vec<CommandLogEntry>, cleared: bool) -> CommandLogChanges {
@@ -337,13 +340,13 @@ mod tests {
         assert!(row_text(&entry(7, Some(1))).ends_with("  git 7 (exit 1, 1.2s)"));
         assert_eq!(output_text(&entry(7, None)), "git 7\n/r\nrunning…\n\n");
         let mut done = entry(7, Some(0));
-        done.stdout = "out".to_owned();
-        done.stderr = "err".to_owned();
+        done.stdout = "out".into();
+        done.stderr = "err".into();
         assert_eq!(
             output_text(&done),
             "git 7\n/r\nexit code 0 in 1234 ms\n\nout\n--- stderr ---\nerr"
         );
-        done.stdout = "é".repeat(MAX_OUTPUT_CHARS);
+        done.stdout = "é".repeat(MAX_OUTPUT_CHARS).into();
         assert!(output_text(&done).ends_with("more characters not shown"));
     }
 

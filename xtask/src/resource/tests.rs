@@ -2,7 +2,10 @@
 
 use super::fixtures::{build, Fixture};
 use super::report::{broken, median, parse_budgets, with_ratchet, Break};
-use super::sample::{cpu_ms, parse_footprint, parse_top, TopSample};
+use super::sample::{
+    cpu_ms, parse_footprint, parse_linux_cpu_ms, parse_linux_memory, parse_linux_switches, parse_top,
+    TopSample,
+};
 use super::scenario::idle_matrix;
 #[cfg(target_os = "macos")]
 use super::size::{by_crate, sections};
@@ -126,6 +129,21 @@ fn fixtures_make_exactly_the_commit_and_file_counts_they_name() {
     let bytes = git(&big, &["diff", "HEAD~1", "HEAD"]).len();
     assert!((5_000_000..5_500_000).contains(&bytes), "{bytes}");
     std::fs::remove_dir_all(&dir).unwrap();
+}
+
+/// The kernel's documented formats (`proc(5)`), with a program name that holds a space and a bracket.
+#[test]
+fn reads_memory_time_and_switches_from_proc() {
+    let rollup = "55d0-7ffc ---p 00000000 00:00 0   [rollup]\nRss:   90000 kB\nPss:   70000 kB\nPrivate_Clean:   9000 kB\nPrivate_Dirty:   50000 kB\nSwap:   1000 kB\nSwapPss:   7 kB\n";
+    let status = "Name:\tgitext\nVmHWM:\t   95000 kB\nvoluntary_ctxt_switches:\t150\nnonvoluntary_ctxt_switches:\t545\n";
+    let read = parse_linux_memory(rollup, status).unwrap();
+    assert_eq!((read.bytes, read.peak_bytes), (51_000 << 10, 95_000 << 10));
+    assert!(parse_linux_memory("", status).is_err());
+    assert_eq!(parse_linux_switches(status), Some((150, 545)));
+    // Fields 14 and 15 of the line: user and system time.
+    let stat = "42 (a b) c) S 1 42 42 0 -1 4194304 100 200 3 4 123 45 6 7 20 0 9 0 555 1000 200";
+    assert_eq!(parse_linux_cpu_ms(stat), Some(1680));
+    assert_eq!(parse_linux_cpu_ms("nothing"), None);
 }
 
 // Why: the tools read Mach-O files.

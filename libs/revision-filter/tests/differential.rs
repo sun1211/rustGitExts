@@ -3,7 +3,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 //! Differential test (P2-02): replays what the REAL `$SRC` `buildLogOptionsFromFilter` / `buildTextPattern` produced
-//! (`fixtures/revision-filter/cases.json`, made by `fixtures/revision-filter/export.ts`) and compares.
+//! (`fixtures/revision-filter/cases.json`, see `fixtures/README.md`) and compares.
 
 use gx_revision_filter::{
     build_log_options_from_filter, build_text_pattern, is_default_text_match, LogQuery, RevisionFilter,

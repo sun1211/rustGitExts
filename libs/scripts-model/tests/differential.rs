@@ -2,8 +2,8 @@
 // unwrap/expect/panic are relaxed here only.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-//! Differential test (P2-04): replays what the REAL `$SRC` scripts code produced (`fixtures/scripts/cases.json`, made by
-//! `fixtures/scripts/export.ts`): argument splitting, token substitution, execution plans and script-file decoding.
+//! Differential test (P2-04): replays what the REAL `$SRC` scripts code produced (`fixtures/scripts/cases.json`, see
+//! `fixtures/README.md`): argument splitting, token substitution, execution plans and script-file decoding.
 
 use gx_scripts_model::{
     answer_with_default, build_script_execution_plan, encode_script_definitions, is_cancellable_script_event,

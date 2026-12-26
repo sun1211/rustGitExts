@@ -2,8 +2,8 @@
 // unwrap/expect/panic are relaxed here only.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-//! Differential test (P2-06): replays what the REAL `$SRC` links code produced (`fixtures/links/cases.json`, made by
-//! `fixtures/links/export.ts`): MD5, every avatar URL, stored link definitions and revision-link matching.
+//! Differential test (P2-06): replays what the REAL `$SRC` links code produced (`fixtures/links/cases.json`, see
+//! `fixtures/README.md`): MD5, every avatar URL, stored link definitions and revision-link matching.
 
 use gx_links::avatar_sources::*;
 use gx_links::links::*;

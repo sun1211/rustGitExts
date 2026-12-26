@@ -1,27 +1,9 @@
-node_modules/
-dist/
-out/
-build/
-# The desktop app's packaging resources (icon, entitlements) are source, not build output
-!apps/desktop/build/
-.turbo/
-coverage/
+/target/
 *.log
 .DS_Store
-playwright-report/
-test-results/
 .vscode/*
 !.vscode/settings.json
-*.tsbuildinfo
 .env
 .env.*
 !.env.example
-release/
 .claude/*
-# Shared Claude Code hooks (comment check, convention §7.1); everything else under .claude/ stays local
-!.claude/settings.json
-# Performance harness output (scripts/perf/run.mjs, e2e/perf/soak.perf.ts)
-apps/desktop/perf-results/
-apps/vscode/perf-results/
-
-/target/

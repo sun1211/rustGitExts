@@ -1,5 +1,6 @@
 //! P8-04h: what View shows and hides (`mac-spec.ts` View, `layout-state.ts`, `browse-window.tsx` `renderRevisionArea`): the grid's columns, the
 //! details and where they are. Each is remembered.
+#![cfg(feature = "e2e")]
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use gx_e2e_client::{launch_app, temp_dir, App, LaunchOptions, Node};
@@ -105,8 +106,13 @@ fn vw_02_the_details_hide_by_the_menu_and_the_key_and_the_grid_takes_their_room(
     // Remembered; the key (⌥⌘J) shows them again.
     let mut app = launch(&repo, &data);
     assert!(!app.has_id("lower-tabs").unwrap());
-    app.call("ui.key", json!({ "key": "J", "cmd": true, "alt": true }))
-        .unwrap();
+    // The Windows/Linux keymap has no key for them: there the menu item does it.
+    if cfg!(target_os = "macos") {
+        app.call("ui.key", json!({ "key": "J", "cmd": true, "alt": true }))
+            .unwrap();
+    } else {
+        choose(&mut app, "toggle-lower");
+    }
     app.wait_for_id("lower-tabs").unwrap();
     assert!(near(rect(&mut app, "revision-grid")[3], before[3]));
     assert!(app.quit().unwrap());

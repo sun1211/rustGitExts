@@ -1,5 +1,6 @@
 //! P8-04d: the open repositories as tabs in the left panel (`repo-objects-tree.tsx` `renderRepoRow`, `App.tsx` `closeRepository` and
 //! `showDashboard`, `mac-components.test.ts`).
+#![cfg(feature = "e2e")]
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use gx_e2e_client::{launch_app, temp_dir, App, LaunchOptions, Node};

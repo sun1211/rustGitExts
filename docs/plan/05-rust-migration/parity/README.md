@@ -1,4 +1,4 @@
-# Parity reference: the Electron app (v1.2.0, `main` @ 89f2a32)
+# Parity reference: the Electron app (v1.2.0, `sun1211/git_extension` `main` @ 89f2a32)
 
 Memory, CPU, start-up time and size are not compared here: see `../resource/PLAN.md` and `../resource/STATUS.md`.
 
@@ -19,7 +19,7 @@ every Start/Dashboard/Repository/Commands/Navigate/View/Tools/Help entry.
 ### Captured on macOS (2026-12-24, P8-01)
 
 `electron-native/mac-<light|dark>-<menu entry>.png` + `.layout.json`: 28 states in each theme, 1280 x 773, from the app at `89f2a32`
-on macOS arm64 with its own native skin (nothing spoofed). Made with `tools/capture-electron-mac-dialogs.mjs`, Node 22 (under Node 24
+on macOS arm64 with its own native skin (nothing spoofed). Made with `capture-electron-mac-dialogs.mjs`, Node 22 (under Node 24
 Electron 33's installer stops half way without an error), `--use-mock-keychain`, a `HOME` of its own.
 
 - The left panel is see-through on macOS and the system draws what is behind it: in these pictures it is washed out or black. **Do
@@ -31,7 +31,7 @@ Electron 33's installer stops half way without an error), `--use-mock-keychain`,
 
 
 - The native skin only exists on macOS. These shots were made on Linux by letting only the app's own code see
-  `process.platform === "darwin"` (`tools/spoof-mac.mjs`; Electron internals keep the real platform). Layout and
+  `process.platform === "darwin"` (`spoof-mac.mjs`; Electron internals keep the real platform). Layout and
   components are the app's real native skin; **OS-drawn parts are not in the images**: the menu bar, real traffic
   lights/title bar, native context menus and sheets, system colours and the system font (SF). A real macOS capture
   is still needed for P8 sign-off.
@@ -42,13 +42,5 @@ Electron 33's installer stops half way without an error), `--use-mock-keychain`,
 
 ## Reproduce
 
-```bash
-git worktree add /tmp/main-wt origin/main && cd /tmp/main-wt
-pnpm install --frozen-lockfile && pnpm --filter @gitext/desktop... build
-cp <this folder>/tools/capture-electron-*.mjs apps/desktop/ && cp <this folder>/tools/spoof-mac.mjs apps/desktop/dist/main/
-cd apps/desktop
-xvfb-run -a -s "-screen 0 1400x900x24" node capture-electron-classic.mjs <out> classic
-CAPTURE_MAIN=dist/main/spoof-mac.mjs xvfb-run -a -s "-screen 0 1400x900x24" node capture-electron-native.mjs <out> native
-```
-
-`pnpm install` runs `prepare`, which sets `core.hooksPath` in the shared git config; unset it afterwards.
+The scripts that took the pictures drove the old Electron app and were removed with it. They are in the history: `git show e07c3fc:docs/plan/05-rust-migration/parity/tools/capture-electron-native.mjs`
+(the steps are in this file at the same commit).

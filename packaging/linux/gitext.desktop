@@ -1,0 +1,11 @@
+# Menu entry of GitExt on Linux (P9-02). Ported: $SRC apps/desktop/electron-builder.yml `linux` (category, executableName, productName).
+# %f: `gitext <folder>` opens that repository. The installer (P10-06) puts the program on PATH and the icon beside this file.
+[Desktop Entry]
+Type=Application
+Name=GitExt
+Comment=See your Git history, commit with care, and undo without fear
+Exec=gitext %f
+Icon=gitext
+Terminal=false
+Categories=Development;RevisionControl;
+StartupWMClass=gitext

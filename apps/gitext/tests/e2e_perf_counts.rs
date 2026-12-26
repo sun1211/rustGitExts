@@ -1,4 +1,5 @@
 //! Port of `perf-counts.test.ts`: how many git processes an event costs, counted from the app's own command log.
+#![cfg(feature = "e2e")]
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use std::time::{Duration, Instant};

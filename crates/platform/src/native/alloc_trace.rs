@@ -11,7 +11,6 @@ use std::fmt::Write as _;
 use std::fs::File;
 use std::io::Write as _;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicIsize, Ordering};
 use std::sync::OnceLock;
 
 const LARGE: usize = 1 << 20;
@@ -105,55 +104,6 @@ unsafe impl GlobalAlloc for AllocTrace {
     }
 
     unsafe fn dealloc(&self, block: *mut u8, layout: Layout) {
-        // SAFETY: as in `alloc`; the block came from `System`.
-        unsafe { System.dealloc(block, layout) }
-    }
-}
-
-/// The system's allocator with a count of the bytes in use, for tests that hold a memory budget (RES-L1).
-#[derive(Default)]
-pub struct AllocCount {
-    live: AtomicIsize,
-}
-
-impl AllocCount {
-    pub const fn new() -> Self {
-        AllocCount {
-            live: AtomicIsize::new(0),
-        }
-    }
-
-    /// The bytes asked for and not given back yet, of all threads.
-    pub fn live_bytes(&self) -> isize {
-        self.live.load(Ordering::Relaxed)
-    }
-
-    fn add(&self, bytes: usize) {
-        self.live.fetch_add(bytes as isize, Ordering::Relaxed);
-    }
-
-    fn remove(&self, bytes: usize) {
-        self.live.fetch_sub(bytes as isize, Ordering::Relaxed);
-    }
-}
-
-// SAFETY: every call goes to `System` with the caller's own arguments; the count neither touches the block nor changes what is returned.
-unsafe impl GlobalAlloc for AllocCount {
-    unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
-        self.add(layout.size());
-        // SAFETY: the caller keeps `GlobalAlloc::alloc`'s rules, which are the same for `System`.
-        unsafe { System.alloc(layout) }
-    }
-
-    unsafe fn realloc(&self, block: *mut u8, layout: Layout, size: usize) -> *mut u8 {
-        self.remove(layout.size());
-        self.add(size);
-        // SAFETY: as in `alloc`; the block came from `System`.
-        unsafe { System.realloc(block, layout, size) }
-    }
-
-    unsafe fn dealloc(&self, block: *mut u8, layout: Layout) {
-        self.remove(layout.size());
         // SAFETY: as in `alloc`; the block came from `System`.
         unsafe { System.dealloc(block, layout) }
     }

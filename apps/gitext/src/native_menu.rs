@@ -1,4 +1,6 @@
-//! The macOS menu bar (owner decision 2026-12-24): the ported menu model (`gx_menu_model::mac_menu_spec`) as a system menu (`muda`).
+//! The menu bar of the native layout: the ported menu model (`gx_menu_model::mac_menu_spec`) as a system menu (`muda`) on macOS (owner
+//! decision 2026-12-24) and as a strip at the top of the window on the other systems, which have no system menu bar (owner decision
+//! 2026-12-25, until the classic look of P8-03 is there).
 //! A command the window has nothing to run for is greyed out. The system's Edit, zoom and developer items are left out: they would
 //! take ⌘C, ⌘V and ⌘A before the app's own text boxes see them.
 
@@ -68,6 +70,10 @@ pub fn context(view: &ReadView<'_>, browse: &BrowseState) -> MenuContext {
 /// The system supplies what these do; the other roles are left out.
 fn kept_role(role: MenuRole) -> bool {
     use MenuRole as R;
+    // Only a Mac does the rest for a program (hide the others, bring all to front); elsewhere the window's own frame has the buttons.
+    if !cfg!(target_os = "macos") {
+        return role == R::Quit;
+    }
     matches!(
         role,
         R::Services
@@ -114,6 +120,10 @@ fn restrict(nodes: Vec<MenuModelNode>, has_repo: bool) -> Vec<MenuModelNode> {
         .filter_map(|mut node| {
             if node.role.is_some_and(|role| !kept_role(role)) {
                 return None;
+            }
+            // The Mac's menus name the Finder; elsewhere the row has the Windows menus' word (`windows-spec.ts` "File E&xplorer").
+            if !cfg!(target_os = "macos") && node.id == "reveal" {
+                node.label = "File Explorer".to_owned();
             }
             if let Some(mut children) = node.children.take() {
                 // The classic toolbar's repository menu ends with this entry; here it ends Open Recent.
@@ -191,6 +201,10 @@ pub enum Chosen {
     Command { id: String, arg: Option<String> },
 }
 
+/// The strip's height: whole points, so that everything under it stays on whole pixels.
+#[cfg(not(target_os = "macos"))]
+const STRIP_HEIGHT: f32 = 22.0;
+
 /// The menu bar as installed, and the items chosen since the last frame.
 pub struct MenuBar {
     shown: Vec<MenuModelMenu>,
@@ -238,6 +252,22 @@ impl MenuBar {
             self.system = system::install(&menus);
         }
         self.shown = menus;
+    }
+
+    /// Draws the menus as a strip across the top of the window, for a system without a menu bar; to be called before the central area. Returns the
+    /// height it took.
+    #[cfg(not(target_os = "macos"))]
+    pub fn strip(&self, ctx: &eframe::egui::Context) -> f32 {
+        let shown = eframe::egui::TopBottomPanel::top("menu-strip")
+            .exact_height(STRIP_HEIGHT)
+            .show(ctx, |ui| {
+                gx_shell::menu_strip::menu_strip(ui, &self.shown, &|_| None)
+            });
+        // The choice runs at the start of the next frame, as one from the system's menu bar does.
+        if shown.inner.is_some_and(|id| self.choose(&id)) {
+            ctx.request_repaint();
+        }
+        shown.response.rect.height()
     }
 
     /// The menus now shown.

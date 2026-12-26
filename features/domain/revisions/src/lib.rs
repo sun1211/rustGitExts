@@ -784,7 +784,7 @@ impl Command for Resolve {
                                     Some(ParentSummary {
                                         number: index + 1,
                                         subject: read.subject,
-                                        author: read.author.unwrap_or_default(),
+                                        author: read.author.unwrap_or_default().to_string(),
                                         author_unix_time: read.author_unix_time,
                                     })
                                 })
@@ -1002,7 +1002,7 @@ impl Command for Recent {
                         .map(|r| RecentEntry {
                             object_id: r.object_id.as_str().to_owned(),
                             subject: r.subject,
-                            author: r.author.unwrap_or_default(),
+                            author: r.author.unwrap_or_default().to_string(),
                         })
                         .collect::<Vec<_>>()
                 });

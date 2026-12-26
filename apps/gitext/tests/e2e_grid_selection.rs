@@ -1,5 +1,6 @@
 //! P8-04j: the rows picked in the revision grid (`revision-grid.test.ts` "Shift+↓ extends …", "two selected commits show their difference
 //! in the Diff tab"; `browse-window.tsx` `selectedRows`, `diff-tab.tsx` `getSource`).
+#![cfg(feature = "e2e")]
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use gx_e2e_client::{launch_app, App, LaunchOptions, Node};

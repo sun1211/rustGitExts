@@ -76,6 +76,27 @@ pub fn relative_date(unix_seconds: i64, now_seconds: i64) -> String {
     plural(seconds / (DAY * 365), "year")
 }
 
+/// Seconds from `now_seconds` until [`relative_date`] of the same commit reads differently.
+pub fn until_date_changes(unix_seconds: i64, now_seconds: i64) -> i64 {
+    const DAY: i64 = 86_400;
+    let age = now_seconds - unix_seconds;
+    // 1. A time in the future reads "0 seconds ago" until it is one second old.
+    if age < 0 {
+        return 1 - age;
+    }
+    // 2. The unit in use, and the age at which the next bigger unit takes over (the limits of `relative_date`).
+    let (unit, next_unit_at) = match age {
+        0..60 => (1, 60),
+        60..3_600 => (60, 3_600),
+        3_600..DAY => (3_600, DAY),
+        _ if age < DAY * 30 => (DAY, DAY * 30),
+        _ if age < DAY * 365 => (DAY * 30, DAY * 365),
+        _ => (DAY * 365, i64::MAX),
+    };
+    // 3. One unit more, or the next unit when that comes first: 12 months of 30 days end after 5 days, at one year.
+    ((age / unit + 1) * unit).min(next_unit_at) - age
+}
+
 /// "1 day ago" / "2 days ago".
 fn plural(count: i64, unit: &str) -> String {
     if count == 1 {
@@ -253,6 +274,41 @@ mod tests {
 
     // Spec: `format.ts` `formatRelativeDate`: <60 s seconds, <1 h minutes, <1 day hours, <30 days days, <365 days
     // 30-day months, then 365-day years; singular for exactly 1; a time in the future reads as 0 seconds.
+    /// The wait is exact: the text is the same one second before it is over, and another one when it is.
+    #[test]
+    fn the_next_date_change_is_the_second_the_text_changes() {
+        let now = 1_800_000_000;
+        let (minute, hour, day) = (60, 3_600, 86_400);
+        for age in [
+            0,
+            59,
+            61,
+            3_599,
+            hour,
+            day - 1,
+            day * 29,
+            day * 31,
+            day * 361,
+            day * 364,
+            day * 365,
+            day * 800,
+            // A commit from the future reads "0 seconds ago" until its time has passed.
+            -5,
+            -2 * minute,
+        ] {
+            let commit = now - age;
+            let wait = until_date_changes(commit, now);
+            assert!(wait > 0, "age {age}");
+            let text = relative_date(commit, now);
+            assert_eq!(
+                relative_date(commit, now + wait - 1),
+                text,
+                "age {age}, wait {wait}"
+            );
+            assert_ne!(relative_date(commit, now + wait), text, "age {age}, wait {wait}");
+        }
+    }
+
     #[test]
     fn relative_dates_follow_the_original_units() {
         let now = 1_000_000_000;

@@ -1,5 +1,6 @@
 //! P8-04f: "Delete…" on one branch asks about that branch (`commands.tsx` `confirmAndDeleteBranch`; `mac-design.test.ts` "asks before deleting a
 //! branch, offers 'don't ask again' only for a merged one, and remembers it").
+#![cfg(feature = "e2e")]
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use gx_e2e_client::{launch_app, temp_dir, App, LaunchOptions, Node};

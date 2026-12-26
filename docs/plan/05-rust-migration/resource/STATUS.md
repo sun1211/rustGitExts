@@ -39,6 +39,78 @@ Memory after scrolling through 100,000 commits (no limit of its own): 1,200 to 1
    change the limit. For the whole session this was not looked at.
 2. Threads with a repository open; part of it is RES-C5 on the "later" list.
 
+## Linux (2026-12-25, app code of `e5c7d23`)
+
+Machine: cloud container, 4 cores of an Intel Xeon 2.1 GHz, Ubuntu 24.04, X11 on a virtual display, **no graphics card**: Mesa draws in software inside the app's process. Release build, medians of 3 runs
+(10 for start-up, second launch and the 5 MB diff), idle window 120 s, four idle apps side by side. Raw files: [`results/linux-e5c7d23/`](results/linux-e5c7d23/report.txt).
+
+**Ten of the 21 limits were missed; nine after the memory fix, three after the second round, both below.** The limits were signed for the Mac; the owner has not set any for Linux.
+
+| Over the limit | Linux | Limit | What is known |
+|---|---|---|---|
+| Memory growth after a long working session (T1d) | +210 % (50 to 155 MB) | +10 % | 119 MB when glibc is told to give free memory back; the rest is not explained |
+| Memory growth over 50 open/close cycles (T1e) | 13 MB | 2 MB | 1.6 MB with the same glibc setting: kept by glibc, not by the app |
+| Memory above the Dashboard after those cycles (T1e) | 19 MB | 10 MB | 8 MB with the same setting |
+| Bytes for each loaded commit (T1c) | 1,163 | 1,000 | not looked at |
+| CPU when idle, repository open (T2a) | 0.125 % | 0.05 % | of 71 ms in 60 s, 62 ms were Mesa's software drawing; the app's own threads used 8 ms (0.014 %) |
+| Wake-ups when idle (T2b) | 2.5 a second | 1 | 2 a second are one thread of the `blocking` library (500 ms timer), which the accessibility and password libraries bring in |
+| Threads: Dashboard / repository (T2d) | 13 / 24 | 8 / 12 | 4 of them are Mesa's software drawing, 5 more with a repository are file watchers |
+| Opening a 5 MB diff (T3d) | 223 ms | 200 ms | not looked at |
+| Program size (T4a) | 25.5 MB | 16.6 MB | the limit is the Mac program's size |
+
+| Within the limit | Linux | Limit |
+|---|---|---|
+| Memory: Dashboard / small repository / 100,000 commits | 40 / 49 / 49 MB | 80 MB / +20 MB / – |
+| CPU when idle on the Dashboard | 0.008 % | 0.05 % |
+| Start to the first frame | 74 ms | 500 ms |
+| First rows of 100,000 commits | 137 ms | 300 ms |
+| First status with 10,000 files | 119 ms | 150 ms |
+| Second launch shows its repository | 27 ms | 300 ms |
+| Time per frame while scrolling 100,000 commits | 7.9 ms | 16.7 ms |
+
+- **Memory is not the same measure as on macOS:** private dirty pages and swap (`/proc/<pid>/smaps_rollup`). `Rss`, which most Linux tools show, is 127 MB on the Dashboard and 138 MB with a repository; it counts shared libraries too.
+- **Not measured:** a hidden window (`idle-hidden`, `idle-matrix`: App Nap is macOS's), a computer with a graphics card, code by crate.
+- The glibc check in the first table is one run each with `MALLOC_ARENA_MAX=1 MALLOC_TRIM_THRESHOLD_=131072 MALLOC_MMAP_THRESHOLD_=131072`; the app itself does not set this.
+
+### Memory fix (2026-12-25)
+
+**Cause:** not a leak. At rest after the session the app's blocks in use were 53.8 MB, before it 51.7 MB, but glibc kept 120 MB that had been freed, spread over 32 stores (`malloc_info`). **Fix:** all threads take their memory
+from one store (`share_one_store`, set before the first thread), and when the last worker thread of a pool leaves after its 30 s without work it has glibc return what is free (`return_free_memory`). No new wake-up or timer.
+macOS is unchanged. Medians of 3 runs, raw files in [`results/linux-after-memory-fix/`](results/linux-after-memory-fix/report.txt):
+
+| | Before | After | Limit |
+|---|---|---|---|
+| Memory after a long working session (T1d) | 155 MB (+210 %) | **56 MB (+20 %)** | +10 %: still over |
+| Growth over 50 open/close cycles (T1e) | 13 MB | **3.7 MB** | 2 MB: still over |
+| Above the Dashboard after those cycles (T1e) | 19 MB | **4 MB** | 10 MB: within |
+| Small repository open | 49 MB | 46 MB | within |
+
+- **Measured again** (code of `ee29305`, [`results/linux-ee29305/`](results/linux-ee29305/report.txt)): 56 MB (+19 %), growth 3.3 MB, 4 MB above the Dashboard; Dashboard 39 MB, small repository 47 MB, idle 0 % and 0.125 %, first
+  frame 73 ms, first rows 137 ms, 5 MB diff 225 ms, scrolling 8.6 ms a frame. The same nine limits are missed.
+- **Price:** old and new program in turn, 4 rounds of 6 starts: the first rows of 100,000 commits come about 10 ms later (225 against 235 ms from the start). Scrolling, the 5 MB diff and a burst of git runs: no difference above the noise.
+- **Red first:** without the return the kernel's test reads `3 -> Some(102) MB at rest`; without the shared store a block of another thread lies outside the first one.
+- **What is left of T1d:** free pieces smaller than a page between blocks in use, by the look of the regions; not proven. T1c, T2, T3d and T4a are not touched by this.
+
+### Second round of fixes (2026-12-26, app code of `82a9dc8`)
+
+**Three of the 21 limits are still missed: threads (two limits) and the size of the program.** Same machine, no `--check` table: the runs were made in groups. Raw files: [`results/linux-82a9dc8/`](results/linux-82a9dc8/).
+
+| | Before | After | Limit | What was done |
+|---|---|---|---|---|
+| Memory after a long working session (T1d) | +19 % | **+6.2 %** (47.4 to 50.6 MB; 3 runs, 6.1 to 7.2 %) | +10 % | equal texts of the command log are in memory once |
+| Growth over 50 open/close cycles (T1e) | 3.3 MB | **1.3 and 1.4 MB** (2 runs) | 2 MB | the same |
+| Bytes for each loaded commit (T1c) | 1,132 | **960** | 1,000 | author and committer names are in memory once |
+| CPU when idle, repository open (T2a) | 0.12 % | **0 %** | 0.05 % | the grid draws again when a date on screen changes, not every minute |
+| Wake-ups when idle, repository open (T2b) | 2.5 a second | **0** | 1 | `blocking` pinned below 1.7, which kept a 500 ms timer for ever |
+| Opening a 5 MB diff (T3d) | 225 ms | **142 ms** (3 runs, 139 to 159) | 200 ms | **the measurement was wrong, the app is not faster:** the wait before the click was counted too |
+| Threads: Dashboard / repository (T2d) | 13 / 24 | 12 to 14 / 19 to 23: **still over** | 8 / 12 | one watcher thread for each repository instead of one for each folder. At least 9 threads are Mesa's software drawing; the app's own on the Dashboard are 3 |
+| Program size (T4a) | 25.5 MB | 25.5 MB: **still over** | 16.6 MB | nothing: the limit is the size of the Mac program. No symbols are left in it, 18.5 MB is code |
+
+- **Price: scrolling got slower.** 100,000 commits, old and new program in turn: about 13 ms a frame before the names were shared, about 15 ms after (p95, 6 pairs). In the final runs 16.1 ms (15.6 to 17.0) with a limit of 16.7, so little is
+  left. This machine was also slower than the day before (the old program: 13 ms, then 8.6). The cause is not known: not copying the rows a second time changed nothing and was taken back.
+- **Decided** (owner, 2026-12-26): the memory saving stays, with the slower scrolling.
+- **The owner decides:** a limit for threads that leaves out software drawing, and a size limit for Linux.
+
 ## Board
 
 | Card | Status | Evidence |
@@ -464,6 +536,8 @@ Memory after scrolling through 100,000 commits: 1,200 to 160 MB. CPU for it: 18.
 | `clone_over_http_asks_for_the_password_and_a_wrong_one_fails` | known; "timed out waiting for the clone prompt", cause not known |
 | `a_graph_just_under_a_day_old_is_still_fresh`, `at_open_a_day_old_graph_gets_a_split_write_never_a_full_rewrite` | known; "Permission denied" when the test changes a file |
 
+- **Since 2026-12-26 (`e0cb0a3`) this list is empty on GitHub's Mac** (3,008 passed, 0 failed): the clone test was answered by the keychain in git's system settings and has settings of its own now; the
+  graph tests opened a read-only file for writing. The four watcher tests that failed there were a bug of the app: changes in a linked worktree were not noticed on macOS.
 - `gx-platform` and `gx-feature-status`: only unit tests were run: `gx-platform` 4 of 4, `gx-feature-status` has none. Their integration tests hang inside `target/` and were not run.
 - fmt, clippy (all targets), layers, idle-audit and resource-rules: clean.
 

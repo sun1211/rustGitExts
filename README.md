@@ -9,7 +9,7 @@
 <p align="center">
   <img alt="Version: in development" src="https://img.shields.io/badge/version-in%20development-orange">
   <img alt="Rust 1.97" src="https://img.shields.io/badge/rust-1.97-b7410e">
-  <img alt="Platform: macOS" src="https://img.shields.io/badge/platform-macOS-lightgrey">
+  <img alt="Platform: macOS and Linux" src="https://img.shields.io/badge/platform-macOS%20%7C%20Linux-lightgrey">
   <img alt="Git 2.43 or newer" src="https://img.shields.io/badge/git-2.43%2B-f05032">
 </p>
 
@@ -18,11 +18,17 @@
 </p>
 
 GitExt is a desktop app for Git. It draws your history as a graph, shows what changed, and runs everyday and advanced Git work from one window. It
-is modelled on [Git Extensions](https://github.com/gitextensions/gitextensions) and works with the Git that is installed on your computer. This
-branch rebuilds the earlier Electron version as one native Rust program of 16.5 MB, without a built-in browser.
+is modelled on [Git Extensions](https://github.com/gitextensions/gitextensions) and works with the Git that is installed on your computer. It
+rebuilds the [earlier Electron version](https://github.com/sun1211/git_extension) as one native Rust program of 16.5 MB, without a built-in browser.
 
 > [!IMPORTANT]
-> **There is no release yet, and it is tested on macOS only.** You build it yourself. Work on Windows and Linux is on hold.
+> **There is no release yet.** You build it yourself. The app adapts to the system it is built on:
+>
+> | System | State |
+> |---|---|
+> | macOS | Works; tested on one Apple silicon Mac |
+> | Linux | Works; tested on Ubuntu 24.04 with X11 and Wayland on virtual displays, not yet on a real desktop computer. On Wayland the window does not come back to its last place |
+> | Windows | Not started: opening a terminal, a folder or a file is missing there |
 
 <p align="center">
   <img src="docs/images/flow.png" alt="1. Open a repository. 2. Read the graph. 3. Pick the lines. 4. Commit and push." width="900">
@@ -67,7 +73,8 @@ Stage whole files, single hunks or single lines. Write the message with template
 </p>
 
 **Your work is protected:** a branch can be force-pushed "with lease", which stops if somebody else has pushed; risky actions ask first; an unfinished merge or
-rebase can be aborted. Passwords are kept in the macOS keychain, never in logs.
+rebase can be aborted. Passwords are kept in the system's own store (the keychain on macOS,
+the Secret Service on Linux; without one you are asked each time), never in logs.
 
 ### Make it yours
 
@@ -126,8 +133,22 @@ Release build on a Mac mini (M1), macOS 27.3, measured on December 25, 2026:
 | First status of a repository with 10,000 files | 212 ms |
 | Size of the program | 16.5 MB |
 
-Most values are the middle of 3 runs, some are from one or two, and other work ran on the Mac meanwhile. **Five of our own limits are still missed**, most of all memory after
-long use: [where it stands](docs/plan/05-rust-migration/resource/STATUS.md).
+On Linux (release build in a cloud container without a graphics card, so drawing is done by the processor; 2026-12-26, start, first rows and small memory values 2026-12-25):
+
+| What | Measured |
+|---|---|
+| Memory: Dashboard / small repository open | 39 MB / 47 MB (129 and 137 MB with shared libraries, as most Linux tools count) |
+| Memory after a long working session | 51 MB |
+| CPU while idle: Dashboard / repository open | 0 % / 0 % |
+| Threads: Dashboard / repository open | 12 to 14 / 19 to 23, at least 9 of them for drawing |
+| Start to the first frame | 73 ms |
+| First rows of 100,000 commits | 137 ms |
+| Time per frame while scrolling 100,000 commits | 16 ms |
+| Opening a 5 MB diff | 142 ms |
+| Size of the program | 25.5 MB |
+
+Most values are the middle of 3 runs, some are from one or two, and other work ran on the Mac meanwhile. **Five of our own limits are still missed on the Mac**, most of all memory after
+long use, **and three on Linux** (threads twice, size of the program): [where it stands](docs/plan/05-rust-migration/resource/STATUS.md).
 
 </details>
 
@@ -143,8 +164,10 @@ cargo xtask resource --scenario size,start-window --runs 3    # results in targe
 | Needed for | What | How to get it |
 |---|---|---|
 | Running | macOS (tested on macOS 27.3, Apple silicon only) | |
-| Running | Git 2.43 or newer | `brew install git` |
-| Building | Xcode command line tools | `xcode-select --install` |
+| Running | or Linux with X11 or Wayland and OpenGL (tested on Ubuntu 24.04) | `sudo apt install libxkbcommon-x11-0` |
+| Running on Linux, optional | File dialogs: a desktop portal or `zenity`. Remembered passwords: GNOME Keyring or KWallet. "Open in Terminal": `x-terminal-emulator`, or name yours in Settings | `sudo apt install zenity gnome-keyring` |
+| Running | Git 2.43 or newer | `brew install git` or `sudo apt install git` |
+| Building | macOS: Xcode command line tools. Linux: a C compiler | `xcode-select --install` or `sudo apt install build-essential` |
 | Building | Rust through rustup; the right version (1.97) is installed by itself | [rustup.rs](https://rustup.rs) |
 
 The build downloads its libraries, so it needs an internet connection the first time and several gigabytes of free disk space.
@@ -152,8 +175,8 @@ The build downloads its libraries, so it needs an internet connection the first 
 ## Clone and build
 
 ```sh
-git clone -b rust_migrate https://github.com/sun1211/git_extension.git
-cd git_extension
+git clone https://github.com/sun1211/rustGitExts.git
+cd rustGitExts
 cargo build --release -p gitext
 ./target/release/gitext
 ```
@@ -178,7 +201,7 @@ cargo test --workspace --exclude gitext --exclude gx-platform --exclude gx-featu
 cargo xtask e2e --suite diff_tab                                                             # one end-to-end suite, drives the real app
 ```
 
-Four tests are known to fail at the moment ([which and why](docs/plan/05-rust-migration/resource/STATUS.md)).
+GitHub runs all of them on Linux and macOS for every pull request; all pass. On Windows the program does not compile yet.
 
 The three left out have tests that can hang on a Mac when they run inside the build folder.
 
@@ -217,20 +240,20 @@ Settings are in `~/Library/Application Support/GitExt`, the same folder the Elec
 | `apps/gitext` | The Rust app and its end-to-end tests |
 | `crates`, `features`, `libs` | Window and system code, the features, and the Git logic they use |
 | `xtask` | The project's own check and measuring commands |
-| `apps/desktop`, `packages` | The Electron version that this one replaces |
-| `apps/vscode` | [GitExt for Visual Studio Code](apps/vscode/README.md) |
+| `fixtures`, `assets` | What the old app returned, for the tests to compare with; fonts, icons and texts |
 | `docs/plan/05-rust-migration` | [The plan](docs/plan/05-rust-migration/stages/README.md), [the design](docs/plan/05-rust-migration/ARCHITECTURE.md) and [the rules](docs/plan/05-rust-migration/RULES.md) of the rebuild |
 
 ## Status
 
-**The macOS app works, but is not released**, and has been tested on one Apple silicon Mac.
+**The app works on macOS and Linux, but is not released.** It has been tested on one Apple silicon Mac and on Ubuntu 24.04 with a virtual display.
+The numbers below are from the Mac.
 
-- **Tested:** 2,668 automatic tests pass and 4 fail; 596 more drive the real app, 595 of which passed in the last full run. The one that failed passes
+- **Tested:** all 3,008 automatic tests pass on GitHub's Mac (Linux: 3,021); 596 more drive the real app, 595 of which passed in the last full run. The one that failed passes
   since its window size was fixed.
 - **Not tested yet:** Intel Macs, VoiceOver, and dragging from the real Finder.
 - **Known problems:** memory stays higher after long use; dialogs cannot be resized; file lists select one file at a time.
 - **Languages:** English only.
-- **Not there yet:** a signed download, automatic updates, Windows and Linux, and the classic Windows-style look.
+- **Not there yet:** a signed download, automatic updates, Windows, and the classic Windows-style look.
 
 Details: [progress report](docs/plan/05-rust-migration/PROGRESS-REPORT.md).
 

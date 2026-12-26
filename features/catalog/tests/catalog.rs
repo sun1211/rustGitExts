@@ -36,6 +36,7 @@ fn deps() -> CatalogDeps {
         scripts: store(),
         ui: store(),
         platform: PlatformName::Linux,
+        is_wsl: false,
         style_override: None,
         updates: None,
     }

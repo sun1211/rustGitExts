@@ -1,5 +1,5 @@
 //! The read limiter of one repository (`GitModule::execute`): at most `limit` read-only git processes at a time,
-//! with two priorities (docs/plan/04-performance R5-03). Ported: $SRC packages/core/src/git/read-slots.ts.
+//! with two priorities ($SRC docs/plan/04-performance R5-03). Ported: $SRC packages/core/src/git/read-slots.ts.
 //!
 //! - `Normal` is the user's own work (history page, commit details, a diff): first come first served, always ahead
 //!   of any waiting background read.

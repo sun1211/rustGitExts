@@ -9,9 +9,12 @@ use gx_feature_command_log::{LoggingGitRunner, SharedCommandLog};
 use gx_feature_remote::credential_notifier;
 use gx_feature_status::RepoWatchHost;
 use gx_kernel::{CommandRequest, InboxHandle, Kernel, KernelConfig, Services};
+#[cfg(any(feature = "e2e", target_os = "linux"))]
+use gx_platform::LinuxOsIntegration;
+#[cfg(any(feature = "e2e", target_os = "macos"))]
 use gx_platform::MacOsIntegration;
-// The shipped macOS build has a real integration and needs no stand-in.
-#[cfg(any(feature = "e2e", not(target_os = "macos")))]
+// Shipped macOS and Linux builds have a real integration and need no stand-in.
+#[cfg(any(feature = "e2e", not(any(target_os = "macos", target_os = "linux"))))]
 use gx_platform::UnsupportedPlatform;
 use gx_platform::{
     discover_system_git, AskpassSetup, Clock, CredentialBroker, FileSystem, HttpClient, JsonFileStore,
@@ -81,9 +84,9 @@ pub struct Composed {
     pub counters: crate::counters::Counters,
 }
 
-/// The OS service: a Mac's Finder, terminal and browser. An e2e build never opens the real ones: `GITEXT_E2E_REVEAL_LOG` records what
-/// the file manager is asked to show, `GITEXT_E2E_OPEN_PROGRAM` replaces `/usr/bin/open` with a test's own script, and with neither
-/// set everything is unsupported.
+/// The OS service: the file manager, terminal and browser of the running OS. An e2e build never opens the real ones:
+/// `GITEXT_E2E_REVEAL_LOG` records what the file manager is asked to show, `GITEXT_E2E_OPEN_PROGRAM` replaces the system's programs
+/// with a test's own script, and with neither set everything is unsupported.
 fn os_integration() -> Arc<dyn OsIntegration> {
     #[cfg(feature = "e2e")]
     {
@@ -94,12 +97,17 @@ fn os_integration() -> Arc<dyn OsIntegration> {
         }
         match std::env::var_os("GITEXT_E2E_OPEN_PROGRAM") {
             Some(program) if cfg!(target_os = "macos") => Arc::new(MacOsIntegration::with_opener(program)),
+            Some(program) if cfg!(target_os = "linux") => {
+                Arc::new(LinuxOsIntegration::with_programs(&program, &program, &program))
+            }
             _ => Arc::new(UnsupportedPlatform),
         }
     }
     #[cfg(all(not(feature = "e2e"), target_os = "macos"))]
     return Arc::new(MacOsIntegration::default());
-    #[cfg(all(not(feature = "e2e"), not(target_os = "macos")))]
+    #[cfg(all(not(feature = "e2e"), target_os = "linux"))]
+    return Arc::new(LinuxOsIntegration::default());
+    #[cfg(all(not(feature = "e2e"), not(any(target_os = "macos", target_os = "linux"))))]
     return Arc::new(UnsupportedPlatform);
 }
 
@@ -256,6 +264,7 @@ pub fn compose(options: &ComposeOptions) -> Result<Composed, ComposeError> {
         scripts: store(paths.scripts_file()),
         ui: store(paths.ui_file()),
         platform: current_platform_name(),
+        is_wsl: gx_platform::is_wsl(),
         style_override: options.style_override,
         updates: options.updates.clone(),
     };

@@ -6,7 +6,8 @@ Report date: 2026-12-25. Branch `rust_migrate`. Evidence below comes from the re
 
 ## 1. What can go wrong with this status (read first)
 
-1. **macOS only.** Windows, Linux and the classic (Windows-style) look are on hold (owner). Nothing in this report is about them.
+1. **Windows is not started and the classic (Windows-style) look is on hold** (owner). Linux runs (P9-02, P9-04); its results are in `E2E-REPORT.md` "Linux",
+   the numbers in this report are from macOS.
 2. **The app is not packaged.** It runs from a build folder: no installer, no signing, no Finder "open with", no `gitext://` links (P10-06).
 3. **Not tried by hand:** a press on the system menu bar, real Finder drag, the system's own file panels, opening the real Finder, Terminal and browser,
    VoiceOver. The tests use stand-ins for them.
@@ -18,7 +19,7 @@ Report date: 2026-12-25. Branch `rust_migrate`. Evidence below comes from the re
 
 | Part | Status |
 |---|---|
-| P1 to P4 (git layer, core, platform, UI kit) | DONE for macOS; "PARTIAL" on the board means the runs on three systems, which are on hold |
+| P1 to P4 (git layer, core, platform, UI kit) | DONE for macOS; "PARTIAL" on the board means the runs on three systems; Windows is not started |
 | P5 Browse window | DONE for the native look; find bar deferred (owner) |
 | P6 Commit, stash, branches, pull, push, clone | DONE for the native look |
 | P7 All other dialogs, settings, hotkeys, scripts, search | DONE for the native look, with the differences in §3 |
@@ -28,7 +29,8 @@ Report date: 2026-12-25. Branch `rust_migrate`. Evidence below comes from the re
 | P8-05 Keyboard and accessibility | DONE by test; VoiceOver NOT TRIED |
 | P8-06 Owner's sign-off | APPROVED by the owner, 2026-12-25 (native look, light and dark) |
 | Resource track | Measured and closed for now, 2026-12-25: five limits missed, nine cards on the "later" list (owner); board in `resource/STATUS.md` |
-| P9 Windows and Linux | ON HOLD (owner) |
+| P9 Linux | System parts work, app suites PARTIAL: see the board |
+| P9 Windows | TODO, waits for a Windows machine (owner) |
 | P10 Release | NOT STARTED |
 
 ## 3. Differences from the original that stay unless the owner says otherwise

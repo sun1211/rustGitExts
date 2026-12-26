@@ -3926,13 +3926,11 @@ fn ui_s15_05_commit_dialog_stash_staged() {
 /// after git succeeded; a message lost to a failed commit would be lost work.
 #[test]
 fn ui_s15_06_a_refused_commit_keeps_the_message_and_says_why() {
-    use std::os::unix::fs::PermissionsExt;
     let data = temp_dir("layout-commit-refused").unwrap();
     let (repo, _remote) = TempRepo::demo().unwrap();
     // A hook that refuses every commit and says so on stderr.
     let hook = repo.path().join(".git/hooks/pre-commit");
-    std::fs::write(&hook, "#!/bin/sh\necho 'hook says no' >&2\nexit 1\n").unwrap();
-    std::fs::set_permissions(&hook, std::fs::Permissions::from_mode(0o755)).unwrap();
+    gx_test_support::write_program(&hook, "#!/bin/sh\necho 'hook says no' >&2\nexit 1\n");
     let mut app = launch(&data);
     open_commit_dialog(&mut app, &repo);
     let before = repo.git(&["rev-list", "--count", "HEAD"]).unwrap();
@@ -4364,10 +4362,8 @@ fn choose_option(app: &mut App, row: &str) {
 
 /// Makes `.git/hooks/<name>` an executable shell script with this body.
 fn write_hook(repo: &TempRepo, name: &str, body: &str) {
-    use std::os::unix::fs::PermissionsExt;
     let hook = repo.path().join(".git/hooks").join(name);
-    std::fs::write(&hook, format!("#!/bin/sh\n{body}\n")).unwrap();
-    std::fs::set_permissions(&hook, std::fs::Permissions::from_mode(0o755)).unwrap();
+    gx_test_support::write_program(&hook, format!("#!/bin/sh\n{body}\n"));
 }
 
 /// UI-S15g: the Options button opens a menu under itself with the original's nine rows in order; Escape closes the menu and not the
@@ -4568,11 +4564,7 @@ fn ui_s15_16_the_signing_choice_reaches_git() {
     let (repo, _remote) = TempRepo::demo().unwrap();
     // A signing program that always fails, and a repository that signs every commit.
     let program = repo.path().join(".git/fake-gpg");
-    std::fs::write(&program, "#!/bin/sh\necho 'fake gpg refuses' >&2\nexit 1\n").unwrap();
-    {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
-    }
+    gx_test_support::write_program(&program, "#!/bin/sh\necho 'fake gpg refuses' >&2\nexit 1\n");
     repo.git(&["config", "gpg.program", program.to_str().unwrap()])
         .unwrap();
     repo.git(&["config", "commit.gpgsign", "true"]).unwrap();
@@ -4753,18 +4745,13 @@ fn ui_s17_02_the_specific_gpg_key_reaches_git() {
     // A signing program that logs the arguments git gave it and then fails, so no commit is made.
     let program = repo.path().join(".git/fake-gpg");
     let log = repo.path().join(".git/fake-gpg.log");
-    std::fs::write(
+    gx_test_support::write_program(
         &program,
         format!(
             "#!/bin/sh\necho \"$@\" >> '{}'\necho 'fake gpg refuses' >&2\nexit 1\n",
             log.display()
         ),
-    )
-    .unwrap();
-    {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
-    }
+    );
     repo.git(&["config", "gpg.program", program.to_str().unwrap()])
         .unwrap();
     let mut app = launch(&data);
@@ -6432,19 +6419,14 @@ fn p6_02_02_a_credential_helper_stores_erases_and_is_asked_again() {
         other.git(&["rev-parse", "HEAD"]).unwrap().trim().to_owned()
     };
     let (store, calls, script) = (bin.join("stored"), bin.join("calls"), bin.join("helper.sh"));
-    std::fs::write(
+    gx_test_support::write_program(
         &script,
         format!(
             "#!/bin/sh\necho \"$1\" >> \"{calls}\"\ncase \"$1\" in\n  get) if [ -f \"{store}\" ]; then cat \"{store}\"; fi ;;\n  store) grep -E '^(username|password)=' > \"{store}\" ;;\n  erase) rm -f \"{store}\"; cat > /dev/null ;;\nesac\n",
             calls = calls.display(),
             store = store.display(),
         ),
-    )
-    .unwrap();
-    {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
-    }
+    );
     repo.git(&["config", "credential.helper", &script.to_string_lossy()])
         .unwrap();
     let helper_calls = || -> Vec<String> {
@@ -6564,7 +6546,9 @@ fn open_create_branch(app: &mut App) {
 fn retype(app: &mut App, id: &str, text: &str) {
     app.click_id(id).unwrap();
     app.key("A", true, false, false).unwrap();
-    app.type_into(id, text).unwrap();
+    // Typed straight over the selection: another click (`type_into`) keeps it only when it counts as a double click.
+    app.call("ui.text", json!({ "text": text })).unwrap();
+    app.wait_settled().unwrap();
 }
 
 /// P6-04 (Create branch; spec `branch-dialogs.tsx` `CreateBranchDialog`, `pickers.tsx` `CommitSummary`, `styles.css` `.dialog-error`, `mac.css`
@@ -8594,12 +8578,10 @@ fn p6_04_06_delete_tag_dialog() {
     repo.git(&["push", "-q", "denying", "den"]).unwrap();
     // `denying` now refuses every update with its own words (`receive.denyDeletes` guards branches only: git deleted a tag on it).
     let hook = denying.join("hooks/pre-receive");
-    std::fs::write(
+    gx_test_support::write_program(
         &hook,
         "#!/bin/sh\necho 'refused by the test remote' >&2\nexit 1\n",
-    )
-    .unwrap();
-    std::fs::set_permissions(&hook, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+    );
     let mut app = launch(&data);
     open_demo_with_refs(&mut app, &repo);
     app.wait_for_id("row-worktree").unwrap();

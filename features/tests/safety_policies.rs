@@ -17,7 +17,6 @@
 // Why: integration tests may unwrap; a failure should abort the test with the error shown.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use std::os::unix::fs::PermissionsExt;
 use std::sync::Arc;
 
 use gx_contracts::Origin;
@@ -380,8 +379,7 @@ fn policy_5_an_operation_in_progress_gates_other_commands_and_abort_restores_hea
 fn policy_6_hooks_run_by_default_and_no_verify_is_only_an_explicit_choice() {
     let repo = repo();
     let hook = repo.path().join(".git/hooks/pre-commit");
-    std::fs::write(&hook, "#!/bin/sh\necho refused-by-hook >&2\nexit 1\n").unwrap();
-    std::fs::set_permissions(&hook, std::fs::Permissions::from_mode(0o755)).unwrap();
+    gx_test_support::write_program(&hook, "#!/bin/sh\necho refused-by-hook >&2\nexit 1\n");
     repo.write("b.txt", "x").unwrap();
     repo.git(&["add", "b.txt"]).unwrap();
     let mut k = kernel();

@@ -4,7 +4,9 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 use eframe::egui::{ViewportBuilder, ViewportInfo};
-use gx_desktop_model::window_chrome::{decode_window_state, SavedWindowState, DEFAULT_WINDOW_SIZE};
+use gx_desktop_model::window_chrome::{
+    decode_window_state, fit_window_state, DisplayArea, SavedWindowState, DEFAULT_WINDOW_SIZE,
+};
 use gx_feature_recent::RecentState;
 use gx_feature_settings::SettingsState;
 use gx_kernel::ReadView;
@@ -94,6 +96,27 @@ pub struct Geometry {
 
 /// The app's icon: `docs/gitextensions_v2.svg` drawn at 256 × 256 beforehand, so that a start does not spend time on it.
 const APP_ICON: &[u8] = include_bytes!("../assets/app-icon.png");
+
+/// The stored place corrected for the displays that are there (`initialBounds`): a place on a display that is gone is dropped. Without a
+/// list of displays the place stays as it is: on macOS the window system itself brings such a window back.
+pub fn on_a_display(stored: Option<SavedWindowState>, displays: &[[f64; 4]]) -> Option<SavedWindowState> {
+    let saved = stored?;
+    if displays.is_empty() {
+        return stored;
+    }
+    let areas: Vec<DisplayArea> = displays
+        .iter()
+        .map(|&[x, y, width, height]| DisplayArea { x, y, width, height })
+        .collect();
+    let fitted = fit_window_state(stored, &areas);
+    Some(SavedWindowState {
+        x: fitted.x,
+        y: fitted.y,
+        width: fitted.width,
+        height: fitted.height,
+        ..saved
+    })
+}
 
 /// The window to open: where and how large it was (`initial_bounds`), else the default size and the place the OS chooses. A window
 /// is never smaller than its minimum, whatever was stored.
@@ -412,6 +435,20 @@ mod tests {
     }
 
     // ---- `window-state.ts`: the window's place
+
+    /// `initialBounds`: the place is checked against the displays that are there; where they are not known it stays.
+    #[test]
+    fn a_place_on_a_display_that_is_gone_is_dropped() {
+        let one = [[0.0, 0.0, 1600.0, 1200.0]];
+        let here = Some(saved(40.0, 50.0, 1010.0, 690.0));
+        assert_eq!(on_a_display(here, &one), here);
+        let far = Some(saved(90_000.0, 90_000.0, 1010.0, 690.0));
+        let fitted = on_a_display(far, &one).unwrap();
+        assert_eq!((fitted.x, fitted.y), (None, None));
+        assert_eq!((fitted.width, fitted.height), (1010.0, 690.0));
+        assert_eq!(on_a_display(far, &[]), far);
+        assert_eq!(on_a_display(None, &one), None);
+    }
     fn geometry(x: f64, y: f64, width: f64, height: f64) -> Option<Geometry> {
         Some(Geometry { x, y, width, height })
     }

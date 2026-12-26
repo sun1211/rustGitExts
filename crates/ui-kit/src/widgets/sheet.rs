@@ -277,6 +277,8 @@ fn body_height_id(id: &str) -> Id {
 pub fn show_sheet(ctx: &Context, spec: &SheetSpec<'_>, body: impl FnOnce(&mut Ui)) -> SheetOutcome {
     let mut outcome = SheetOutcome::default();
     let window = ctx.screen_rect();
+    // The box is centred on what the menu strip leaves of the window (all of it where the menus are the system's).
+    let area_below = ctx.available_rect();
     let dark = ctx.style().visuals.dark_mode;
     let d = Design::of(dark);
     // 1. Keys: Escape and Enter belong to the sheet while it is open; Enter stays with a multi-line edit that has the keyboard (a
@@ -297,9 +299,9 @@ pub fn show_sheet(ctx: &Context, spec: &SheetSpec<'_>, body: impl FnOnce(&mut Ui
         return outcome;
     };
     let at = if spec.titleless {
-        titleless_sheet_rects(window, spec.width, body_height)
+        titleless_sheet_rects(area_below, spec.width, body_height)
     } else {
-        sheet_rects(window, spec.width, body_height)
+        sheet_rects(area_below, spec.width, body_height)
     };
     // 3. The scrim covers the window and takes the presses meant for the page below.
     // A sheet over the page: the scrim on `Foreground`, the box on `Tooltip`. A question over a dialog (which is itself on `Tooltip`)

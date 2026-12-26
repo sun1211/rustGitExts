@@ -23,6 +23,16 @@ pub const WINDOW_STATE_FILE: &str = "window-state.json";
 /// The JSON-lines application log.
 pub const LOG_FILE: &str = "gitext.log";
 
+/// True inside the Windows Subsystem for Linux, where file notifications are unreliable: its kernel release names Microsoft.
+pub fn is_wsl() -> bool {
+    std::fs::read_to_string("/proc/sys/kernel/osrelease").is_ok_and(|release| is_wsl_release(&release))
+}
+
+/// `5.15.90.1-microsoft-standard-WSL2` (version 2) or `4.4.0-19041-Microsoft` (version 1).
+fn is_wsl_release(release: &str) -> bool {
+    release.to_ascii_lowercase().contains("microsoft")
+}
+
 /// Resolved locations.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Paths {
@@ -85,5 +95,21 @@ impl Paths {
     /// The OS temporary folder.
     pub fn temp_dir() -> PathBuf {
         std::env::temp_dir()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // The release strings Microsoft's kernels report, and those of ordinary ones.
+    #[test]
+    fn only_microsofts_kernels_are_wsl() {
+        for wsl in ["5.15.90.1-microsoft-standard-WSL2\n", "4.4.0-19041-Microsoft"] {
+            assert!(is_wsl_release(wsl), "{wsl}");
+        }
+        for other in ["", "6.8.0-45-generic", "6.10.4-arch1-1"] {
+            assert!(!is_wsl_release(other), "{other}");
+        }
     }
 }

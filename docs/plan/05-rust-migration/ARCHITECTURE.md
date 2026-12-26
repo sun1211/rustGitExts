@@ -15,10 +15,10 @@ Where GitExt needs something ShareX does not, §18 records it. The step-by-step 
 
 | Name | What | Where |
 |---|---|---|
-| **`$SRC`** | The Electron/TypeScript app being ported, release v1.2.0. Read-only. Its tests hold the expected values | branch `main` @ `89f2a32` (`git show 89f2a32:<path>`; this branch also keeps `apps/desktop` and `packages/` frozen) |
+| **`$SRC`** | The Electron/TypeScript app being ported, release v1.2.0. Read-only. Its tests hold the expected values | repository `sun1211/git_extension`, branch `main` @ `89f2a32` (`git show 89f2a32:<path>` in a clone of it) |
 | **`$ORIG`** | Original Git Extensions (C#/WinForms), read-only, cite by `Type.Member` | `docs/researchs/gitextension_origin_windows/` @ `a4d51838f5` |
 | Target | One binary `gitext` built from a Cargo workspace on branch `migrate_rust` | macOS (arm64, x64), Windows 10+, Linux (X11; Wayland best-effort) |
-| Not ported | `apps/vscode` and the TS packages it imports stay on `main` | — |
+| Not ported | `apps/vscode` and the TS packages it imports stay in `sun1211/git_extension` | — |
 
 **Markers:**
 
@@ -630,7 +630,6 @@ gitextension/  (branch migrate_rust)
 ├─ assets/             fonts · icons (lucide + GitExt icons from $SRC) · app-icon
 ├─ packaging/          macos · windows · linux
 ├─ xtask/              ci · layers · e2e · perf · dist
-├─ apps/desktop/, packages/   $SRC (TypeScript), frozen on this branch for reading and screenshots; P10-08 removes `apps/desktop` (`packages/` stays: `apps/vscode` uses it)
 └─ docs/plan/05-rust-migration/
 ```
 

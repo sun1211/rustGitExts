@@ -10,6 +10,8 @@
 //!   while typing in the commit message") holds here because a dialog is open behind which only Refresh runs (the window's own rule), and
 //!   the text-box rule itself is `hotkeys_defaults` `hd_14`;
 //! - the keys are pressed with the Command key (`ui.key` with `cmd`), which is what the keymap's `mod` is on a Mac.
+//!
+//! On Linux the same cases press the Windows/Linux keymap's keys, which are the original's own (Ctrl+↓ for Pull).
 #![cfg(feature = "e2e")]
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 // Why: tests assert by panicking.
@@ -78,7 +80,7 @@ fn launch(remote: &Remote, data: &Path) -> App {
     app
 }
 
-/// Presses `key` with the modifiers named by `flags` (m = ⌘, s = ⇧, a = ⌥) and waits for the window to settle.
+/// Presses `key` with the modifiers named by `flags` (m = the keymap's `mod`: ⌘ on a Mac, Ctrl elsewhere; s = ⇧; a = ⌥ or Alt) and waits for the window to settle.
 fn chord(app: &mut App, key: &str, flags: &str) {
     app.call(
         "ui.key",
@@ -91,6 +93,18 @@ fn chord(app: &mut App, key: &str, flags: &str) {
     )
     .unwrap();
     app.wait_settled().unwrap();
+}
+
+/// The modifiers of Pull's key (with ↓) in this platform's keymap.
+const PULL: &str = if cfg!(target_os = "macos") { "ma" } else { "m" };
+
+/// How this platform writes a key: `mac` on a Mac, `other` elsewhere (`keymap.ts` `formatBinding`).
+fn text(mac: &'static str, other: &'static str) -> &'static str {
+    if cfg!(target_os = "macos") {
+        mac
+    } else {
+        other
+    }
 }
 
 /// Whether no node has this id.
@@ -148,8 +162,8 @@ fn hk_01_a_shortcut_runs_when_focus_is_outside_a_text_field() {
     let mut app = launch(&remote, &data);
     app.click_id_with_label("row-commit", "First").unwrap();
     app.wait_idle().unwrap();
-    // 1. ⌥⌘↓ is Pull on a Mac.
-    chord(&mut app, "ArrowDown", "ma");
+    // 1. ⌥⌘↓ is Pull on a Mac, Ctrl+↓ elsewhere.
+    chord(&mut app, "ArrowDown", PULL);
     app.wait_for_id("pull-dialog").unwrap();
     // 2. Escape closes the dialog.
     app.key("Escape", false, false, false).unwrap();
@@ -170,7 +184,7 @@ fn hk_02_a_shortcut_does_not_run_while_typing_in_the_commit_message() {
     app.click_id("toolbar-commit").unwrap();
     app.wait_for_id("commit-dialog").unwrap();
     app.click_id("commit-message").unwrap();
-    chord(&mut app, "ArrowDown", "ma");
+    chord(&mut app, "ArrowDown", PULL);
     app.wait_idle().unwrap();
     let (nodes, _, _) = app.inspect().unwrap();
     assert!(
@@ -240,7 +254,9 @@ fn hk_04_rebinding_a_shortcut_takes_effect_immediately() {
         .unwrap()
         .0
         .into_iter()
-        .find(|n| n.id.starts_with("hotkey-row-") && n.label.as_deref() == Some("Pull ⌥⌘↓"))
+        .find(|n| {
+            n.id.starts_with("hotkey-row-") && n.label.as_deref() == Some(text("Pull ⌥⌘↓", "Pull Ctrl+Down"))
+        })
         .expect("the Pull row")
         .id;
     press_revealed(&mut app, &pull);
@@ -254,12 +270,16 @@ fn hk_04_rebinding_a_shortcut_takes_effect_immediately() {
     })
     .unwrap();
     chord(&mut app, "P", "msa");
-    app.wait_for("the box shows the chord", |n| says(n, "hotkey-recorder", "⌥⇧⌘P"))
-        .unwrap();
+    app.wait_for("the box shows the chord", |n| {
+        says(n, "hotkey-recorder", text("⌥⇧⌘P", "Ctrl+Alt+Shift+P"))
+    })
+    .unwrap();
     press_revealed(&mut app, "hotkey-apply");
     app.wait_for("the grid shows the new key", |n| {
-        n.iter()
-            .any(|x| x.id.starts_with("hotkey-row-") && x.label.as_deref() == Some("Pull ⌥⇧⌘P"))
+        n.iter().any(|x| {
+            x.id.starts_with("hotkey-row-")
+                && x.label.as_deref() == Some(text("Pull ⌥⇧⌘P", "Pull Ctrl+Alt+Shift+P"))
+        })
     })
     .unwrap();
     // 2. The Settings dialog is closed; the new chord opens Pull at once.
@@ -272,7 +292,7 @@ fn hk_04_rebinding_a_shortcut_takes_effect_immediately() {
     app.wait_for("the Pull dialog is gone", |n| absent(n, "pull-dialog"))
         .unwrap();
     // 3. The old chord no longer runs Pull.
-    chord(&mut app, "ArrowDown", "ma");
+    chord(&mut app, "ArrowDown", PULL);
     app.wait_idle().unwrap();
     assert!(
         absent(&app.inspect().unwrap().0, "pull-dialog"),
@@ -285,14 +305,15 @@ fn hk_04_rebinding_a_shortcut_takes_effect_immediately() {
     app.wait_for_id("hotkeys-reset").unwrap();
     press_revealed(&mut app, "hotkeys-reset");
     app.wait_for("the default is back", |n| {
-        n.iter()
-            .any(|x| x.id.starts_with("hotkey-row-") && x.label.as_deref() == Some("Pull ⌥⌘↓"))
+        n.iter().any(|x| {
+            x.id.starts_with("hotkey-row-") && x.label.as_deref() == Some(text("Pull ⌥⌘↓", "Pull Ctrl+Down"))
+        })
     })
     .unwrap();
     app.click_id("settings-cancel").unwrap();
     app.wait_for("the Settings dialog is gone", |n| absent(n, "settings-dialog"))
         .unwrap();
-    chord(&mut app, "ArrowDown", "ma");
+    chord(&mut app, "ArrowDown", PULL);
     app.wait_for_id("pull-dialog").unwrap();
     assert!(app.quit().unwrap());
 }
@@ -313,7 +334,9 @@ fn hk_05_the_recording_box_takes_f5_and_cmd_r_and_nothing_refreshes() {
         .unwrap()
         .0
         .into_iter()
-        .find(|n| n.id.starts_with("hotkey-row-") && n.label.as_deref() == Some("Pull ⌥⌘↓"))
+        .find(|n| {
+            n.id.starts_with("hotkey-row-") && n.label.as_deref() == Some(text("Pull ⌥⌘↓", "Pull Ctrl+Down"))
+        })
         .expect("the Pull row")
         .id;
     press_revealed(&mut app, &pull);
@@ -329,8 +352,10 @@ fn hk_05_the_recording_box_takes_f5_and_cmd_r_and_nothing_refreshes() {
     app.wait_for("the box shows F5", |n| says(n, "hotkey-recorder", "F5"))
         .unwrap();
     chord(&mut app, "R", "m");
-    app.wait_for("the box shows ⌘R", |n| says(n, "hotkey-recorder", "⌘R"))
-        .unwrap();
+    app.wait_for("the box shows ⌘R", |n| {
+        says(n, "hotkey-recorder", text("⌘R", "Ctrl+R"))
+    })
+    .unwrap();
     std::thread::sleep(std::time::Duration::from_millis(3000));
     assert!(
         !says(&app.inspect().unwrap().0, "row-commit", "Pushed elsewhere"),

@@ -1,8 +1,8 @@
 //! Design tokens: the colours of the four built-in themes (light, light+, dark, dark+), the `colorblind` variation, the
 //! original's `AppColor` palette and the graph lane colours.
 //!
-//! Ported: `$SRC` `packages/tokens/src/index.ts` (logic) and `original-palette.ts` (data, generated into
-//! `original_palette.rs` by `tools/gen-tokens.mjs`). Spacing, radius and type scale are NOT here: `$SRC` keeps them in the
+//! Ported: `$SRC` `packages/tokens/src/index.ts` (logic) and `original-palette.ts` (data, in
+//! `original_palette.rs`; see `fixtures/README.md`). Spacing, radius and type scale are NOT here: `$SRC` keeps them in the
 //! renderer's CSS, so they arrive with the widgets that use them (P4-02).
 //!
 //! A colour is read by name (`AppColorKey` string) from [`resolve_theme`]; the result is checked against what the real

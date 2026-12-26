@@ -427,11 +427,7 @@ fn ban_09_a_continue_git_refuses_shows_the_failure_and_frees_the_buttons() {
     git(&repo, &["add", "c.txt"]);
     let hook = repo.path().join(".git/hooks/pre-commit");
     std::fs::create_dir_all(hook.parent().unwrap()).unwrap();
-    std::fs::write(&hook, "#!/bin/sh\necho \"hook says no\" >&2\nexit 1\n").unwrap();
-    {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(&hook, std::fs::Permissions::from_mode(0o755)).unwrap();
-    }
+    gx_test_support::write_program(&hook, "#!/bin/sh\necho \"hook says no\" >&2\nexit 1\n");
     let mut app = launch("ban-09", &repo);
     wait_for_banner(&mut app, MERGE_READY);
     app.click_id("banner-continue").unwrap();

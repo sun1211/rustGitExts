@@ -2,8 +2,8 @@
 // unwrap/expect/panic are relaxed here only.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-//! Differential test (P2-07): replays what the REAL `$SRC` Node code produced (`fixtures/platform/cases.json`, made by
-//! `fixtures/platform/export.ts`): Node's `path.posix` / `path.win32`, `windowsPathPrependFor`, and the iconv-lite
+//! Differential test (P2-07): replays what the REAL `$SRC` Node code produced (`fixtures/platform/cases.json`, see
+//! `fixtures/README.md`): Node's `path.posix` / `path.win32`, `windowsPathPrependFor`, and the iconv-lite
 //! text codec.
 
 use gx_platform::js_path::{posix, win32};

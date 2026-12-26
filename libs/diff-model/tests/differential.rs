@@ -3,7 +3,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 //! Differential test (P2-02): replays what the REAL `$SRC` `parseUnifiedDiff` / `countDiffChanges` /
-//! `buildPartialPatch` produced for 400 seeded diffs (`fixtures/diff/cases.json`, made by `fixtures/diff/export.ts`).
+//! `buildPartialPatch` produced for 400 seeded diffs (`fixtures/diff/cases.json`, see `fixtures/README.md`).
 
 use gx_diff_model::{
     build_partial_patch, count_diff_changes, parse_unified_diff, BuildPartialPatchOptions, ParsedDiff,

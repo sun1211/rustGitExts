@@ -1,5 +1,6 @@
 //! P7-02, P7-04, P7-05, P7-06: the dialogs that open from the menu bar only (`repo-tools.test.ts`, `misc-components.test.ts`,
 //! `app-dialogs.test.ts`, `tools-dialogs.test.ts`).
+#![cfg(feature = "e2e")]
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use gx_e2e_client::{launch_app, temp_dir, App, LaunchOptions, Node};

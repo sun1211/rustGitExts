@@ -1,4 +1,4 @@
-//! P2-09 thread hygiene: no watcher thread is left after opening and closing 20 repositories.
+//! P2-09 thread hygiene: an open repository needs two watcher threads (T2d), and none is left after opening and closing 20.
 //!
 //! Its own test binary with ONE test, because it counts the threads of the whole process: any test running beside it
 //! would add threads of its own and make the count meaningless.
@@ -52,6 +52,16 @@ fn watch_no_thread_is_left_after_opening_and_closing_20_repositories() {
     open_and_close();
     sleep(Duration::from_millis(100));
     let before = thread_count();
+    // While one is open: the coordinator and one thread of the OS backend, however many folders are watched.
+    let open = watch_git_dirs(
+        resolve_git_dirs(&path),
+        std::sync::Arc::new(|_| {}),
+        GitDirWatcherOptions::default(),
+    );
+    open.wait_ready();
+    let with_one_open = thread_count() - before;
+    assert!(with_one_open <= 2, "{with_one_open} threads for one repository");
+    open.stop();
     for _ in 0..20 {
         open_and_close();
     }

@@ -1,6 +1,7 @@
 //! Port of `long-history.test.ts` and of `idle-release.test.ts` case 1: a history longer than one page (1,000 commits). Scrolling to
 //! the end reads the next page; every row stands where it belongs. The third original case (the reply of one IPC call) has no
 //! counterpart: pages grow inside the core (`gx-feature-revisions` tests).
+#![cfg(feature = "e2e")]
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use std::io::Write;

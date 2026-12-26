@@ -593,21 +593,20 @@ fn bisect_walks_to_the_first_bad_commit_and_stop_puts_head_back() {
     )
     .unwrap();
     assert_eq!(last(&k, id).outcome, Outcome::Succeeded);
+    // Git's wording: newer versions put the term in quotes (2.43: `first bad commit`, 2.56: `first 'bad' commit`).
+    let found =
+        |text: &str| text.contains("is the first bad commit") || text.contains("is the first 'bad' commit");
     // Test each midpoint: "bad" from c4 on.
     for _ in 0..6 {
         let content = read(&repo, "f.txt");
         let n: u32 = content.trim().parse().unwrap();
         let action = if n >= 4 { "bad" } else { "good" };
         on(&mut k, id, "history.bisect", json!({ "action": action })).unwrap();
-        if last(&k, id).stdout.contains("is the first bad commit") {
+        if found(&last(&k, id).stdout) {
             break;
         }
     }
-    assert!(
-        last(&k, id).stdout.contains("is the first bad commit"),
-        "{}",
-        last(&k, id).stdout
-    );
+    assert!(found(&last(&k, id).stdout), "{}", last(&k, id).stdout);
     on(&mut k, id, "history.bisect", json!({ "action": "stop" })).unwrap();
     assert_eq!(last(&k, id).outcome, Outcome::Succeeded);
     assert_eq!(head(&repo), bad);

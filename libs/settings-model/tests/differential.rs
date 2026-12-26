@@ -3,7 +3,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 //! Differential test (P2-03): replays what the REAL `$SRC` settings code produced (`fixtures/settings/cases.json`,
-//! made by `fixtures/settings/export.ts`): the whole registry, decode + encode of 41 stored texts, and `readSetting`,
+//! see `fixtures/README.md`): the whole registry, decode + encode of 41 stored texts, and `readSetting`,
 //! `buildSettingPatch` and the accessors for every setting over 37 settings objects.
 
 use gx_settings_model::{

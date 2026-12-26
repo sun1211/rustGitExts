@@ -2,6 +2,8 @@
 //! then the message). Ported: $SRC packages/core/src/git/parsers/log.ts (Original: `RevisionReader`).
 
 use crate::text::{decode, parse_int, split_nul};
+use std::sync::Arc;
+
 use gx_git_model::{try_parse_object_id, GitRevision, ObjectId, Stash};
 
 /// Header lines before the message (`formats::LOG_RECORD_FORMAT` has exactly this many `%n`). The value is the
@@ -64,8 +66,8 @@ fn trim_trailing_blank_line<'a>(lines: &'a [&'a str]) -> &'a [&'a str] {
 }
 
 /// `Some(text)` unless empty (the model uses `None` for "not set").
-fn non_empty(text: &str) -> Option<String> {
-    (!text.is_empty()).then(|| text.to_string())
+fn non_empty(text: &str) -> Option<Arc<str>> {
+    (!text.is_empty()).then(|| Arc::from(text))
 }
 
 fn build_revision(h: &Header<'_>, reflog_selector: Option<String>) -> GitRevision {

@@ -1,9 +1,0 @@
-# Only the bundles, media and metadata ship in the VSIX; everything else is source or test.
-**
-!dist/host/extension.cjs
-!dist/host/iconv.cjs
-!dist/webview/index.js
-!dist/webview/index.css
-!media/**
-!package.json
-!CHANGELOG.md
