@@ -13,7 +13,7 @@
 
 use egui::{Context, Pos2, Vec2};
 use gx_feature_status::StatusState;
-use gx_git_model::GitItemStatus;
+use gx_git_model::{literal_pathspec, GitItemStatus};
 use gx_kernel::{ReadView, SessionId};
 use gx_ui_kit::widgets::a11y::{name, tag};
 use gx_ui_kit::widgets::form::choice_enabled;
@@ -103,7 +103,11 @@ pub fn discard_command(paths: Option<&[String]>, tracked: &[String]) -> Option<(
 pub fn clean_command(paths: Option<&[String]>) -> (&'static str, Value) {
     let mut params = json!({ "mode": "only-non-ignored", "directories": true, "confirmed": true });
     if let Some(paths) = paths {
-        params["paths"] = json!(paths);
+        // Why: picked file names; `git clean` would read `new[1].txt` as a pattern and also delete `new1.txt`.
+        params["paths"] = json!(paths
+            .iter()
+            .map(|path| literal_pathspec(path))
+            .collect::<Vec<_>>());
     }
     ("resetClean.clean", params)
 }
@@ -394,6 +398,14 @@ mod tests {
 
     fn plan_of(files: &[GitItemStatus]) -> Plan {
         plan(&in_scope(files, None))
+    }
+
+    /// Bug: the names went to `git clean` as patterns, so deleting `new[1].txt` also deleted `new1.txt`.
+    #[test]
+    fn a_name_with_pattern_characters_is_cleaned_literally() {
+        let picked = vec!["new[1].txt".to_owned(), "plain.txt".to_owned()];
+        let (_, params) = clean_command(Some(&picked));
+        assert_eq!(params["paths"], json!([":(literal)new[1].txt", "plain.txt"]));
     }
 
     /// Spec (`isDeleteForced`, `isDeleteDisabled`, `effectiveDelete`): the box is the person's choice only with both kinds of file; with only

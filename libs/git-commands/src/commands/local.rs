@@ -5,6 +5,7 @@
 
 use crate::args::{js_trim, ArgBuilder, ArgError, GitArgBuilder, GitConfigItem};
 use crate::command::{mutate_command, read_command, GitCommand};
+use gx_git_model::literal_pathspec;
 use serde::Deserialize;
 
 /// Builds a mutating command from literal tokens that never need blank-skipping (the TS array form).
@@ -63,7 +64,9 @@ pub fn stop_tracking_file(path: &str) -> GitCommand {
 /// `git checkout [<revision>] -- <paths>` (discard working-tree changes to specific files).
 pub fn checkout_files(paths: &[String], revision: Option<&str>) -> GitCommand {
     let mut b = ArgBuilder::new();
-    b.add("checkout").add_opt(revision).add_paths(paths);
+    // Why: these are picked file names; git would read `a[1].txt` as a pattern and also overwrite `a1.txt`.
+    let paths: Vec<String> = paths.iter().map(|path| literal_pathspec(path)).collect();
+    b.add("checkout").add_opt(revision).add_paths(&paths);
     mutate_command(b.to_argv())
 }
 

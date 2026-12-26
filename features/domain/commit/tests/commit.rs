@@ -685,3 +685,33 @@ fn a_repository_without_a_commit_has_no_message_to_amend() {
     on(&mut k, id, "commit.readHeadMessage", json!(null)).unwrap();
     assert_eq!(head_message(&k, id), Some(None));
 }
+
+/// Bug: git reads a path as a pattern, so discarding `a[1].txt` also discarded `a1.txt`. Only the named file may change.
+#[test]
+fn discarding_a_file_with_pattern_characters_in_its_name_leaves_the_other_files_alone() {
+    for (picked, bystander) in [
+        ("a[1].txt", "a1.txt"),
+        ("*.txt", "b.txt"),
+        ("c?.txt", "cd.txt"),
+        (":(top)e.txt", "e.txt"),
+    ] {
+        let repo = repo();
+        repo.commit_file(picked, "old\n", "picked").unwrap();
+        repo.commit_file(bystander, "old\n", "bystander").unwrap();
+        repo.write(picked, "new\n").unwrap();
+        repo.write(bystander, "new\n").unwrap();
+        let mut k = kernel();
+        let id = open(&mut k, &repo);
+        on(
+            &mut k,
+            id,
+            "commit.discardChanges",
+            json!({ "paths": [picked], "confirmed": true }),
+        )
+        .unwrap();
+        assert_eq!(last(&k, id).outcome, Outcome::Succeeded, "{picked}");
+        let read = |name: &str| std::fs::read_to_string(repo.path().join(name)).unwrap();
+        assert_eq!(read(picked), "old\n", "{picked} is discarded");
+        assert_eq!(read(bystander), "new\n", "{bystander} keeps its change");
+    }
+}
