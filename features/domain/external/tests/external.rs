@@ -332,12 +332,16 @@ fn reveal_stays_inside_the_repository_for_relative_paths() {
     let mut s = setup();
     on(&mut s, "external.reveal", json!({ "path": "sub/dir" })).unwrap();
     assert_eq!(
-        s.os.calls.lock().unwrap()[0],
-        format!("reveal {}/sub/dir", s.repo.path().display())
+        slashes(&s.os.calls.lock().unwrap()[0]),
+        slashes(&format!("reveal {}/sub/dir", s.repo.path().display()))
     );
     // An absolute path is the caller's own business (a path the UI shows).
-    app(&mut s, "external.reveal", json!({ "path": "/tmp" })).unwrap();
-    assert_eq!(s.os.calls.lock().unwrap()[1], "reveal /tmp");
+    let absolute = if cfg!(windows) { "C:/tmp" } else { "/tmp" };
+    app(&mut s, "external.reveal", json!({ "path": absolute })).unwrap();
+    assert_eq!(
+        slashes(&s.os.calls.lock().unwrap()[1]),
+        format!("reveal {absolute}")
+    );
     for path in ["../outside", "a/../../b"] {
         let err = on(&mut s, "external.reveal", json!({ "path": path })).unwrap_err();
         assert!(invalid(&err), "{path}: {err:?}");
@@ -351,8 +355,8 @@ fn open_path_opens_only_files_of_the_repository() {
     let mut s = setup();
     on(&mut s, "external.openPath", json!({ "path": "sub/-a.txt" })).unwrap();
     assert_eq!(
-        s.os.calls.lock().unwrap()[0],
-        format!("open {}/sub/-a.txt", s.repo.path().display())
+        slashes(&s.os.calls.lock().unwrap()[0]),
+        slashes(&format!("open {}/sub/-a.txt", s.repo.path().display()))
     );
     for path in ["../outside", "/etc/hosts", ""] {
         let err = on(&mut s, "external.openPath", json!({ "path": path })).unwrap_err();
@@ -470,4 +474,9 @@ fn quick_look_says_why_and_refuses_what_is_not_in_the_repository() {
         Err(CommandError::Forbidden)
     );
     assert!(s.repo.path().exists());
+}
+
+/// Windows takes both separators and the two ways of building a path mix them; which file is named is what counts.
+fn slashes(call: &str) -> String {
+    call.replace('\\', "/")
 }
