@@ -537,9 +537,16 @@ impl Pipeline {
     fn has_local_changes(&self, git: &Arc<dyn gx_contracts::GitRunner>) -> bool {
         let module = GitModule::new(Arc::clone(git), self.cwd.clone());
         let command = gx_git_commands::read_command(
-            ["status", "--porcelain", "--untracked-files=no"]
-                .map(String::from)
-                .to_vec(),
+            // Why `--ignore-submodules=all`: `git stash push` saves no submodule change. Counting one would skip nothing in the push and
+            // then pop an older stash of the person's.
+            [
+                "status",
+                "--porcelain",
+                "--untracked-files=no",
+                "--ignore-submodules=all",
+            ]
+            .map(String::from)
+            .to_vec(),
         );
         // A status that cannot be read counts as dirty: stashing nothing is harmless, skipping a needed stash is not.
         module
