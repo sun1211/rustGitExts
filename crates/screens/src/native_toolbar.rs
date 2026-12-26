@@ -23,8 +23,13 @@ use crate::Intent;
 
 /// Height of the strip.
 pub const BAR_HEIGHT: f32 = 52.0;
-/// Space reserved at the left for the macOS window buttons (the reference window had them inset into the strip).
-const LEADING_INSET: f32 = 78.0;
+/// Space reserved at the left for the macOS window buttons (the reference window had them inset into the strip). Elsewhere the
+/// window buttons are in the title bar, so the strip starts with the margin it ends with.
+const LEADING_INSET: f32 = if cfg!(target_os = "macos") {
+    78.0
+} else {
+    TRAILING_INSET
+};
 /// Distance of the last icon button from the right edge.
 const TRAILING_INSET: f32 = 14.0;
 /// The padding that makes the pills as wide as in the reference for their texts ("demo-repo" 135, "main" 93).
@@ -74,6 +79,8 @@ pub struct Slots {
 /// What the places depend on: the strip's width, the pills' widths and the count pills' widths (0 without a count).
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Measures {
+    /// The free space before the first button (`LEADING_INSET` of the OS that draws).
+    pub leading: f32,
     pub width: f32,
     pub repo: f32,
     pub branch: f32,
@@ -147,7 +154,7 @@ fn place(m: &Measures, level: u8, icon_only: bool) -> (Slots, f32) {
     .map(|shown| if *shown { 32.0 + GAP } else { 0.0 })
     .sum();
     let stash_room = if level >= 3 { STASH + GAP } else { 0.0 };
-    let fixed = LEADING_INSET
+    let fixed = m.leading
         + 32.0
         + 24.0
         + m.repo
@@ -171,7 +178,7 @@ fn place(m: &Measures, level: u8, icon_only: bool) -> (Slots, f32) {
     let search_width = (room - 2.0 * rule).clamp(SEARCH_MIN, SEARCH_WIDTH);
     let spare = (room - 2.0 * rule - search_width).max(0.0);
     // 3. Left to right; the space that is left is before the field.
-    let toggle_left = r(LEADING_INSET, 10.0, 32.0, 32.0);
+    let toggle_left = r(m.leading, 10.0, 32.0, 32.0);
     let divider_1 = toggle_left.max.x + 12.0;
     let repo = r(divider_1 + rule + 12.0, 11.0, m.repo, 30.0);
     let branch = r(repo.max.x + GAP, 11.0, m.branch, 30.0);
@@ -472,6 +479,7 @@ pub fn native_toolbar(
     branch_spec.badge_accent = true;
     let pill_of = |text: &Option<String>, tone: Tone| text.as_ref().map_or(0.0, |t| badge_width(ui, t, tone));
     let at = slots(&Measures {
+        leading: LEADING_INSET,
         width: bar.width(),
         repo: button_auto_width(ui, &repo_spec),
         branch: button_auto_width(ui, &branch_spec),
@@ -1235,6 +1243,7 @@ mod tests {
             let of = |id: &str, k: usize| rects[id][k].as_f64().expect("number") as f32;
             let counts = case["case"].as_str().expect("name").starts_with("badges");
             let s = slots(&Measures {
+                leading: 78.0,
                 width: case["width"].as_f64().expect("width") as f32,
                 repo: of("toolbar-repo", 2),
                 branch: of("toolbar-branch", 2),

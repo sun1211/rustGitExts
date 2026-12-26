@@ -381,6 +381,10 @@ impl eframe::App for GitExtApp {
         } else {
             eframe::egui::Frame::central_panel(&ctx.style())
         };
+        // The classic layout draws its own strip below.
+        if self.native && !cfg!(target_os = "macos") {
+            self.menu.strip(ctx);
+        }
         eframe::egui::CentralPanel::default()
             .frame(frame)
             .show(ctx, |ui| {

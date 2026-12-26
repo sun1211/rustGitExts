@@ -1,4 +1,5 @@
-//! The macOS menu bar (owner decision 2026-12-24): the ported menu model (`gx_menu_model::mac_menu_spec`) as a system menu (`muda`).
+//! The menu bar. macOS (owner decision 2026-12-24): the ported menu model (`gx_menu_model::mac_menu_spec`) as a system menu (`muda`);
+//! Windows and Linux: `windows_menu_spec` as a strip inside the window.
 //! A command the window has nothing to run for is greyed out. The system's Edit, zoom and developer items are left out: they would
 //! take ⌘C, ⌘V and ⌘A before the app's own text boxes see them.
 
@@ -9,6 +10,7 @@ use gx_feature_hotkeys::HotkeyState;
 use gx_feature_recent::RecentState;
 use gx_feature_status::StatusState;
 use gx_kernel::ReadView;
+use gx_menu_model::windows_menu_spec;
 use gx_menu_model::{
     build_menu_model, derive_menu_context, mac_menu_spec, tidy_separators, BranchesMode, MenuContext,
     MenuContextInput, MenuFilterInput, MenuLayoutInput, MenuModelMenu, MenuModelNode, MenuRole, NodeKind,
@@ -166,7 +168,13 @@ pub fn model(view: &ReadView<'_>, context: &MenuContext) -> Vec<MenuModelMenu> {
         .slice::<HotkeyState>()
         .map(HotkeyState::keymap)
         .unwrap_or_default();
-    with_own_ids(build_menu_model(mac_menu_spec(), context, &keymap))
+    // A Mac has its own menu bar; Windows and Linux get the original's menu, drawn inside the window.
+    let spec = if cfg!(target_os = "macos") {
+        mac_menu_spec()
+    } else {
+        windows_menu_spec()
+    };
+    with_own_ids(build_menu_model(spec, context, &keymap))
         .into_iter()
         .filter_map(|mut menu| {
             menu.items = restrict(menu.items, context.has_repo);
@@ -243,6 +251,18 @@ impl MenuBar {
     /// The menus now shown.
     pub fn shown(&self) -> &[MenuModelMenu] {
         &self.shown
+    }
+
+    /// The menu strip inside the window, where the system has no menu bar of its own (Windows and Linux).
+    pub fn strip(&self, ctx: &eframe::egui::Context) {
+        eframe::egui::TopBottomPanel::top("menu-strip").show(ctx, |ui| {
+            if let Some(id) = gx_shell::menu_strip::menu_strip(ui, &self.shown, &|_| None) {
+                // Run by the next frame's `take`, as an item of the system's menu is.
+                if self.choose(&id) {
+                    ui.ctx().request_repaint();
+                }
+            }
+        });
     }
 
     /// Chooses the item `node` as the system does (the control channel of e2e builds); false when it is absent or greyed out.
