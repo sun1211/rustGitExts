@@ -5,6 +5,8 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+#[cfg(target_os = "linux")]
+use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use notify::{EventKind, RecursiveMode, Watcher};
 
@@ -75,6 +77,148 @@ pub fn native_watch_fn() -> WatchFn {
         })?;
         Ok(Box::new(watcher) as WatchHandle)
     })
+}
+
+/// Like [`native_watch_fn`], for one owner that opens several folders, none inside another one it opens recursively, and drops all of the
+/// handles together. On Linux every `notify` watcher is a thread of its own, so the folders share one (T2d). Elsewhere each folder keeps
+/// its own: adding a folder to a running macOS stream restarts it, and what happens meanwhile is lost.
+#[cfg(not(target_os = "linux"))]
+pub fn native_watch_fn_for_one_owner() -> WatchFn {
+    native_watch_fn()
+}
+
+/// See above.
+#[cfg(target_os = "linux")]
+pub fn native_watch_fn_for_one_owner() -> WatchFn {
+    let shared: Arc<OneThread> = Arc::default();
+    Arc::new(move |path, recursive, sink| OneThread::open(&shared, path, recursive, sink))
+}
+
+/// One inotify queue and its thread, for several folders.
+#[cfg(target_os = "linux")]
+#[derive(Default)]
+struct OneThread {
+    /// Opened with the first folder; dropping it ends the thread.
+    watcher: Mutex<Option<notify::RecommendedWatcher>>,
+    /// The open folders. Apart from the watcher, because `notify`'s thread reads them while a folder is being added.
+    folders: Arc<Mutex<Vec<Folder>>>,
+}
+
+/// One open folder of a [`OneThread`].
+#[cfg(target_os = "linux")]
+#[derive(Clone)]
+struct Folder {
+    root: PathBuf,
+    recursive: bool,
+    sink: WatchSink,
+}
+
+#[cfg(target_os = "linux")]
+impl Folder {
+    /// What a watch of this folder alone would report: the folder, what is directly in it, and what is deeper when it is recursive.
+    fn covers(&self, path: &Path) -> bool {
+        path == self.root
+            || path.parent() == Some(self.root.as_path())
+            || (self.recursive && path.starts_with(&self.root))
+    }
+}
+
+/// Keeps the shared thread; dropping it silences its folder. The folder's own OS watch goes with the thread, when the last handle does:
+/// taking it out alone waits for the thread, which may be the one that drops the handle.
+#[cfg(target_os = "linux")]
+struct FolderHandle {
+    shared: Arc<OneThread>,
+    root: PathBuf,
+}
+
+#[cfg(target_os = "linux")]
+impl Drop for FolderHandle {
+    fn drop(&mut self) {
+        lock(&self.shared.folders).retain(|f| f.root != self.root);
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+#[cfg(target_os = "linux")]
+impl OneThread {
+    fn open(
+        shared: &Arc<Self>,
+        path: &Path,
+        recursive: bool,
+        sink: WatchSink,
+    ) -> Result<WatchHandle, WatchOpenError> {
+        // 1. A missing folder is its own case: the caller decides whether that matters.
+        if !path.exists() {
+            return Err(WatchOpenError::NotFound);
+        }
+        // 2. The first folder starts the thread.
+        let mut watcher = lock(&shared.watcher);
+        if watcher.is_none() {
+            let folders = Arc::clone(&shared.folders);
+            let started = notify::recommended_watcher(move |result| tell(&folders, result))
+                .map_err(|e| WatchOpenError::Other(e.to_string()))?;
+            *watcher = Some(started);
+        }
+        let Some(running) = watcher.as_mut() else {
+            return Err(WatchOpenError::Other("the watcher did not start".to_owned()));
+        };
+        // 3. The sink is there before the watch, so the first event finds it.
+        let root = path.to_path_buf();
+        lock(&shared.folders).push(Folder {
+            root: root.clone(),
+            recursive,
+            sink,
+        });
+        let handle = FolderHandle {
+            shared: Arc::clone(shared),
+            root,
+        };
+        let mode = if recursive {
+            RecursiveMode::Recursive
+        } else {
+            RecursiveMode::NonRecursive
+        };
+        if let Err(e) = running.watch(path, mode) {
+            // 4. Out of watches half way down a tree: give back those it did get. The dropped handle silences the folder.
+            let _ = running.unwatch(path);
+            return Err(match &e.kind {
+                notify::ErrorKind::PathNotFound => WatchOpenError::NotFound,
+                _ => WatchOpenError::Other(e.to_string()),
+            });
+        }
+        Ok(Box::new(handle))
+    }
+}
+
+/// Hands one event to the folders it lies in. Runs on `notify`'s thread.
+#[cfg(target_os = "linux")]
+fn tell(folders: &Mutex<Vec<Folder>>, result: notify::Result<notify::Event>) {
+    // 1. A copy, so no sink runs under the lock: it may open or drop folders itself.
+    let folders = lock(folders).clone();
+    match result {
+        Ok(event) => {
+            // 2. Reading a file (git reads the index all the time) must not look like a change.
+            if matches!(event.kind, EventKind::Access(_)) {
+                return;
+            }
+            for folder in &folders {
+                let paths: Vec<PathBuf> = event.paths.iter().filter(|p| folder.covers(p)).cloned().collect();
+                if !paths.is_empty() {
+                    (folder.sink)(WatchSignal::Changed(paths));
+                }
+            }
+        }
+        // 3. The queue is everybody's, so a failure is too.
+        Err(_) => {
+            for folder in &folders {
+                (folder.sink)(WatchSignal::Failed);
+            }
+        }
+    }
 }
 
 /// `path` as a path under `given`, the folder the caller asked to watch, when the OS reported it under that folder's `real` path. Any

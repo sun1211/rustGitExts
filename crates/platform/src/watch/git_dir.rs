@@ -27,7 +27,7 @@ use std::time::{Duration, Instant, UNIX_EPOCH};
 use gx_repo_model::reasons::RepoChangedReason;
 
 use super::backend::{
-    native_watch_fn, relative_to, WatchFn, WatchHandle, WatchOpenError, WatchSignal, WatchSink,
+    native_watch_fn_for_one_owner, relative_to, WatchFn, WatchHandle, WatchOpenError, WatchSignal, WatchSink,
 };
 use super::git_paths::{classify_git_path, strongest_reason, GitDirs};
 
@@ -438,7 +438,10 @@ fn open_handle(
 
 /// Starts watching `dirs`; `on_change` is called on OS threads, with the reason of the change.
 pub fn watch_git_dirs(dirs: GitDirs, on_change: OnChange, options: GitDirWatcherOptions) -> GitDirWatcher {
-    let watch_fn = options.watch_fn.clone().unwrap_or_else(native_watch_fn);
+    let watch_fn = options
+        .watch_fn
+        .clone()
+        .unwrap_or_else(native_watch_fn_for_one_owner);
     let settle = options.settle;
     // 1. The start snapshot comes first: anything that changes after it is found by the start-up check or an event.
     let snapshot = take_snapshot(&dirs);
