@@ -18,8 +18,8 @@
 </p>
 
 GitExt is a desktop app for Git. It draws your history as a graph, shows what changed, and runs everyday and advanced Git work from one window. It
-is modelled on [Git Extensions](https://github.com/gitextensions/gitextensions) and works with the Git that is installed on your computer. This
-branch rebuilds the earlier Electron version as one native Rust program of 16.5 MB, without a built-in browser.
+is modelled on [Git Extensions](https://github.com/gitextensions/gitextensions) and works with the Git that is installed on your computer. It
+rebuilds the [earlier Electron version](https://github.com/sun1211/git_extension) as one native Rust program of 16.5 MB, without a built-in browser.
 
 > [!IMPORTANT]
 > **There is no release yet.** You build it yourself. The app adapts to the system it is built on:
@@ -175,8 +175,8 @@ The build downloads its libraries, so it needs an internet connection the first 
 ## Clone and build
 
 ```sh
-git clone -b rust_migrate https://github.com/sun1211/git_extension.git
-cd git_extension
+git clone https://github.com/sun1211/rustGitExts.git
+cd rustGitExts
 cargo build --release -p gitext
 ./target/release/gitext
 ```
@@ -240,8 +240,7 @@ Settings are in `~/Library/Application Support/GitExt`, the same folder the Elec
 | `apps/gitext` | The Rust app and its end-to-end tests |
 | `crates`, `features`, `libs` | Window and system code, the features, and the Git logic they use |
 | `xtask` | The project's own check and measuring commands |
-| `apps/desktop`, `packages` | The Electron version that this one replaces |
-| `apps/vscode` | [GitExt for Visual Studio Code](apps/vscode/README.md) |
+| `fixtures`, `assets` | What the old app returned, for the tests to compare with; fonts, icons and texts |
 | `docs/plan/05-rust-migration` | [The plan](docs/plan/05-rust-migration/stages/README.md), [the design](docs/plan/05-rust-migration/ARCHITECTURE.md) and [the rules](docs/plan/05-rust-migration/RULES.md) of the rebuild |
 
 ## Status

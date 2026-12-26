@@ -1,6 +1,6 @@
 //! Branch-family classification (architect §4.3 `features/graph`): groups a branch name by its conventional prefix
 //! (`feature/*`, `hotfix/*`, ...) so the graph and ref badges give every branch of the same kind the same colour.
-//! Not part of the original app: a deliberate deviation (docs/design/mac-refresh/branch-colors.html).
+//! Not part of the original app: a deliberate deviation ($SRC docs/design/mac-refresh/branch-colors.html).
 //! Ported: $SRC packages/core/src/features/graph/branch-family.ts.
 
 /// A conventional branch kind. The order of [`BRANCH_FAMILIES`] is the graph's family colour-slot index.

@@ -1,4 +1,0 @@
-*.vsix
-dist/
-# End-to-end runs write screenshots here (failures, and the ones a human looks at); baselines are in test/e2e/visual/
-test/e2e/screenshots/

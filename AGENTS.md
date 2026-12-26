@@ -2,26 +2,25 @@
 
 <!-- AGENTS.md is a byte-for-byte copy of this file: edit CLAUDE.md, then `cp CLAUDE.md AGENTS.md`. -->
 
-Read `docs/convention.md` (rules), `docs/architect.md` (design) and `docs/plan/01-master-parity/AGENT_PROTOCOL.md`
-(applies to every plan) before changing code.
+GitExt is a Rust program (Cargo workspace). Read `docs/plan/05-rust-migration/RULES.md` (rules) and `docs/plan/05-rust-migration/ARCHITECTURE.md`
+(design) before changing code; the status board is `docs/plan/05-rust-migration/stages/README.md` §5.
 
 ## Core rules
 
-1. Non-UI logic lives in `@gitext/core`; git runs only through `core/git/commands` + a core `GitRunner`, never `shell: true` (§0, §11).
-2. Never lose user work: auto-stash, force-with-lease, confirmations and abort paths live in core, not UI (§11.4).
-3. No credentials or repository content in logs, crash reports or telemetry (§13).
-4. **No inline conditions in JSX**: `{a ? <X/> : ""}` → `{renderX(a)}` (§8).
-5. **Comment every step as you write it**: guards, branches, argv, parser rules, regex, workarounds (§7.1).
-   A hook checks each edit (`pnpm check:comments`); `tools/comment-baseline.json` may only shrink.
-6. Commits: Conventional Commits, **no `Co-Authored-By:` or AI trailer** (§17.1).
-7. **Keep E2E reports in sync:** when you add, change, remove or re-run an E2E, integration, visual or perf test case, update its
-   entry in the matching report (`apps/desktop/e2e/E2E-REPORT.md`, `apps/vscode/test/e2e/E2E-REPORT.md`,
-   `apps/vscode/test/integration/INTEGRATION-REPORT.md`) and record the latest result (pass/fail, date).
+1. Non-UI logic lives below the UI layer; git runs only through `libs/git-commands` + the `GitRunner` trait, with argv and never a shell (RULES §2.1).
+2. Never lose user work: auto-stash, force-with-lease, confirmations and abort paths live in the core features, not UI.
+3. No credentials or repository content in logs, crash reports or telemetry.
+4. **No inline decisions in egui drawing code**: `render_*` functions only draw a view model.
+5. **Comment every step as you write it**: guards, branches, argv, parser rules, regex, workarounds.
+6. Commits: Conventional Commits, **no `Co-Authored-By:` or AI trailer**.
+7. **Keep the E2E report in sync:** when you add, change, remove or re-run an E2E, visual or perf test case, update its entry in
+   `apps/gitext/tests/e2e/E2E-REPORT.md` and record the latest result (pass/fail, date).
 
 ## Traps
 
 - Original source `$ORIG` = `docs/researchs/gitextension_origin_windows/` at HEAD `a4d51838f5`: read-only, cite by
   type/member.
+- The old Electron app `$SRC` is not in this repository: `sun1211/git_extension`, `main` @ `89f2a32`, read-only.
 
 ## How to answer
 
@@ -30,6 +29,4 @@ and what should be done about it**, with just enough context that someone new to
 
 ## Before finishing
 
-`pnpm check` (includes tests).
-
-Rust rebuild (branch `rust_migrate`): read `docs/plan/05-rust-migration/RULES.md` first; status board is `docs/plan/05-rust-migration/stages/README.md` §5.
+`cargo xtask ci` (includes tests).

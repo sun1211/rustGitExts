@@ -3,7 +3,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 //! Differential test (P2-06): replays what the REAL `$SRC` repo-model code produced (`fixtures/repo-model/cases.json`,
-//! made by `fixtures/repo-model/export.ts`): repo ids, create-repository targets, history decode/encode and every
+//! see `fixtures/README.md`): repo ids, create-repository targets, history decode/encode and every
 //! mutator, rebase todo text, structural equality and change reasons.
 
 use gx_repo_model::history::*;

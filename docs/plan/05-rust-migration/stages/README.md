@@ -14,7 +14,7 @@ each part.
 | [`../parity/PLAN.md`](../parity/PLAN.md) · [`STATUS.md`](../parity/STATUS.md) | the UI parity cards (`UI-*`) against the Electron pictures, and their own status board |
 | [`../resource/PLAN.md`](../resource/PLAN.md) · [`STATUS.md`](../resource/STATUS.md) | the **resource track** (`RES-*`): memory, idle CPU, start-up latency and bundle size, with measured gates and its own status board |
 
-- **`$SRC`**: `main` @ `89f2a32` (v1.2.0), read-only. It defines the behaviour, and its tests hold the expected
+- **`$SRC`**: `sun1211/git_extension`, `main` @ `89f2a32` (v1.2.0), read-only. It defines the behaviour, and its tests hold the expected
   values.
 - **Target**: branch `migrate_rust`. It releases as v2.0.0 with the same app id.
 
@@ -97,7 +97,7 @@ entries in 56 suites. VS Code is not included.
 | D6 | Same app id `dev.gitext.desktop`, version 2.0.0. Updates: check GitHub Releases and open the download page | OS integrations keep working |
 | D7 | macOS first (arm64, x64), then Windows 10+ and Linux (X11; Wayland best-effort) | macOS is the dev machine |
 | D8 | Visual bar: same window sizes; per screen state ≤ 3 % changed pixels vs `$SRC` at threshold 16; owner looks at a side-by-side sheet | text rendering differs from Chromium |
-| D9 | `apps/vscode` stays TypeScript on `main` | out of scope |
+| D9 | `apps/vscode` stays TypeScript, in `sun1211/git_extension`; removed here with all TypeScript code (owner, 2026-12-25) | out of scope |
 | D10 | Machines: `mac-primary` = this Mac (arm64). The owner names `win-ref` and `linux-ref` before P9 | E2E needs real displays |
 | D11 | Agents: one master orchestrator that plans, delegates, reviews, re-runs and commits, and never implements. Sub-agents IMPLEMENTER, TESTER and VERIFIER do the work (RULES §6) | independent checks |
 | D12 | The resource track (`resource/PLAN.md`) is cross-cutting. Its gates are **proposals until the owner signs them after the first release baseline** (RD1); design B (resident core, UI on demand) is not adopted (RD3). The execution contract is RULES §7. Current execution mode is direct, no sub-agents (RULES §6.7), which supersedes D11 until the owner switches back | measure before promising; the owner's standing instruction |

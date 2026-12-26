@@ -2,8 +2,8 @@
 // unwrap/expect/panic are relaxed here only.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-//! Differential test (P2-04): replays what the REAL `$SRC` hotkey code produced (`fixtures/hotkeys/cases.json`, made by
-//! `fixtures/hotkeys/export.ts`): both default keymaps, 480 bindings (display text, Electron accelerator, reserved), 7680
+//! Differential test (P2-04): replays what the REAL `$SRC` hotkey code produced (`fixtures/hotkeys/cases.json`, see
+//! `fixtures/README.md`): both default keymaps, 480 bindings (display text, Electron accelerator, reserved), 7680
 //! key resolutions, matching, conflict finders over 400 mutated keymaps, and the stored-overrides filter.
 
 use gx_hotkeys_model::{
