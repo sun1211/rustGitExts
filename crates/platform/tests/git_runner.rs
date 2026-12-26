@@ -8,6 +8,7 @@ use std::ffi::OsString;
 use std::path::PathBuf;
 use std::process::Command;
 use std::sync::Arc;
+#[cfg(unix)]
 use std::time::{Duration, Instant};
 
 use gx_contracts::{CancelToken, GitChunk, GitRequest, GitRunError, GitRunner};
@@ -130,6 +131,7 @@ fn info_reports_the_version_discovery_found() {
     assert_eq!(runner().info().git_version, found.version);
 }
 
+#[cfg(unix)]
 /// `!` aliases run in a shell with git's own environment: the cheapest way to read the PATH git was given.
 fn path_seen_by_git(path_prepend: Vec<String>) -> String {
     let found = discover_system_git().unwrap();
@@ -280,6 +282,7 @@ fn stream_delivers_chunks_in_order_while_the_process_lives() {
     );
 }
 
+#[cfg(unix)]
 /// Whether a process whose command line contains `needle` is running (`ps`, portable across Linux and macOS).
 fn process_running(needle: &str) -> bool {
     let out = Command::new("ps").args(["-A", "-o", "args="]).output().unwrap();

@@ -15,6 +15,7 @@ use gx_platform::{
     run_askpass_client, start_askpass_session, start_askpass_session_with_timeout, AskpassSession, OnPrompt,
     ENV_PORT, ENV_TOKEN,
 };
+#[cfg(unix)]
 use tempfile::tempdir;
 
 fn env_of(session: &AskpassSession, name: &str) -> String {
