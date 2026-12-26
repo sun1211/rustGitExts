@@ -1273,3 +1273,65 @@ fn a_second_clone_is_refused_while_one_runs() {
         clone_state(&c.k).running().is_none()
     });
 }
+
+/// Bug: `git push --force` covers every ref of the command, so ticking Force on one row of "Push multiple branches" also overwrote the
+/// others. Only the forced row may overwrite; the other one is rejected like any push that is behind.
+#[test]
+fn force_on_one_of_several_pushed_branches_does_not_overwrite_the_others() {
+    let repo = repo();
+    let bare = with_origin(&repo);
+    let current = branch(&repo);
+    repo.git(&["branch", "side"]).unwrap();
+    repo.git(&["push", "-q", "origin", "side"]).unwrap();
+    // The remote's `side` moves ahead, so the local one is behind it; the current branch is rewritten and needs the force.
+    let git_dir = bare.to_string_lossy().into_owned();
+    let theirs = {
+        let tree = repo
+            .git(&["--git-dir", &git_dir, "rev-parse", "side^{tree}"])
+            .unwrap();
+        let commit = repo
+            .git(&[
+                "-c",
+                "user.name=t",
+                "-c",
+                "user.email=t@example.com",
+                "--git-dir",
+                &git_dir,
+                "commit-tree",
+                &tree,
+                "-p",
+                "side",
+                "-m",
+                "theirs",
+            ])
+            .unwrap();
+        repo.git(&["--git-dir", &git_dir, "update-ref", "refs/heads/side", &commit])
+            .unwrap();
+        commit
+    };
+    repo.git(&["commit", "-q", "--amend", "-m", "mine"]).unwrap();
+    let mut k = plain_kernel();
+    let id = open(&mut k, &repo);
+    on(
+        &mut k,
+        id,
+        "remote.pushRefs",
+        json!({ "remote": "origin", "confirmed": true, "refs": [
+            { "localBranch": current, "remoteBranch": current, "force": "force" },
+            { "localBranch": "side", "remoteBranch": "side" },
+        ] }),
+    )
+    .unwrap();
+    let remote = |name: &str| repo.git(&["--git-dir", &git_dir, "rev-parse", name]).unwrap();
+    assert_eq!(
+        remote(&current),
+        repo.git(&["rev-parse", "HEAD"]).unwrap(),
+        "the forced row"
+    );
+    assert_eq!(remote("side"), theirs, "the row without Force keeps their commit");
+    assert_eq!(
+        last(&k, id).outcome,
+        Outcome::Failed,
+        "git says the other row was rejected"
+    );
+}
