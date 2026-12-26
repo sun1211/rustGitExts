@@ -13,6 +13,10 @@ pub mod alloc_trace;
 #[cfg(windows)]
 pub(crate) mod windows_job;
 
+/// The connected displays.
+#[cfg(windows)]
+pub mod windows_displays;
+
 /// The Dock icon, the window's document state and Quick Look of a Mac.
 #[cfg(target_os = "macos")]
 pub mod mac_app;

@@ -639,6 +639,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             }
             // 1. The window opens where and as large as it was (`window-state.json`).
             let stored = gitext::session::stored(&composed.paths);
+            // Windows opens a window where it is told, also on a display that is gone.
+            #[cfg(windows)]
+            let stored = stored.map(|saved| {
+                let displays = gx_platform::native::windows_displays::display_areas();
+                gitext::session::on_a_display(saved, &displays)
+            });
             let options = eframe::NativeOptions {
                 viewport: gitext::session::viewport(stored),
                 ..Default::default()
