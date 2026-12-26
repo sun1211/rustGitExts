@@ -108,7 +108,8 @@ macOS is unchanged. Medians of 3 runs, raw files in [`results/linux-after-memory
 
 - **Price: scrolling got slower.** 100,000 commits, old and new program in turn: about 13 ms a frame before the names were shared, about 15 ms after (p95, 6 pairs). In the final runs 16.1 ms (15.6 to 17.0) with a limit of 16.7, so little is
   left. This machine was also slower than the day before (the old program: 13 ms, then 8.6). The cause is not known: not copying the rows a second time changed nothing and was taken back.
-- **The owner decides:** a limit for threads that leaves out software drawing, a size limit for Linux, and whether 15 MB less for 100,000 commits is worth the 2 ms.
+- **Decided** (owner, 2026-12-26): the memory saving stays, with the slower scrolling.
+- **The owner decides:** a limit for threads that leaves out software drawing, and a size limit for Linux.
 
 ## Board
 
