@@ -317,10 +317,13 @@ pub struct Submit {
 
 impl Submit {
     /// The parameters once the person has agreed (or turned the question off): a plain force push also carries `confirmed`, which
-    /// core demands before it runs one.
+    /// core demands before it runs one. A row that deletes a remote branch needs it too: the person ticked Delete and pressed Push.
     pub fn consented(&self) -> serde_json::Value {
         let mut params = self.params.clone();
-        if self.forcing {
+        let deletes = params["refs"]
+            .as_array()
+            .is_some_and(|refs| refs.iter().any(|r| r["delete"] == true));
+        if self.forcing || deletes {
             params["confirmed"] = serde_json::Value::Bool(true);
         }
         params
@@ -1469,6 +1472,8 @@ mod tests {
             serde_json::json!({ "localBranch": "feature/x", "remoteBranch": "feature/x", "force": "none", "delete": true })
         );
         assert!(!sent.forcing);
+        // The person ticked Delete and pressed Push: that is the yes core asks for before it deletes.
+        assert_eq!(sent.consented()["confirmed"], true);
         // Force on a row that is not pushed is ignored by `isForcing`.
         form.rows[1].delete = false;
         assert!(!form.forcing());

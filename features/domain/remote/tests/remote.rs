@@ -469,7 +469,7 @@ fn a_tag_is_deleted_on_the_remote_by_a_deleting_ref_that_has_no_local_name() {
         &mut k,
         id,
         "remote.pushRefs",
-        json!({ "remote": "origin", "refs": [{ "localBranch": "", "remoteBranch": "refs/tags/v1", "delete": true }] }),
+        json!({ "remote": "origin", "confirmed": true, "refs": [{ "localBranch": "", "remoteBranch": "refs/tags/v1", "delete": true }] }),
     )
     .unwrap();
     assert_eq!(last(&k, id).outcome, Outcome::Succeeded);
@@ -542,7 +542,7 @@ fn push_all_tags_several_refs_and_deleting_remote_branches() {
         "v1\nv2"
     );
     repo.git(&["branch", "other"]).unwrap();
-    on(&mut k, id, "remote.pushRefs", json!({ "remote": "origin", "refs": [{ "localBranch": "other" }, { "localBranch": "side", "remoteBranch": "side", "delete": true }] })).unwrap();
+    on(&mut k, id, "remote.pushRefs", json!({ "remote": "origin", "confirmed": true, "refs": [{ "localBranch": "other" }, { "localBranch": "side", "remoteBranch": "side", "delete": true }] })).unwrap();
     assert_eq!(last(&k, id).outcome, Outcome::Succeeded);
     let heads = repo.git(&["--git-dir", &gitdir, "branch", "--list"]).unwrap();
     assert!(heads.contains("other") && !heads.contains("side"), "{heads}");
@@ -1419,4 +1419,29 @@ fn force_with_lease_on_one_of_several_pushed_branches_does_not_overwrite_the_oth
     );
     assert_eq!(remote("side"), theirs, "the row without Force keeps their commit");
     assert_eq!(last(&k, id).outcome, Outcome::Failed);
+}
+
+/// Bug: `remote.pushRefs` deleted a remote branch with no yes, unlike `remote.deleteBranches`. Deleting asks first, whoever calls.
+#[test]
+fn deleting_a_remote_branch_by_a_multi_ref_push_asks_first() {
+    let repo = repo();
+    let bare = with_origin(&repo);
+    let git_dir = bare.to_string_lossy().into_owned();
+    repo.git(&["push", "-q", "origin", "HEAD:refs/heads/side"])
+        .unwrap();
+    let mut k = plain_kernel();
+    let id = open(&mut k, &repo);
+    let params = |confirmed: bool| json!({ "remote": "origin", "confirmed": confirmed, "refs": [{ "remoteBranch": "side", "localBranch": "", "delete": true }] });
+    let heads = || {
+        repo.git(&["--git-dir", &git_dir, "branch", "--list", "side"])
+            .unwrap()
+    };
+    let before = finished(&k, id);
+    let err = on(&mut k, id, "remote.pushRefs", params(false)).unwrap_err();
+    assert!(matches!(err, CommandError::NeedsConfirm(_)), "{err:?}");
+    assert_eq!(finished(&k, id), before, "nothing ran");
+    assert!(heads().contains("side"));
+    on(&mut k, id, "remote.pushRefs", params(true)).unwrap();
+    assert_eq!(last(&k, id).outcome, Outcome::Succeeded);
+    assert_eq!(heads(), "");
 }

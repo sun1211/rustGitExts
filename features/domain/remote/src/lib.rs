@@ -366,6 +366,12 @@ operation_command!(PushRefs, "remote.pushRefs", PushRefsParams, false, |p| {
         }
         check_force(r.force, p.confirmed)?;
     }
+    // 3. Deleting is as unrecoverable here as in `remote.deleteBranches`: it needs the same yes.
+    if p.refs.iter().any(|r| r.delete) && !p.confirmed {
+        return Err(CommandError::NeedsConfirm(gx_contracts::Message::new(
+            "remote.confirmDelete",
+        )));
+    }
     Ok::<_, CommandError>(one("Push", built(push_multiple(&p.remote, &p.refs))?))
 });
 
