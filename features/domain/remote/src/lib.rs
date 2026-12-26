@@ -25,7 +25,7 @@ use gx_git_commands::commands::remote::{
 use gx_git_commands::operation::{Guard, Hooks, OperationSpec};
 use gx_git_commands::GitCommand;
 use gx_git_engine::{ExecuteOptions, GitModule};
-use gx_git_parsers::find_latest_progress;
+use gx_git_parsers::{find_latest_progress, is_authentication_failure};
 use gx_kernel::{
     Command, CommandError, CommandMeta, CommandRequest, Ctx, Feature, FeatureKind, InboxHandle, InstallError,
     Installer, JobSpec, Pool, SessionId, Slice,
@@ -668,6 +668,11 @@ fn run_clone(
     );
     drop(bridge);
     if let Some(setup) = &askpass {
+        if let Err(gx_git_model::GitExtError::Git { stderr, .. }) = &result {
+            if is_authentication_failure(stderr) {
+                setup.broker.forget_saved(0, "clone");
+            }
+        }
         setup.broker.cancel(0, "clone");
     }
     match result {

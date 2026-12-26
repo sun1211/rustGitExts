@@ -961,6 +961,54 @@ fn cancelling_the_prompt_fails_the_push_without_hanging() {
     assert_eq!(c.store.get("Password for 'http://alice@127.0.0.1': "), None);
 }
 
+/// Bug: a mistyped or revoked password saved with "Remember" was replayed for ever. A refused sign-in forgets it, so the person is
+/// asked again; a push that fails for another reason keeps it.
+#[test]
+fn a_saved_password_that_the_server_refuses_is_forgotten() {
+    let (repo, server, root) = http_origin("alice", "s3cret");
+    repo.git(&[
+        "remote",
+        "set-url",
+        "origin",
+        &format!(
+            "http://alice@{}/r.git",
+            server.url().trim_start_matches("http://")
+        ),
+    ])
+    .unwrap();
+    let mut c = credential_kernel();
+    let id = open(&mut c.k, &repo);
+    repo.commit_file("b.txt", "b\n", "second").unwrap();
+    start_push(&mut c.k, id, &repo);
+    let (operation, prompt) = wait_prompt(&mut c.k, id);
+    answer(&mut c.k, id, &operation, Some("wrong"), true);
+    finish(&mut c.k, id, 1);
+    assert_eq!(last(&c.k, id).outcome, Outcome::Failed);
+    assert_eq!(c.store.get(&prompt), None, "the refused answer is gone");
+    // The next push asks again; the right answer is kept.
+    start_push(&mut c.k, id, &repo);
+    let (operation, _) = wait_prompt(&mut c.k, id);
+    answer(&mut c.k, id, &operation, Some("s3cret"), true);
+    finish(&mut c.k, id, 2);
+    assert_eq!(last(&c.k, id).outcome, Outcome::Succeeded, "{:?}", last(&c.k, id));
+    // A rejected push (the remote moved) is not a refused sign-in.
+    let bare = root.path().join("r.git");
+    let bare = bare.to_string_lossy();
+    repo.git(&[
+        "--git-dir",
+        &bare,
+        "config",
+        "receive.denyNonFastForwards",
+        "true",
+    ])
+    .unwrap();
+    repo.git(&["commit", "-q", "--amend", "-m", "rewritten"]).unwrap();
+    start_push(&mut c.k, id, &repo);
+    finish(&mut c.k, id, 3);
+    assert_eq!(last(&c.k, id).outcome, Outcome::Failed);
+    assert_eq!(c.store.get(&prompt), Some("s3cret".into()));
+}
+
 #[test]
 fn a_remembered_answer_is_used_without_asking_again() {
     let (repo, server, _root) = http_origin("alice", "s3cret");
