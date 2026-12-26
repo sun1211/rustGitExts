@@ -98,6 +98,10 @@ Red:
 - **After the discard and multi-push fixes** (2026-12-26, X11, `23b18ca`): **587 of 590**. Red: the two accepted pixel cases and `ss_05` (one render thread; alone with four,
   3 of 3 pass).
 
+- **After all review fixes** (2026-12-26, X11, `d638edc`, four cases at a time, one render thread): **586 of 590**. Red: the two accepted pixel cases,
+  `ss_05` (tooltip, one render thread; alone with four, 3 of 3 pass) and `a_spinner_draws…` (13.7 frames a second under load, at least 14
+  wanted; alone with four, 10 of 10 pass).
+
 Good to know:
 - egui shows no tooltip after a press below about 20 frames a second: `refresh_05` and `ss_05` fail with one render thread (62 ms a frame) and pass with four.
 - The layout has a menu strip on top on Linux. The harness measures and photographs from under it, so the same numbers hold on both systems.

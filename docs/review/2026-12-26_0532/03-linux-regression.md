@@ -16,6 +16,19 @@ Red: the two accepted pixel cases, and `ss_05_every_toggle_explains_itself` (too
 records; alone with four threads 3 of 3 passed). Log: [`raw/e2e_after_fixes.log`](raw/e2e_after_fixes.log).
 One earlier run (`568 of 590`) is void: it was started from a shell that still had `GIT_AUTHOR_NAME=a` exported by a reproduction.
 
+## After all fixes (`d638edc`)
+
+`cargo xtask ci`: `passed=3035 failed=0 ignored=1`. End to end, same command: `passed=586 failed=4`.
+
+| Case | Output (verbatim) | Alone, four render threads |
+|---|---|---|
+| `ui_s6_05_branch_popover_pixels` | `shadow at (393,360): Rust [231, 235, 242], Electron [226, 232, 239]` | not repeated; accepted by the owner |
+| `ui_s14_02_settings_dialog_pixels` | chevron and check-detail ink boxes differ | not repeated; accepted by the owner |
+| `ss_05_every_toggle_explains_itself` | `timed out waiting for the tooltip of match-case` | 3 of 3 pass |
+| `a_spinner_draws_at_most_22_frames_per_second_and_stops_with_its_job` | `13.73495762064381 frames per second` (14 to 22 wanted) | 10 of 10 pass |
+
+The last two also failed this way before the fixes (`E2E-REPORT.md`, "Linux (2026-12-25)"). Log: [`raw/e2e_all_fixes.log`](raw/e2e_all_fixes.log).
+
 ## The 4 red cases (first run, before the fixes)
 
 | Case | Output (verbatim) | Judgement |

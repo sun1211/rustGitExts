@@ -16,7 +16,7 @@ Reviewed code: `d8b805a`. The review itself changed no product code; **all findi
 |---|---|
 | [01-structure.md](01-structure.md) | layers, sizes, structural weak points |
 | [02-logic.md](02-logic.md) | 6 reproduced defects, 2 from code reading |
-| [03-linux-regression.md](03-linux-regression.md) | CI 3,021 passed; end to end 586 of 590 |
+| [03-linux-regression.md](03-linux-regression.md) | review run: CI 3,021, end to end 586 of 590; after the fixes: 3035, 586 of 590 |
 | [04-performance.md](04-performance.md) | RAM, CPU, idle, active, limits |
 | [raw/](raw/) | logs, JSON, CSV, reproduction scripts |
 
