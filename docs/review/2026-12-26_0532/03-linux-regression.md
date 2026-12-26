@@ -9,7 +9,14 @@ Machine: cloud container, 4 cores, Ubuntu 24.04, X11 on a virtual display (Xvfb 
 | Format, lint, layer rules, tests, release check | `xvfb-run … cargo xtask ci` | `passed=3021 failed=0 ignored=1 suites=250`, `EXIT 0` | PASS |
 | End to end, real window | `LP_NUM_THREADS=1 xvfb-run -a -s "-screen 0 1600x1200x24 -noreset" cargo test -p gitext --features e2e --no-fail-fast --test 'e2e_*' -- --test-threads=4` | `passed=586 failed=4 ignored=0 suites=57` | 586 PASS, 4 below |
 
-## The 4 red cases
+## After the two fixes (`23b18ca`)
+
+`cargo xtask ci`: `passed=3025 failed=0 ignored=1`. End to end, same command: `passed=587 failed=3`.
+Red: the two accepted pixel cases, and `ss_05_every_toggle_explains_itself` (tooltip timeout with one render thread, as `E2E-REPORT.md` already
+records; alone with four threads 3 of 3 passed). Log: [`raw/e2e_after_fixes.log`](raw/e2e_after_fixes.log).
+One earlier run (`568 of 590`) is void: it was started from a shell that still had `GIT_AUTHOR_NAME=a` exported by a reproduction.
+
+## The 4 red cases (first run, before the fixes)
 
 | Case | Output (verbatim) | Judgement |
 |---|---|---|

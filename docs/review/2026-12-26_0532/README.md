@@ -1,11 +1,11 @@
 # Review of GitExt (Rust), Linux, 2026-12-26
 
-Reviewed code: `d8b805a`. **No product code was changed.** Windows and macOS: on hold by request.
+Reviewed code: `d8b805a`. The review itself changed no product code; **F1 and F3 were fixed afterwards** on request. Windows and macOS: on hold by request.
 
 ## Start here: what can go wrong, what to do
 
-1. **Discard can throw away a second file** (names with `[ ]`, `*`, `?`). Fix first. → [F1](02-logic.md)
-2. **"Force" on one branch force-pushes all rows** of a multi-branch push. Fix first. → [F3](02-logic.md)
+1. **FIXED:** discard could throw away, or delete, a second file (names with `[ ]`, `*`, `?`). → [F1](02-logic.md)
+2. **FIXED:** "Force" on one branch force-pushed all rows of a multi-branch push. Force-with-lease still does, but the dialog never sends it. → [F3](02-logic.md)
 3. **Checkout with stash can pop an old stash**; **line staging changes non-UTF-8 bytes**. → [F4, F2](02-logic.md)
 4. Partial unstage fails; saving drops the executable bit; a wrong saved password repeats; one delete path lacks confirmation. → [F5–F8](02-logic.md)
 5. Performance: idle is clean. First open of a large repository without `commit-graph` is slow (385 ms); scrolling uses 3 cores without a GPU. → [04](04-performance.md)
@@ -26,7 +26,7 @@ Reviewed code: `d8b805a`. **No product code was changed.** Windows and macOS: on
 - **Assumed:** a virtual X11 display in a container stands in for "normal operation of the OS". It has no GPU, window manager or other desktop load.
 - **Open:** real desktop and Wayland; comparison with the old `$SRC` app; the per-frame costs in 04; F7 and F8 are not reproduced;
   the code review did not cover all of the code (not reviewed: parts of `git-engine`, most parsers, the watchers, abort/continue paths).
-- **Owner to decide:** Linux limits for threads and program size; fixing F1–F8 (not started, not requested).
+- **Owner to decide:** Linux limits for threads and program size; fixing F2 and F4–F8 (not started, not requested).
 
 ## Task status
 

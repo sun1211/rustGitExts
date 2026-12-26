@@ -26,6 +26,22 @@ F2, F5 and F6 call the app's own functions (`build_partial_patch`, `write_atomic
 Re-run: [`raw/repro_git.sh`](raw/repro_git.sh); the two `.rs.txt` files go into `libs/diff-model/tests/` and `crates/platform/tests/` as `.rs`.
 Output: `raw/repro_*.log`.
 
+## Fixed after the review (on request)
+
+| # | Fix | Commit | Proof |
+|---|---|---|---|
+| F1 | Picked file names go to `git checkout` and, from "Reset changes", to `git clean` as literal paths | `6cb0866` | new tests failed first (`a1.txt keeps its change`: `left: "old\n"`), then passed |
+| F3 | A plain force is put on its own ref (`+local:remote`) when another pushed ref is not forced | `23b18ca` | new test failed first (`the row without Force keeps their commit`), then passed |
+
+The `clean` case of F1 was found while fixing: `git clean -f -d -- 'new[1].txt'` printed `Removing new1.txt` and `Removing new[1].txt`, a permanent delete.
+
+**Still open in the same area:**
+
+- **Force-with-lease on a multi-branch push** still covers every ref. With the remote-tracking ref current, `git push --force-with-lease origin A B`
+  printed `+ 2f3a48d...f86cd5c B -> B (forced update)`. The push dialog never sends it (it sends `force` or `none`); only a direct `remote.pushRefs` call can.
+- **Stage, unstage and stash** still pass names as patterns (same helper `add_paths`; not reproduced). They can touch an extra file but do not discard content in the working tree by themselves.
+- The Clean dialog's path box still takes patterns, on purpose.
+
 ## Confirmed by reading code only (NOT reproduced)
 
 | # | What can go wrong | Where | Evidence | What to do |

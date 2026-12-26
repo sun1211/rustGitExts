@@ -95,6 +95,9 @@ Red:
 - **Perf run** (2026-12-26, X11, release build of `d8b805a`, `cargo xtask resource`, all Linux scenarios): 17 of 21 limits met; missed T2d-s0 12, T2d-s1 20,
   T3b 386 ms (no `commit-graph` in the fixture; about 110 ms with it), T4a 25.5 MB. Report: `docs/review/2026-12-26_0532/04-performance.md`.
 
+- **After the discard and multi-push fixes** (2026-12-26, X11, `23b18ca`): **587 of 590**. Red: the two accepted pixel cases and `ss_05` (one render thread; alone with four,
+  3 of 3 pass).
+
 Good to know:
 - egui shows no tooltip after a press below about 20 frames a second: `refresh_05` and `ss_05` fail with one render thread (62 ms a frame) and pass with four.
 - The layout has a menu strip on top on Linux. The harness measures and photographs from under it, so the same numbers hold on both systems.
