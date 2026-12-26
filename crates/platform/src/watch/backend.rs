@@ -6,6 +6,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use notify::event::ModifyKind;
 use notify::{EventKind, RecursiveMode, Watcher};
 
 /// What an open handle tells its sink.
@@ -51,6 +52,9 @@ pub fn native_watch_fn() -> WatchFn {
                     if matches!(event.kind, EventKind::Access(_)) || event.paths.is_empty() {
                         return;
                     }
+                    if only_says_a_folder_changed(&event) {
+                        return;
+                    }
                     handler_sink(WatchSignal::Changed(event.paths));
                 }
                 Err(_) => handler_sink(WatchSignal::Failed),
@@ -68,6 +72,15 @@ pub fn native_watch_fn() -> WatchFn {
         })?;
         Ok(Box::new(watcher) as WatchHandle)
     })
+}
+
+/// Windows also reports a folder as modified when something inside it changes (inotify and FSEvents as used here do not). The change
+/// itself has its own event, and the folder's would pass for a change of `logs/` or of an ignored build folder. A folder that is
+/// made, renamed or removed is another kind of event and is kept.
+fn only_says_a_folder_changed(event: &notify::Event) -> bool {
+    cfg!(windows)
+        && event.kind == EventKind::Modify(ModifyKind::Any)
+        && event.paths.iter().all(|path| path.is_dir())
 }
 
 /// The path relative to `root` with `/` separators; `None` when it is outside `root` or is `root` itself.

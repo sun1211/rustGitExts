@@ -56,7 +56,7 @@ fn git(cwd: &Path, args: &[&str]) -> String {
 
 fn make_repo() -> (TempDir, PathBuf) {
     let dir = tempdir().unwrap();
-    let path = fs::canonicalize(dir.path()).unwrap();
+    let path = gx_test_support::real_path(dir.path()).unwrap();
     git(&path, &["init", "-q", "-b", "main"]);
     fs::write(path.join("a.txt"), "one\n").unwrap();
     git(&path, &["add", "a.txt"]);
@@ -196,14 +196,17 @@ fn watch_resolve_is_one_directory_for_a_normal_repository() {
 fn watch_resolve_splits_a_linked_worktree_into_git_dir_and_common_dir() {
     let (_g, dir) = make_repo();
     let holder = tempdir().unwrap();
-    let wt = fs::canonicalize(holder.path()).unwrap().join("wt");
+    let wt = gx_test_support::real_path(holder.path()).unwrap().join("wt");
     git(
         &dir,
         &["worktree", "add", "-q", wt.to_str().unwrap(), "-b", "wtbranch"],
     );
     let dirs = resolve_git_dirs(&wt);
     assert_eq!(dirs.git_dir, dir.join(".git").join("worktrees").join("wt"));
-    assert_eq!(fs::canonicalize(&dirs.common_dir).unwrap(), dir.join(".git"));
+    assert_eq!(
+        gx_test_support::real_path(&dirs.common_dir).unwrap(),
+        dir.join(".git")
+    );
 }
 
 #[test]
@@ -348,7 +351,7 @@ fn watch_is_silent_for_gits_own_noise() {
 fn watch_reports_changes_in_a_linked_worktree_and_in_the_main_checkout() {
     let (_g, dir) = make_repo();
     let holder = tempdir().unwrap();
-    let wt = fs::canonicalize(holder.path()).unwrap().join("wt");
+    let wt = gx_test_support::real_path(holder.path()).unwrap().join("wt");
     git(
         &dir,
         &["worktree", "add", "-q", wt.to_str().unwrap(), "-b", "wtbranch"],
