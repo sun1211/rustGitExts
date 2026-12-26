@@ -9,9 +9,10 @@ use gx_feature_command_log::{LoggingGitRunner, SharedCommandLog};
 use gx_feature_remote::credential_notifier;
 use gx_feature_status::RepoWatchHost;
 use gx_kernel::{CommandRequest, InboxHandle, Kernel, KernelConfig, Services};
+#[cfg(any(feature = "e2e", target_os = "macos"))]
 use gx_platform::MacOsIntegration;
-// The shipped macOS build has a real integration and needs no stand-in.
-#[cfg(any(feature = "e2e", not(target_os = "macos")))]
+// The shipped macOS and Windows builds have a real integration and need no stand-in.
+#[cfg(any(feature = "e2e", not(any(target_os = "macos", target_os = "windows"))))]
 use gx_platform::UnsupportedPlatform;
 use gx_platform::{
     discover_system_git, AskpassSetup, Clock, CredentialBroker, FileSystem, HttpClient, JsonFileStore,
@@ -81,7 +82,7 @@ pub struct Composed {
     pub counters: crate::counters::Counters,
 }
 
-/// The OS service: a Mac's Finder, terminal and browser. An e2e build never opens the real ones: `GITEXT_E2E_REVEAL_LOG` records what
+/// The OS service: the file manager, terminal and browser of a Mac or of Windows. An e2e build never opens the real ones: `GITEXT_E2E_REVEAL_LOG` records what
 /// the file manager is asked to show, `GITEXT_E2E_OPEN_PROGRAM` replaces `/usr/bin/open` with a test's own script, and with neither
 /// set everything is unsupported.
 fn os_integration() -> Arc<dyn OsIntegration> {
@@ -99,7 +100,9 @@ fn os_integration() -> Arc<dyn OsIntegration> {
     }
     #[cfg(all(not(feature = "e2e"), target_os = "macos"))]
     return Arc::new(MacOsIntegration::default());
-    #[cfg(all(not(feature = "e2e"), not(target_os = "macos")))]
+    #[cfg(all(not(feature = "e2e"), target_os = "windows"))]
+    return Arc::new(gx_platform::WindowsOsIntegration);
+    #[cfg(all(not(feature = "e2e"), not(any(target_os = "macos", target_os = "windows"))))]
     return Arc::new(UnsupportedPlatform);
 }
 
