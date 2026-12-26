@@ -516,6 +516,8 @@ Memory after scrolling through 100,000 commits: 1,200 to 160 MB. CPU for it: 18.
 | `clone_over_http_asks_for_the_password_and_a_wrong_one_fails` | known; "timed out waiting for the clone prompt", cause not known |
 | `a_graph_just_under_a_day_old_is_still_fresh`, `at_open_a_day_old_graph_gets_a_split_write_never_a_full_rewrite` | known; "Permission denied" when the test changes a file |
 
+- **Since 2026-12-26 (`e0cb0a3`) this list is empty on GitHub's Mac** (3,008 passed, 0 failed): the clone test was answered by the keychain in git's system settings and has settings of its own now; the
+  graph tests opened a read-only file for writing. The four watcher tests that failed there were a bug of the app: changes in a linked worktree were not noticed on macOS.
 - `gx-platform` and `gx-feature-status`: only unit tests were run: `gx-platform` 4 of 4, `gx-feature-status` has none. Their integration tests hang inside `target/` and were not run.
 - fmt, clippy (all targets), layers, idle-audit and resource-rules: clean.
 

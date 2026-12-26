@@ -201,7 +201,7 @@ cargo test --workspace --exclude gitext --exclude gx-platform --exclude gx-featu
 cargo xtask e2e --suite diff_tab                                                             # one end-to-end suite, drives the real app
 ```
 
-Four tests are known to fail at the moment ([which and why](docs/plan/05-rust-migration/resource/STATUS.md)).
+GitHub runs all of them on Linux and macOS for every pull request; all pass. On Windows the program does not compile yet.
 
 The three left out have tests that can hang on a Mac when they run inside the build folder.
 
@@ -248,7 +248,7 @@ Settings are in `~/Library/Application Support/GitExt`, the same folder the Elec
 **The app works on macOS and Linux, but is not released.** It has been tested on one Apple silicon Mac and on Ubuntu 24.04 with a virtual display.
 The numbers below are from the Mac.
 
-- **Tested:** 2,668 automatic tests pass and 4 fail; 596 more drive the real app, 595 of which passed in the last full run. The one that failed passes
+- **Tested:** all 3,008 automatic tests pass on GitHub's Mac (Linux: 3,016); 596 more drive the real app, 595 of which passed in the last full run. The one that failed passes
   since its window size was fixed.
 - **Not tested yet:** Intel Macs, VoiceOver, and dragging from the real Finder.
 - **Known problems:** memory stays higher after long use; dialogs cannot be resized; file lists select one file at a time.
