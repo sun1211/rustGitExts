@@ -78,3 +78,20 @@ pub fn is_process_running(pattern: &str) -> bool {
     #[allow(clippy::expect_used)]
     output.expect("process search")
 }
+
+/// The real path of an existing folder in the spelling git takes. Windows' `canonicalize` answers `\\?\C:\...`, which git refuses.
+pub fn real_path(path: &std::path::Path) -> std::io::Result<std::path::PathBuf> {
+    let real = path.canonicalize()?;
+    #[cfg(windows)]
+    if let Some(rest) = real.to_str().and_then(|text| text.strip_prefix(r"\\?\")) {
+        return Ok(rest.into());
+    }
+    Ok(real)
+}
+
+/// `path` as git prints it: with `/` also on Windows, where `join` adds a `\`.
+pub fn git_spelling(path: std::path::PathBuf) -> std::path::PathBuf {
+    #[cfg(windows)]
+    let path = std::path::PathBuf::from(path.to_string_lossy().replace('\\', "/"));
+    path
+}

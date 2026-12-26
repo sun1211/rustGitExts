@@ -50,12 +50,12 @@ fn launch(label: &str, repo: &TempRepo) -> App {
 
 /// A folder for worktrees: git lists the real path of what it made (`/private/var/…` for `/var/…` on macOS), so tests use that spelling.
 fn folder(label: &str) -> PathBuf {
-    temp_dir(label).unwrap().canonicalize().unwrap()
+    gx_test_support::real_path(&temp_dir(label).unwrap()).unwrap()
 }
 
 /// `git worktree add -b <branch> <folder>/<name>` and the path git lists for it.
 fn add_worktree(repo: &TempRepo, parent: &Path, name: &str, branch: &str) -> PathBuf {
-    let path = parent.join(name);
+    let path = gx_test_support::git_spelling(parent.join(name));
     repo.git(&["worktree", "add", "-q", "-b", branch, &path.to_string_lossy()])
         .unwrap();
     path
@@ -742,8 +742,7 @@ fn wt_15_two_quick_presses_on_different_rows_open_nothing() {
     let mut app = launch("wt15", &repo);
     wait_for_row_source(&mut app, &linked);
     open_dialog(&mut app);
-    let main = std::fs::canonicalize(repo.path())
-        .unwrap()
+    let main = gx_test_support::git_spelling(gx_test_support::real_path(repo.path()).unwrap())
         .to_string_lossy()
         .into_owned();
     let other = linked.to_string_lossy().into_owned();

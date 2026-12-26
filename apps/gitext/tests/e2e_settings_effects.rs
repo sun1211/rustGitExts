@@ -450,7 +450,8 @@ fn eff_02_credential_helper_is_used_by_git_when_it_asks_for_credentials() {
     let repo = &setup.repo;
     let (mut app, _) = launch(repo, "eff-02", false);
     let store = temp_dir("eff-02-cred").unwrap().join("credentials");
-    let helper = format!("store --file={}", store.display());
+    // git runs the helper in a shell, where `\` is an escape.
+    let helper = format!("store --file={}", store.to_string_lossy().replace('\\', "/"));
     set_through_ui(&mut app, "gitconfig", &[Edit::Text("credential.helper", &helper)]);
     assert_eq!(local_config(repo, "credential.helper"), helper);
     // What git does after a successful login: hand the credential to the configured helper.

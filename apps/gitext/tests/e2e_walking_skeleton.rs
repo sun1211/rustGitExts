@@ -55,7 +55,11 @@ fn walking_skeleton() {
         let saved = std::fs::read_to_string(data.join("config").join("GitExt").join("repositories.json"))
             .or_else(|_| find_repositories_json(&data))
             .unwrap();
-        assert!(saved.contains(&path), "repositories.json: {saved}");
+        // The list is JSON inside JSON, so a Windows path's `\` is written four times.
+        assert!(
+            saved.contains(&path.replace('\\', r"\\\\")),
+            "repositories.json: {saved}"
+        );
         assert!(app.quit().unwrap());
     }
     {
