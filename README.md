@@ -218,10 +218,110 @@ The three left out have tests that can hang on a Mac when they run inside the bu
 | Which part of the code may use which | `cargo xtask layers` |
 | Nothing runs while the app is idle | `cargo xtask idle-audit --enforce` |
 | Resource use against the limits, after measuring | `cargo xtask resource --check` |
-| What the build server runs (slow, needs `cargo-deny`; can hang on a Mac, see above) | `cargo xtask ci` |
+| What the build server runs (slow; can hang on a Mac, see above) | `cargo xtask ci` |
 
 The end-to-end suites are the files `apps/gitext/tests/e2e_*.rs`; the name is the part after `e2e_`. They open windows on your screen. Their results
 are in [`E2E-REPORT.md`](apps/gitext/tests/e2e/E2E-REPORT.md).
+
+</details>
+
+### Cargo commands
+
+Run these in the root of the repository. `cargo xtask` is the project's own tool (folder `xtask`); the rest is standard Cargo.
+
+<details>
+<summary><b>Build and run</b></summary>
+<br>
+
+| What | Command |
+|---|---|
+| Check that everything compiles, without building the program | `cargo check --workspace --all-targets` |
+| Debug build | `cargo build -p gitext` |
+| Release build, in `target/release/gitext` | `cargo build --release -p gitext` |
+| Release build that keeps its symbols, for a profiler | `CARGO_PROFILE_RELEASE_STRIP=false cargo build --release -p gitext` |
+| Run, and open a repository | `cargo run -p gitext -- /path/to/repository` |
+| Start and close again after the first frame | `cargo run -p gitext -- --smoke-exit` |
+| API documentation of the project's own crates | `cargo doc --workspace --no-deps --open` |
+| Delete all build output, **also the measurements in `target/resource`** | `cargo clean` |
+
+| Feature of `gitext` | What it adds; never in a shipped program |
+|---|---|
+| `--features e2e` | The control channel that the end-to-end suites use |
+| `--features alloc-trace` | macOS: writes who asks for each memory block of 1 MiB or more to the file named in `GITEXT_ALLOC_TRACE_FILE` |
+
+</details>
+
+<details>
+<summary><b>Test, format and lint</b></summary>
+<br>
+
+| What | Command |
+|---|---|
+| One crate | `cargo test -p gx-graph` |
+| Tests whose name contains a word | `cargo test -p gx-graph <word>` |
+| Show what the tests print | `cargo test -p gx-graph -- --nocapture` |
+| All tests, also after a failure (can hang on a Mac, see above) | `cargo test --workspace --no-fail-fast` |
+| Format the code | `cargo fmt --all` |
+| Only check the format | `cargo fmt --all -- --check` |
+| Lint, with the end-to-end code | `cargo clippy --workspace --all-targets --features gitext/e2e -- -D warnings` |
+
+There are no `cargo bench` benchmarks; speed and memory are measured with `cargo xtask resource`.
+
+</details>
+
+<details>
+<summary><b>Project tasks: <code>cargo xtask</code></b></summary>
+<br>
+
+| Command | What it does | Options |
+|---|---|---|
+| `cargo xtask ci` | Format, lint, the three source checks below, all tests, and that the shipped program has no control channel; stops at the first failure | |
+| `cargo xtask layers` | Checks which crate may use which | |
+| `cargo xtask idle-audit` | Lists waits shorter than a second | `--enforce`: fail if one has no reason in `xtask/resource-allow.toml` |
+| `cargo xtask resource-rules` | Checks the source rules that keep resource use low | |
+| `cargo xtask e2e` | Runs one end-to-end suite on the real app | `--suite NAME` (default `harness`), `--repeat N`, `--release` |
+| `cargo xtask parity` | Compares pictures of the app with the old Electron app; take them first with `cargo xtask e2e --suite parity` | `--ids A,B`, `--reference DIR`, `--tol N` |
+| `cargo xtask resource` | Measures memory, CPU, start time and size; results in `target/resource` | see below |
+
+| `cargo xtask resource` with | What it does |
+|---|---|
+| `fixtures` | Makes the sample repositories |
+| `--scenario A,B` | Measures these scenarios |
+| `--runs N` | Number of runs; the default depends on the scenario |
+| `--window SECONDS` | How long CPU use is watched (default 300) |
+| `--bin PATH`, `--e2e-bin PATH` | The programs to measure (default `target/release/gitext` and `target/release/gitext-e2e`) |
+| `--by-crate` | With the scenario `size` on macOS: also the size of each crate; needs a build that keeps its symbols |
+| `--check` | Compares the last results with the limits in `xtask/budgets/resource.toml` |
+| `--ci` | With `--check`: limits that depend on the computer only warn |
+| `--update-ratchet` | Accepts the last measured size as the new limit; **changes `xtask/budgets/resource.toml`** |
+
+Scenarios: `size`, `start-window`, `start-repo`, `start-wide`, `wake-open`, `idle-dashboard`, `idle-demo`, `idle-linear-10k`, `idle-linear-100k`,
+`idle-wide-10k-files`, `idle-hidden`, `idle-matrix`, `open-close-50`, `session-soak`, `git-burst`, `scroll-100k`, `diff-5mb`.
+
+`idle-hidden` and `idle-matrix` work on macOS only. The last five drive the app and need the end-to-end build under its own name. Build it first, because both builds write
+`target/release/gitext`:
+
+```sh
+cargo build --release -p gitext --features e2e && cp target/release/gitext target/release/gitext-e2e
+cargo build --release -p gitext
+cargo xtask resource --scenario scroll-100k,diff-5mb --runs 3
+```
+</details>
+
+<details>
+<summary><b>Dependencies</b></summary>
+<br>
+
+| What | Command |
+|---|---|
+| What the app is built from | `cargo tree -p gitext` |
+| Why a library is included | `cargo tree --workspace -i <library>` |
+| Libraries included in more than one version | `cargo tree --workspace -d` |
+| Update within the allowed versions (changes `Cargo.lock`) | `cargo update` |
+| Licenses, sources and known security problems (rules in `deny.toml`) | `cargo deny check` |
+
+`cargo deny` is a separate tool: `cargo install cargo-deny --locked`. It is not part of `cargo xtask ci`, and **it fails at the moment**: the
+project's own crates name no license, and it reports known problems in some libraries.
 
 </details>
 
