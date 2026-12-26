@@ -87,6 +87,8 @@ Red:
 
 **Fourth run** (2026-12-25, X11, after the `wt_14` and memory fixes; the spinner case alone too): **588 of 590**, red only the two accepted pixel cases.
 
+**Fifth run** (2026-12-26, X11, code of `82a9dc8`; `refresh_05`, `ss_05` and the spinner case alone, with four render threads): **588 of 590**, red only the same two.
+
 Good to know:
 - egui shows no tooltip after a press below about 20 frames a second: `refresh_05` and `ss_05` fail with one render thread (62 ms a frame) and pass with four.
 - The layout has a menu strip on top on Linux. The harness measures and photographs from under it, so the same numbers hold on both systems.
@@ -97,6 +99,7 @@ Good to know:
 - App errors found here and fixed: the commit card came up over the grid's open menu (`hc_02`), the wheel scrolled the page behind the embedded Command log (`cl_01`), a window saved on a missing display stayed out of sight (`restore_06`).
 - Wayland (Weston 13, headless, GL), one full run: **583 of 590**. Known failures: `ui_s6_05` and `ui_s14_02` with the same differences as on X11; `wt_14` (the program from before its fix); `refresh_05` and `ss_05` with one
   render thread (both pass with four); `restore_03` and `restore_06`: "no outer rect", Wayland tells no program where its window is, so the app cannot bring the window back to its place there.
+  These seven again (2026-12-26, code of `82a9dc8`, four render threads): `wt_14`, `refresh_05` and `ss_05` pass; `ui_s6_05`, `ui_s14_02`, `restore_03` and `restore_06` stay red. The other 583 were not run again on Wayland.
 
 ### walking_skeleton steps
 1. Fresh data folder: dashboard shows no `dashboard-repo` rows.

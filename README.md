@@ -133,22 +133,22 @@ Release build on a Mac mini (M1), macOS 27.3, measured on December 25, 2026:
 | First status of a repository with 10,000 files | 212 ms |
 | Size of the program | 16.5 MB |
 
-On Linux (release build in a cloud container without a graphics card, so drawing is done by the processor; same date):
+On Linux (release build in a cloud container without a graphics card, so drawing is done by the processor; 2026-12-26, start, first rows and small memory values 2026-12-25):
 
 | What | Measured |
 |---|---|
 | Memory: Dashboard / small repository open | 39 MB / 47 MB (129 and 137 MB with shared libraries, as most Linux tools count) |
-| Memory after a long working session | 56 MB |
-| CPU while idle: Dashboard / repository open | 0 to 0.008 % / 0.125 % |
-| Threads: Dashboard / repository open | 13 / 24 |
+| Memory after a long working session | 51 MB |
+| CPU while idle: Dashboard / repository open | 0 % / 0 % |
+| Threads: Dashboard / repository open | 12 to 14 / 19 to 23, at least 9 of them for drawing |
 | Start to the first frame | 73 ms |
 | First rows of 100,000 commits | 137 ms |
-| Time per frame while scrolling 100,000 commits | 8.6 ms |
-| Opening a 5 MB diff | 225 ms |
+| Time per frame while scrolling 100,000 commits | 16 ms |
+| Opening a 5 MB diff | 142 ms |
 | Size of the program | 25.5 MB |
 
-Most values are the middle of 3 runs, some are from one or two, and other work ran on the Mac meanwhile. **Five of our own limits are still missed on the Mac and nine on Linux**, most of all memory after
-long use: [where it stands](docs/plan/05-rust-migration/resource/STATUS.md).
+Most values are the middle of 3 runs, some are from one or two, and other work ran on the Mac meanwhile. **Five of our own limits are still missed on the Mac**, most of all memory after
+long use, **and three on Linux** (threads twice, size of the program): [where it stands](docs/plan/05-rust-migration/resource/STATUS.md).
 
 </details>
 
@@ -248,7 +248,7 @@ Settings are in `~/Library/Application Support/GitExt`, the same folder the Elec
 **The app works on macOS and Linux, but is not released.** It has been tested on one Apple silicon Mac and on Ubuntu 24.04 with a virtual display.
 The numbers below are from the Mac.
 
-- **Tested:** all 3,008 automatic tests pass on GitHub's Mac (Linux: 3,016); 596 more drive the real app, 595 of which passed in the last full run. The one that failed passes
+- **Tested:** all 3,008 automatic tests pass on GitHub's Mac (Linux: 3,021); 596 more drive the real app, 595 of which passed in the last full run. The one that failed passes
   since its window size was fixed.
 - **Not tested yet:** Intel Macs, VoiceOver, and dragging from the real Finder.
 - **Known problems:** memory stays higher after long use; dialogs cannot be resized; file lists select one file at a time.

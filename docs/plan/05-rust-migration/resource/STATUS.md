@@ -44,7 +44,7 @@ Memory after scrolling through 100,000 commits (no limit of its own): 1,200 to 1
 Machine: cloud container, 4 cores of an Intel Xeon 2.1 GHz, Ubuntu 24.04, X11 on a virtual display, **no graphics card**: Mesa draws in software inside the app's process. Release build, medians of 3 runs
 (10 for start-up, second launch and the 5 MB diff), idle window 120 s, four idle apps side by side. Raw files: [`results/linux-e5c7d23/`](results/linux-e5c7d23/report.txt).
 
-**Ten of the 21 limits were missed; nine after the memory fix below.** The limits were signed for the Mac; the owner has not set any for Linux.
+**Ten of the 21 limits were missed; nine after the memory fix, three after the second round, both below.** The limits were signed for the Mac; the owner has not set any for Linux.
 
 | Over the limit | Linux | Limit | What is known |
 |---|---|---|---|
@@ -90,6 +90,25 @@ macOS is unchanged. Medians of 3 runs, raw files in [`results/linux-after-memory
 - **Price:** old and new program in turn, 4 rounds of 6 starts: the first rows of 100,000 commits come about 10 ms later (225 against 235 ms from the start). Scrolling, the 5 MB diff and a burst of git runs: no difference above the noise.
 - **Red first:** without the return the kernel's test reads `3 -> Some(102) MB at rest`; without the shared store a block of another thread lies outside the first one.
 - **What is left of T1d:** free pieces smaller than a page between blocks in use, by the look of the regions; not proven. T1c, T2, T3d and T4a are not touched by this.
+
+### Second round of fixes (2026-12-26, app code of `82a9dc8`)
+
+**Three of the 21 limits are still missed: threads (two limits) and the size of the program.** Same machine, no `--check` table: the runs were made in groups. Raw files: [`results/linux-82a9dc8/`](results/linux-82a9dc8/).
+
+| | Before | After | Limit | What was done |
+|---|---|---|---|---|
+| Memory after a long working session (T1d) | +19 % | **+6.2 %** (47.4 to 50.6 MB; 3 runs, 6.1 to 7.2 %) | +10 % | equal texts of the command log are in memory once |
+| Growth over 50 open/close cycles (T1e) | 3.3 MB | **1.3 and 1.4 MB** (2 runs) | 2 MB | the same |
+| Bytes for each loaded commit (T1c) | 1,132 | **960** | 1,000 | author and committer names are in memory once |
+| CPU when idle, repository open (T2a) | 0.12 % | **0 %** | 0.05 % | the grid draws again when a date on screen changes, not every minute |
+| Wake-ups when idle, repository open (T2b) | 2.5 a second | **0** | 1 | `blocking` pinned below 1.7, which kept a 500 ms timer for ever |
+| Opening a 5 MB diff (T3d) | 225 ms | **142 ms** (3 runs, 139 to 159) | 200 ms | **the measurement was wrong, the app is not faster:** the wait before the click was counted too |
+| Threads: Dashboard / repository (T2d) | 13 / 24 | 12 to 14 / 19 to 23: **still over** | 8 / 12 | one watcher thread for each repository instead of one for each folder. At least 9 threads are Mesa's software drawing; the app's own on the Dashboard are 3 |
+| Program size (T4a) | 25.5 MB | 25.5 MB: **still over** | 16.6 MB | nothing: the limit is the size of the Mac program. No symbols are left in it, 18.5 MB is code |
+
+- **Price: scrolling got slower.** 100,000 commits, old and new program in turn: about 13 ms a frame before the names were shared, about 15 ms after (p95, 6 pairs). In the final runs 16.1 ms (15.6 to 17.0) with a limit of 16.7, so little is
+  left. This machine was also slower than the day before (the old program: 13 ms, then 8.6). The cause is not known: not copying the rows a second time changed nothing and was taken back.
+- **The owner decides:** a limit for threads that leaves out software drawing, a size limit for Linux, and whether 15 MB less for 100,000 commits is worth the 2 ms.
 
 ## Board
 
