@@ -1822,11 +1822,13 @@ pub(crate) fn asked_patch(
     shown: &mut file_viewer::ViewerState,
     path: &str,
     drawn: &commit_patch::Drawn,
+    staged: bool,
 ) -> Option<String> {
     let picked = shown.picked().clone();
     let diff = shown.diff()?;
     match drawn.hunk {
         Some(hunk) => patch_apply::hunk_patch(diff, path, hunk),
+        None if drawn.apply && staged => patch_apply::picked_unstage_patch(diff, path, &picked),
         None if drawn.apply => patch_apply::picked_patch(diff, path, &picked),
         None => None,
     }
@@ -1843,7 +1845,7 @@ fn take_drawn(
     let Some(viewed) = state.viewed.as_ref() else {
         return;
     };
-    let patch = asked_patch(&mut state.viewer.shown, &viewed.name, &drawn);
+    let patch = asked_patch(&mut state.viewer.shown, &viewed.name, &drawn, viewed.staged);
     if let Some(patch) = patch {
         start_apply(state, session, newest_operation, &patch, out);
     }

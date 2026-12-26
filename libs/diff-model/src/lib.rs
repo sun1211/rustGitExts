@@ -11,4 +11,4 @@ pub use diff_layout::{
 pub use diff_line_model::{
     count_diff_changes, parse_unified_diff, DiffChangeCounts, DiffHunk, DiffLine, DiffLineKind, ParsedDiff,
 };
-pub use patch_builder::{build_partial_patch, BuildPartialPatchOptions};
+pub use patch_builder::{build_partial_patch, build_reverse_patch, BuildPartialPatchOptions};
