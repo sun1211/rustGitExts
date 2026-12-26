@@ -5,7 +5,6 @@
 // Why: integration tests may unwrap; a failure should abort the test with the error shown.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -57,7 +56,7 @@ fn credential_kernel() -> Credentials {
         "#!/bin/bash\nexec 3<>\"/dev/tcp/127.0.0.1/${GITEXT_ASKPASS_PORT}\" || exit 1\nprintf '%s\\n%s\\n' \"$GITEXT_ASKPASS_TOKEN\" \"$1\" >&3\nIFS= read -r answer <&3 || exit 1\nprintf '%s' \"$answer\"\n",
     )
     .unwrap();
-    std::fs::set_permissions(&helper, std::fs::Permissions::from_mode(0o755)).unwrap();
+    gx_test_support::make_executable(&helper).unwrap();
     let store = Arc::new(MemorySecureStore::default());
     let broker = Arc::new(CredentialBroker::new(Arc::clone(&store) as Arc<dyn SecureStore>));
     let k = TestKernel::builder()

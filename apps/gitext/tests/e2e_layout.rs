@@ -3926,13 +3926,12 @@ fn ui_s15_05_commit_dialog_stash_staged() {
 /// after git succeeded; a message lost to a failed commit would be lost work.
 #[test]
 fn ui_s15_06_a_refused_commit_keeps_the_message_and_says_why() {
-    use std::os::unix::fs::PermissionsExt;
     let data = temp_dir("layout-commit-refused").unwrap();
     let (repo, _remote) = TempRepo::demo().unwrap();
     // A hook that refuses every commit and says so on stderr.
     let hook = repo.path().join(".git/hooks/pre-commit");
     std::fs::write(&hook, "#!/bin/sh\necho 'hook says no' >&2\nexit 1\n").unwrap();
-    std::fs::set_permissions(&hook, std::fs::Permissions::from_mode(0o755)).unwrap();
+    gx_test_support::make_executable(&hook).unwrap();
     let mut app = launch(&data);
     open_commit_dialog(&mut app, &repo);
     let before = repo.git(&["rev-list", "--count", "HEAD"]).unwrap();
@@ -4364,10 +4363,9 @@ fn choose_option(app: &mut App, row: &str) {
 
 /// Makes `.git/hooks/<name>` an executable shell script with this body.
 fn write_hook(repo: &TempRepo, name: &str, body: &str) {
-    use std::os::unix::fs::PermissionsExt;
     let hook = repo.path().join(".git/hooks").join(name);
     std::fs::write(&hook, format!("#!/bin/sh\n{body}\n")).unwrap();
-    std::fs::set_permissions(&hook, std::fs::Permissions::from_mode(0o755)).unwrap();
+    gx_test_support::make_executable(&hook).unwrap();
 }
 
 /// UI-S15g: the Options button opens a menu under itself with the original's nine rows in order; Escape closes the menu and not the
@@ -4569,10 +4567,7 @@ fn ui_s15_16_the_signing_choice_reaches_git() {
     // A signing program that always fails, and a repository that signs every commit.
     let program = repo.path().join(".git/fake-gpg");
     std::fs::write(&program, "#!/bin/sh\necho 'fake gpg refuses' >&2\nexit 1\n").unwrap();
-    {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
-    }
+    gx_test_support::make_executable(&program).unwrap();
     repo.git(&["config", "gpg.program", program.to_str().unwrap()])
         .unwrap();
     repo.git(&["config", "commit.gpgsign", "true"]).unwrap();
@@ -4761,10 +4756,7 @@ fn ui_s17_02_the_specific_gpg_key_reaches_git() {
         ),
     )
     .unwrap();
-    {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
-    }
+    gx_test_support::make_executable(&program).unwrap();
     repo.git(&["config", "gpg.program", program.to_str().unwrap()])
         .unwrap();
     let mut app = launch(&data);
@@ -6441,10 +6433,7 @@ fn p6_02_02_a_credential_helper_stores_erases_and_is_asked_again() {
         ),
     )
     .unwrap();
-    {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
-    }
+    gx_test_support::make_executable(&script).unwrap();
     repo.git(&["config", "credential.helper", &script.to_string_lossy()])
         .unwrap();
     let helper_calls = || -> Vec<String> {
@@ -8599,7 +8588,7 @@ fn p6_04_06_delete_tag_dialog() {
         "#!/bin/sh\necho 'refused by the test remote' >&2\nexit 1\n",
     )
     .unwrap();
-    std::fs::set_permissions(&hook, std::os::unix::fs::PermissionsExt::from_mode(0o755)).unwrap();
+    gx_test_support::make_executable(&hook).unwrap();
     let mut app = launch(&data);
     open_demo_with_refs(&mut app, &repo);
     app.wait_for_id("row-worktree").unwrap();

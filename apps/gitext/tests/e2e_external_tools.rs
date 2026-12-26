@@ -2,7 +2,6 @@
 //! the real Finder or Terminal opens; the script's record is the witness.
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 
 use gx_e2e_client::{launch_app, temp_dir, App, LaunchOptions};
@@ -58,7 +57,7 @@ fn xt_01_finder_and_terminal_are_asked_for_the_repository_folder() {
         format!("#!/bin/sh\necho \"$*\" >> \"{}\"\n", log.display()),
     )
     .unwrap();
-    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+    gx_test_support::make_executable(&script).unwrap();
     let mut app = launch("xt01", &repo, &script);
     let folder = repo.path().to_string_lossy().into_owned();
     let folder_name = repo.path().file_name().unwrap().to_string_lossy().into_owned();
@@ -96,7 +95,7 @@ fn xt_02_a_revision_link_opens_in_the_browser() {
         format!("#!/bin/sh\necho \"$*\" >> \"{}\"\n", log.display()),
     )
     .unwrap();
-    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+    gx_test_support::make_executable(&script).unwrap();
     let data = temp_dir("xt02").unwrap();
     let rules = json!([{ "name": "t", "enabled": true, "searchPattern": "#\\d+", "nestedPattern": "\\d+",
         "urlTemplate": "https://tracker.example/issues/{0}", "category": "", "searchIn": ["message"] }]);
@@ -142,7 +141,7 @@ fn xt_03_the_file_menu_runs_the_difftool_and_opens_history() {
         format!("#!/bin/sh\ncat \"$2\" >> \"{}\"\n", log.display()),
     )
     .unwrap();
-    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+    gx_test_support::make_executable(&script).unwrap();
     repo.git(&["config", "diff.tool", "probe"]).unwrap();
     repo.git(&[
         "config",
@@ -181,7 +180,7 @@ fn xt_05_a_working_file_and_the_authors_address_open_in_the_system() {
         format!("#!/bin/sh\necho \"$*\" >> \"{}\"\n", log.display()),
     )
     .unwrap();
-    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+    gx_test_support::make_executable(&script).unwrap();
     let mut app = launch("xt05", &repo, &script);
     // 1. The author's name in the commit's header.
     app.click_id("commit-info-author").unwrap();
@@ -218,7 +217,7 @@ fn xt_04_a_built_in_tool_with_a_path_runs_and_a_missing_tool_is_reported() {
         format!("#!/bin/sh\ncat \"$2\" >> \"{}\"\n", log.display()),
     )
     .unwrap();
-    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+    gx_test_support::make_executable(&script).unwrap();
     repo.git(&["config", "diff.tool", "meld"]).unwrap();
     repo.git(&["config", "difftool.meld.path", &script.to_string_lossy()])
         .unwrap();
@@ -256,7 +255,7 @@ fn xt_06_the_difftool_compares_the_two_picked_commits() {
         format!("#!/bin/sh\ncat \"$1\" \"$2\" >> \"{}\"\n", log.display()),
     )
     .unwrap();
-    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+    gx_test_support::make_executable(&script).unwrap();
     repo.git(&["config", "diff.tool", "probe"]).unwrap();
     repo.git(&[
         "config",

@@ -618,7 +618,7 @@ fn a_working_file_is_not_written_through_a_symbolic_link() {
     let outside = tempfile::tempdir().unwrap();
     let target = outside.path().join("target.txt");
     std::fs::write(&target, "original").unwrap();
-    std::os::unix::fs::symlink(&target, repo.path().join("link.txt")).unwrap();
+    gx_test_support::symlink_file(&target, &repo.path().join("link.txt")).unwrap();
     let mut k = kernel();
     let id = open(&mut k, &repo);
     write(

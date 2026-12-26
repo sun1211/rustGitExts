@@ -415,11 +415,17 @@ fn quick_look_shows_the_file_on_disk_or_the_committed_one() {
     assert_eq!(copy.file_name().unwrap(), "a.txt");
     assert_eq!(std::fs::read_to_string(&copy).unwrap(), "one\n");
     let folder = copy.parent().unwrap().to_owned();
-    use std::os::unix::fs::PermissionsExt;
-    assert_eq!(
-        std::fs::metadata(&folder).unwrap().permissions().mode() & 0o777,
-        0o700
-    );
+    // Unix only: the folder is private by its mode; Windows has none (it inherits the profile's access list).
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        assert_eq!(
+            std::fs::metadata(&folder).unwrap().permissions().mode() & 0o777,
+            0o700
+        );
+    }
+    #[cfg(not(unix))]
+    assert!(folder.is_dir());
     // 3. The copy goes after five minutes, not before; the repository's file is never touched.
     s.k.clock.advance(i64::try_from(PREVIEW_KEPT_MS).unwrap() - 1);
     s.k.settle();

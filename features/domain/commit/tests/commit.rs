@@ -189,11 +189,10 @@ fn amend_sign_off_and_author_reach_git() {
 
 #[test]
 fn hooks_run_by_default_and_no_verify_only_by_choice() {
-    use std::os::unix::fs::PermissionsExt;
     let repo = repo();
     let hook = repo.path().join(".git/hooks/pre-commit");
     std::fs::write(&hook, "#!/bin/sh\necho refused >&2\nexit 1\n").unwrap();
-    std::fs::set_permissions(&hook, std::fs::Permissions::from_mode(0o755)).unwrap();
+    gx_test_support::make_executable(&hook).unwrap();
     repo.write("b.txt", "x").unwrap();
     repo.git(&["add", "b.txt"]).unwrap();
     let mut k = kernel();

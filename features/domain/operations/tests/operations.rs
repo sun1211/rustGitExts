@@ -211,14 +211,13 @@ fn slow_commit_hook(repo: &TempRepo, body: &str) -> String {
         "29.{:04}",
         NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed) + 1
     );
-    use std::os::unix::fs::PermissionsExt;
     let hook = repo.path().join(".git/hooks/pre-commit");
     std::fs::write(
         &hook,
         format!("#!/bin/sh\n{body}\ntouch \"$(git rev-parse --git-dir)/hook-started\"\nsleep {length}\n"),
     )
     .unwrap();
-    std::fs::set_permissions(&hook, std::fs::Permissions::from_mode(0o755)).unwrap();
+    gx_test_support::make_executable(&hook).unwrap();
     repo.write("b.txt", "two\n").unwrap();
     repo.git(&["add", "b.txt"]).unwrap();
     format!("sleep {length}")
