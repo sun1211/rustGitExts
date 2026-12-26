@@ -86,7 +86,7 @@ impl OsIntegration for MacOsIntegration {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))] // a Mac path is not absolute on Windows
 mod tests {
     use super::*;
 

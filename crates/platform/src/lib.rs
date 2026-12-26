@@ -20,12 +20,15 @@ pub mod mac_os;
 pub mod memory;
 pub mod native;
 pub mod paths;
+mod process;
 pub mod repo_watch;
 pub mod repository_scanner;
 pub mod secure_store;
 pub mod single_instance;
 pub mod text_codec;
 pub mod watch;
+#[cfg(windows)]
+pub mod windows_os;
 
 pub use askpass::{
     run_askpass_client, start_askpass_session, start_askpass_session_with_timeout, AskpassSession, OnPrompt,
@@ -78,3 +81,5 @@ pub use watch::git_paths::{
 pub use watch::ignored_folders::{IgnoredFolders, IgnoredFoldersOptions, IGNORED_FOLDERS_RELOAD};
 pub use watch::native::NativeFileWatcher;
 pub use watch::polling::{watch_by_polling, FsEvent, FsEventKind, FsListener, WatchGuard, WatchOptions};
+#[cfg(windows)]
+pub use windows_os::WindowsOsIntegration;

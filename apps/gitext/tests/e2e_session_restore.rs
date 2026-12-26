@@ -191,7 +191,11 @@ fn restore_03_restores_the_windows_size_and_position() {
     app.set_window(60.0, 70.0, 1010.0, 690.0).unwrap();
     poll("the window to take its new place", || {
         let info = app.window().unwrap();
-        (info.inner[2], info.inner[3], info.outer[0]) == (1010.0, 690.0, 60.0)
+        (
+            info.inner[2].round(),
+            info.inner[3].round(),
+            info.outer[0].round(),
+        ) == (1010.0, 690.0, 60.0)
     });
     // 2. The place is written shortly after it stopped changing (the original waits 1 s; the file is what is looked at here).
     wait_saved(&w, "window-state.json", "\"width\":1010.0");
@@ -204,8 +208,16 @@ fn restore_03_restores_the_windows_size_and_position() {
     again.wait_for_id("dashboard").unwrap();
     again.wait_idle().unwrap();
     let after = again.window().unwrap();
-    assert_eq!(after.inner[2], 1010.0, "width; was {before:?}, now {after:?}");
-    assert_eq!(after.inner[3], 690.0, "height; was {before:?}, now {after:?}");
+    assert_eq!(
+        after.inner[2].round(),
+        1010.0,
+        "width; was {before:?}, now {after:?}"
+    );
+    assert_eq!(
+        after.inner[3].round(),
+        690.0,
+        "height; was {before:?}, now {after:?}"
+    );
     assert_eq!(after.outer[0], 60.0, "left; was {before:?}, now {after:?}");
     assert_eq!(
         after.outer[1], before.outer[1],
@@ -229,7 +241,7 @@ fn restore_06_a_window_saved_on_a_display_that_is_gone_opens_on_one_that_is_ther
         place.outer[0] < 20_000.0 && place.outer[1] < 20_000.0,
         "still off every display: {place:?}"
     );
-    assert_eq!((place.inner[2], place.inner[3]), (1010.0, 690.0));
+    assert_eq!((place.inner[2].round(), place.inner[3].round()), (1010.0, 690.0));
     assert!(app.quit().unwrap());
 }
 

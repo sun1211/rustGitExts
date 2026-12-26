@@ -2958,7 +2958,9 @@ fn ui_s13_04_clone_dialog_clones_a_repository() {
     app.wait_for_id("repo-popover-dashboard").unwrap();
     app.click_id("repo-popover-dashboard").unwrap();
     open_clone_dialog(&mut app);
-    let missing = work.join("no-such-source");
+    // Not `work/no-such-source`, which is also where it would be cloned to: git on Windows takes a path with `:` for a URL, makes the
+    // destination first and then finds the "source".
+    let missing = work.join("gone").join("no-such-source");
     app.type_into("clone-from", missing.to_str().unwrap()).unwrap();
     app.type_into("clone-to", work.to_str().unwrap()).unwrap();
     app.key("Enter", false, false, false).unwrap();
@@ -6423,12 +6425,17 @@ fn p6_02_02_a_credential_helper_stores_erases_and_is_asked_again() {
         &script,
         format!(
             "#!/bin/sh\necho \"$1\" >> \"{calls}\"\ncase \"$1\" in\n  get) if [ -f \"{store}\" ]; then cat \"{store}\"; fi ;;\n  store) grep -E '^(username|password)=' > \"{store}\" ;;\n  erase) rm -f \"{store}\"; cat > /dev/null ;;\nesac\n",
-            calls = calls.display(),
-            store = store.display(),
+            // git runs the helper in a shell, where `\` is an escape.
+            calls = calls.to_string_lossy().replace('\\', "/"),
+            store = store.to_string_lossy().replace('\\', "/"),
         ),
     );
-    repo.git(&["config", "credential.helper", &script.to_string_lossy()])
-        .unwrap();
+    repo.git(&[
+        "config",
+        "credential.helper",
+        &script.to_string_lossy().replace('\\', "/"),
+    ])
+    .unwrap();
     let helper_calls = || -> Vec<String> {
         std::fs::read_to_string(&calls)
             .unwrap_or_default()
@@ -10609,12 +10616,14 @@ fn p6_06_17_a_clone_shows_its_sheet_and_ends_with_gits_words() {
         "a refused clone opened a repository"
     );
     // 3. A source that is not a repository: git's words, nothing created.
-    let missing = work.join("no-such-source");
+    // Not `work/no-such-source`, which is also where it would be cloned to: git on Windows takes a path with `:` for a URL, makes the
+    // destination first and then finds the "source".
+    let missing = work.join("gone").join("no-such-source");
     start_clone(&mut app, missing.to_str().unwrap(), &work);
     assert_eq!(process_ends(&mut app), "Failed (exit code 128)");
     let log = only_label(&mut app, "process-output");
     assert!(
-        log.contains("does not exist"),
+        log.contains("does not exist") || log.contains("does not appear to be a git repository"),
         "git's refusal is the log: {log:?}"
     );
     app.key("Escape", false, false, false).unwrap();

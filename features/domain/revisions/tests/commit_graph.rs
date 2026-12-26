@@ -142,7 +142,14 @@ fn a_split_graph_chain_counts_as_present() {
 /// Gives the graph file another age. Git writes the file read-only, so only root could open it for writing; its owner may change the time
 /// through a handle opened for reading.
 fn set_file_time(repo: &TempRepo, time: SystemTime) {
-    std::fs::File::open(graph_file(repo))
+    // Windows changes a time only through a handle opened for writing, which a read-only file refuses.
+    if cfg!(windows) {
+        gx_test_support::make_writable(&graph_file(repo)).unwrap();
+    }
+    std::fs::OpenOptions::new()
+        .read(true)
+        .write(cfg!(windows))
+        .open(graph_file(repo))
         .unwrap()
         .set_modified(time)
         .unwrap();

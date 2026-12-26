@@ -160,11 +160,12 @@ fn load() -> Option<(Vec<Pkg>, String)> {
         .output()
         .ok()?;
     let json: serde_json::Value = serde_json::from_slice(&out.stdout).ok()?;
-    let root = json["workspace_root"].as_str()?.to_string();
+    // Why: Windows reports `\`; the rules below are written with `/`.
+    let root = json["workspace_root"].as_str()?.replace('\\', "/");
     let mut pkgs = Vec::new();
     // 2. Map each member to (name, relative dir, normal + build dependency names).
     for p in json["packages"].as_array()? {
-        let manifest = p["manifest_path"].as_str()?;
+        let manifest = p["manifest_path"].as_str()?.replace('\\', "/");
         let dir = manifest
             .strip_prefix(&format!("{root}/"))?
             .trim_end_matches("/Cargo.toml")

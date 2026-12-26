@@ -695,6 +695,10 @@ fn discarding_a_file_with_pattern_characters_in_its_name_leaves_the_other_files_
         ("c?.txt", "cd.txt"),
         (":(top)e.txt", "e.txt"),
     ] {
+        // Windows allows none of `*`, `?` and `:` in a file name, so there is no such file to discard there.
+        if cfg!(windows) && picked.contains(['*', '?', ':']) {
+            continue;
+        }
         let repo = repo();
         repo.commit_file(picked, "old\n", "picked").unwrap();
         repo.commit_file(bystander, "old\n", "bystander").unwrap();

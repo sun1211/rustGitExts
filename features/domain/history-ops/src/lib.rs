@@ -395,7 +395,6 @@ fn check_todo_id(id: &str) -> Result<(), CommandError> {
 /// this user only (the messages are repository content), and returns the todo file's path. Git copies the todo into place through
 /// `sequence.editor` and reads the message files while the rebase goes on, so the folder stays; the operating system clears it.
 fn write_todo(entries: &[RebaseTodoEntry]) -> Result<String, CommandError> {
-    use std::os::unix::fs::DirBuilderExt;
     static COUNTER: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     let failed = |why: std::io::Error| CommandError::Failed {
         key: "history.todoFile".into(),
@@ -412,7 +411,13 @@ fn write_todo(entries: &[RebaseTodoEntry]) -> Result<String, CommandError> {
             "gitext-rebase-{}-{nanos}",
             COUNTER.fetch_add(1, std::sync::atomic::Ordering::SeqCst)
         ));
-        match std::fs::DirBuilder::new().mode(0o700).create(&candidate) {
+        // Why: on Unix the temporary folder is shared, so the mode keeps others out; on Windows `%TEMP%` is inside the user's
+        //      profile and the new folder inherits its user-only access list.
+        #[allow(unused_mut)]
+        let mut builder = std::fs::DirBuilder::new();
+        #[cfg(unix)]
+        std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
+        match builder.create(&candidate) {
             // 1a. The folder is ours.
             Ok(()) => {
                 made = Some(candidate);

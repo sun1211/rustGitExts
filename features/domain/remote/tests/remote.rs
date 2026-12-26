@@ -1269,14 +1269,9 @@ fn cancelling_a_clone_that_waits_for_a_password_leaves_no_git_process() {
     assert_eq!(clone_state(&c.k).last().unwrap().exit_code, -1);
     assert_eq!(clone_state(&c.k).completed(), 1);
     // No git is left that mentions the target.
-    let alive = std::process::Command::new("pgrep")
-        .args(["-f", &marker])
-        .output()
-        .unwrap();
     assert!(
-        alive.stdout.is_empty(),
-        "{}",
-        String::from_utf8_lossy(&alive.stdout)
+        !gx_test_support::is_process_running(&marker),
+        "git is still running"
     );
     // Cancelling again with nothing running is a plain "false".
     assert!(!c

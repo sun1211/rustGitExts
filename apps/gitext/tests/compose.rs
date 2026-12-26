@@ -94,7 +94,9 @@ fn compose_builds_a_kernel_that_opens_a_real_repository_and_records_it() {
     assert!(composed.kernel.settle(std::time::Duration::from_secs(20)));
     // the recent list is persisted in repositories.json under the isolated config folder
     let saved = std::fs::read_to_string(composed.paths.repositories_file()).unwrap();
-    assert!(saved.contains(&*repo.path().to_string_lossy()), "{saved}");
+    // The list is JSON inside JSON, so a Windows path's `\` is written four times.
+    let written = repo.path().to_string_lossy().replace('\\', r"\\\\");
+    assert!(saved.contains(&written), "{saved}");
 }
 
 #[test]

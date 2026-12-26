@@ -123,6 +123,10 @@ impl TempRepo {
             root,
             home,
         };
+        // Why: the code under test runs git with this process's environment. Git for Windows' system config turns on
+        //      `core.autocrlf` and a credential manager that opens a window, so tests must not read it.
+        #[cfg(windows)]
+        std::env::set_var("GIT_CONFIG_NOSYSTEM", "1");
         repo.git(&["init", "-q", "-b", "main"])?;
         repo.git(&["config", "user.email", "e2e@example.com"])?;
         repo.git(&["config", "user.name", "E2E Tester"])?;

@@ -381,9 +381,14 @@ fn target_path(ctx: &Ctx<'_>, path: &str) -> Result<PathBuf, CommandError> {
     let id = ctx
         .repo()
         .ok_or_else(|| invalid("a relative path needs an open repository"))?;
-    let climbs = target
-        .components()
-        .any(|c| matches!(c, std::path::Component::ParentDir));
+    // Why: on Windows `\x`, `/etc/x` (no drive) and `C:x` (no root) count as relative, yet `join` leaves the repository with them.
+    let climbs = target.components().any(|c| {
+        use std::path::Component;
+        matches!(
+            c,
+            Component::ParentDir | Component::RootDir | Component::Prefix(_)
+        )
+    });
     if climbs {
         return Err(invalid(path));
     }

@@ -9,6 +9,14 @@
 #[cfg(all(feature = "alloc-trace", target_os = "macos"))]
 pub mod alloc_trace;
 
+/// Ending a git call together with everything it started.
+#[cfg(windows)]
+pub(crate) mod windows_job;
+
+/// The connected displays.
+#[cfg(windows)]
+pub mod windows_displays;
+
 /// The bytes in use, for tests that hold a memory budget.
 #[cfg(feature = "alloc-trace")]
 pub mod alloc_count;

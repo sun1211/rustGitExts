@@ -332,12 +332,16 @@ fn reveal_stays_inside_the_repository_for_relative_paths() {
     let mut s = setup();
     on(&mut s, "external.reveal", json!({ "path": "sub/dir" })).unwrap();
     assert_eq!(
-        s.os.calls.lock().unwrap()[0],
-        format!("reveal {}/sub/dir", s.repo.path().display())
+        slashes(&s.os.calls.lock().unwrap()[0]),
+        slashes(&format!("reveal {}/sub/dir", s.repo.path().display()))
     );
     // An absolute path is the caller's own business (a path the UI shows).
-    app(&mut s, "external.reveal", json!({ "path": "/tmp" })).unwrap();
-    assert_eq!(s.os.calls.lock().unwrap()[1], "reveal /tmp");
+    let absolute = if cfg!(windows) { "C:/tmp" } else { "/tmp" };
+    app(&mut s, "external.reveal", json!({ "path": absolute })).unwrap();
+    assert_eq!(
+        slashes(&s.os.calls.lock().unwrap()[1]),
+        format!("reveal {absolute}")
+    );
     for path in ["../outside", "a/../../b"] {
         let err = on(&mut s, "external.reveal", json!({ "path": path })).unwrap_err();
         assert!(invalid(&err), "{path}: {err:?}");
@@ -351,8 +355,8 @@ fn open_path_opens_only_files_of_the_repository() {
     let mut s = setup();
     on(&mut s, "external.openPath", json!({ "path": "sub/-a.txt" })).unwrap();
     assert_eq!(
-        s.os.calls.lock().unwrap()[0],
-        format!("open {}/sub/-a.txt", s.repo.path().display())
+        slashes(&s.os.calls.lock().unwrap()[0]),
+        slashes(&format!("open {}/sub/-a.txt", s.repo.path().display()))
     );
     for path in ["../outside", "/etc/hosts", ""] {
         let err = on(&mut s, "external.openPath", json!({ "path": path })).unwrap_err();
@@ -415,11 +419,17 @@ fn quick_look_shows_the_file_on_disk_or_the_committed_one() {
     assert_eq!(copy.file_name().unwrap(), "a.txt");
     assert_eq!(std::fs::read_to_string(&copy).unwrap(), "one\n");
     let folder = copy.parent().unwrap().to_owned();
-    use std::os::unix::fs::PermissionsExt;
-    assert_eq!(
-        std::fs::metadata(&folder).unwrap().permissions().mode() & 0o777,
-        0o700
-    );
+    // Unix only: the folder is private by its mode; Windows has none (it inherits the profile's access list).
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        assert_eq!(
+            std::fs::metadata(&folder).unwrap().permissions().mode() & 0o777,
+            0o700
+        );
+    }
+    #[cfg(not(unix))]
+    assert!(folder.is_dir());
     // 3. The copy goes after five minutes, not before; the repository's file is never touched.
     s.k.clock.advance(i64::try_from(PREVIEW_KEPT_MS).unwrap() - 1);
     s.k.settle();
@@ -464,4 +474,9 @@ fn quick_look_says_why_and_refuses_what_is_not_in_the_repository() {
         Err(CommandError::Forbidden)
     );
     assert!(s.repo.path().exists());
+}
+
+/// Windows takes both separators and the two ways of building a path mix them; which file is named is what counts.
+fn slashes(call: &str) -> String {
+    call.replace('\\', "/")
 }

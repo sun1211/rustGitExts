@@ -13,8 +13,11 @@ use gx_kernel::{CommandRequest, InboxHandle, Kernel, KernelConfig, Services};
 use gx_platform::LinuxOsIntegration;
 #[cfg(any(feature = "e2e", target_os = "macos"))]
 use gx_platform::MacOsIntegration;
-// Shipped macOS and Linux builds have a real integration and need no stand-in.
-#[cfg(any(feature = "e2e", not(any(target_os = "macos", target_os = "linux"))))]
+// Shipped macOS, Windows and Linux builds have a real integration and need no stand-in.
+#[cfg(any(
+    feature = "e2e",
+    not(any(target_os = "macos", target_os = "windows", target_os = "linux"))
+))]
 use gx_platform::UnsupportedPlatform;
 use gx_platform::{
     discover_system_git, AskpassSetup, Clock, CredentialBroker, FileSystem, HttpClient, JsonFileStore,
@@ -105,9 +108,14 @@ fn os_integration() -> Arc<dyn OsIntegration> {
     }
     #[cfg(all(not(feature = "e2e"), target_os = "macos"))]
     return Arc::new(MacOsIntegration::default());
+    #[cfg(all(not(feature = "e2e"), target_os = "windows"))]
+    return Arc::new(gx_platform::WindowsOsIntegration);
     #[cfg(all(not(feature = "e2e"), target_os = "linux"))]
     return Arc::new(LinuxOsIntegration::default());
-    #[cfg(all(not(feature = "e2e"), not(any(target_os = "macos", target_os = "linux"))))]
+    #[cfg(all(
+        not(feature = "e2e"),
+        not(any(target_os = "macos", target_os = "windows", target_os = "linux"))
+    ))]
     return Arc::new(UnsupportedPlatform);
 }
 

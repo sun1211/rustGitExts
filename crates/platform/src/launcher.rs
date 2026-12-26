@@ -92,6 +92,10 @@ impl Launcher for StdLauncher {
 
     fn launch(&self, request: &LaunchRequest) -> LaunchResult {
         let mut command = command_for(request);
+        // A terminal is the one thing whose window is the point.
+        if request.kind != LaunchKind::Terminal {
+            crate::process::hide_console(&mut command);
+        }
         // 1. Scripts: attached, and the exit code is the result.
         if request.kind == LaunchKind::Script {
             return LaunchResult {

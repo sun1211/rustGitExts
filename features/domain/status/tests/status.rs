@@ -282,10 +282,12 @@ fn a_later_good_read_clears_the_error() {
     let a = repo();
     let (mut k, _h) = kernel();
     let id = open(&mut k, a.path());
-    std::fs::rename(a.path().join(".git"), a.path().join(".git-away")).unwrap();
+    // Why HEAD and not `.git`: Windows refuses to rename a folder while the watcher holds a folder inside it open.
+    let (head, away) = (a.path().join(".git/HEAD"), a.path().join(".git/HEAD-away"));
+    std::fs::rename(&head, &away).unwrap();
     on(&mut k, id, "status.refresh", json!({ "force": true })).unwrap();
     assert!(status(&k, id).last_error().is_some());
-    std::fs::rename(a.path().join(".git-away"), a.path().join(".git")).unwrap();
+    std::fs::rename(&away, &head).unwrap();
     on(&mut k, id, "status.refresh", json!({ "force": true })).unwrap();
     assert!(status(&k, id).last_error().is_none());
 }

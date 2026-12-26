@@ -1,10 +1,16 @@
 //! The displays that are there, asked before the window exists (`window-state.ts` `screen.getAllDisplays()`).
 
-/// Each display as `[x, y, width, height]` in the window's own units. Empty where they are not known: macOS and Windows (the window system
-/// brings a window back by itself on macOS; Windows is P9-01) and a Wayland session, which lets no program place its window.
-#[cfg(not(target_os = "linux"))]
+/// Each display as `[x, y, width, height]` in the window's own units. Empty on macOS, where the window system brings a window back by
+/// itself.
+#[cfg(not(any(target_os = "linux", windows)))]
 pub fn displays() -> Vec<[f64; 4]> {
     Vec::new()
+}
+
+/// Each display as `[x, y, width, height]`. Why: Windows opens a window where it is told, also on a display that is gone.
+#[cfg(windows)]
+pub fn displays() -> Vec<[f64; 4]> {
+    crate::native::windows_displays::display_areas()
 }
 
 /// Each display as `[x, y, width, height]` in the window's own units. Empty where they are not known: a Wayland session, which lets no

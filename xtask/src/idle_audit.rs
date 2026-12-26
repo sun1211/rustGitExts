@@ -209,7 +209,8 @@ pub fn files(dir: &Path, out: &mut Vec<String>) {
                 files(&path, out);
             }
         } else if name.ends_with(".rs") && !["tests.rs", "e2e.rs", "counters.rs"].contains(&name.as_str()) {
-            out.push(path.to_string_lossy().into_owned());
+            // `/` on every OS: the allow list is written that way.
+            out.push(path.to_string_lossy().replace('\\', "/"));
         }
     }
 }

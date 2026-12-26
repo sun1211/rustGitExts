@@ -61,6 +61,15 @@ pub fn run(args: &[String]) -> Result<(), String> {
     // 2. The app gets its path as an argument, so it must not depend on this folder.
     std::fs::create_dir_all(&setup.fixtures).map_err(|e| e.to_string())?;
     setup.fixtures = setup.fixtures.canonicalize().map_err(|e| e.to_string())?;
+    // Windows' `canonicalize` answers `\\?\C:\...`, which git refuses.
+    #[cfg(windows)]
+    if let Some(rest) = setup
+        .fixtures
+        .to_str()
+        .and_then(|path| path.strip_prefix(r"\\?\"))
+    {
+        setup.fixtures = PathBuf::from(rest);
+    }
     if fixtures {
         for fixture in fixtures::Fixture::all() {
             let path = fixtures::build(fixture, &setup.fixtures)?;

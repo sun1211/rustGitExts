@@ -344,7 +344,10 @@ fn sm_06_a_worktree_opens_and_is_revealed() {
     let f = fixture(0);
     let wt_parent = temp_dir("sm06-wt").unwrap();
     // git lists the real path of the folder (`/private/var/…` for `/var/…` on macOS), and so does the node's id.
-    let wt = wt_parent.canonicalize().unwrap().join("linked-tree");
+    let wt = gx_test_support::real_path(&wt_parent)
+        .unwrap()
+        .join("linked-tree");
+    let wt = gx_test_support::git_spelling(wt);
     git(
         &f.repo,
         &["worktree", "add", "-q", "-b", "linked", &wt.to_string_lossy()],

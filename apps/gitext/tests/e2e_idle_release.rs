@@ -51,6 +51,7 @@ fn ir_02_after_a_release_a_terminal_commit_still_shows_and_a_smart_search_still_
     assert!(app.quit().unwrap());
 }
 
+#[cfg(target_os = "macos")]
 /// `count` commits without files in one line, "Commit 1" the oldest.
 #[cfg(target_os = "macos")]
 fn long_history(count: usize) -> TempRepo {
@@ -74,6 +75,7 @@ fn long_history(count: usize) -> TempRepo {
     repo
 }
 
+#[cfg(target_os = "macos")]
 /// What the system charges the process for, in MB (`footprint -p`).
 #[cfg(target_os = "macos")]
 fn footprint_mb(pid: u32) -> f64 {

@@ -109,7 +109,8 @@ fn manifests(dir: &Path, out: &mut Vec<String>) {
         if path.is_dir() && !path.ends_with("target") {
             manifests(&path, out);
         } else if path.ends_with("Cargo.toml") {
-            out.push(path.to_string_lossy().into_owned());
+            // `/` on every OS: the allow list is written that way.
+            out.push(path.to_string_lossy().replace('\\', "/"));
         }
     }
 }

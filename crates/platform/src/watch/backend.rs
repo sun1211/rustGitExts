@@ -8,6 +8,7 @@ use std::sync::Arc;
 #[cfg(target_os = "linux")]
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
+use notify::event::ModifyKind;
 use notify::{EventKind, RecursiveMode, Watcher};
 
 /// What an open handle tells its sink.
@@ -57,6 +58,9 @@ pub fn native_watch_fn() -> WatchFn {
                     if matches!(event.kind, EventKind::Access(_)) || event.paths.is_empty() {
                         return;
                     }
+                    if only_says_a_folder_changed(&event) {
+                        return;
+                    }
                     let paths = event.paths.into_iter();
                     handler_sink(WatchSignal::Changed(
                         paths.map(|p| as_asked_for(&given, &real, p)).collect(),
@@ -77,6 +81,15 @@ pub fn native_watch_fn() -> WatchFn {
         })?;
         Ok(Box::new(watcher) as WatchHandle)
     })
+}
+
+/// Windows also reports a folder as modified when something inside it changes (inotify and FSEvents as used here do not). The change
+/// itself has its own event, and the folder's would pass for a change of `logs/` or of an ignored build folder. A folder that is
+/// made, renamed or removed is another kind of event and is kept.
+fn only_says_a_folder_changed(event: &notify::Event) -> bool {
+    cfg!(windows)
+        && event.kind == EventKind::Modify(ModifyKind::Any)
+        && event.paths.iter().all(|path| path.is_dir())
 }
 
 /// Like [`native_watch_fn`], for one owner that opens several folders, none inside another one it opens recursively, and drops all of the
