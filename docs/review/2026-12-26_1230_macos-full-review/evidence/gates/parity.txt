@@ -1,0 +1,12 @@
+      - the pictures split into a different number of columns (3 vs 2 full-height boundaries)
+      - vertical boundary x=261 (y 52-773) in Electron; nearest in Rust: x=261 (off by 0)
+      - vertical boundary x=410 (y 103-491) in Electron; nearest in Rust: x=410 (off by 0)
+mac-dark-changes-reset                       size ok, layout differs  recall  83%  precision  79%  rows 11/14
+      - the pictures split into a different number of columns (1 vs 0 full-height boundaries)
+      - vertical boundary x=261 (y 52-773) in Electron; nearest in Rust: x=261 (off by 0)
+      - horizontal boundary y=52 (x 0-261) in Electron; nearest in Rust: y=41 (off by 11)
+mac-dark-changes-commit                      size ok, layout differs  recall  93%  precision  95%  rows 29/29
+      - horizontal boundary y=27 (x 427-804) in Electron; nearest in Rust: y=27 (off by 0)
+      - horizontal boundary y=27 (x 868-1172) in Electron; nearest in Rust: y=27 (off by 0)
+      - vertical boundary x=1179 (y 497-741) in Electron; nearest in Rust: x=1179 (off by 0)
+parity: 9 of 90 captured states are `size ok, layout ok` (98 states in the list)

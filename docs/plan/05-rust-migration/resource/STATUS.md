@@ -31,7 +31,7 @@ with `diff -q`, and one commit with `Refs: RES-<id>`. Last update: 2026-12-25.
 | Program size | 20.9 MB | 16.5 MB | 16.6 MB |
 
 Memory after scrolling through 100,000 commits (no limit of its own): 1,200 to 160 MB. Every limit is in "Final measurement"; the raw files are in
-[`results/`](results/README.md).
+[`docs/review/2026-12-25_1410_resource-results-macos/`](../../../review/2026-12-25_1410_resource-results-macos/README.md).
 
 **Next (proposed, NOT STARTED):**
 
@@ -42,7 +42,7 @@ Memory after scrolling through 100,000 commits (no limit of its own): 1,200 to 1
 ## Linux (2026-12-25, app code of `e5c7d23`)
 
 Machine: cloud container, 4 cores of an Intel Xeon 2.1 GHz, Ubuntu 24.04, X11 on a virtual display, **no graphics card**: Mesa draws in software inside the app's process. Release build, medians of 3 runs
-(10 for start-up, second launch and the 5 MB diff), idle window 120 s, four idle apps side by side. Raw files: [`results/linux-e5c7d23/`](results/linux-e5c7d23/report.txt).
+(10 for start-up, second launch and the 5 MB diff), idle window 120 s, four idle apps side by side. Raw files: [`linux-e5c7d23/`](../../../review/2026-12-26_1223_resource-results-linux/linux-e5c7d23/report.txt).
 
 **Ten of the 21 limits were missed; nine after the memory fix, three after the second round, both below.** The limits were signed for the Mac; the owner has not set any for Linux.
 
@@ -76,7 +76,7 @@ Machine: cloud container, 4 cores of an Intel Xeon 2.1 GHz, Ubuntu 24.04, X11 on
 
 **Cause:** not a leak. At rest after the session the app's blocks in use were 53.8 MB, before it 51.7 MB, but glibc kept 120 MB that had been freed, spread over 32 stores (`malloc_info`). **Fix:** all threads take their memory
 from one store (`share_one_store`, set before the first thread), and when the last worker thread of a pool leaves after its 30 s without work it has glibc return what is free (`return_free_memory`). No new wake-up or timer.
-macOS is unchanged. Medians of 3 runs, raw files in [`results/linux-after-memory-fix/`](results/linux-after-memory-fix/report.txt):
+macOS is unchanged. Medians of 3 runs, raw files in [`linux-after-memory-fix/`](../../../review/2026-12-26_1223_resource-results-linux/linux-after-memory-fix/report.txt):
 
 | | Before | After | Limit |
 |---|---|---|---|
@@ -85,7 +85,7 @@ macOS is unchanged. Medians of 3 runs, raw files in [`results/linux-after-memory
 | Above the Dashboard after those cycles (T1e) | 19 MB | **4 MB** | 10 MB: within |
 | Small repository open | 49 MB | 46 MB | within |
 
-- **Measured again** (code of `ee29305`, [`results/linux-ee29305/`](results/linux-ee29305/report.txt)): 56 MB (+19 %), growth 3.3 MB, 4 MB above the Dashboard; Dashboard 39 MB, small repository 47 MB, idle 0 % and 0.125 %, first
+- **Measured again** (code of `ee29305`, [`linux-ee29305/`](../../../review/2026-12-26_1223_resource-results-linux/linux-ee29305/report.txt)): 56 MB (+19 %), growth 3.3 MB, 4 MB above the Dashboard; Dashboard 39 MB, small repository 47 MB, idle 0 % and 0.125 %, first
   frame 73 ms, first rows 137 ms, 5 MB diff 225 ms, scrolling 8.6 ms a frame. The same nine limits are missed.
 - **Price:** old and new program in turn, 4 rounds of 6 starts: the first rows of 100,000 commits come about 10 ms later (225 against 235 ms from the start). Scrolling, the 5 MB diff and a burst of git runs: no difference above the noise.
 - **Red first:** without the return the kernel's test reads `3 -> Some(102) MB at rest`; without the shared store a block of another thread lies outside the first one.
@@ -93,7 +93,7 @@ macOS is unchanged. Medians of 3 runs, raw files in [`results/linux-after-memory
 
 ### Second round of fixes (2026-12-26, app code of `82a9dc8`)
 
-**Three of the 21 limits are still missed: threads (two limits) and the size of the program.** Same machine, no `--check` table: the runs were made in groups. Raw files: [`results/linux-82a9dc8/`](results/linux-82a9dc8/).
+**Three of the 21 limits are still missed: threads (two limits) and the size of the program.** Same machine, no `--check` table: the runs were made in groups. Raw files: [`linux-82a9dc8/`](../../../review/2026-12-26_1223_resource-results-linux/linux-82a9dc8/).
 
 | | Before | After | Limit | What was done |
 |---|---|---|---|---|

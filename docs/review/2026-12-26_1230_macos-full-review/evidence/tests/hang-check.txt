@@ -1,0 +1,9 @@
+round 1 gx-platform exit 0 passed 259 failed 0
+round 1 gx-feature-status exit 0 passed 38 failed 0
+round 1 gitext exit 0 passed 35 failed 0
+round 2 gx-platform exit 0 passed 259 failed 0
+round 2 gx-feature-status exit 0 passed 38 failed 0
+round 2 gitext exit 0 passed 35 failed 0
+round 3 gx-platform exit 0 passed 259 failed 0
+round 3 gx-feature-status exit 0 passed 38 failed 0
+round 3 gitext exit 0 passed 35 failed 0

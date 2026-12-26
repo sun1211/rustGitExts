@@ -1,0 +1,18 @@
+
+running 13 tests
+test nt_01_the_tab_of_a_commit_has_the_originals_menu ... ok
+test nt_02_the_uncommitted_rows_have_no_menu ... ok
+test nt_03_a_note_is_added_and_shown_under_the_message ... ok
+test nt_04_an_existing_note_is_loaded_and_replaced ... ok
+test nt_05_the_dialog_reads_the_note_afresh_every_time ... ok
+test nt_06_blank_cannot_be_saved_and_enter_is_a_line_break ... ok
+test nt_07_cancel_and_escape_write_nothing ... ok
+test nt_08_git_refusing_keeps_the_dialog_and_the_text ... ok
+test nt_09_branch_rows_list_ten_until_show_all ... ok
+test nt_10_tag_rows_have_their_own_switch ... ok
+test nt_11_a_row_wraps_instead_of_leaving_the_pane ... ok
+test nt_12_a_long_tab_scrolls ... ok
+test nt_13_another_commit_starts_at_the_top ... ok
+
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 44.41s
+

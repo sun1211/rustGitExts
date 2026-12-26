@@ -1,0 +1,7 @@
+
+running 2 tests
+test closing_a_100k_session_returns_the_footprint_near_the_dashboard ... ok
+test ir_02_after_a_release_a_terminal_commit_still_shows_and_a_smart_search_still_answers ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 24.61s
+

@@ -1,0 +1,13 @@
+
+running 8 tests
+test conf_01_the_dialog_lists_the_conflicts_and_names_each_kind ... ok
+test conf_02_ours_and_theirs_settle_a_file_with_that_side ... ok
+test conf_03_edit_manually_saves_and_marks_the_file_resolved ... ok
+test conf_04_back_changes_nothing_and_mark_as_solved_takes_the_file_as_it_is ... ok
+test conf_05_delete_file_settles_a_delete_modify_conflict ... ok
+test conf_06_the_list_follows_git_and_an_empty_list_says_all_resolved ... ok
+test conf_07_start_mergetool_hands_the_file_to_the_configured_tool ... ok
+test conf_08_escape_and_close_leave_the_commit_dialog_open_and_settle_nothing ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 36.99s
+

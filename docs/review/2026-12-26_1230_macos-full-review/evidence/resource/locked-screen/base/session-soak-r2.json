@@ -1,0 +1,79 @@
+{
+  "binary": "/private/tmp/claude-501/s/436622832809/scratchpad/bin/base",
+  "commit": "b463e996c6996ecd82bc9e66c37589927e925264",
+  "load": "13:03  up  6:13, 2 users, load averages: 2.32 7.60 30.82",
+  "machine": "Macmini9,1",
+  "os": "27.3",
+  "runs": [
+    {
+      "busy_mb": 146.0,
+      "drift_percent": 43.333333333333336,
+      "git_processes_running": 1.0,
+      "s1_mb": 60.0,
+      "s2_mb": 86.0,
+      "sessions_open": 1.0,
+      "textures_allocated": 52.0,
+      "watchers_running": 1.0
+    }
+  ],
+  "scenario": "session-soak",
+  "summary": {
+    "busy_mb": {
+      "max": 146.0,
+      "median": 146.0,
+      "min": 146.0,
+      "p50": 146.0,
+      "p95": 146.0
+    },
+    "drift_percent": {
+      "max": 43.333333333333336,
+      "median": 43.333333333333336,
+      "min": 43.333333333333336,
+      "p50": 43.333333333333336,
+      "p95": 43.333333333333336
+    },
+    "git_processes_running": {
+      "max": 1.0,
+      "median": 1.0,
+      "min": 1.0,
+      "p50": 1.0,
+      "p95": 1.0
+    },
+    "s1_mb": {
+      "max": 60.0,
+      "median": 60.0,
+      "min": 60.0,
+      "p50": 60.0,
+      "p95": 60.0
+    },
+    "s2_mb": {
+      "max": 86.0,
+      "median": 86.0,
+      "min": 86.0,
+      "p50": 86.0,
+      "p95": 86.0
+    },
+    "sessions_open": {
+      "max": 1.0,
+      "median": 1.0,
+      "min": 1.0,
+      "p50": 1.0,
+      "p95": 1.0
+    },
+    "textures_allocated": {
+      "max": 52.0,
+      "median": 52.0,
+      "min": 52.0,
+      "p50": 52.0,
+      "p95": 52.0
+    },
+    "watchers_running": {
+      "max": 1.0,
+      "median": 1.0,
+      "min": 1.0,
+      "p50": 1.0,
+      "p95": 1.0
+    }
+  },
+  "window_s": 60
+}

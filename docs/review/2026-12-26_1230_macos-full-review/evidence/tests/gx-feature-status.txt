@@ -1,0 +1,57 @@
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 0.16s
+     Running unittests src/lib.rs (target/debug/deps/gx_feature_status-8a7ae076e80c853b)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/status.rs (target/debug/deps/status-70be9e1318a33723)
+
+running 38 tests
+test a_background_read_never_takes_the_optional_locks ... ok
+test a_burst_of_a_save_and_a_commit_is_one_watcher_notification ... ok
+test a_change_is_announced_after_the_quiet_period ... ok
+test a_change_still_waiting_for_its_debounce_is_held_when_paused ... ok
+test a_detached_head_has_no_branch_and_a_merge_in_progress_is_seen ... ok
+test a_commit_made_in_a_terminal_becomes_a_watcher_change ... ok
+test a_failed_read_keeps_the_last_good_snapshot_and_says_why ... ok
+test a_newer_read_replaces_an_older_one_of_the_same_repository ... ok
+test a_later_good_read_clears_the_error ... ok
+test a_parked_tab_does_not_read_in_the_background ... ok
+test a_closed_tab_announces_nothing_afterwards ... ok
+test a_file_saved_outside_the_app_becomes_a_repo_changed_and_a_fresh_status ... ok
+test a_closed_tab_stops_its_periodic_read ... ok
+test a_paused_tab_holds_changes_and_tells_once_with_the_strongest_reason_on_resume ... ok
+test a_refresh_within_the_minimum_interval_is_skipped_unless_forced ... ok
+test an_unknown_reason_is_refused ... ok
+test a_save_reads_the_repository_state_only_while_an_operation_is_in_progress ... ok
+test config_outranks_a_plain_save ... ok
+test every_change_restarts_the_quiet_period ... ok
+test check_now_on_a_quiet_repository_raises_one_worktree_change ... ok
+test force_always_reads_again_regardless_of_the_interval ... ok
+test on_wsl_the_period_is_sixty_seconds ... ok
+test only_a_job_may_report_a_refresh ... ok
+test only_a_timer_may_run_the_periodic_command ... ok
+test only_a_watch_may_report_a_touch_and_only_a_timer_may_end_the_debounce ... ok
+test pausing_twice_changes_nothing ... ok
+test refresh_reads_the_status_and_announces_the_new_snapshot ... ok
+test resuming_when_nothing_changed_says_nothing ... ok
+test the_window_state_reaches_the_host_without_error ... ok
+test repo_changed_is_announced_at_once_and_reads_the_status_again ... ok
+test without_a_watch_host_nothing_is_watched_and_nothing_breaks ... ok
+test the_periodic_read_respects_the_minimum_interval ... ok
+test there_is_no_snapshot_before_the_first_refresh ... ok
+test the_snapshot_carries_the_branch_and_a_clean_repository_state ... ok
+test opening_a_repository_starts_its_watchers_and_closing_it_stops_them ... ok
+test the_status_is_read_again_every_five_minutes ... ok
+test switching_tabs_pauses_the_one_that_left_and_resumes_it_when_it_returns ... ok
+test the_snapshot_lists_the_changed_files ... ok
+
+test result: ok. 38 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 13.24s
+
+   Doc-tests gx_feature_status
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+

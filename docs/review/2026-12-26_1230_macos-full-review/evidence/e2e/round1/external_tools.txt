@@ -1,0 +1,11 @@
+
+running 6 tests
+test xt_01_finder_and_terminal_are_asked_for_the_repository_folder ... ok
+test xt_02_a_revision_link_opens_in_the_browser ... ok
+test xt_03_the_file_menu_runs_the_difftool_and_opens_history ... ok
+test xt_04_a_built_in_tool_with_a_path_runs_and_a_missing_tool_is_reported ... ok
+test xt_05_a_working_file_and_the_authors_address_open_in_the_system ... ok
+test xt_06_the_difftool_compares_the_two_picked_commits ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 14.78s
+

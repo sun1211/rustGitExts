@@ -1,0 +1,9 @@
+
+running 4 tests
+test flow_01_to_05_clone_branch_commit_push_merge_tag_and_clean_up ... ok
+test flow_08_stash_work_in_progress_and_pop_it_back ... ok
+test flow_11_revert_from_the_grid_then_cherry_pick_onto_a_new_branch ... ok
+test flow_12_open_close_with_a_question_and_reopen_from_the_recent_list ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 26.29s
+

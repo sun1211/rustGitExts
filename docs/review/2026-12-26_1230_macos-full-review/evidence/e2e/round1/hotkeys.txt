@@ -1,0 +1,10 @@
+
+running 5 tests
+test hk_01_a_shortcut_runs_when_focus_is_outside_a_text_field ... ok
+test hk_02_a_shortcut_does_not_run_while_typing_in_the_commit_message ... ok
+test hk_03_f5_works_inside_a_text_field_and_refreshes_the_window_behind_the_dialog ... ok
+test hk_04_rebinding_a_shortcut_takes_effect_immediately ... ok
+test hk_05_the_recording_box_takes_f5_and_cmd_r_and_nothing_refreshes ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 23.26s
+

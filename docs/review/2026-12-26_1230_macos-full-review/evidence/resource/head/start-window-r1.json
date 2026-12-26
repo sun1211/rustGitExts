@@ -1,0 +1,95 @@
+{
+  "binary": "/private/tmp/claude-501/s/436622832809/scratchpad/bin/head",
+  "commit": "9e9a49800e3250f908f53c0244bdefb7ddb0cafa",
+  "load": "15:22  up  8:31, 1 user, load averages: 3.35 1.98 1.68",
+  "machine": "Macmini9,1",
+  "os": "27.3",
+  "runs": [
+    {
+      "cpu_ms": 160.0,
+      "first_frame_ms": 221.181884765625,
+      "git_found_ms": 40.403076171875,
+      "kernel_ready_ms": 25.130859375,
+      "main_entered_ms": 9.89404296875,
+      "window_created_ms": 180.323974609375
+    },
+    {
+      "cpu_ms": 140.0,
+      "first_frame_ms": 190.51611328125,
+      "git_found_ms": 39.218994140625,
+      "kernel_ready_ms": 7.720947265625,
+      "main_entered_ms": 7.136962890625,
+      "window_created_ms": 158.64892578125
+    },
+    {
+      "cpu_ms": 130.0,
+      "first_frame_ms": 183.89306640625,
+      "git_found_ms": 29.67919921875,
+      "kernel_ready_ms": 7.01123046875,
+      "main_entered_ms": 6.503173828125,
+      "window_created_ms": 149.186279296875
+    },
+    {
+      "cpu_ms": 140.0,
+      "first_frame_ms": 207.024169921875,
+      "git_found_ms": 30.72119140625,
+      "kernel_ready_ms": 6.924072265625,
+      "main_entered_ms": 6.298095703125,
+      "window_created_ms": 175.3671875
+    },
+    {
+      "cpu_ms": 130.0,
+      "first_frame_ms": 187.88623046875,
+      "git_found_ms": 28.440185546875,
+      "kernel_ready_ms": 6.360107421875,
+      "main_entered_ms": 5.81103515625,
+      "window_created_ms": 152.68310546875
+    }
+  ],
+  "scenario": "start-window",
+  "summary": {
+    "cpu_ms": {
+      "max": 160.0,
+      "median": 140.0,
+      "min": 130.0,
+      "p50": 140.0,
+      "p95": 160.0
+    },
+    "first_frame_ms": {
+      "max": 221.181884765625,
+      "median": 190.51611328125,
+      "min": 183.89306640625,
+      "p50": 190.51611328125,
+      "p95": 221.181884765625
+    },
+    "git_found_ms": {
+      "max": 40.403076171875,
+      "median": 30.72119140625,
+      "min": 28.440185546875,
+      "p50": 30.72119140625,
+      "p95": 40.403076171875
+    },
+    "kernel_ready_ms": {
+      "max": 25.130859375,
+      "median": 7.01123046875,
+      "min": 6.360107421875,
+      "p50": 7.01123046875,
+      "p95": 25.130859375
+    },
+    "main_entered_ms": {
+      "max": 9.89404296875,
+      "median": 6.503173828125,
+      "min": 5.81103515625,
+      "p50": 6.503173828125,
+      "p95": 9.89404296875
+    },
+    "window_created_ms": {
+      "max": 180.323974609375,
+      "median": 158.64892578125,
+      "min": 149.186279296875,
+      "p50": 158.64892578125,
+      "p95": 180.323974609375
+    }
+  },
+  "window_s": 60
+}

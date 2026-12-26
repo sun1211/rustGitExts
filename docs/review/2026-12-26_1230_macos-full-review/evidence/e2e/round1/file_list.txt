@@ -1,0 +1,9 @@
+
+running 4 tests
+test fl_01_the_diff_tab_shows_a_folder_tree_with_counts_and_a_footer ... ok
+test fl_02_the_group_menu_regroups_the_diff_tab_and_is_remembered ... ok
+test fl_03_uncommitted_changes_have_counts_too_and_an_untracked_file_none ... ok
+test fl_04_the_stash_and_compare_lists_are_trees_with_their_own_choice ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 11.64s
+

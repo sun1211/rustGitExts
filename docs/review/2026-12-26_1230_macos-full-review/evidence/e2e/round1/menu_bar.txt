@@ -1,0 +1,14 @@
+
+running 9 tests
+test mb_01_the_menu_follows_the_window_and_runs_commands ... ok
+test mb_02_quit_closes_the_app ... ok
+test mb_03_the_operation_in_progress_is_run_from_the_menu ... ok
+test mb_04_about_and_changelog_open_with_and_without_a_repository ... ok
+test mb_05_the_recent_repositories_settings_pin_unpin_and_forget ... ok
+test mb_06_the_menus_their_order_their_keys_and_the_settings_over_the_dashboard ... ok
+test mb_07_undo_last_commit_asks_and_keeps_the_changes_and_is_off_during_a_merge ... ok
+test mb_08_the_history_menu_follows_the_selected_commits_and_the_selected_file ... ok
+test mb_09_stash_fetch_pull_and_bisect_run_from_the_menu ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 36.47s
+

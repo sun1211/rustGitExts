@@ -1,0 +1,3266 @@
+$ cargo deny check licenses
+warning[no-license-field]: license expression was not specified in manifest for crate 'gitext = 0.0.0'
+ ├ gitext v0.0.0
+
+warning[unlicensed]: a valid license expression could not be retrieved for the crate
+  ┌─ path+file:///Users/tam/data/ai/gitExts-rust/apps/gitext#0.0.0-synthesized.toml:2:9
+  │
+2 │ name = "gitext"
+  │         ━━━━━━
+  │
+  ├ gitext v0.0.0 (*)
+
+error[unlicensed]: gitext = 0.0.0 is unlicensed
+ ├ gitext v0.0.0 (*)
+
+warning[no-license-field]: license expression was not specified in manifest for crate 'gx-contracts = 0.0.0'
+ ├ gx-contracts v0.0.0
+   ├── gitext v0.0.0
+   ├── gx-feature-appearance v0.0.0
+   │   ├── gitext v0.0.0 (*)
+   │   └── gx-feature-catalog v0.0.0
+   │       └── gitext v0.0.0 (*)
+   ├── gx-feature-branches v0.0.0
+   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   └── (dev) gx-safety-tests v0.0.0
+   ├── (dev) gx-feature-catalog v0.0.0 (*)
+   ├── gx-feature-command-log v0.0.0
+   │   ├── gitext v0.0.0 (*)
+   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   ├── (dev) gx-safety-tests v0.0.0 (*)
+   │   └── gx-screens v0.0.0
+   │       ├── gitext v0.0.0 (*)
+   │       └── (dev) gx-safety-tests v0.0.0 (*)
+   ├── gx-feature-commit v0.0.0
+   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   ├── (dev) gx-safety-tests v0.0.0 (*)
+   │   └── gx-screens v0.0.0 (*)
+   ├── gx-feature-external v0.0.0
+   │   ├── gitext v0.0.0 (*)
+   │   └── gx-feature-catalog v0.0.0 (*)
+   ├── gx-feature-files v0.0.0
+   │   ├── gitext v0.0.0 (*)
+   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   ├── (dev) gx-safety-tests v0.0.0 (*)
+   │   └── gx-screens v0.0.0 (*)
+   ├── gx-feature-history-ops v0.0.0
+   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   ├── (dev) gx-safety-tests v0.0.0 (*)
+   │   └── gx-screens v0.0.0 (*)
+   ├── gx-feature-hotkeys v0.0.0
+   │   ├── gitext v0.0.0 (*)
+   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   └── gx-screens v0.0.0 (*)
+   ├── gx-feature-integration v0.0.0
+   │   └── gx-feature-catalog v0.0.0 (*)
+   ├── gx-feature-operations v0.0.0
+   │   ├── (dev) gx-feature-branches v0.0.0 (*)
+   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   ├── (dev) gx-feature-commit v0.0.0 (*)
+   │   ├── (dev) gx-feature-external v0.0.0 (*)
+   │   ├── (dev) gx-feature-history-ops v0.0.0 (*)
+   │   ├── (dev) gx-feature-remote v0.0.0
+   │   │   ├── gitext v0.0.0 (*)
+   │   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   │   ├── (dev) gx-safety-tests v0.0.0 (*)
+   │   │   └── gx-screens v0.0.0 (*)
+   │   ├── (dev) gx-feature-repo-tools v0.0.0
+   │   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   │   └── gx-screens v0.0.0 (*)
+   │   ├── (dev) gx-feature-reset-clean v0.0.0
+   │   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   │   ├── (dev) gx-safety-tests v0.0.0 (*)
+   │   │   └── gx-screens v0.0.0 (*)
+   │   ├── (dev) gx-feature-stash v0.0.0
+   │   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   │   ├── (dev) gx-safety-tests v0.0.0 (*)
+   │   │   └── gx-screens v0.0.0 (*)
+   │   ├── (dev) gx-safety-tests v0.0.0 (*)
+   │   └── gx-screens v0.0.0 (*)
+   ├── gx-feature-recent v0.0.0
+   │   ├── gitext v0.0.0 (*)
+   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   ├── (dev) gx-feature-workspace v0.0.0
+   │   │   ├── gitext v0.0.0 (*)
+   │   │   ├── (dev) gx-feature-branches v0.0.0 (*)
+   │   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   │   ├── (dev) gx-feature-commit v0.0.0 (*)
+   │   │   ├── (dev) gx-feature-external v0.0.0 (*)
+   │   │   ├── (dev) gx-feature-files v0.0.0 (*)
+   │   │   ├── (dev) gx-feature-history-ops v0.0.0 (*)
+   │   │   ├── (dev) gx-feature-integration v0.0.0 (*)
+   │   │   ├── (dev) gx-feature-operations v0.0.0 (*)
+   │   │   ├── (dev) gx-feature-refs v0.0.0
+   │   │   │   ├── gitext v0.0.0 (*)
+   │   │   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   │   │   └── gx-screens v0.0.0 (*)
+   │   │   ├── (dev) gx-feature-remote v0.0.0 (*)
+   │   │   ├── (dev) gx-feature-repo-tools v0.0.0 (*)
+   │   │   ├── (dev) gx-feature-reset-clean v0.0.0 (*)
+   │   │   ├── (dev) gx-feature-revisions v0.0.0
+   │   │   │   ├── gitext v0.0.0 (*)
+   │   │   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   │   │   ├── (dev) gx-safety-tests v0.0.0 (*)
+   │   │   │   └── gx-screens v0.0.0 (*)
+   │   │   ├── (dev) gx-feature-search v0.0.0
+   │   │   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   │   │   └── gx-screens v0.0.0 (*)
+   │   │   ├── (dev) gx-feature-stash v0.0.0 (*)
+   │   │   ├── (dev) gx-feature-status v0.0.0
+   │   │   │   ├── gitext v0.0.0 (*)
+   │   │   │   ├── (dev) gx-feature-branches v0.0.0 (*)
+   │   │   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   │   │   ├── (dev) gx-feature-commit v0.0.0 (*)
+   │   │   │   ├── (dev) gx-feature-external v0.0.0 (*)
+   │   │   │   ├── (dev) gx-feature-history-ops v0.0.0 (*)
+   │   │   │   ├── (dev) gx-feature-integration v0.0.0 (*)
+   │   │   │   ├── (dev) gx-feature-operations v0.0.0 (*)
+   │   │   │   ├── (dev) gx-feature-refs v0.0.0 (*)
+   │   │   │   ├── (dev) gx-feature-remote v0.0.0 (*)
+   │   │   │   ├── (dev) gx-feature-repo-tools v0.0.0 (*)
+   │   │   │   ├── (dev) gx-feature-reset-clean v0.0.0 (*)
+   │   │   │   ├── (dev) gx-feature-revisions v0.0.0 (*)
+   │   │   │   ├── (dev) gx-feature-search v0.0.0 (*)
+   │   │   │   ├── (dev) gx-feature-stash v0.0.0 (*)
+   │   │   │   ├── (dev) gx-safety-tests v0.0.0 (*)
+   │   │   │   └── gx-screens v0.0.0 (*)
+   │   │   ├── (dev) gx-safety-tests v0.0.0 (*)
+   │   │   └── gx-screens v0.0.0 (*)
+   │   └── gx-screens v0.0.0 (*)
+   ├── gx-feature-refs v0.0.0 (*)
+   ├── gx-feature-remote v0.0.0 (*)
+   ├── gx-feature-repo-tools v0.0.0 (*)
+   ├── gx-feature-reset-clean v0.0.0 (*)
+   ├── gx-feature-revisions v0.0.0 (*)
+   ├── gx-feature-scripts v0.0.0
+   │   ├── gitext v0.0.0 (*)
+   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   └── gx-screens v0.0.0 (*)
+   ├── gx-feature-search v0.0.0 (*)
+   ├── gx-feature-settings v0.0.0
+   │   ├── gitext v0.0.0 (*)
+   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   └── gx-screens v0.0.0 (*)
+   ├── gx-feature-stash v0.0.0 (*)
+   ├── gx-feature-status v0.0.0 (*)
+   ├── gx-feature-ui-prefs v0.0.0
+   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   └── gx-screens v0.0.0 (*)
+   ├── gx-feature-updates v0.0.0
+   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   └── gx-screens v0.0.0 (*)
+   ├── gx-feature-workspace v0.0.0 (*)
+   ├── gx-git-engine v0.0.0
+   │   ├── gx-feature-commit v0.0.0 (*)
+   │   ├── gx-feature-external v0.0.0 (*)
+   │   ├── gx-feature-files v0.0.0 (*)
+   │   ├── gx-feature-history-ops v0.0.0 (*)
+   │   ├── gx-feature-operations v0.0.0 (*)
+   │   ├── gx-feature-refs v0.0.0 (*)
+   │   ├── gx-feature-remote v0.0.0 (*)
+   │   ├── gx-feature-repo-tools v0.0.0 (*)
+   │   ├── gx-feature-reset-clean v0.0.0 (*)
+   │   ├── gx-feature-revisions v0.0.0 (*)
+   │   ├── gx-feature-search v0.0.0 (*)
+   │   ├── gx-feature-settings v0.0.0 (*)
+   │   ├── gx-feature-stash v0.0.0 (*)
+   │   ├── gx-feature-status v0.0.0 (*)
+   │   ├── gx-feature-workspace v0.0.0 (*)
+   │   └── (dev) gx-safety-tests v0.0.0 (*)
+   ├── gx-kernel v0.0.0
+   │   ├── gitext v0.0.0 (*)
+   │   ├── gx-feature-appearance v0.0.0 (*)
+   │   ├── gx-feature-branches v0.0.0 (*)
+   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   ├── gx-feature-command-log v0.0.0 (*)
+   │   ├── gx-feature-commit v0.0.0 (*)
+   │   ├── gx-feature-external v0.0.0 (*)
+   │   ├── gx-feature-files v0.0.0 (*)
+   │   ├── gx-feature-history-ops v0.0.0 (*)
+   │   ├── gx-feature-hotkeys v0.0.0 (*)
+   │   ├── gx-feature-integration v0.0.0 (*)
+   │   ├── gx-feature-operations v0.0.0 (*)
+   │   ├── gx-feature-recent v0.0.0 (*)
+   │   ├── gx-feature-refs v0.0.0 (*)
+   │   ├── gx-feature-remote v0.0.0 (*)
+   │   ├── gx-feature-repo-tools v0.0.0 (*)
+   │   ├── gx-feature-reset-clean v0.0.0 (*)
+   │   ├── gx-feature-revisions v0.0.0 (*)
+   │   ├── gx-feature-scripts v0.0.0 (*)
+   │   ├── gx-feature-search v0.0.0 (*)
+   │   ├── gx-feature-settings v0.0.0 (*)
+   │   ├── gx-feature-stash v0.0.0 (*)
+   │   ├── gx-feature-status v0.0.0 (*)
+   │   ├── gx-feature-ui-prefs v0.0.0 (*)
+   │   ├── gx-feature-updates v0.0.0 (*)
+   │   ├── gx-feature-workspace v0.0.0 (*)
+   │   ├── (dev) gx-safety-tests v0.0.0 (*)
+   │   ├── gx-screens v0.0.0 (*)
+   │   ├── gx-shell v0.0.0
+   │   │   ├── gitext v0.0.0 (*)
+   │   │   └── gx-screens v0.0.0 (*)
+   │   └── gx-test-support v0.0.0
+   │       ├── (dev) gitext v0.0.0 (*)
+   │       ├── (dev) gx-diff-model v0.0.0
+   │       │   ├── (dev) gx-safety-tests v0.0.0 (*)
+   │       │   └── gx-screens v0.0.0 (*)
+   │       ├── (dev) gx-feature-appearance v0.0.0 (*)
+   │       ├── (dev) gx-feature-branches v0.0.0 (*)
+   │       ├── (dev) gx-feature-catalog v0.0.0 (*)
+   │       ├── (dev) gx-feature-command-log v0.0.0 (*)
+   │       ├── (dev) gx-feature-commit v0.0.0 (*)
+   │       ├── (dev) gx-feature-external v0.0.0 (*)
+   │       ├── (dev) gx-feature-files v0.0.0 (*)
+   │       ├── (dev) gx-feature-history-ops v0.0.0 (*)
+   │       ├── (dev) gx-feature-hotkeys v0.0.0 (*)
+   │       ├── (dev) gx-feature-integration v0.0.0 (*)
+   │       ├── (dev) gx-feature-operations v0.0.0 (*)
+   │       ├── (dev) gx-feature-recent v0.0.0 (*)
+   │       ├── (dev) gx-feature-refs v0.0.0 (*)
+   │       ├── (dev) gx-feature-remote v0.0.0 (*)
+   │       ├── (dev) gx-feature-repo-tools v0.0.0 (*)
+   │       ├── (dev) gx-feature-reset-clean v0.0.0 (*)
+   │       ├── (dev) gx-feature-revisions v0.0.0 (*)
+   │       ├── (dev) gx-feature-scripts v0.0.0 (*)
+   │       ├── (dev) gx-feature-search v0.0.0 (*)
+   │       ├── (dev) gx-feature-settings v0.0.0 (*)
+   │       ├── (dev) gx-feature-stash v0.0.0 (*)
+   │       ├── (dev) gx-feature-status v0.0.0 (*)
+   │       ├── (dev) gx-feature-ui-prefs v0.0.0 (*)
+   │       ├── (dev) gx-feature-updates v0.0.0 (*)
+   │       ├── (dev) gx-feature-workspace v0.0.0 (*)
+   │       ├── (dev) gx-git-engine v0.0.0 (*)
+   │       ├── (dev) gx-kernel v0.0.0 (*)
+   │       ├── (dev) gx-platform v0.0.0
+   │       │   ├── gitext v0.0.0 (*)
+   │       │   ├── gx-feature-appearance v0.0.0 (*)
+   │       │   ├── gx-feature-catalog v0.0.0 (*)
+   │       │   ├── gx-feature-command-log v0.0.0 (*)
+   │       │   ├── gx-feature-commit v0.0.0 (*)
+   │       │   ├── gx-feature-external v0.0.0 (*)
+   │       │   ├── gx-feature-history-ops v0.0.0 (*)
+   │       │   ├── gx-feature-hotkeys v0.0.0 (*)
+   │       │   ├── gx-feature-operations v0.0.0 (*)
+   │       │   ├── gx-feature-recent v0.0.0 (*)
+   │       │   ├── gx-feature-remote v0.0.0 (*)
+   │       │   ├── gx-feature-repo-tools v0.0.0 (*)
+   │       │   ├── gx-feature-reset-clean v0.0.0 (*)
+   │       │   ├── gx-feature-scripts v0.0.0 (*)
+   │       │   ├── gx-feature-settings v0.0.0 (*)
+   │       │   ├── gx-feature-status v0.0.0 (*)
+   │       │   ├── gx-feature-ui-prefs v0.0.0 (*)
+   │       │   ├── gx-feature-updates v0.0.0 (*)
+   │       │   ├── gx-feature-workspace v0.0.0 (*)
+   │       │   ├── gx-kernel v0.0.0 (*)
+   │       │   ├── (dev) gx-safety-tests v0.0.0 (*)
+   │       │   ├── (dev) gx-screens v0.0.0 (*)
+   │       │   └── gx-test-support v0.0.0 (*)
+   │       ├── (dev) gx-safety-tests v0.0.0 (*)
+   │       ├── (dev) gx-screens v0.0.0 (*)
+   │       ├── (dev) gx-shell v0.0.0 (*)
+   │       └── xtask v0.0.0
+   ├── gx-menu-model v0.0.0
+   │   ├── gitext v0.0.0 (*)
+   │   ├── gx-screens v0.0.0 (*)
+   │   └── gx-shell v0.0.0 (*)
+   ├── gx-platform v0.0.0 (*)
+   ├── (dev) gx-safety-tests v0.0.0 (*)
+   ├── gx-screens v0.0.0 (*)
+   ├── gx-shell v0.0.0 (*)
+   └── gx-test-support v0.0.0 (*)
+
+warning[unlicensed]: a valid license expression could not be retrieved for the crate
+  ┌─ path+file:///Users/tam/data/ai/gitExts-rust/crates/contracts#gx-contracts@0.0.0-synthesized.toml:2:9
+  │
+2 │ name = "gx-contracts"
+  │         ━━━━━━━━━━━━
+  │
+  ├ gx-contracts v0.0.0 (*)
+
+error[unlicensed]: gx-contracts = 0.0.0 is unlicensed
+ ├ gx-contracts v0.0.0 (*)
+
+warning[no-license-field]: license expression was not specified in manifest for crate 'gx-control = 0.0.0'
+ ├ gx-control v0.0.0
+
+warning[unlicensed]: a valid license expression could not be retrieved for the crate
+  ┌─ path+file:///Users/tam/data/ai/gitExts-rust/crates/control#gx-control@0.0.0-synthesized.toml:2:9
+  │
+2 │ name = "gx-control"
+  │         ━━━━━━━━━━
+  │
+  ├ gx-control v0.0.0 (*)
+
+error[unlicensed]: gx-control = 0.0.0 is unlicensed
+ ├ gx-control v0.0.0 (*)
+
+warning[no-license-field]: license expression was not specified in manifest for crate 'gx-desktop-model = 0.0.0'
+ ├ gx-desktop-model v0.0.0
+   ├── gitext v0.0.0
+   ├── gx-feature-external v0.0.0
+   │   ├── gitext v0.0.0 (*)
+   │   └── gx-feature-catalog v0.0.0
+   │       └── gitext v0.0.0 (*)
+   ├── gx-feature-integration v0.0.0
+   │   └── gx-feature-catalog v0.0.0 (*)
+   ├── gx-feature-updates v0.0.0
+   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   └── gx-screens v0.0.0
+   │       ├── gitext v0.0.0 (*)
+   │       └── (dev) gx-safety-tests v0.0.0
+   ├── gx-screens v0.0.0 (*)
+   └── gx-shell v0.0.0
+       ├── gitext v0.0.0 (*)
+       └── gx-screens v0.0.0 (*)
+
+warning[unlicensed]: a valid license expression could not be retrieved for the crate
+  ┌─ path+file:///Users/tam/data/ai/gitExts-rust/libs/desktop-model#gx-desktop-model@0.0.0-synthesized.toml:2:9
+  │
+2 │ name = "gx-desktop-model"
+  │         ━━━━━━━━━━━━━━━━
+  │
+  ├ gx-desktop-model v0.0.0 (*)
+
+error[unlicensed]: gx-desktop-model = 0.0.0 is unlicensed
+ ├ gx-desktop-model v0.0.0 (*)
+
+warning[no-license-field]: license expression was not specified in manifest for crate 'gx-diff-model = 0.0.0'
+ ├ gx-diff-model v0.0.0
+   ├── (dev) gx-safety-tests v0.0.0
+   └── gx-screens v0.0.0
+       ├── gitext v0.0.0
+       └── (dev) gx-safety-tests v0.0.0 (*)
+
+warning[unlicensed]: a valid license expression could not be retrieved for the crate
+  ┌─ path+file:///Users/tam/data/ai/gitExts-rust/libs/diff-model#gx-diff-model@0.0.0-synthesized.toml:2:9
+  │
+2 │ name = "gx-diff-model"
+  │         ━━━━━━━━━━━━━
+  │
+  ├ gx-diff-model v0.0.0 (*)
+
+error[unlicensed]: gx-diff-model = 0.0.0 is unlicensed
+ ├ gx-diff-model v0.0.0 (*)
+
+warning[no-license-field]: license expression was not specified in manifest for crate 'gx-e2e-client = 0.0.0'
+ ├ gx-e2e-client v0.0.0
+   ├── (dev) gitext v0.0.0
+   └── xtask v0.0.0
+
+warning[unlicensed]: a valid license expression could not be retrieved for the crate
+  ┌─ path+file:///Users/tam/data/ai/gitExts-rust/crates/e2e-client#gx-e2e-client@0.0.0-synthesized.toml:2:9
+  │
+2 │ name = "gx-e2e-client"
+  │         ━━━━━━━━━━━━━
+  │
+  ├ gx-e2e-client v0.0.0 (*)
+
+error[unlicensed]: gx-e2e-client = 0.0.0 is unlicensed
+ ├ gx-e2e-client v0.0.0 (*)
+
+warning[no-license-field]: license expression was not specified in manifest for crate 'gx-feature-appearance = 0.0.0'
+ ├ gx-feature-appearance v0.0.0
+   ├── gitext v0.0.0
+   └── gx-feature-catalog v0.0.0
+       └── gitext v0.0.0 (*)
+
+warning[unlicensed]: a valid license expression could not be retrieved for the crate
+  ┌─ path+file:///Users/tam/data/ai/gitExts-rust/features/core/appearance#gx-feature-appearance@0.0.0-synthesized.toml:2:9
+  │
+2 │ name = "gx-feature-appearance"
+  │         ━━━━━━━━━━━━━━━━━━━━━
+  │
+  ├ gx-feature-appearance v0.0.0 (*)
+
+error[unlicensed]: gx-feature-appearance = 0.0.0 is unlicensed
+ ├ gx-feature-appearance v0.0.0 (*)
+
+warning[no-license-field]: license expression was not specified in manifest for crate 'gx-feature-branches = 0.0.0'
+ ├ gx-feature-branches v0.0.0
+   ├── gx-feature-catalog v0.0.0
+   │   └── gitext v0.0.0
+   └── (dev) gx-safety-tests v0.0.0
+
+warning[unlicensed]: a valid license expression could not be retrieved for the crate
+  ┌─ path+file:///Users/tam/data/ai/gitExts-rust/features/domain/branches#gx-feature-branches@0.0.0-synthesized.toml:2:9
+  │
+2 │ name = "gx-feature-branches"
+  │         ━━━━━━━━━━━━━━━━━━━
+  │
+  ├ gx-feature-branches v0.0.0 (*)
+
+error[unlicensed]: gx-feature-branches = 0.0.0 is unlicensed
+ ├ gx-feature-branches v0.0.0 (*)
+
+warning[no-license-field]: license expression was not specified in manifest for crate 'gx-feature-browse = 0.0.0'
+ ├ gx-feature-browse v0.0.0
+
+warning[unlicensed]: a valid license expression could not be retrieved for the crate
+  ┌─ path+file:///Users/tam/data/ai/gitExts-rust/features/domain/browse#gx-feature-browse@0.0.0-synthesized.toml:2:9
+  │
+2 │ name = "gx-feature-browse"
+  │         ━━━━━━━━━━━━━━━━━
+  │
+  ├ gx-feature-browse v0.0.0 (*)
+
+error[unlicensed]: gx-feature-browse = 0.0.0 is unlicensed
+ ├ gx-feature-browse v0.0.0 (*)
+
+warning[no-license-field]: license expression was not specified in manifest for crate 'gx-feature-catalog = 0.0.0'
+ ├ gx-feature-catalog v0.0.0
+   └── gitext v0.0.0
+
+warning[unlicensed]: a valid license expression could not be retrieved for the crate
+  ┌─ path+file:///Users/tam/data/ai/gitExts-rust/features/catalog#gx-feature-catalog@0.0.0-synthesized.toml:2:9
+  │
+2 │ name = "gx-feature-catalog"
+  │         ━━━━━━━━━━━━━━━━━━
+  │
+  ├ gx-feature-catalog v0.0.0 (*)
+
+error[unlicensed]: gx-feature-catalog = 0.0.0 is unlicensed
+ ├ gx-feature-catalog v0.0.0 (*)
+
+warning[no-license-field]: license expression was not specified in manifest for crate 'gx-feature-command-log = 0.0.0'
+ ├ gx-feature-command-log v0.0.0
+   ├── gitext v0.0.0
+   ├── gx-feature-catalog v0.0.0
+   │   └── gitext v0.0.0 (*)
+   ├── (dev) gx-safety-tests v0.0.0
+   └── gx-screens v0.0.0
+       ├── gitext v0.0.0 (*)
+       └── (dev) gx-safety-tests v0.0.0 (*)
+
+warning[unlicensed]: a valid license expression could not be retrieved for the crate
+  ┌─ path+file:///Users/tam/data/ai/gitExts-rust/features/core/command-log#gx-feature-command-log@0.0.0-synthesized.toml:2:9
+  │
+2 │ name = "gx-feature-command-log"
+  │         ━━━━━━━━━━━━━━━━━━━━━━
+  │
+  ├ gx-feature-command-log v0.0.0 (*)
+
+error[unlicensed]: gx-feature-command-log = 0.0.0 is unlicensed
+ ├ gx-feature-command-log v0.0.0 (*)
+
+warning[no-license-field]: license expression was not specified in manifest for crate 'gx-feature-commit = 0.0.0'
+ ├ gx-feature-commit v0.0.0
+   ├── gx-feature-catalog v0.0.0
+   │   └── gitext v0.0.0
+   ├── (dev) gx-safety-tests v0.0.0
+   └── gx-screens v0.0.0
+       ├── gitext v0.0.0 (*)
+       └── (dev) gx-safety-tests v0.0.0 (*)
+
+warning[unlicensed]: a valid license expression could not be retrieved for the crate
+  ┌─ path+file:///Users/tam/data/ai/gitExts-rust/features/domain/commit#gx-feature-commit@0.0.0-synthesized.toml:2:9
+  │
+2 │ name = "gx-feature-commit"
+  │         ━━━━━━━━━━━━━━━━━
+  │
+  ├ gx-feature-commit v0.0.0 (*)
+
+error[unlicensed]: gx-feature-commit = 0.0.0 is unlicensed
+ ├ gx-feature-commit v0.0.0 (*)
+
+warning[no-license-field]: license expression was not specified in manifest for crate 'gx-feature-external = 0.0.0'
+ ├ gx-feature-external v0.0.0
+   ├── gitext v0.0.0
+   └── gx-feature-catalog v0.0.0
+       └── gitext v0.0.0 (*)
+
+warning[unlicensed]: a valid license expression could not be retrieved for the crate
+  ┌─ path+file:///Users/tam/data/ai/gitExts-rust/features/domain/external#gx-feature-external@0.0.0-synthesized.toml:2:9
+  │
+2 │ name = "gx-feature-external"
+  │         ━━━━━━━━━━━━━━━━━━━
+  │
+  ├ gx-feature-external v0.0.0 (*)
+
+error[unlicensed]: gx-feature-external = 0.0.0 is unlicensed
+ ├ gx-feature-external v0.0.0 (*)
+
+warning[no-license-field]: license expression was not specified in manifest for crate 'gx-feature-files = 0.0.0'
+ ├ gx-feature-files v0.0.0
+   ├── gitext v0.0.0
+   ├── gx-feature-catalog v0.0.0
+   │   └── gitext v0.0.0 (*)
+   ├── (dev) gx-safety-tests v0.0.0
+   └── gx-screens v0.0.0
+       ├── gitext v0.0.0 (*)
+       └── (dev) gx-safety-tests v0.0.0 (*)
+
+warning[unlicensed]: a valid license expression could not be retrieved for the crate
+  ┌─ path+file:///Users/tam/data/ai/gitExts-rust/features/domain/files#gx-feature-files@0.0.0-synthesized.toml:2:9
+  │
+2 │ name = "gx-feature-files"
+  │         ━━━━━━━━━━━━━━━━
+  │
+  ├ gx-feature-files v0.0.0 (*)
+
+error[unlicensed]: gx-feature-files = 0.0.0 is unlicensed
+ ├ gx-feature-files v0.0.0 (*)
+
+warning[no-license-field]: license expression was not specified in manifest for crate 'gx-feature-history-ops = 0.0.0'
+ ├ gx-feature-history-ops v0.0.0
+   ├── gx-feature-catalog v0.0.0
+   │   └── gitext v0.0.0
+   ├── (dev) gx-safety-tests v0.0.0
+   └── gx-screens v0.0.0
+       ├── gitext v0.0.0 (*)
+       └── (dev) gx-safety-tests v0.0.0 (*)
+
+warning[unlicensed]: a valid license expression could not be retrieved for the crate
+  ┌─ path+file:///Users/tam/data/ai/gitExts-rust/features/domain/history-ops#gx-feature-history-ops@0.0.0-synthesized.toml:2:9
+  │
+2 │ name = "gx-feature-history-ops"
+  │         ━━━━━━━━━━━━━━━━━━━━━━
+  │
+  ├ gx-feature-history-ops v0.0.0 (*)
+
+error[unlicensed]: gx-feature-history-ops = 0.0.0 is unlicensed
+ ├ gx-feature-history-ops v0.0.0 (*)
+
+warning[no-license-field]: license expression was not specified in manifest for crate 'gx-feature-hotkeys = 0.0.0'
+ ├ gx-feature-hotkeys v0.0.0
+   ├── gitext v0.0.0
+   ├── gx-feature-catalog v0.0.0
+   │   └── gitext v0.0.0 (*)
+   └── gx-screens v0.0.0
+       ├── gitext v0.0.0 (*)
+       └── (dev) gx-safety-tests v0.0.0
+
+warning[unlicensed]: a valid license expression could not be retrieved for the crate
+  ┌─ path+file:///Users/tam/data/ai/gitExts-rust/features/core/hotkeys#gx-feature-hotkeys@0.0.0-synthesized.toml:2:9
+  │
+2 │ name = "gx-feature-hotkeys"
+  │         ━━━━━━━━━━━━━━━━━━
+  │
+  ├ gx-feature-hotkeys v0.0.0 (*)
+
+error[unlicensed]: gx-feature-hotkeys = 0.0.0 is unlicensed
+ ├ gx-feature-hotkeys v0.0.0 (*)
+
+warning[no-license-field]: license expression was not specified in manifest for crate 'gx-feature-integration = 0.0.0'
+ ├ gx-feature-integration v0.0.0
+   └── gx-feature-catalog v0.0.0
+       └── gitext v0.0.0
+
+warning[unlicensed]: a valid license expression could not be retrieved for the crate
+  ┌─ path+file:///Users/tam/data/ai/gitExts-rust/features/domain/integration#gx-feature-integration@0.0.0-synthesized.toml:2:9
+  │
+2 │ name = "gx-feature-integration"
+  │         ━━━━━━━━━━━━━━━━━━━━━━
+  │
+  ├ gx-feature-integration v0.0.0 (*)
+
+error[unlicensed]: gx-feature-integration = 0.0.0 is unlicensed
+ ├ gx-feature-integration v0.0.0 (*)
+
+warning[no-license-field]: license expression was not specified in manifest for crate 'gx-feature-operations = 0.0.0'
+ ├ gx-feature-operations v0.0.0
+   ├── (dev) gx-feature-branches v0.0.0
+   │   ├── gx-feature-catalog v0.0.0
+   │   │   └── gitext v0.0.0
+   │   └── (dev) gx-safety-tests v0.0.0
+   ├── gx-feature-catalog v0.0.0 (*)
+   ├── (dev) gx-feature-commit v0.0.0
+   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   ├── (dev) gx-safety-tests v0.0.0 (*)
+   │   └── gx-screens v0.0.0
+   │       ├── gitext v0.0.0 (*)
+   │       └── (dev) gx-safety-tests v0.0.0 (*)
+   ├── (dev) gx-feature-external v0.0.0
+   │   ├── gitext v0.0.0 (*)
+   │   └── gx-feature-catalog v0.0.0 (*)
+   ├── (dev) gx-feature-history-ops v0.0.0
+   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   ├── (dev) gx-safety-tests v0.0.0 (*)
+   │   └── gx-screens v0.0.0 (*)
+   ├── (dev) gx-feature-remote v0.0.0
+   │   ├── gitext v0.0.0 (*)
+   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   ├── (dev) gx-safety-tests v0.0.0 (*)
+   │   └── gx-screens v0.0.0 (*)
+   ├── (dev) gx-feature-repo-tools v0.0.0
+   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   └── gx-screens v0.0.0 (*)
+   ├── (dev) gx-feature-reset-clean v0.0.0
+   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   ├── (dev) gx-safety-tests v0.0.0 (*)
+   │   └── gx-screens v0.0.0 (*)
+   ├── (dev) gx-feature-stash v0.0.0
+   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   ├── (dev) gx-safety-tests v0.0.0 (*)
+   │   └── gx-screens v0.0.0 (*)
+   ├── (dev) gx-safety-tests v0.0.0 (*)
+   └── gx-screens v0.0.0 (*)
+
+warning[unlicensed]: a valid license expression could not be retrieved for the crate
+  ┌─ path+file:///Users/tam/data/ai/gitExts-rust/features/domain/operations#gx-feature-operations@0.0.0-synthesized.toml:2:9
+  │
+2 │ name = "gx-feature-operations"
+  │         ━━━━━━━━━━━━━━━━━━━━━
+  │
+  ├ gx-feature-operations v0.0.0 (*)
+
+error[unlicensed]: gx-feature-operations = 0.0.0 is unlicensed
+ ├ gx-feature-operations v0.0.0 (*)
+
+warning[no-license-field]: license expression was not specified in manifest for crate 'gx-feature-recent = 0.0.0'
+ ├ gx-feature-recent v0.0.0
+   ├── gitext v0.0.0
+   ├── gx-feature-catalog v0.0.0
+   │   └── gitext v0.0.0 (*)
+   ├── (dev) gx-feature-workspace v0.0.0
+   │   ├── gitext v0.0.0 (*)
+   │   ├── (dev) gx-feature-branches v0.0.0
+   │   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   │   └── (dev) gx-safety-tests v0.0.0
+   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   ├── (dev) gx-feature-commit v0.0.0
+   │   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   │   ├── (dev) gx-safety-tests v0.0.0 (*)
+   │   │   └── gx-screens v0.0.0
+   │   │       ├── gitext v0.0.0 (*)
+   │   │       └── (dev) gx-safety-tests v0.0.0 (*)
+   │   ├── (dev) gx-feature-external v0.0.0
+   │   │   ├── gitext v0.0.0 (*)
+   │   │   └── gx-feature-catalog v0.0.0 (*)
+   │   ├── (dev) gx-feature-files v0.0.0
+   │   │   ├── gitext v0.0.0 (*)
+   │   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   │   ├── (dev) gx-safety-tests v0.0.0 (*)
+   │   │   └── gx-screens v0.0.0 (*)
+   │   ├── (dev) gx-feature-history-ops v0.0.0
+   │   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   │   ├── (dev) gx-safety-tests v0.0.0 (*)
+   │   │   └── gx-screens v0.0.0 (*)
+   │   ├── (dev) gx-feature-integration v0.0.0
+   │   │   └── gx-feature-catalog v0.0.0 (*)
+   │   ├── (dev) gx-feature-operations v0.0.0
+   │   │   ├── (dev) gx-feature-branches v0.0.0 (*)
+   │   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   │   ├── (dev) gx-feature-commit v0.0.0 (*)
+   │   │   ├── (dev) gx-feature-external v0.0.0 (*)
+   │   │   ├── (dev) gx-feature-history-ops v0.0.0 (*)
+   │   │   ├── (dev) gx-feature-remote v0.0.0
+   │   │   │   ├── gitext v0.0.0 (*)
+   │   │   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   │   │   ├── (dev) gx-safety-tests v0.0.0 (*)
+   │   │   │   └── gx-screens v0.0.0 (*)
+   │   │   ├── (dev) gx-feature-repo-tools v0.0.0
+   │   │   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   │   │   └── gx-screens v0.0.0 (*)
+   │   │   ├── (dev) gx-feature-reset-clean v0.0.0
+   │   │   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   │   │   ├── (dev) gx-safety-tests v0.0.0 (*)
+   │   │   │   └── gx-screens v0.0.0 (*)
+   │   │   ├── (dev) gx-feature-stash v0.0.0
+   │   │   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   │   │   ├── (dev) gx-safety-tests v0.0.0 (*)
+   │   │   │   └── gx-screens v0.0.0 (*)
+   │   │   ├── (dev) gx-safety-tests v0.0.0 (*)
+   │   │   └── gx-screens v0.0.0 (*)
+   │   ├── (dev) gx-feature-refs v0.0.0
+   │   │   ├── gitext v0.0.0 (*)
+   │   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   │   └── gx-screens v0.0.0 (*)
+   │   ├── (dev) gx-feature-remote v0.0.0 (*)
+   │   ├── (dev) gx-feature-repo-tools v0.0.0 (*)
+   │   ├── (dev) gx-feature-reset-clean v0.0.0 (*)
+   │   ├── (dev) gx-feature-revisions v0.0.0
+   │   │   ├── gitext v0.0.0 (*)
+   │   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   │   ├── (dev) gx-safety-tests v0.0.0 (*)
+   │   │   └── gx-screens v0.0.0 (*)
+   │   ├── (dev) gx-feature-search v0.0.0
+   │   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   │   └── gx-screens v0.0.0 (*)
+   │   ├── (dev) gx-feature-stash v0.0.0 (*)
+   │   ├── (dev) gx-feature-status v0.0.0
+   │   │   ├── gitext v0.0.0 (*)
+   │   │   ├── (dev) gx-feature-branches v0.0.0 (*)
+   │   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   │   ├── (dev) gx-feature-commit v0.0.0 (*)
+   │   │   ├── (dev) gx-feature-external v0.0.0 (*)
+   │   │   ├── (dev) gx-feature-history-ops v0.0.0 (*)
+   │   │   ├── (dev) gx-feature-integration v0.0.0 (*)
+   │   │   ├── (dev) gx-feature-operations v0.0.0 (*)
+   │   │   ├── (dev) gx-feature-refs v0.0.0 (*)
+   │   │   ├── (dev) gx-feature-remote v0.0.0 (*)
+   │   │   ├── (dev) gx-feature-repo-tools v0.0.0 (*)
+   │   │   ├── (dev) gx-feature-reset-clean v0.0.0 (*)
+   │   │   ├── (dev) gx-feature-revisions v0.0.0 (*)
+   │   │   ├── (dev) gx-feature-search v0.0.0 (*)
+   │   │   ├── (dev) gx-feature-stash v0.0.0 (*)
+   │   │   ├── (dev) gx-safety-tests v0.0.0 (*)
+   │   │   └── gx-screens v0.0.0 (*)
+   │   ├── (dev) gx-safety-tests v0.0.0 (*)
+   │   └── gx-screens v0.0.0 (*)
+   └── gx-screens v0.0.0 (*)
+
+warning[unlicensed]: a valid license expression could not be retrieved for the crate
+  ┌─ path+file:///Users/tam/data/ai/gitExts-rust/features/core/recent#gx-feature-recent@0.0.0-synthesized.toml:2:9
+  │
+2 │ name = "gx-feature-recent"
+  │         ━━━━━━━━━━━━━━━━━
+  │
+  ├ gx-feature-recent v0.0.0 (*)
+
+error[unlicensed]: gx-feature-recent = 0.0.0 is unlicensed
+ ├ gx-feature-recent v0.0.0 (*)
+
+warning[no-license-field]: license expression was not specified in manifest for crate 'gx-feature-refs = 0.0.0'
+ ├ gx-feature-refs v0.0.0
+   ├── gitext v0.0.0
+   ├── gx-feature-catalog v0.0.0
+   │   └── gitext v0.0.0 (*)
+   └── gx-screens v0.0.0
+       ├── gitext v0.0.0 (*)
+       └── (dev) gx-safety-tests v0.0.0
+
+warning[unlicensed]: a valid license expression could not be retrieved for the crate
+  ┌─ path+file:///Users/tam/data/ai/gitExts-rust/features/domain/refs#gx-feature-refs@0.0.0-synthesized.toml:2:9
+  │
+2 │ name = "gx-feature-refs"
+  │         ━━━━━━━━━━━━━━━
+  │
+  ├ gx-feature-refs v0.0.0 (*)
+
+error[unlicensed]: gx-feature-refs = 0.0.0 is unlicensed
+ ├ gx-feature-refs v0.0.0 (*)
+
+warning[no-license-field]: license expression was not specified in manifest for crate 'gx-feature-remote = 0.0.0'
+ ├ gx-feature-remote v0.0.0
+   ├── gitext v0.0.0
+   ├── gx-feature-catalog v0.0.0
+   │   └── gitext v0.0.0 (*)
+   ├── (dev) gx-safety-tests v0.0.0
+   └── gx-screens v0.0.0
+       ├── gitext v0.0.0 (*)
+       └── (dev) gx-safety-tests v0.0.0 (*)
+
+warning[unlicensed]: a valid license expression could not be retrieved for the crate
+  ┌─ path+file:///Users/tam/data/ai/gitExts-rust/features/domain/remote#gx-feature-remote@0.0.0-synthesized.toml:2:9
+  │
+2 │ name = "gx-feature-remote"
+  │         ━━━━━━━━━━━━━━━━━
+  │
+  ├ gx-feature-remote v0.0.0 (*)
+
+error[unlicensed]: gx-feature-remote = 0.0.0 is unlicensed
+ ├ gx-feature-remote v0.0.0 (*)
+
+warning[no-license-field]: license expression was not specified in manifest for crate 'gx-feature-repo-tools = 0.0.0'
+ ├ gx-feature-repo-tools v0.0.0
+   ├── gx-feature-catalog v0.0.0
+   │   └── gitext v0.0.0
+   └── gx-screens v0.0.0
+       ├── gitext v0.0.0 (*)
+       └── (dev) gx-safety-tests v0.0.0
+
+warning[unlicensed]: a valid license expression could not be retrieved for the crate
+  ┌─ path+file:///Users/tam/data/ai/gitExts-rust/features/domain/repo-tools#gx-feature-repo-tools@0.0.0-synthesized.toml:2:9
+  │
+2 │ name = "gx-feature-repo-tools"
+  │         ━━━━━━━━━━━━━━━━━━━━━
+  │
+  ├ gx-feature-repo-tools v0.0.0 (*)
+
+error[unlicensed]: gx-feature-repo-tools = 0.0.0 is unlicensed
+ ├ gx-feature-repo-tools v0.0.0 (*)
+
+warning[no-license-field]: license expression was not specified in manifest for crate 'gx-feature-reset-clean = 0.0.0'
+ ├ gx-feature-reset-clean v0.0.0
+   ├── gx-feature-catalog v0.0.0
+   │   └── gitext v0.0.0
+   ├── (dev) gx-safety-tests v0.0.0
+   └── gx-screens v0.0.0
+       ├── gitext v0.0.0 (*)
+       └── (dev) gx-safety-tests v0.0.0 (*)
+
+warning[unlicensed]: a valid license expression could not be retrieved for the crate
+  ┌─ path+file:///Users/tam/data/ai/gitExts-rust/features/domain/reset-clean#gx-feature-reset-clean@0.0.0-synthesized.toml:2:9
+  │
+2 │ name = "gx-feature-reset-clean"
+  │         ━━━━━━━━━━━━━━━━━━━━━━
+  │
+  ├ gx-feature-reset-clean v0.0.0 (*)
+
+error[unlicensed]: gx-feature-reset-clean = 0.0.0 is unlicensed
+ ├ gx-feature-reset-clean v0.0.0 (*)
+
+warning[no-license-field]: license expression was not specified in manifest for crate 'gx-feature-revisions = 0.0.0'
+ ├ gx-feature-revisions v0.0.0
+   ├── gitext v0.0.0
+   ├── gx-feature-catalog v0.0.0
+   │   └── gitext v0.0.0 (*)
+   ├── (dev) gx-safety-tests v0.0.0
+   └── gx-screens v0.0.0
+       ├── gitext v0.0.0 (*)
+       └── (dev) gx-safety-tests v0.0.0 (*)
+
+warning[unlicensed]: a valid license expression could not be retrieved for the crate
+  ┌─ path+file:///Users/tam/data/ai/gitExts-rust/features/domain/revisions#gx-feature-revisions@0.0.0-synthesized.toml:2:9
+  │
+2 │ name = "gx-feature-revisions"
+  │         ━━━━━━━━━━━━━━━━━━━━
+  │
+  ├ gx-feature-revisions v0.0.0 (*)
+
+error[unlicensed]: gx-feature-revisions = 0.0.0 is unlicensed
+ ├ gx-feature-revisions v0.0.0 (*)
+
+warning[no-license-field]: license expression was not specified in manifest for crate 'gx-feature-scripts = 0.0.0'
+ ├ gx-feature-scripts v0.0.0
+   ├── gitext v0.0.0
+   ├── gx-feature-catalog v0.0.0
+   │   └── gitext v0.0.0 (*)
+   └── gx-screens v0.0.0
+       ├── gitext v0.0.0 (*)
+       └── (dev) gx-safety-tests v0.0.0
+
+warning[unlicensed]: a valid license expression could not be retrieved for the crate
+  ┌─ path+file:///Users/tam/data/ai/gitExts-rust/features/core/scripts#gx-feature-scripts@0.0.0-synthesized.toml:2:9
+  │
+2 │ name = "gx-feature-scripts"
+  │         ━━━━━━━━━━━━━━━━━━
+  │
+  ├ gx-feature-scripts v0.0.0 (*)
+
+error[unlicensed]: gx-feature-scripts = 0.0.0 is unlicensed
+ ├ gx-feature-scripts v0.0.0 (*)
+
+warning[no-license-field]: license expression was not specified in manifest for crate 'gx-feature-search = 0.0.0'
+ ├ gx-feature-search v0.0.0
+   ├── gx-feature-catalog v0.0.0
+   │   └── gitext v0.0.0
+   └── gx-screens v0.0.0
+       ├── gitext v0.0.0 (*)
+       └── (dev) gx-safety-tests v0.0.0
+
+warning[unlicensed]: a valid license expression could not be retrieved for the crate
+  ┌─ path+file:///Users/tam/data/ai/gitExts-rust/features/domain/search#gx-feature-search@0.0.0-synthesized.toml:2:9
+  │
+2 │ name = "gx-feature-search"
+  │         ━━━━━━━━━━━━━━━━━
+  │
+  ├ gx-feature-search v0.0.0 (*)
+
+error[unlicensed]: gx-feature-search = 0.0.0 is unlicensed
+ ├ gx-feature-search v0.0.0 (*)
+
+warning[no-license-field]: license expression was not specified in manifest for crate 'gx-feature-settings = 0.0.0'
+ ├ gx-feature-settings v0.0.0
+   ├── gitext v0.0.0
+   ├── gx-feature-catalog v0.0.0
+   │   └── gitext v0.0.0 (*)
+   └── gx-screens v0.0.0
+       ├── gitext v0.0.0 (*)
+       └── (dev) gx-safety-tests v0.0.0
+
+warning[unlicensed]: a valid license expression could not be retrieved for the crate
+  ┌─ path+file:///Users/tam/data/ai/gitExts-rust/features/core/settings#gx-feature-settings@0.0.0-synthesized.toml:2:9
+  │
+2 │ name = "gx-feature-settings"
+  │         ━━━━━━━━━━━━━━━━━━━
+  │
+  ├ gx-feature-settings v0.0.0 (*)
+
+error[unlicensed]: gx-feature-settings = 0.0.0 is unlicensed
+ ├ gx-feature-settings v0.0.0 (*)
+
+warning[no-license-field]: license expression was not specified in manifest for crate 'gx-feature-stash = 0.0.0'
+ ├ gx-feature-stash v0.0.0
+   ├── gx-feature-catalog v0.0.0
+   │   └── gitext v0.0.0
+   ├── (dev) gx-safety-tests v0.0.0
+   └── gx-screens v0.0.0
+       ├── gitext v0.0.0 (*)
+       └── (dev) gx-safety-tests v0.0.0 (*)
+
+warning[unlicensed]: a valid license expression could not be retrieved for the crate
+  ┌─ path+file:///Users/tam/data/ai/gitExts-rust/features/domain/stash#gx-feature-stash@0.0.0-synthesized.toml:2:9
+  │
+2 │ name = "gx-feature-stash"
+  │         ━━━━━━━━━━━━━━━━
+  │
+  ├ gx-feature-stash v0.0.0 (*)
+
+error[unlicensed]: gx-feature-stash = 0.0.0 is unlicensed
+ ├ gx-feature-stash v0.0.0 (*)
+
+warning[no-license-field]: license expression was not specified in manifest for crate 'gx-feature-status = 0.0.0'
+ ├ gx-feature-status v0.0.0
+   ├── gitext v0.0.0
+   ├── (dev) gx-feature-branches v0.0.0
+   │   ├── gx-feature-catalog v0.0.0
+   │   │   └── gitext v0.0.0 (*)
+   │   └── (dev) gx-safety-tests v0.0.0
+   ├── gx-feature-catalog v0.0.0 (*)
+   ├── (dev) gx-feature-commit v0.0.0
+   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   ├── (dev) gx-safety-tests v0.0.0 (*)
+   │   └── gx-screens v0.0.0
+   │       ├── gitext v0.0.0 (*)
+   │       └── (dev) gx-safety-tests v0.0.0 (*)
+   ├── (dev) gx-feature-external v0.0.0
+   │   ├── gitext v0.0.0 (*)
+   │   └── gx-feature-catalog v0.0.0 (*)
+   ├── (dev) gx-feature-history-ops v0.0.0
+   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   ├── (dev) gx-safety-tests v0.0.0 (*)
+   │   └── gx-screens v0.0.0 (*)
+   ├── (dev) gx-feature-integration v0.0.0
+   │   └── gx-feature-catalog v0.0.0 (*)
+   ├── (dev) gx-feature-operations v0.0.0
+   │   ├── (dev) gx-feature-branches v0.0.0 (*)
+   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   ├── (dev) gx-feature-commit v0.0.0 (*)
+   │   ├── (dev) gx-feature-external v0.0.0 (*)
+   │   ├── (dev) gx-feature-history-ops v0.0.0 (*)
+   │   ├── (dev) gx-feature-remote v0.0.0
+   │   │   ├── gitext v0.0.0 (*)
+   │   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   │   ├── (dev) gx-safety-tests v0.0.0 (*)
+   │   │   └── gx-screens v0.0.0 (*)
+   │   ├── (dev) gx-feature-repo-tools v0.0.0
+   │   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   │   └── gx-screens v0.0.0 (*)
+   │   ├── (dev) gx-feature-reset-clean v0.0.0
+   │   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   │   ├── (dev) gx-safety-tests v0.0.0 (*)
+   │   │   └── gx-screens v0.0.0 (*)
+   │   ├── (dev) gx-feature-stash v0.0.0
+   │   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   │   ├── (dev) gx-safety-tests v0.0.0 (*)
+   │   │   └── gx-screens v0.0.0 (*)
+   │   ├── (dev) gx-safety-tests v0.0.0 (*)
+   │   └── gx-screens v0.0.0 (*)
+   ├── (dev) gx-feature-refs v0.0.0
+   │   ├── gitext v0.0.0 (*)
+   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   └── gx-screens v0.0.0 (*)
+   ├── (dev) gx-feature-remote v0.0.0 (*)
+   ├── (dev) gx-feature-repo-tools v0.0.0 (*)
+   ├── (dev) gx-feature-reset-clean v0.0.0 (*)
+   ├── (dev) gx-feature-revisions v0.0.0
+   │   ├── gitext v0.0.0 (*)
+   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   ├── (dev) gx-safety-tests v0.0.0 (*)
+   │   └── gx-screens v0.0.0 (*)
+   ├── (dev) gx-feature-search v0.0.0
+   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   └── gx-screens v0.0.0 (*)
+   ├── (dev) gx-feature-stash v0.0.0 (*)
+   ├── (dev) gx-safety-tests v0.0.0 (*)
+   └── gx-screens v0.0.0 (*)
+
+warning[unlicensed]: a valid license expression could not be retrieved for the crate
+  ┌─ path+file:///Users/tam/data/ai/gitExts-rust/features/domain/status#gx-feature-status@0.0.0-synthesized.toml:2:9
+  │
+2 │ name = "gx-feature-status"
+  │         ━━━━━━━━━━━━━━━━━
+  │
+  ├ gx-feature-status v0.0.0 (*)
+
+error[unlicensed]: gx-feature-status = 0.0.0 is unlicensed
+ ├ gx-feature-status v0.0.0 (*)
+
+warning[no-license-field]: license expression was not specified in manifest for crate 'gx-feature-ui-prefs = 0.0.0'
+ ├ gx-feature-ui-prefs v0.0.0
+   ├── gx-feature-catalog v0.0.0
+   │   └── gitext v0.0.0
+   └── gx-screens v0.0.0
+       ├── gitext v0.0.0 (*)
+       └── (dev) gx-safety-tests v0.0.0
+
+warning[unlicensed]: a valid license expression could not be retrieved for the crate
+  ┌─ path+file:///Users/tam/data/ai/gitExts-rust/features/core/ui-prefs#gx-feature-ui-prefs@0.0.0-synthesized.toml:2:9
+  │
+2 │ name = "gx-feature-ui-prefs"
+  │         ━━━━━━━━━━━━━━━━━━━
+  │
+  ├ gx-feature-ui-prefs v0.0.0 (*)
+
+error[unlicensed]: gx-feature-ui-prefs = 0.0.0 is unlicensed
+ ├ gx-feature-ui-prefs v0.0.0 (*)
+
+warning[no-license-field]: license expression was not specified in manifest for crate 'gx-feature-updates = 0.0.0'
+ ├ gx-feature-updates v0.0.0
+   ├── gx-feature-catalog v0.0.0
+   │   └── gitext v0.0.0
+   └── gx-screens v0.0.0
+       ├── gitext v0.0.0 (*)
+       └── (dev) gx-safety-tests v0.0.0
+
+warning[unlicensed]: a valid license expression could not be retrieved for the crate
+  ┌─ path+file:///Users/tam/data/ai/gitExts-rust/features/domain/updates#gx-feature-updates@0.0.0-synthesized.toml:2:9
+  │
+2 │ name = "gx-feature-updates"
+  │         ━━━━━━━━━━━━━━━━━━
+  │
+  ├ gx-feature-updates v0.0.0 (*)
+
+error[unlicensed]: gx-feature-updates = 0.0.0 is unlicensed
+ ├ gx-feature-updates v0.0.0 (*)
+
+warning[no-license-field]: license expression was not specified in manifest for crate 'gx-feature-workspace = 0.0.0'
+ ├ gx-feature-workspace v0.0.0
+   ├── gitext v0.0.0
+   ├── (dev) gx-feature-branches v0.0.0
+   │   ├── gx-feature-catalog v0.0.0
+   │   │   └── gitext v0.0.0 (*)
+   │   └── (dev) gx-safety-tests v0.0.0
+   ├── gx-feature-catalog v0.0.0 (*)
+   ├── (dev) gx-feature-commit v0.0.0
+   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   ├── (dev) gx-safety-tests v0.0.0 (*)
+   │   └── gx-screens v0.0.0
+   │       ├── gitext v0.0.0 (*)
+   │       └── (dev) gx-safety-tests v0.0.0 (*)
+   ├── (dev) gx-feature-external v0.0.0
+   │   ├── gitext v0.0.0 (*)
+   │   └── gx-feature-catalog v0.0.0 (*)
+   ├── (dev) gx-feature-files v0.0.0
+   │   ├── gitext v0.0.0 (*)
+   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   ├── (dev) gx-safety-tests v0.0.0 (*)
+   │   └── gx-screens v0.0.0 (*)
+   ├── (dev) gx-feature-history-ops v0.0.0
+   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   ├── (dev) gx-safety-tests v0.0.0 (*)
+   │   └── gx-screens v0.0.0 (*)
+   ├── (dev) gx-feature-integration v0.0.0
+   │   └── gx-feature-catalog v0.0.0 (*)
+   ├── (dev) gx-feature-operations v0.0.0
+   │   ├── (dev) gx-feature-branches v0.0.0 (*)
+   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   ├── (dev) gx-feature-commit v0.0.0 (*)
+   │   ├── (dev) gx-feature-external v0.0.0 (*)
+   │   ├── (dev) gx-feature-history-ops v0.0.0 (*)
+   │   ├── (dev) gx-feature-remote v0.0.0
+   │   │   ├── gitext v0.0.0 (*)
+   │   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   │   ├── (dev) gx-safety-tests v0.0.0 (*)
+   │   │   └── gx-screens v0.0.0 (*)
+   │   ├── (dev) gx-feature-repo-tools v0.0.0
+   │   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   │   └── gx-screens v0.0.0 (*)
+   │   ├── (dev) gx-feature-reset-clean v0.0.0
+   │   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   │   ├── (dev) gx-safety-tests v0.0.0 (*)
+   │   │   └── gx-screens v0.0.0 (*)
+   │   ├── (dev) gx-feature-stash v0.0.0
+   │   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   │   ├── (dev) gx-safety-tests v0.0.0 (*)
+   │   │   └── gx-screens v0.0.0 (*)
+   │   ├── (dev) gx-safety-tests v0.0.0 (*)
+   │   └── gx-screens v0.0.0 (*)
+   ├── (dev) gx-feature-refs v0.0.0
+   │   ├── gitext v0.0.0 (*)
+   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   └── gx-screens v0.0.0 (*)
+   ├── (dev) gx-feature-remote v0.0.0 (*)
+   ├── (dev) gx-feature-repo-tools v0.0.0 (*)
+   ├── (dev) gx-feature-reset-clean v0.0.0 (*)
+   ├── (dev) gx-feature-revisions v0.0.0
+   │   ├── gitext v0.0.0 (*)
+   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   ├── (dev) gx-safety-tests v0.0.0 (*)
+   │   └── gx-screens v0.0.0 (*)
+   ├── (dev) gx-feature-search v0.0.0
+   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   └── gx-screens v0.0.0 (*)
+   ├── (dev) gx-feature-stash v0.0.0 (*)
+   ├── (dev) gx-feature-status v0.0.0
+   │   ├── gitext v0.0.0 (*)
+   │   ├── (dev) gx-feature-branches v0.0.0 (*)
+   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   ├── (dev) gx-feature-commit v0.0.0 (*)
+   │   ├── (dev) gx-feature-external v0.0.0 (*)
+   │   ├── (dev) gx-feature-history-ops v0.0.0 (*)
+   │   ├── (dev) gx-feature-integration v0.0.0 (*)
+   │   ├── (dev) gx-feature-operations v0.0.0 (*)
+   │   ├── (dev) gx-feature-refs v0.0.0 (*)
+   │   ├── (dev) gx-feature-remote v0.0.0 (*)
+   │   ├── (dev) gx-feature-repo-tools v0.0.0 (*)
+   │   ├── (dev) gx-feature-reset-clean v0.0.0 (*)
+   │   ├── (dev) gx-feature-revisions v0.0.0 (*)
+   │   ├── (dev) gx-feature-search v0.0.0 (*)
+   │   ├── (dev) gx-feature-stash v0.0.0 (*)
+   │   ├── (dev) gx-safety-tests v0.0.0 (*)
+   │   └── gx-screens v0.0.0 (*)
+   ├── (dev) gx-safety-tests v0.0.0 (*)
+   └── gx-screens v0.0.0 (*)
+
+warning[unlicensed]: a valid license expression could not be retrieved for the crate
+  ┌─ path+file:///Users/tam/data/ai/gitExts-rust/features/domain/workspace#gx-feature-workspace@0.0.0-synthesized.toml:2:9
+  │
+2 │ name = "gx-feature-workspace"
+  │         ━━━━━━━━━━━━━━━━━━━━
+  │
+  ├ gx-feature-workspace v0.0.0 (*)
+
+error[unlicensed]: gx-feature-workspace = 0.0.0 is unlicensed
+ ├ gx-feature-workspace v0.0.0 (*)
+
+warning[no-license-field]: license expression was not specified in manifest for crate 'gx-git-commands = 0.0.0'
+ ├ gx-git-commands v0.0.0
+   ├── gx-feature-branches v0.0.0
+   │   ├── gx-feature-catalog v0.0.0
+   │   │   └── gitext v0.0.0
+   │   └── (dev) gx-safety-tests v0.0.0
+   ├── gx-feature-commit v0.0.0
+   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   ├── (dev) gx-safety-tests v0.0.0 (*)
+   │   └── gx-screens v0.0.0
+   │       ├── gitext v0.0.0 (*)
+   │       └── (dev) gx-safety-tests v0.0.0 (*)
+   ├── gx-feature-external v0.0.0
+   │   ├── gitext v0.0.0 (*)
+   │   └── gx-feature-catalog v0.0.0 (*)
+   ├── gx-feature-files v0.0.0
+   │   ├── gitext v0.0.0 (*)
+   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   ├── (dev) gx-safety-tests v0.0.0 (*)
+   │   └── gx-screens v0.0.0 (*)
+   ├── gx-feature-history-ops v0.0.0
+   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   ├── (dev) gx-safety-tests v0.0.0 (*)
+   │   └── gx-screens v0.0.0 (*)
+   ├── gx-feature-operations v0.0.0
+   │   ├── (dev) gx-feature-branches v0.0.0 (*)
+   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   ├── (dev) gx-feature-commit v0.0.0 (*)
+   │   ├── (dev) gx-feature-external v0.0.0 (*)
+   │   ├── (dev) gx-feature-history-ops v0.0.0 (*)
+   │   ├── (dev) gx-feature-remote v0.0.0
+   │   │   ├── gitext v0.0.0 (*)
+   │   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   │   ├── (dev) gx-safety-tests v0.0.0 (*)
+   │   │   └── gx-screens v0.0.0 (*)
+   │   ├── (dev) gx-feature-repo-tools v0.0.0
+   │   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   │   └── gx-screens v0.0.0 (*)
+   │   ├── (dev) gx-feature-reset-clean v0.0.0
+   │   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   │   ├── (dev) gx-safety-tests v0.0.0 (*)
+   │   │   └── gx-screens v0.0.0 (*)
+   │   ├── (dev) gx-feature-stash v0.0.0
+   │   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   │   ├── (dev) gx-safety-tests v0.0.0 (*)
+   │   │   └── gx-screens v0.0.0 (*)
+   │   ├── (dev) gx-safety-tests v0.0.0 (*)
+   │   └── gx-screens v0.0.0 (*)
+   ├── gx-feature-refs v0.0.0
+   │   ├── gitext v0.0.0 (*)
+   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   └── gx-screens v0.0.0 (*)
+   ├── gx-feature-remote v0.0.0 (*)
+   ├── gx-feature-repo-tools v0.0.0 (*)
+   ├── gx-feature-reset-clean v0.0.0 (*)
+   ├── gx-feature-revisions v0.0.0
+   │   ├── gitext v0.0.0 (*)
+   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   ├── (dev) gx-safety-tests v0.0.0 (*)
+   │   └── gx-screens v0.0.0 (*)
+   ├── gx-feature-scripts v0.0.0
+   │   ├── gitext v0.0.0 (*)
+   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   └── gx-screens v0.0.0 (*)
+   ├── gx-feature-search v0.0.0
+   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   └── gx-screens v0.0.0 (*)
+   ├── gx-feature-settings v0.0.0
+   │   ├── gitext v0.0.0 (*)
+   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   └── gx-screens v0.0.0 (*)
+   ├── gx-feature-stash v0.0.0 (*)
+   ├── gx-feature-status v0.0.0
+   │   ├── gitext v0.0.0 (*)
+   │   ├── (dev) gx-feature-branches v0.0.0 (*)
+   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   ├── (dev) gx-feature-commit v0.0.0 (*)
+   │   ├── (dev) gx-feature-external v0.0.0 (*)
+   │   ├── (dev) gx-feature-history-ops v0.0.0 (*)
+   │   ├── (dev) gx-feature-integration v0.0.0
+   │   │   └── gx-feature-catalog v0.0.0 (*)
+   │   ├── (dev) gx-feature-operations v0.0.0 (*)
+   │   ├── (dev) gx-feature-refs v0.0.0 (*)
+   │   ├── (dev) gx-feature-remote v0.0.0 (*)
+   │   ├── (dev) gx-feature-repo-tools v0.0.0 (*)
+   │   ├── (dev) gx-feature-reset-clean v0.0.0 (*)
+   │   ├── (dev) gx-feature-revisions v0.0.0 (*)
+   │   ├── (dev) gx-feature-search v0.0.0 (*)
+   │   ├── (dev) gx-feature-stash v0.0.0 (*)
+   │   ├── (dev) gx-safety-tests v0.0.0 (*)
+   │   └── gx-screens v0.0.0 (*)
+   ├── gx-feature-workspace v0.0.0
+   │   ├── gitext v0.0.0 (*)
+   │   ├── (dev) gx-feature-branches v0.0.0 (*)
+   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   ├── (dev) gx-feature-commit v0.0.0 (*)
+   │   ├── (dev) gx-feature-external v0.0.0 (*)
+   │   ├── (dev) gx-feature-files v0.0.0 (*)
+   │   ├── (dev) gx-feature-history-ops v0.0.0 (*)
+   │   ├── (dev) gx-feature-integration v0.0.0 (*)
+   │   ├── (dev) gx-feature-operations v0.0.0 (*)
+   │   ├── (dev) gx-feature-refs v0.0.0 (*)
+   │   ├── (dev) gx-feature-remote v0.0.0 (*)
+   │   ├── (dev) gx-feature-repo-tools v0.0.0 (*)
+   │   ├── (dev) gx-feature-reset-clean v0.0.0 (*)
+   │   ├── (dev) gx-feature-revisions v0.0.0 (*)
+   │   ├── (dev) gx-feature-search v0.0.0 (*)
+   │   ├── (dev) gx-feature-stash v0.0.0 (*)
+   │   ├── (dev) gx-feature-status v0.0.0 (*)
+   │   ├── (dev) gx-safety-tests v0.0.0 (*)
+   │   └── gx-screens v0.0.0 (*)
+   └── gx-git-engine v0.0.0
+       ├── gx-feature-commit v0.0.0 (*)
+       ├── gx-feature-external v0.0.0 (*)
+       ├── gx-feature-files v0.0.0 (*)
+       ├── gx-feature-history-ops v0.0.0 (*)
+       ├── gx-feature-operations v0.0.0 (*)
+       ├── gx-feature-refs v0.0.0 (*)
+       ├── gx-feature-remote v0.0.0 (*)
+       ├── gx-feature-repo-tools v0.0.0 (*)
+       ├── gx-feature-reset-clean v0.0.0 (*)
+       ├── gx-feature-revisions v0.0.0 (*)
+       ├── gx-feature-search v0.0.0 (*)
+       ├── gx-feature-settings v0.0.0 (*)
+       ├── gx-feature-stash v0.0.0 (*)
+       ├── gx-feature-status v0.0.0 (*)
+       ├── gx-feature-workspace v0.0.0 (*)
+       └── (dev) gx-safety-tests v0.0.0 (*)
+
+warning[unlicensed]: a valid license expression could not be retrieved for the crate
+  ┌─ path+file:///Users/tam/data/ai/gitExts-rust/libs/git-commands#gx-git-commands@0.0.0-synthesized.toml:2:9
+  │
+2 │ name = "gx-git-commands"
+  │         ━━━━━━━━━━━━━━━
+  │
+  ├ gx-git-commands v0.0.0 (*)
+
+error[unlicensed]: gx-git-commands = 0.0.0 is unlicensed
+ ├ gx-git-commands v0.0.0 (*)
+
+warning[no-license-field]: license expression was not specified in manifest for crate 'gx-git-engine = 0.0.0'
+ ├ gx-git-engine v0.0.0
+   ├── gx-feature-commit v0.0.0
+   │   ├── gx-feature-catalog v0.0.0
+   │   │   └── gitext v0.0.0
+   │   ├── (dev) gx-safety-tests v0.0.0
+   │   └── gx-screens v0.0.0
+   │       ├── gitext v0.0.0 (*)
+   │       └── (dev) gx-safety-tests v0.0.0 (*)
+   ├── gx-feature-external v0.0.0
+   │   ├── gitext v0.0.0 (*)
+   │   └── gx-feature-catalog v0.0.0 (*)
+   ├── gx-feature-files v0.0.0
+   │   ├── gitext v0.0.0 (*)
+   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   ├── (dev) gx-safety-tests v0.0.0 (*)
+   │   └── gx-screens v0.0.0 (*)
+   ├── gx-feature-history-ops v0.0.0
+   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   ├── (dev) gx-safety-tests v0.0.0 (*)
+   │   └── gx-screens v0.0.0 (*)
+   ├── gx-feature-operations v0.0.0
+   │   ├── (dev) gx-feature-branches v0.0.0
+   │   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   │   └── (dev) gx-safety-tests v0.0.0 (*)
+   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   ├── (dev) gx-feature-commit v0.0.0 (*)
+   │   ├── (dev) gx-feature-external v0.0.0 (*)
+   │   ├── (dev) gx-feature-history-ops v0.0.0 (*)
+   │   ├── (dev) gx-feature-remote v0.0.0
+   │   │   ├── gitext v0.0.0 (*)
+   │   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   │   ├── (dev) gx-safety-tests v0.0.0 (*)
+   │   │   └── gx-screens v0.0.0 (*)
+   │   ├── (dev) gx-feature-repo-tools v0.0.0
+   │   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   │   └── gx-screens v0.0.0 (*)
+   │   ├── (dev) gx-feature-reset-clean v0.0.0
+   │   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   │   ├── (dev) gx-safety-tests v0.0.0 (*)
+   │   │   └── gx-screens v0.0.0 (*)
+   │   ├── (dev) gx-feature-stash v0.0.0
+   │   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   │   ├── (dev) gx-safety-tests v0.0.0 (*)
+   │   │   └── gx-screens v0.0.0 (*)
+   │   ├── (dev) gx-safety-tests v0.0.0 (*)
+   │   └── gx-screens v0.0.0 (*)
+   ├── gx-feature-refs v0.0.0
+   │   ├── gitext v0.0.0 (*)
+   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   └── gx-screens v0.0.0 (*)
+   ├── gx-feature-remote v0.0.0 (*)
+   ├── gx-feature-repo-tools v0.0.0 (*)
+   ├── gx-feature-reset-clean v0.0.0 (*)
+   ├── gx-feature-revisions v0.0.0
+   │   ├── gitext v0.0.0 (*)
+   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   ├── (dev) gx-safety-tests v0.0.0 (*)
+   │   └── gx-screens v0.0.0 (*)
+   ├── gx-feature-search v0.0.0
+   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   └── gx-screens v0.0.0 (*)
+   ├── gx-feature-settings v0.0.0
+   │   ├── gitext v0.0.0 (*)
+   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   └── gx-screens v0.0.0 (*)
+   ├── gx-feature-stash v0.0.0 (*)
+   ├── gx-feature-status v0.0.0
+   │   ├── gitext v0.0.0 (*)
+   │   ├── (dev) gx-feature-branches v0.0.0 (*)
+   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   ├── (dev) gx-feature-commit v0.0.0 (*)
+   │   ├── (dev) gx-feature-external v0.0.0 (*)
+   │   ├── (dev) gx-feature-history-ops v0.0.0 (*)
+   │   ├── (dev) gx-feature-integration v0.0.0
+   │   │   └── gx-feature-catalog v0.0.0 (*)
+   │   ├── (dev) gx-feature-operations v0.0.0 (*)
+   │   ├── (dev) gx-feature-refs v0.0.0 (*)
+   │   ├── (dev) gx-feature-remote v0.0.0 (*)
+   │   ├── (dev) gx-feature-repo-tools v0.0.0 (*)
+   │   ├── (dev) gx-feature-reset-clean v0.0.0 (*)
+   │   ├── (dev) gx-feature-revisions v0.0.0 (*)
+   │   ├── (dev) gx-feature-search v0.0.0 (*)
+   │   ├── (dev) gx-feature-stash v0.0.0 (*)
+   │   ├── (dev) gx-safety-tests v0.0.0 (*)
+   │   └── gx-screens v0.0.0 (*)
+   ├── gx-feature-workspace v0.0.0
+   │   ├── gitext v0.0.0 (*)
+   │   ├── (dev) gx-feature-branches v0.0.0 (*)
+   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   ├── (dev) gx-feature-commit v0.0.0 (*)
+   │   ├── (dev) gx-feature-external v0.0.0 (*)
+   │   ├── (dev) gx-feature-files v0.0.0 (*)
+   │   ├── (dev) gx-feature-history-ops v0.0.0 (*)
+   │   ├── (dev) gx-feature-integration v0.0.0 (*)
+   │   ├── (dev) gx-feature-operations v0.0.0 (*)
+   │   ├── (dev) gx-feature-refs v0.0.0 (*)
+   │   ├── (dev) gx-feature-remote v0.0.0 (*)
+   │   ├── (dev) gx-feature-repo-tools v0.0.0 (*)
+   │   ├── (dev) gx-feature-reset-clean v0.0.0 (*)
+   │   ├── (dev) gx-feature-revisions v0.0.0 (*)
+   │   ├── (dev) gx-feature-search v0.0.0 (*)
+   │   ├── (dev) gx-feature-stash v0.0.0 (*)
+   │   ├── (dev) gx-feature-status v0.0.0 (*)
+   │   ├── (dev) gx-safety-tests v0.0.0 (*)
+   │   └── gx-screens v0.0.0 (*)
+   └── (dev) gx-safety-tests v0.0.0 (*)
+
+warning[unlicensed]: a valid license expression could not be retrieved for the crate
+  ┌─ path+file:///Users/tam/data/ai/gitExts-rust/libs/git-engine#gx-git-engine@0.0.0-synthesized.toml:2:9
+  │
+2 │ name = "gx-git-engine"
+  │         ━━━━━━━━━━━━━
+  │
+  ├ gx-git-engine v0.0.0 (*)
+
+error[unlicensed]: gx-git-engine = 0.0.0 is unlicensed
+ ├ gx-git-engine v0.0.0 (*)
+
+warning[no-license-field]: license expression was not specified in manifest for crate 'gx-git-model = 0.0.0'
+ ├ gx-git-model v0.0.0
+   ├── gitext v0.0.0
+   ├── gx-desktop-model v0.0.0
+   │   ├── gitext v0.0.0 (*)
+   │   ├── gx-feature-external v0.0.0
+   │   │   ├── gitext v0.0.0 (*)
+   │   │   └── gx-feature-catalog v0.0.0
+   │   │       └── gitext v0.0.0 (*)
+   │   ├── gx-feature-integration v0.0.0
+   │   │   └── gx-feature-catalog v0.0.0 (*)
+   │   ├── gx-feature-updates v0.0.0
+   │   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   │   └── gx-screens v0.0.0
+   │   │       ├── gitext v0.0.0 (*)
+   │   │       └── (dev) gx-safety-tests v0.0.0
+   │   ├── gx-screens v0.0.0 (*)
+   │   └── gx-shell v0.0.0
+   │       ├── gitext v0.0.0 (*)
+   │       └── gx-screens v0.0.0 (*)
+   ├── gx-feature-commit v0.0.0
+   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   ├── (dev) gx-safety-tests v0.0.0 (*)
+   │   └── gx-screens v0.0.0 (*)
+   ├── gx-feature-files v0.0.0
+   │   ├── gitext v0.0.0 (*)
+   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   ├── (dev) gx-safety-tests v0.0.0 (*)
+   │   └── gx-screens v0.0.0 (*)
+   ├── gx-feature-history-ops v0.0.0
+   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   ├── (dev) gx-safety-tests v0.0.0 (*)
+   │   └── gx-screens v0.0.0 (*)
+   ├── gx-feature-operations v0.0.0
+   │   ├── (dev) gx-feature-branches v0.0.0
+   │   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   │   └── (dev) gx-safety-tests v0.0.0 (*)
+   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   ├── (dev) gx-feature-commit v0.0.0 (*)
+   │   ├── (dev) gx-feature-external v0.0.0 (*)
+   │   ├── (dev) gx-feature-history-ops v0.0.0 (*)
+   │   ├── (dev) gx-feature-remote v0.0.0
+   │   │   ├── gitext v0.0.0 (*)
+   │   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   │   ├── (dev) gx-safety-tests v0.0.0 (*)
+   │   │   └── gx-screens v0.0.0 (*)
+   │   ├── (dev) gx-feature-repo-tools v0.0.0
+   │   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   │   └── gx-screens v0.0.0 (*)
+   │   ├── (dev) gx-feature-reset-clean v0.0.0
+   │   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   │   ├── (dev) gx-safety-tests v0.0.0 (*)
+   │   │   └── gx-screens v0.0.0 (*)
+   │   ├── (dev) gx-feature-stash v0.0.0
+   │   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   │   ├── (dev) gx-safety-tests v0.0.0 (*)
+   │   │   └── gx-screens v0.0.0 (*)
+   │   ├── (dev) gx-safety-tests v0.0.0 (*)
+   │   └── gx-screens v0.0.0 (*)
+   ├── gx-feature-refs v0.0.0
+   │   ├── gitext v0.0.0 (*)
+   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   └── gx-screens v0.0.0 (*)
+   ├── gx-feature-remote v0.0.0 (*)
+   ├── gx-feature-repo-tools v0.0.0 (*)
+   ├── gx-feature-reset-clean v0.0.0 (*)
+   ├── gx-feature-revisions v0.0.0
+   │   ├── gitext v0.0.0 (*)
+   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   ├── (dev) gx-safety-tests v0.0.0 (*)
+   │   └── gx-screens v0.0.0 (*)
+   ├── gx-feature-search v0.0.0
+   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   └── gx-screens v0.0.0 (*)
+   ├── gx-feature-settings v0.0.0
+   │   ├── gitext v0.0.0 (*)
+   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   └── gx-screens v0.0.0 (*)
+   ├── gx-feature-stash v0.0.0 (*)
+   ├── (dev) gx-feature-status v0.0.0
+   │   ├── gitext v0.0.0 (*)
+   │   ├── (dev) gx-feature-branches v0.0.0 (*)
+   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   ├── (dev) gx-feature-commit v0.0.0 (*)
+   │   ├── (dev) gx-feature-external v0.0.0 (*)
+   │   ├── (dev) gx-feature-history-ops v0.0.0 (*)
+   │   ├── (dev) gx-feature-integration v0.0.0 (*)
+   │   ├── (dev) gx-feature-operations v0.0.0 (*)
+   │   ├── (dev) gx-feature-refs v0.0.0 (*)
+   │   ├── (dev) gx-feature-remote v0.0.0 (*)
+   │   ├── (dev) gx-feature-repo-tools v0.0.0 (*)
+   │   ├── (dev) gx-feature-reset-clean v0.0.0 (*)
+   │   ├── (dev) gx-feature-revisions v0.0.0 (*)
+   │   ├── (dev) gx-feature-search v0.0.0 (*)
+   │   ├── (dev) gx-feature-stash v0.0.0 (*)
+   │   ├── (dev) gx-safety-tests v0.0.0 (*)
+   │   └── gx-screens v0.0.0 (*)
+   ├── gx-git-commands v0.0.0
+   │   ├── gx-feature-branches v0.0.0 (*)
+   │   ├── gx-feature-commit v0.0.0 (*)
+   │   ├── gx-feature-external v0.0.0 (*)
+   │   ├── gx-feature-files v0.0.0 (*)
+   │   ├── gx-feature-history-ops v0.0.0 (*)
+   │   ├── gx-feature-operations v0.0.0 (*)
+   │   ├── gx-feature-refs v0.0.0 (*)
+   │   ├── gx-feature-remote v0.0.0 (*)
+   │   ├── gx-feature-repo-tools v0.0.0 (*)
+   │   ├── gx-feature-reset-clean v0.0.0 (*)
+   │   ├── gx-feature-revisions v0.0.0 (*)
+   │   ├── gx-feature-scripts v0.0.0
+   │   │   ├── gitext v0.0.0 (*)
+   │   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   │   └── gx-screens v0.0.0 (*)
+   │   ├── gx-feature-search v0.0.0 (*)
+   │   ├── gx-feature-settings v0.0.0 (*)
+   │   ├── gx-feature-stash v0.0.0 (*)
+   │   ├── gx-feature-status v0.0.0 (*)
+   │   ├── gx-feature-workspace v0.0.0
+   │   │   ├── gitext v0.0.0 (*)
+   │   │   ├── (dev) gx-feature-branches v0.0.0 (*)
+   │   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   │   ├── (dev) gx-feature-commit v0.0.0 (*)
+   │   │   ├── (dev) gx-feature-external v0.0.0 (*)
+   │   │   ├── (dev) gx-feature-files v0.0.0 (*)
+   │   │   ├── (dev) gx-feature-history-ops v0.0.0 (*)
+   │   │   ├── (dev) gx-feature-integration v0.0.0 (*)
+   │   │   ├── (dev) gx-feature-operations v0.0.0 (*)
+   │   │   ├── (dev) gx-feature-refs v0.0.0 (*)
+   │   │   ├── (dev) gx-feature-remote v0.0.0 (*)
+   │   │   ├── (dev) gx-feature-repo-tools v0.0.0 (*)
+   │   │   ├── (dev) gx-feature-reset-clean v0.0.0 (*)
+   │   │   ├── (dev) gx-feature-revisions v0.0.0 (*)
+   │   │   ├── (dev) gx-feature-search v0.0.0 (*)
+   │   │   ├── (dev) gx-feature-stash v0.0.0 (*)
+   │   │   ├── (dev) gx-feature-status v0.0.0 (*)
+   │   │   ├── (dev) gx-safety-tests v0.0.0 (*)
+   │   │   └── gx-screens v0.0.0 (*)
+   │   └── gx-git-engine v0.0.0
+   │       ├── gx-feature-commit v0.0.0 (*)
+   │       ├── gx-feature-external v0.0.0 (*)
+   │       ├── gx-feature-files v0.0.0 (*)
+   │       ├── gx-feature-history-ops v0.0.0 (*)
+   │       ├── gx-feature-operations v0.0.0 (*)
+   │       ├── gx-feature-refs v0.0.0 (*)
+   │       ├── gx-feature-remote v0.0.0 (*)
+   │       ├── gx-feature-repo-tools v0.0.0 (*)
+   │       ├── gx-feature-reset-clean v0.0.0 (*)
+   │       ├── gx-feature-revisions v0.0.0 (*)
+   │       ├── gx-feature-search v0.0.0 (*)
+   │       ├── gx-feature-settings v0.0.0 (*)
+   │       ├── gx-feature-stash v0.0.0 (*)
+   │       ├── gx-feature-status v0.0.0 (*)
+   │       ├── gx-feature-workspace v0.0.0 (*)
+   │       └── (dev) gx-safety-tests v0.0.0 (*)
+   ├── gx-git-engine v0.0.0 (*)
+   ├── gx-git-parsers v0.0.0
+   │   ├── gx-feature-external v0.0.0 (*)
+   │   ├── gx-feature-files v0.0.0 (*)
+   │   ├── gx-feature-history-ops v0.0.0 (*)
+   │   ├── gx-feature-operations v0.0.0 (*)
+   │   ├── gx-feature-remote v0.0.0 (*)
+   │   ├── gx-feature-repo-tools v0.0.0 (*)
+   │   ├── gx-feature-reset-clean v0.0.0 (*)
+   │   ├── gx-feature-revisions v0.0.0 (*)
+   │   ├── gx-feature-settings v0.0.0 (*)
+   │   ├── gx-git-engine v0.0.0 (*)
+   │   ├── (dev) gx-safety-tests v0.0.0 (*)
+   │   └── gx-screens v0.0.0 (*)
+   ├── gx-graph v0.0.0
+   │   ├── gx-feature-revisions v0.0.0 (*)
+   │   ├── (dev) gx-safety-tests v0.0.0 (*)
+   │   └── gx-screens v0.0.0 (*)
+   ├── gx-menu-model v0.0.0
+   │   ├── gitext v0.0.0 (*)
+   │   ├── gx-screens v0.0.0 (*)
+   │   └── gx-shell v0.0.0 (*)
+   ├── (dev) gx-safety-tests v0.0.0 (*)
+   ├── gx-screens v0.0.0 (*)
+   └── gx-search v0.0.0
+       └── gx-feature-search v0.0.0 (*)
+
+warning[unlicensed]: a valid license expression could not be retrieved for the crate
+  ┌─ path+file:///Users/tam/data/ai/gitExts-rust/libs/git-model#gx-git-model@0.0.0-synthesized.toml:2:9
+  │
+2 │ name = "gx-git-model"
+  │         ━━━━━━━━━━━━
+  │
+  ├ gx-git-model v0.0.0 (*)
+
+error[unlicensed]: gx-git-model = 0.0.0 is unlicensed
+ ├ gx-git-model v0.0.0 (*)
+
+warning[no-license-field]: license expression was not specified in manifest for crate 'gx-git-parsers = 0.0.0'
+ ├ gx-git-parsers v0.0.0
+   ├── gx-feature-external v0.0.0
+   │   ├── gitext v0.0.0
+   │   └── gx-feature-catalog v0.0.0
+   │       └── gitext v0.0.0 (*)
+   ├── gx-feature-files v0.0.0
+   │   ├── gitext v0.0.0 (*)
+   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   ├── (dev) gx-safety-tests v0.0.0
+   │   └── gx-screens v0.0.0
+   │       ├── gitext v0.0.0 (*)
+   │       └── (dev) gx-safety-tests v0.0.0 (*)
+   ├── gx-feature-history-ops v0.0.0
+   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   ├── (dev) gx-safety-tests v0.0.0 (*)
+   │   └── gx-screens v0.0.0 (*)
+   ├── gx-feature-operations v0.0.0
+   │   ├── (dev) gx-feature-branches v0.0.0
+   │   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   │   └── (dev) gx-safety-tests v0.0.0 (*)
+   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   ├── (dev) gx-feature-commit v0.0.0
+   │   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   │   ├── (dev) gx-safety-tests v0.0.0 (*)
+   │   │   └── gx-screens v0.0.0 (*)
+   │   ├── (dev) gx-feature-external v0.0.0 (*)
+   │   ├── (dev) gx-feature-history-ops v0.0.0 (*)
+   │   ├── (dev) gx-feature-remote v0.0.0
+   │   │   ├── gitext v0.0.0 (*)
+   │   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   │   ├── (dev) gx-safety-tests v0.0.0 (*)
+   │   │   └── gx-screens v0.0.0 (*)
+   │   ├── (dev) gx-feature-repo-tools v0.0.0
+   │   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   │   └── gx-screens v0.0.0 (*)
+   │   ├── (dev) gx-feature-reset-clean v0.0.0
+   │   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   │   ├── (dev) gx-safety-tests v0.0.0 (*)
+   │   │   └── gx-screens v0.0.0 (*)
+   │   ├── (dev) gx-feature-stash v0.0.0
+   │   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   │   ├── (dev) gx-safety-tests v0.0.0 (*)
+   │   │   └── gx-screens v0.0.0 (*)
+   │   ├── (dev) gx-safety-tests v0.0.0 (*)
+   │   └── gx-screens v0.0.0 (*)
+   ├── gx-feature-remote v0.0.0 (*)
+   ├── gx-feature-repo-tools v0.0.0 (*)
+   ├── gx-feature-reset-clean v0.0.0 (*)
+   ├── gx-feature-revisions v0.0.0
+   │   ├── gitext v0.0.0 (*)
+   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   ├── (dev) gx-safety-tests v0.0.0 (*)
+   │   └── gx-screens v0.0.0 (*)
+   ├── gx-feature-settings v0.0.0
+   │   ├── gitext v0.0.0 (*)
+   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   └── gx-screens v0.0.0 (*)
+   ├── gx-git-engine v0.0.0
+   │   ├── gx-feature-commit v0.0.0 (*)
+   │   ├── gx-feature-external v0.0.0 (*)
+   │   ├── gx-feature-files v0.0.0 (*)
+   │   ├── gx-feature-history-ops v0.0.0 (*)
+   │   ├── gx-feature-operations v0.0.0 (*)
+   │   ├── gx-feature-refs v0.0.0
+   │   │   ├── gitext v0.0.0 (*)
+   │   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   │   └── gx-screens v0.0.0 (*)
+   │   ├── gx-feature-remote v0.0.0 (*)
+   │   ├── gx-feature-repo-tools v0.0.0 (*)
+   │   ├── gx-feature-reset-clean v0.0.0 (*)
+   │   ├── gx-feature-revisions v0.0.0 (*)
+   │   ├── gx-feature-search v0.0.0
+   │   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   │   └── gx-screens v0.0.0 (*)
+   │   ├── gx-feature-settings v0.0.0 (*)
+   │   ├── gx-feature-stash v0.0.0 (*)
+   │   ├── gx-feature-status v0.0.0
+   │   │   ├── gitext v0.0.0 (*)
+   │   │   ├── (dev) gx-feature-branches v0.0.0 (*)
+   │   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   │   ├── (dev) gx-feature-commit v0.0.0 (*)
+   │   │   ├── (dev) gx-feature-external v0.0.0 (*)
+   │   │   ├── (dev) gx-feature-history-ops v0.0.0 (*)
+   │   │   ├── (dev) gx-feature-integration v0.0.0
+   │   │   │   └── gx-feature-catalog v0.0.0 (*)
+   │   │   ├── (dev) gx-feature-operations v0.0.0 (*)
+   │   │   ├── (dev) gx-feature-refs v0.0.0 (*)
+   │   │   ├── (dev) gx-feature-remote v0.0.0 (*)
+   │   │   ├── (dev) gx-feature-repo-tools v0.0.0 (*)
+   │   │   ├── (dev) gx-feature-reset-clean v0.0.0 (*)
+   │   │   ├── (dev) gx-feature-revisions v0.0.0 (*)
+   │   │   ├── (dev) gx-feature-search v0.0.0 (*)
+   │   │   ├── (dev) gx-feature-stash v0.0.0 (*)
+   │   │   ├── (dev) gx-safety-tests v0.0.0 (*)
+   │   │   └── gx-screens v0.0.0 (*)
+   │   ├── gx-feature-workspace v0.0.0
+   │   │   ├── gitext v0.0.0 (*)
+   │   │   ├── (dev) gx-feature-branches v0.0.0 (*)
+   │   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   │   ├── (dev) gx-feature-commit v0.0.0 (*)
+   │   │   ├── (dev) gx-feature-external v0.0.0 (*)
+   │   │   ├── (dev) gx-feature-files v0.0.0 (*)
+   │   │   ├── (dev) gx-feature-history-ops v0.0.0 (*)
+   │   │   ├── (dev) gx-feature-integration v0.0.0 (*)
+   │   │   ├── (dev) gx-feature-operations v0.0.0 (*)
+   │   │   ├── (dev) gx-feature-refs v0.0.0 (*)
+   │   │   ├── (dev) gx-feature-remote v0.0.0 (*)
+   │   │   ├── (dev) gx-feature-repo-tools v0.0.0 (*)
+   │   │   ├── (dev) gx-feature-reset-clean v0.0.0 (*)
+   │   │   ├── (dev) gx-feature-revisions v0.0.0 (*)
+   │   │   ├── (dev) gx-feature-search v0.0.0 (*)
+   │   │   ├── (dev) gx-feature-stash v0.0.0 (*)
+   │   │   ├── (dev) gx-feature-status v0.0.0 (*)
+   │   │   ├── (dev) gx-safety-tests v0.0.0 (*)
+   │   │   └── gx-screens v0.0.0 (*)
+   │   └── (dev) gx-safety-tests v0.0.0 (*)
+   ├── (dev) gx-safety-tests v0.0.0 (*)
+   └── gx-screens v0.0.0 (*)
+
+warning[unlicensed]: a valid license expression could not be retrieved for the crate
+  ┌─ path+file:///Users/tam/data/ai/gitExts-rust/libs/git-parsers#gx-git-parsers@0.0.0-synthesized.toml:2:9
+  │
+2 │ name = "gx-git-parsers"
+  │         ━━━━━━━━━━━━━━
+  │
+  ├ gx-git-parsers v0.0.0 (*)
+
+error[unlicensed]: gx-git-parsers = 0.0.0 is unlicensed
+ ├ gx-git-parsers v0.0.0 (*)
+
+warning[no-license-field]: license expression was not specified in manifest for crate 'gx-graph = 0.0.0'
+ ├ gx-graph v0.0.0
+   ├── gx-feature-revisions v0.0.0
+   │   ├── gitext v0.0.0
+   │   ├── gx-feature-catalog v0.0.0
+   │   │   └── gitext v0.0.0 (*)
+   │   ├── (dev) gx-safety-tests v0.0.0
+   │   └── gx-screens v0.0.0
+   │       ├── gitext v0.0.0 (*)
+   │       └── (dev) gx-safety-tests v0.0.0 (*)
+   ├── (dev) gx-safety-tests v0.0.0 (*)
+   └── gx-screens v0.0.0 (*)
+
+warning[unlicensed]: a valid license expression could not be retrieved for the crate
+  ┌─ path+file:///Users/tam/data/ai/gitExts-rust/libs/graph#gx-graph@0.0.0-synthesized.toml:2:9
+  │
+2 │ name = "gx-graph"
+  │         ━━━━━━━━
+  │
+  ├ gx-graph v0.0.0 (*)
+
+error[unlicensed]: gx-graph = 0.0.0 is unlicensed
+ ├ gx-graph v0.0.0 (*)
+
+warning[no-license-field]: license expression was not specified in manifest for crate 'gx-hotkeys-model = 0.0.0'
+ ├ gx-hotkeys-model v0.0.0
+   ├── gitext v0.0.0
+   ├── gx-feature-catalog v0.0.0
+   │   └── gitext v0.0.0 (*)
+   ├── gx-feature-hotkeys v0.0.0
+   │   ├── gitext v0.0.0 (*)
+   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   └── gx-screens v0.0.0
+   │       ├── gitext v0.0.0 (*)
+   │       └── (dev) gx-safety-tests v0.0.0
+   ├── gx-menu-model v0.0.0
+   │   ├── gitext v0.0.0 (*)
+   │   ├── gx-screens v0.0.0 (*)
+   │   └── gx-shell v0.0.0
+   │       ├── gitext v0.0.0 (*)
+   │       └── gx-screens v0.0.0 (*)
+   ├── gx-screens v0.0.0 (*)
+   └── gx-shell v0.0.0 (*)
+
+warning[unlicensed]: a valid license expression could not be retrieved for the crate
+  ┌─ path+file:///Users/tam/data/ai/gitExts-rust/libs/hotkeys-model#gx-hotkeys-model@0.0.0-synthesized.toml:2:9
+  │
+2 │ name = "gx-hotkeys-model"
+  │         ━━━━━━━━━━━━━━━━
+  │
+  ├ gx-hotkeys-model v0.0.0 (*)
+
+error[unlicensed]: gx-hotkeys-model = 0.0.0 is unlicensed
+ ├ gx-hotkeys-model v0.0.0 (*)
+
+warning[no-license-field]: license expression was not specified in manifest for crate 'gx-kernel = 0.0.0'
+ ├ gx-kernel v0.0.0
+   ├── gitext v0.0.0
+   ├── gx-feature-appearance v0.0.0
+   │   ├── gitext v0.0.0 (*)
+   │   └── gx-feature-catalog v0.0.0
+   │       └── gitext v0.0.0 (*)
+   ├── gx-feature-branches v0.0.0
+   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   └── (dev) gx-safety-tests v0.0.0
+   ├── gx-feature-catalog v0.0.0 (*)
+   ├── gx-feature-command-log v0.0.0
+   │   ├── gitext v0.0.0 (*)
+   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   ├── (dev) gx-safety-tests v0.0.0 (*)
+   │   └── gx-screens v0.0.0
+   │       ├── gitext v0.0.0 (*)
+   │       └── (dev) gx-safety-tests v0.0.0 (*)
+   ├── gx-feature-commit v0.0.0
+   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   ├── (dev) gx-safety-tests v0.0.0 (*)
+   │   └── gx-screens v0.0.0 (*)
+   ├── gx-feature-external v0.0.0
+   │   ├── gitext v0.0.0 (*)
+   │   └── gx-feature-catalog v0.0.0 (*)
+   ├── gx-feature-files v0.0.0
+   │   ├── gitext v0.0.0 (*)
+   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   ├── (dev) gx-safety-tests v0.0.0 (*)
+   │   └── gx-screens v0.0.0 (*)
+   ├── gx-feature-history-ops v0.0.0
+   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   ├── (dev) gx-safety-tests v0.0.0 (*)
+   │   └── gx-screens v0.0.0 (*)
+   ├── gx-feature-hotkeys v0.0.0
+   │   ├── gitext v0.0.0 (*)
+   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   └── gx-screens v0.0.0 (*)
+   ├── gx-feature-integration v0.0.0
+   │   └── gx-feature-catalog v0.0.0 (*)
+   ├── gx-feature-operations v0.0.0
+   │   ├── (dev) gx-feature-branches v0.0.0 (*)
+   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   ├── (dev) gx-feature-commit v0.0.0 (*)
+   │   ├── (dev) gx-feature-external v0.0.0 (*)
+   │   ├── (dev) gx-feature-history-ops v0.0.0 (*)
+   │   ├── (dev) gx-feature-remote v0.0.0
+   │   │   ├── gitext v0.0.0 (*)
+   │   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   │   ├── (dev) gx-safety-tests v0.0.0 (*)
+   │   │   └── gx-screens v0.0.0 (*)
+   │   ├── (dev) gx-feature-repo-tools v0.0.0
+   │   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   │   └── gx-screens v0.0.0 (*)
+   │   ├── (dev) gx-feature-reset-clean v0.0.0
+   │   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   │   ├── (dev) gx-safety-tests v0.0.0 (*)
+   │   │   └── gx-screens v0.0.0 (*)
+   │   ├── (dev) gx-feature-stash v0.0.0
+   │   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   │   ├── (dev) gx-safety-tests v0.0.0 (*)
+   │   │   └── gx-screens v0.0.0 (*)
+   │   ├── (dev) gx-safety-tests v0.0.0 (*)
+   │   └── gx-screens v0.0.0 (*)
+   ├── gx-feature-recent v0.0.0
+   │   ├── gitext v0.0.0 (*)
+   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   ├── (dev) gx-feature-workspace v0.0.0
+   │   │   ├── gitext v0.0.0 (*)
+   │   │   ├── (dev) gx-feature-branches v0.0.0 (*)
+   │   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   │   ├── (dev) gx-feature-commit v0.0.0 (*)
+   │   │   ├── (dev) gx-feature-external v0.0.0 (*)
+   │   │   ├── (dev) gx-feature-files v0.0.0 (*)
+   │   │   ├── (dev) gx-feature-history-ops v0.0.0 (*)
+   │   │   ├── (dev) gx-feature-integration v0.0.0 (*)
+   │   │   ├── (dev) gx-feature-operations v0.0.0 (*)
+   │   │   ├── (dev) gx-feature-refs v0.0.0
+   │   │   │   ├── gitext v0.0.0 (*)
+   │   │   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   │   │   └── gx-screens v0.0.0 (*)
+   │   │   ├── (dev) gx-feature-remote v0.0.0 (*)
+   │   │   ├── (dev) gx-feature-repo-tools v0.0.0 (*)
+   │   │   ├── (dev) gx-feature-reset-clean v0.0.0 (*)
+   │   │   ├── (dev) gx-feature-revisions v0.0.0
+   │   │   │   ├── gitext v0.0.0 (*)
+   │   │   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   │   │   ├── (dev) gx-safety-tests v0.0.0 (*)
+   │   │   │   └── gx-screens v0.0.0 (*)
+   │   │   ├── (dev) gx-feature-search v0.0.0
+   │   │   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   │   │   └── gx-screens v0.0.0 (*)
+   │   │   ├── (dev) gx-feature-stash v0.0.0 (*)
+   │   │   ├── (dev) gx-feature-status v0.0.0
+   │   │   │   ├── gitext v0.0.0 (*)
+   │   │   │   ├── (dev) gx-feature-branches v0.0.0 (*)
+   │   │   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   │   │   ├── (dev) gx-feature-commit v0.0.0 (*)
+   │   │   │   ├── (dev) gx-feature-external v0.0.0 (*)
+   │   │   │   ├── (dev) gx-feature-history-ops v0.0.0 (*)
+   │   │   │   ├── (dev) gx-feature-integration v0.0.0 (*)
+   │   │   │   ├── (dev) gx-feature-operations v0.0.0 (*)
+   │   │   │   ├── (dev) gx-feature-refs v0.0.0 (*)
+   │   │   │   ├── (dev) gx-feature-remote v0.0.0 (*)
+   │   │   │   ├── (dev) gx-feature-repo-tools v0.0.0 (*)
+   │   │   │   ├── (dev) gx-feature-reset-clean v0.0.0 (*)
+   │   │   │   ├── (dev) gx-feature-revisions v0.0.0 (*)
+   │   │   │   ├── (dev) gx-feature-search v0.0.0 (*)
+   │   │   │   ├── (dev) gx-feature-stash v0.0.0 (*)
+   │   │   │   ├── (dev) gx-safety-tests v0.0.0 (*)
+   │   │   │   └── gx-screens v0.0.0 (*)
+   │   │   ├── (dev) gx-safety-tests v0.0.0 (*)
+   │   │   └── gx-screens v0.0.0 (*)
+   │   └── gx-screens v0.0.0 (*)
+   ├── gx-feature-refs v0.0.0 (*)
+   ├── gx-feature-remote v0.0.0 (*)
+   ├── gx-feature-repo-tools v0.0.0 (*)
+   ├── gx-feature-reset-clean v0.0.0 (*)
+   ├── gx-feature-revisions v0.0.0 (*)
+   ├── gx-feature-scripts v0.0.0
+   │   ├── gitext v0.0.0 (*)
+   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   └── gx-screens v0.0.0 (*)
+   ├── gx-feature-search v0.0.0 (*)
+   ├── gx-feature-settings v0.0.0
+   │   ├── gitext v0.0.0 (*)
+   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   └── gx-screens v0.0.0 (*)
+   ├── gx-feature-stash v0.0.0 (*)
+   ├── gx-feature-status v0.0.0 (*)
+   ├── gx-feature-ui-prefs v0.0.0
+   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   └── gx-screens v0.0.0 (*)
+   ├── gx-feature-updates v0.0.0
+   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   └── gx-screens v0.0.0 (*)
+   ├── gx-feature-workspace v0.0.0 (*)
+   ├── (dev) gx-safety-tests v0.0.0 (*)
+   ├── gx-screens v0.0.0 (*)
+   ├── gx-shell v0.0.0
+   │   ├── gitext v0.0.0 (*)
+   │   └── gx-screens v0.0.0 (*)
+   └── gx-test-support v0.0.0
+       ├── (dev) gitext v0.0.0 (*)
+       ├── (dev) gx-diff-model v0.0.0
+       │   ├── (dev) gx-safety-tests v0.0.0 (*)
+       │   └── gx-screens v0.0.0 (*)
+       ├── (dev) gx-feature-appearance v0.0.0 (*)
+       ├── (dev) gx-feature-branches v0.0.0 (*)
+       ├── (dev) gx-feature-catalog v0.0.0 (*)
+       ├── (dev) gx-feature-command-log v0.0.0 (*)
+       ├── (dev) gx-feature-commit v0.0.0 (*)
+       ├── (dev) gx-feature-external v0.0.0 (*)
+       ├── (dev) gx-feature-files v0.0.0 (*)
+       ├── (dev) gx-feature-history-ops v0.0.0 (*)
+       ├── (dev) gx-feature-hotkeys v0.0.0 (*)
+       ├── (dev) gx-feature-integration v0.0.0 (*)
+       ├── (dev) gx-feature-operations v0.0.0 (*)
+       ├── (dev) gx-feature-recent v0.0.0 (*)
+       ├── (dev) gx-feature-refs v0.0.0 (*)
+       ├── (dev) gx-feature-remote v0.0.0 (*)
+       ├── (dev) gx-feature-repo-tools v0.0.0 (*)
+       ├── (dev) gx-feature-reset-clean v0.0.0 (*)
+       ├── (dev) gx-feature-revisions v0.0.0 (*)
+       ├── (dev) gx-feature-scripts v0.0.0 (*)
+       ├── (dev) gx-feature-search v0.0.0 (*)
+       ├── (dev) gx-feature-settings v0.0.0 (*)
+       ├── (dev) gx-feature-stash v0.0.0 (*)
+       ├── (dev) gx-feature-status v0.0.0 (*)
+       ├── (dev) gx-feature-ui-prefs v0.0.0 (*)
+       ├── (dev) gx-feature-updates v0.0.0 (*)
+       ├── (dev) gx-feature-workspace v0.0.0 (*)
+       ├── (dev) gx-git-engine v0.0.0
+       │   ├── gx-feature-commit v0.0.0 (*)
+       │   ├── gx-feature-external v0.0.0 (*)
+       │   ├── gx-feature-files v0.0.0 (*)
+       │   ├── gx-feature-history-ops v0.0.0 (*)
+       │   ├── gx-feature-operations v0.0.0 (*)
+       │   ├── gx-feature-refs v0.0.0 (*)
+       │   ├── gx-feature-remote v0.0.0 (*)
+       │   ├── gx-feature-repo-tools v0.0.0 (*)
+       │   ├── gx-feature-reset-clean v0.0.0 (*)
+       │   ├── gx-feature-revisions v0.0.0 (*)
+       │   ├── gx-feature-search v0.0.0 (*)
+       │   ├── gx-feature-settings v0.0.0 (*)
+       │   ├── gx-feature-stash v0.0.0 (*)
+       │   ├── gx-feature-status v0.0.0 (*)
+       │   ├── gx-feature-workspace v0.0.0 (*)
+       │   └── (dev) gx-safety-tests v0.0.0 (*)
+       ├── (dev) gx-kernel v0.0.0 (*)
+       ├── (dev) gx-platform v0.0.0
+       │   ├── gitext v0.0.0 (*)
+       │   ├── gx-feature-appearance v0.0.0 (*)
+       │   ├── gx-feature-catalog v0.0.0 (*)
+       │   ├── gx-feature-command-log v0.0.0 (*)
+       │   ├── gx-feature-commit v0.0.0 (*)
+       │   ├── gx-feature-external v0.0.0 (*)
+       │   ├── gx-feature-history-ops v0.0.0 (*)
+       │   ├── gx-feature-hotkeys v0.0.0 (*)
+       │   ├── gx-feature-operations v0.0.0 (*)
+       │   ├── gx-feature-recent v0.0.0 (*)
+       │   ├── gx-feature-remote v0.0.0 (*)
+       │   ├── gx-feature-repo-tools v0.0.0 (*)
+       │   ├── gx-feature-reset-clean v0.0.0 (*)
+       │   ├── gx-feature-scripts v0.0.0 (*)
+       │   ├── gx-feature-settings v0.0.0 (*)
+       │   ├── gx-feature-status v0.0.0 (*)
+       │   ├── gx-feature-ui-prefs v0.0.0 (*)
+       │   ├── gx-feature-updates v0.0.0 (*)
+       │   ├── gx-feature-workspace v0.0.0 (*)
+       │   ├── gx-kernel v0.0.0 (*)
+       │   ├── (dev) gx-safety-tests v0.0.0 (*)
+       │   ├── (dev) gx-screens v0.0.0 (*)
+       │   └── gx-test-support v0.0.0 (*)
+       ├── (dev) gx-safety-tests v0.0.0 (*)
+       ├── (dev) gx-screens v0.0.0 (*)
+       ├── (dev) gx-shell v0.0.0 (*)
+       └── xtask v0.0.0
+
+warning[unlicensed]: a valid license expression could not be retrieved for the crate
+  ┌─ path+file:///Users/tam/data/ai/gitExts-rust/crates/kernel#gx-kernel@0.0.0-synthesized.toml:2:9
+  │
+2 │ name = "gx-kernel"
+  │         ━━━━━━━━━
+  │
+  ├ gx-kernel v0.0.0 (*)
+
+error[unlicensed]: gx-kernel = 0.0.0 is unlicensed
+ ├ gx-kernel v0.0.0 (*)
+
+warning[no-license-field]: license expression was not specified in manifest for crate 'gx-links = 0.0.0'
+ ├ gx-links v0.0.0
+   └── gx-screens v0.0.0
+       ├── gitext v0.0.0
+       └── (dev) gx-safety-tests v0.0.0
+
+warning[unlicensed]: a valid license expression could not be retrieved for the crate
+  ┌─ path+file:///Users/tam/data/ai/gitExts-rust/libs/links#gx-links@0.0.0-synthesized.toml:2:9
+  │
+2 │ name = "gx-links"
+  │         ━━━━━━━━
+  │
+  ├ gx-links v0.0.0 (*)
+
+error[unlicensed]: gx-links = 0.0.0 is unlicensed
+ ├ gx-links v0.0.0 (*)
+
+warning[no-license-field]: license expression was not specified in manifest for crate 'gx-menu-model = 0.0.0'
+ ├ gx-menu-model v0.0.0
+   ├── gitext v0.0.0
+   ├── gx-screens v0.0.0
+   │   ├── gitext v0.0.0 (*)
+   │   └── (dev) gx-safety-tests v0.0.0
+   └── gx-shell v0.0.0
+       ├── gitext v0.0.0 (*)
+       └── gx-screens v0.0.0 (*)
+
+warning[unlicensed]: a valid license expression could not be retrieved for the crate
+  ┌─ path+file:///Users/tam/data/ai/gitExts-rust/libs/menu-model#gx-menu-model@0.0.0-synthesized.toml:2:9
+  │
+2 │ name = "gx-menu-model"
+  │         ━━━━━━━━━━━━━
+  │
+  ├ gx-menu-model v0.0.0 (*)
+
+error[unlicensed]: gx-menu-model = 0.0.0 is unlicensed
+ ├ gx-menu-model v0.0.0 (*)
+
+warning[no-license-field]: license expression was not specified in manifest for crate 'gx-platform = 0.0.0'
+ ├ gx-platform v0.0.0
+   ├── gitext v0.0.0
+   ├── gx-feature-appearance v0.0.0
+   │   ├── gitext v0.0.0 (*)
+   │   └── gx-feature-catalog v0.0.0
+   │       └── gitext v0.0.0 (*)
+   ├── gx-feature-catalog v0.0.0 (*)
+   ├── gx-feature-command-log v0.0.0
+   │   ├── gitext v0.0.0 (*)
+   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   ├── (dev) gx-safety-tests v0.0.0
+   │   └── gx-screens v0.0.0
+   │       ├── gitext v0.0.0 (*)
+   │       └── (dev) gx-safety-tests v0.0.0 (*)
+   ├── gx-feature-commit v0.0.0
+   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   ├── (dev) gx-safety-tests v0.0.0 (*)
+   │   └── gx-screens v0.0.0 (*)
+   ├── gx-feature-external v0.0.0
+   │   ├── gitext v0.0.0 (*)
+   │   └── gx-feature-catalog v0.0.0 (*)
+   ├── gx-feature-history-ops v0.0.0
+   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   ├── (dev) gx-safety-tests v0.0.0 (*)
+   │   └── gx-screens v0.0.0 (*)
+   ├── gx-feature-hotkeys v0.0.0
+   │   ├── gitext v0.0.0 (*)
+   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   └── gx-screens v0.0.0 (*)
+   ├── gx-feature-operations v0.0.0
+   │   ├── (dev) gx-feature-branches v0.0.0
+   │   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   │   └── (dev) gx-safety-tests v0.0.0 (*)
+   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   ├── (dev) gx-feature-commit v0.0.0 (*)
+   │   ├── (dev) gx-feature-external v0.0.0 (*)
+   │   ├── (dev) gx-feature-history-ops v0.0.0 (*)
+   │   ├── (dev) gx-feature-remote v0.0.0
+   │   │   ├── gitext v0.0.0 (*)
+   │   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   │   ├── (dev) gx-safety-tests v0.0.0 (*)
+   │   │   └── gx-screens v0.0.0 (*)
+   │   ├── (dev) gx-feature-repo-tools v0.0.0
+   │   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   │   └── gx-screens v0.0.0 (*)
+   │   ├── (dev) gx-feature-reset-clean v0.0.0
+   │   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   │   ├── (dev) gx-safety-tests v0.0.0 (*)
+   │   │   └── gx-screens v0.0.0 (*)
+   │   ├── (dev) gx-feature-stash v0.0.0
+   │   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   │   ├── (dev) gx-safety-tests v0.0.0 (*)
+   │   │   └── gx-screens v0.0.0 (*)
+   │   ├── (dev) gx-safety-tests v0.0.0 (*)
+   │   └── gx-screens v0.0.0 (*)
+   ├── gx-feature-recent v0.0.0
+   │   ├── gitext v0.0.0 (*)
+   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   ├── (dev) gx-feature-workspace v0.0.0
+   │   │   ├── gitext v0.0.0 (*)
+   │   │   ├── (dev) gx-feature-branches v0.0.0 (*)
+   │   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   │   ├── (dev) gx-feature-commit v0.0.0 (*)
+   │   │   ├── (dev) gx-feature-external v0.0.0 (*)
+   │   │   ├── (dev) gx-feature-files v0.0.0
+   │   │   │   ├── gitext v0.0.0 (*)
+   │   │   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   │   │   ├── (dev) gx-safety-tests v0.0.0 (*)
+   │   │   │   └── gx-screens v0.0.0 (*)
+   │   │   ├── (dev) gx-feature-history-ops v0.0.0 (*)
+   │   │   ├── (dev) gx-feature-integration v0.0.0
+   │   │   │   └── gx-feature-catalog v0.0.0 (*)
+   │   │   ├── (dev) gx-feature-operations v0.0.0 (*)
+   │   │   ├── (dev) gx-feature-refs v0.0.0
+   │   │   │   ├── gitext v0.0.0 (*)
+   │   │   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   │   │   └── gx-screens v0.0.0 (*)
+   │   │   ├── (dev) gx-feature-remote v0.0.0 (*)
+   │   │   ├── (dev) gx-feature-repo-tools v0.0.0 (*)
+   │   │   ├── (dev) gx-feature-reset-clean v0.0.0 (*)
+   │   │   ├── (dev) gx-feature-revisions v0.0.0
+   │   │   │   ├── gitext v0.0.0 (*)
+   │   │   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   │   │   ├── (dev) gx-safety-tests v0.0.0 (*)
+   │   │   │   └── gx-screens v0.0.0 (*)
+   │   │   ├── (dev) gx-feature-search v0.0.0
+   │   │   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   │   │   └── gx-screens v0.0.0 (*)
+   │   │   ├── (dev) gx-feature-stash v0.0.0 (*)
+   │   │   ├── (dev) gx-feature-status v0.0.0
+   │   │   │   ├── gitext v0.0.0 (*)
+   │   │   │   ├── (dev) gx-feature-branches v0.0.0 (*)
+   │   │   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   │   │   ├── (dev) gx-feature-commit v0.0.0 (*)
+   │   │   │   ├── (dev) gx-feature-external v0.0.0 (*)
+   │   │   │   ├── (dev) gx-feature-history-ops v0.0.0 (*)
+   │   │   │   ├── (dev) gx-feature-integration v0.0.0 (*)
+   │   │   │   ├── (dev) gx-feature-operations v0.0.0 (*)
+   │   │   │   ├── (dev) gx-feature-refs v0.0.0 (*)
+   │   │   │   ├── (dev) gx-feature-remote v0.0.0 (*)
+   │   │   │   ├── (dev) gx-feature-repo-tools v0.0.0 (*)
+   │   │   │   ├── (dev) gx-feature-reset-clean v0.0.0 (*)
+   │   │   │   ├── (dev) gx-feature-revisions v0.0.0 (*)
+   │   │   │   ├── (dev) gx-feature-search v0.0.0 (*)
+   │   │   │   ├── (dev) gx-feature-stash v0.0.0 (*)
+   │   │   │   ├── (dev) gx-safety-tests v0.0.0 (*)
+   │   │   │   └── gx-screens v0.0.0 (*)
+   │   │   ├── (dev) gx-safety-tests v0.0.0 (*)
+   │   │   └── gx-screens v0.0.0 (*)
+   │   └── gx-screens v0.0.0 (*)
+   ├── gx-feature-remote v0.0.0 (*)
+   ├── gx-feature-repo-tools v0.0.0 (*)
+   ├── gx-feature-reset-clean v0.0.0 (*)
+   ├── gx-feature-scripts v0.0.0
+   │   ├── gitext v0.0.0 (*)
+   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   └── gx-screens v0.0.0 (*)
+   ├── gx-feature-settings v0.0.0
+   │   ├── gitext v0.0.0 (*)
+   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   └── gx-screens v0.0.0 (*)
+   ├── gx-feature-status v0.0.0 (*)
+   ├── gx-feature-ui-prefs v0.0.0
+   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   └── gx-screens v0.0.0 (*)
+   ├── gx-feature-updates v0.0.0
+   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   └── gx-screens v0.0.0 (*)
+   ├── gx-feature-workspace v0.0.0 (*)
+   ├── gx-kernel v0.0.0
+   │   ├── gitext v0.0.0 (*)
+   │   ├── gx-feature-appearance v0.0.0 (*)
+   │   ├── gx-feature-branches v0.0.0 (*)
+   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   ├── gx-feature-command-log v0.0.0 (*)
+   │   ├── gx-feature-commit v0.0.0 (*)
+   │   ├── gx-feature-external v0.0.0 (*)
+   │   ├── gx-feature-files v0.0.0 (*)
+   │   ├── gx-feature-history-ops v0.0.0 (*)
+   │   ├── gx-feature-hotkeys v0.0.0 (*)
+   │   ├── gx-feature-integration v0.0.0 (*)
+   │   ├── gx-feature-operations v0.0.0 (*)
+   │   ├── gx-feature-recent v0.0.0 (*)
+   │   ├── gx-feature-refs v0.0.0 (*)
+   │   ├── gx-feature-remote v0.0.0 (*)
+   │   ├── gx-feature-repo-tools v0.0.0 (*)
+   │   ├── gx-feature-reset-clean v0.0.0 (*)
+   │   ├── gx-feature-revisions v0.0.0 (*)
+   │   ├── gx-feature-scripts v0.0.0 (*)
+   │   ├── gx-feature-search v0.0.0 (*)
+   │   ├── gx-feature-settings v0.0.0 (*)
+   │   ├── gx-feature-stash v0.0.0 (*)
+   │   ├── gx-feature-status v0.0.0 (*)
+   │   ├── gx-feature-ui-prefs v0.0.0 (*)
+   │   ├── gx-feature-updates v0.0.0 (*)
+   │   ├── gx-feature-workspace v0.0.0 (*)
+   │   ├── (dev) gx-safety-tests v0.0.0 (*)
+   │   ├── gx-screens v0.0.0 (*)
+   │   ├── gx-shell v0.0.0
+   │   │   ├── gitext v0.0.0 (*)
+   │   │   └── gx-screens v0.0.0 (*)
+   │   └── gx-test-support v0.0.0
+   │       ├── (dev) gitext v0.0.0 (*)
+   │       ├── (dev) gx-diff-model v0.0.0
+   │       │   ├── (dev) gx-safety-tests v0.0.0 (*)
+   │       │   └── gx-screens v0.0.0 (*)
+   │       ├── (dev) gx-feature-appearance v0.0.0 (*)
+   │       ├── (dev) gx-feature-branches v0.0.0 (*)
+   │       ├── (dev) gx-feature-catalog v0.0.0 (*)
+   │       ├── (dev) gx-feature-command-log v0.0.0 (*)
+   │       ├── (dev) gx-feature-commit v0.0.0 (*)
+   │       ├── (dev) gx-feature-external v0.0.0 (*)
+   │       ├── (dev) gx-feature-files v0.0.0 (*)
+   │       ├── (dev) gx-feature-history-ops v0.0.0 (*)
+   │       ├── (dev) gx-feature-hotkeys v0.0.0 (*)
+   │       ├── (dev) gx-feature-integration v0.0.0 (*)
+   │       ├── (dev) gx-feature-operations v0.0.0 (*)
+   │       ├── (dev) gx-feature-recent v0.0.0 (*)
+   │       ├── (dev) gx-feature-refs v0.0.0 (*)
+   │       ├── (dev) gx-feature-remote v0.0.0 (*)
+   │       ├── (dev) gx-feature-repo-tools v0.0.0 (*)
+   │       ├── (dev) gx-feature-reset-clean v0.0.0 (*)
+   │       ├── (dev) gx-feature-revisions v0.0.0 (*)
+   │       ├── (dev) gx-feature-scripts v0.0.0 (*)
+   │       ├── (dev) gx-feature-search v0.0.0 (*)
+   │       ├── (dev) gx-feature-settings v0.0.0 (*)
+   │       ├── (dev) gx-feature-stash v0.0.0 (*)
+   │       ├── (dev) gx-feature-status v0.0.0 (*)
+   │       ├── (dev) gx-feature-ui-prefs v0.0.0 (*)
+   │       ├── (dev) gx-feature-updates v0.0.0 (*)
+   │       ├── (dev) gx-feature-workspace v0.0.0 (*)
+   │       ├── (dev) gx-git-engine v0.0.0
+   │       │   ├── gx-feature-commit v0.0.0 (*)
+   │       │   ├── gx-feature-external v0.0.0 (*)
+   │       │   ├── gx-feature-files v0.0.0 (*)
+   │       │   ├── gx-feature-history-ops v0.0.0 (*)
+   │       │   ├── gx-feature-operations v0.0.0 (*)
+   │       │   ├── gx-feature-refs v0.0.0 (*)
+   │       │   ├── gx-feature-remote v0.0.0 (*)
+   │       │   ├── gx-feature-repo-tools v0.0.0 (*)
+   │       │   ├── gx-feature-reset-clean v0.0.0 (*)
+   │       │   ├── gx-feature-revisions v0.0.0 (*)
+   │       │   ├── gx-feature-search v0.0.0 (*)
+   │       │   ├── gx-feature-settings v0.0.0 (*)
+   │       │   ├── gx-feature-stash v0.0.0 (*)
+   │       │   ├── gx-feature-status v0.0.0 (*)
+   │       │   ├── gx-feature-workspace v0.0.0 (*)
+   │       │   └── (dev) gx-safety-tests v0.0.0 (*)
+   │       ├── (dev) gx-kernel v0.0.0 (*)
+   │       ├── (dev) gx-platform v0.0.0 (*)
+   │       ├── (dev) gx-safety-tests v0.0.0 (*)
+   │       ├── (dev) gx-screens v0.0.0 (*)
+   │       ├── (dev) gx-shell v0.0.0 (*)
+   │       └── xtask v0.0.0
+   ├── (dev) gx-safety-tests v0.0.0 (*)
+   ├── (dev) gx-screens v0.0.0 (*)
+   └── gx-test-support v0.0.0 (*)
+
+warning[unlicensed]: a valid license expression could not be retrieved for the crate
+  ┌─ path+file:///Users/tam/data/ai/gitExts-rust/crates/platform#gx-platform@0.0.0-synthesized.toml:2:9
+  │
+2 │ name = "gx-platform"
+  │         ━━━━━━━━━━━
+  │
+  ├ gx-platform v0.0.0 (*)
+
+error[unlicensed]: gx-platform = 0.0.0 is unlicensed
+ ├ gx-platform v0.0.0 (*)
+
+warning[no-license-field]: license expression was not specified in manifest for crate 'gx-redact = 0.0.0'
+ ├ gx-redact v0.0.0
+   ├── gx-feature-command-log v0.0.0
+   │   ├── gitext v0.0.0
+   │   ├── gx-feature-catalog v0.0.0
+   │   │   └── gitext v0.0.0 (*)
+   │   ├── (dev) gx-safety-tests v0.0.0
+   │   └── gx-screens v0.0.0
+   │       ├── gitext v0.0.0 (*)
+   │       └── (dev) gx-safety-tests v0.0.0 (*)
+   └── gx-git-engine v0.0.0
+       ├── gx-feature-commit v0.0.0
+       │   ├── gx-feature-catalog v0.0.0 (*)
+       │   ├── (dev) gx-safety-tests v0.0.0 (*)
+       │   └── gx-screens v0.0.0 (*)
+       ├── gx-feature-external v0.0.0
+       │   ├── gitext v0.0.0 (*)
+       │   └── gx-feature-catalog v0.0.0 (*)
+       ├── gx-feature-files v0.0.0
+       │   ├── gitext v0.0.0 (*)
+       │   ├── gx-feature-catalog v0.0.0 (*)
+       │   ├── (dev) gx-safety-tests v0.0.0 (*)
+       │   └── gx-screens v0.0.0 (*)
+       ├── gx-feature-history-ops v0.0.0
+       │   ├── gx-feature-catalog v0.0.0 (*)
+       │   ├── (dev) gx-safety-tests v0.0.0 (*)
+       │   └── gx-screens v0.0.0 (*)
+       ├── gx-feature-operations v0.0.0
+       │   ├── (dev) gx-feature-branches v0.0.0
+       │   │   ├── gx-feature-catalog v0.0.0 (*)
+       │   │   └── (dev) gx-safety-tests v0.0.0 (*)
+       │   ├── gx-feature-catalog v0.0.0 (*)
+       │   ├── (dev) gx-feature-commit v0.0.0 (*)
+       │   ├── (dev) gx-feature-external v0.0.0 (*)
+       │   ├── (dev) gx-feature-history-ops v0.0.0 (*)
+       │   ├── (dev) gx-feature-remote v0.0.0
+       │   │   ├── gitext v0.0.0 (*)
+       │   │   ├── gx-feature-catalog v0.0.0 (*)
+       │   │   ├── (dev) gx-safety-tests v0.0.0 (*)
+       │   │   └── gx-screens v0.0.0 (*)
+       │   ├── (dev) gx-feature-repo-tools v0.0.0
+       │   │   ├── gx-feature-catalog v0.0.0 (*)
+       │   │   └── gx-screens v0.0.0 (*)
+       │   ├── (dev) gx-feature-reset-clean v0.0.0
+       │   │   ├── gx-feature-catalog v0.0.0 (*)
+       │   │   ├── (dev) gx-safety-tests v0.0.0 (*)
+       │   │   └── gx-screens v0.0.0 (*)
+       │   ├── (dev) gx-feature-stash v0.0.0
+       │   │   ├── gx-feature-catalog v0.0.0 (*)
+       │   │   ├── (dev) gx-safety-tests v0.0.0 (*)
+       │   │   └── gx-screens v0.0.0 (*)
+       │   ├── (dev) gx-safety-tests v0.0.0 (*)
+       │   └── gx-screens v0.0.0 (*)
+       ├── gx-feature-refs v0.0.0
+       │   ├── gitext v0.0.0 (*)
+       │   ├── gx-feature-catalog v0.0.0 (*)
+       │   └── gx-screens v0.0.0 (*)
+       ├── gx-feature-remote v0.0.0 (*)
+       ├── gx-feature-repo-tools v0.0.0 (*)
+       ├── gx-feature-reset-clean v0.0.0 (*)
+       ├── gx-feature-revisions v0.0.0
+       │   ├── gitext v0.0.0 (*)
+       │   ├── gx-feature-catalog v0.0.0 (*)
+       │   ├── (dev) gx-safety-tests v0.0.0 (*)
+       │   └── gx-screens v0.0.0 (*)
+       ├── gx-feature-search v0.0.0
+       │   ├── gx-feature-catalog v0.0.0 (*)
+       │   └── gx-screens v0.0.0 (*)
+       ├── gx-feature-settings v0.0.0
+       │   ├── gitext v0.0.0 (*)
+       │   ├── gx-feature-catalog v0.0.0 (*)
+       │   └── gx-screens v0.0.0 (*)
+       ├── gx-feature-stash v0.0.0 (*)
+       ├── gx-feature-status v0.0.0
+       │   ├── gitext v0.0.0 (*)
+       │   ├── (dev) gx-feature-branches v0.0.0 (*)
+       │   ├── gx-feature-catalog v0.0.0 (*)
+       │   ├── (dev) gx-feature-commit v0.0.0 (*)
+       │   ├── (dev) gx-feature-external v0.0.0 (*)
+       │   ├── (dev) gx-feature-history-ops v0.0.0 (*)
+       │   ├── (dev) gx-feature-integration v0.0.0
+       │   │   └── gx-feature-catalog v0.0.0 (*)
+       │   ├── (dev) gx-feature-operations v0.0.0 (*)
+       │   ├── (dev) gx-feature-refs v0.0.0 (*)
+       │   ├── (dev) gx-feature-remote v0.0.0 (*)
+       │   ├── (dev) gx-feature-repo-tools v0.0.0 (*)
+       │   ├── (dev) gx-feature-reset-clean v0.0.0 (*)
+       │   ├── (dev) gx-feature-revisions v0.0.0 (*)
+       │   ├── (dev) gx-feature-search v0.0.0 (*)
+       │   ├── (dev) gx-feature-stash v0.0.0 (*)
+       │   ├── (dev) gx-safety-tests v0.0.0 (*)
+       │   └── gx-screens v0.0.0 (*)
+       ├── gx-feature-workspace v0.0.0
+       │   ├── gitext v0.0.0 (*)
+       │   ├── (dev) gx-feature-branches v0.0.0 (*)
+       │   ├── gx-feature-catalog v0.0.0 (*)
+       │   ├── (dev) gx-feature-commit v0.0.0 (*)
+       │   ├── (dev) gx-feature-external v0.0.0 (*)
+       │   ├── (dev) gx-feature-files v0.0.0 (*)
+       │   ├── (dev) gx-feature-history-ops v0.0.0 (*)
+       │   ├── (dev) gx-feature-integration v0.0.0 (*)
+       │   ├── (dev) gx-feature-operations v0.0.0 (*)
+       │   ├── (dev) gx-feature-refs v0.0.0 (*)
+       │   ├── (dev) gx-feature-remote v0.0.0 (*)
+       │   ├── (dev) gx-feature-repo-tools v0.0.0 (*)
+       │   ├── (dev) gx-feature-reset-clean v0.0.0 (*)
+       │   ├── (dev) gx-feature-revisions v0.0.0 (*)
+       │   ├── (dev) gx-feature-search v0.0.0 (*)
+       │   ├── (dev) gx-feature-stash v0.0.0 (*)
+       │   ├── (dev) gx-feature-status v0.0.0 (*)
+       │   ├── (dev) gx-safety-tests v0.0.0 (*)
+       │   └── gx-screens v0.0.0 (*)
+       └── (dev) gx-safety-tests v0.0.0 (*)
+
+warning[unlicensed]: a valid license expression could not be retrieved for the crate
+  ┌─ path+file:///Users/tam/data/ai/gitExts-rust/libs/redact#gx-redact@0.0.0-synthesized.toml:2:9
+  │
+2 │ name = "gx-redact"
+  │         ━━━━━━━━━
+  │
+  ├ gx-redact v0.0.0 (*)
+
+error[unlicensed]: gx-redact = 0.0.0 is unlicensed
+ ├ gx-redact v0.0.0 (*)
+
+warning[no-license-field]: license expression was not specified in manifest for crate 'gx-repo-model = 0.0.0'
+ ├ gx-repo-model v0.0.0
+   ├── gx-feature-history-ops v0.0.0
+   │   ├── gx-feature-catalog v0.0.0
+   │   │   └── gitext v0.0.0
+   │   ├── (dev) gx-safety-tests v0.0.0
+   │   └── gx-screens v0.0.0
+   │       ├── gitext v0.0.0 (*)
+   │       └── (dev) gx-safety-tests v0.0.0 (*)
+   ├── gx-feature-recent v0.0.0
+   │   ├── gitext v0.0.0 (*)
+   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   ├── (dev) gx-feature-workspace v0.0.0
+   │   │   ├── gitext v0.0.0 (*)
+   │   │   ├── (dev) gx-feature-branches v0.0.0
+   │   │   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   │   │   └── (dev) gx-safety-tests v0.0.0 (*)
+   │   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   │   ├── (dev) gx-feature-commit v0.0.0
+   │   │   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   │   │   ├── (dev) gx-safety-tests v0.0.0 (*)
+   │   │   │   └── gx-screens v0.0.0 (*)
+   │   │   ├── (dev) gx-feature-external v0.0.0
+   │   │   │   ├── gitext v0.0.0 (*)
+   │   │   │   └── gx-feature-catalog v0.0.0 (*)
+   │   │   ├── (dev) gx-feature-files v0.0.0
+   │   │   │   ├── gitext v0.0.0 (*)
+   │   │   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   │   │   ├── (dev) gx-safety-tests v0.0.0 (*)
+   │   │   │   └── gx-screens v0.0.0 (*)
+   │   │   ├── (dev) gx-feature-history-ops v0.0.0 (*)
+   │   │   ├── (dev) gx-feature-integration v0.0.0
+   │   │   │   └── gx-feature-catalog v0.0.0 (*)
+   │   │   ├── (dev) gx-feature-operations v0.0.0
+   │   │   │   ├── (dev) gx-feature-branches v0.0.0 (*)
+   │   │   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   │   │   ├── (dev) gx-feature-commit v0.0.0 (*)
+   │   │   │   ├── (dev) gx-feature-external v0.0.0 (*)
+   │   │   │   ├── (dev) gx-feature-history-ops v0.0.0 (*)
+   │   │   │   ├── (dev) gx-feature-remote v0.0.0
+   │   │   │   │   ├── gitext v0.0.0 (*)
+   │   │   │   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   │   │   │   ├── (dev) gx-safety-tests v0.0.0 (*)
+   │   │   │   │   └── gx-screens v0.0.0 (*)
+   │   │   │   ├── (dev) gx-feature-repo-tools v0.0.0
+   │   │   │   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   │   │   │   └── gx-screens v0.0.0 (*)
+   │   │   │   ├── (dev) gx-feature-reset-clean v0.0.0
+   │   │   │   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   │   │   │   ├── (dev) gx-safety-tests v0.0.0 (*)
+   │   │   │   │   └── gx-screens v0.0.0 (*)
+   │   │   │   ├── (dev) gx-feature-stash v0.0.0
+   │   │   │   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   │   │   │   ├── (dev) gx-safety-tests v0.0.0 (*)
+   │   │   │   │   └── gx-screens v0.0.0 (*)
+   │   │   │   ├── (dev) gx-safety-tests v0.0.0 (*)
+   │   │   │   └── gx-screens v0.0.0 (*)
+   │   │   ├── (dev) gx-feature-refs v0.0.0
+   │   │   │   ├── gitext v0.0.0 (*)
+   │   │   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   │   │   └── gx-screens v0.0.0 (*)
+   │   │   ├── (dev) gx-feature-remote v0.0.0 (*)
+   │   │   ├── (dev) gx-feature-repo-tools v0.0.0 (*)
+   │   │   ├── (dev) gx-feature-reset-clean v0.0.0 (*)
+   │   │   ├── (dev) gx-feature-revisions v0.0.0
+   │   │   │   ├── gitext v0.0.0 (*)
+   │   │   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   │   │   ├── (dev) gx-safety-tests v0.0.0 (*)
+   │   │   │   └── gx-screens v0.0.0 (*)
+   │   │   ├── (dev) gx-feature-search v0.0.0
+   │   │   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   │   │   └── gx-screens v0.0.0 (*)
+   │   │   ├── (dev) gx-feature-stash v0.0.0 (*)
+   │   │   ├── (dev) gx-feature-status v0.0.0
+   │   │   │   ├── gitext v0.0.0 (*)
+   │   │   │   ├── (dev) gx-feature-branches v0.0.0 (*)
+   │   │   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   │   │   ├── (dev) gx-feature-commit v0.0.0 (*)
+   │   │   │   ├── (dev) gx-feature-external v0.0.0 (*)
+   │   │   │   ├── (dev) gx-feature-history-ops v0.0.0 (*)
+   │   │   │   ├── (dev) gx-feature-integration v0.0.0 (*)
+   │   │   │   ├── (dev) gx-feature-operations v0.0.0 (*)
+   │   │   │   ├── (dev) gx-feature-refs v0.0.0 (*)
+   │   │   │   ├── (dev) gx-feature-remote v0.0.0 (*)
+   │   │   │   ├── (dev) gx-feature-repo-tools v0.0.0 (*)
+   │   │   │   ├── (dev) gx-feature-reset-clean v0.0.0 (*)
+   │   │   │   ├── (dev) gx-feature-revisions v0.0.0 (*)
+   │   │   │   ├── (dev) gx-feature-search v0.0.0 (*)
+   │   │   │   ├── (dev) gx-feature-stash v0.0.0 (*)
+   │   │   │   ├── (dev) gx-safety-tests v0.0.0 (*)
+   │   │   │   └── gx-screens v0.0.0 (*)
+   │   │   ├── (dev) gx-safety-tests v0.0.0 (*)
+   │   │   └── gx-screens v0.0.0 (*)
+   │   └── gx-screens v0.0.0 (*)
+   ├── gx-feature-refs v0.0.0 (*)
+   ├── gx-feature-repo-tools v0.0.0 (*)
+   ├── gx-feature-reset-clean v0.0.0 (*)
+   ├── gx-feature-revisions v0.0.0 (*)
+   ├── gx-feature-search v0.0.0 (*)
+   ├── gx-feature-stash v0.0.0 (*)
+   ├── gx-feature-status v0.0.0 (*)
+   ├── gx-platform v0.0.0
+   │   ├── gitext v0.0.0 (*)
+   │   ├── gx-feature-appearance v0.0.0
+   │   │   ├── gitext v0.0.0 (*)
+   │   │   └── gx-feature-catalog v0.0.0 (*)
+   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   ├── gx-feature-command-log v0.0.0
+   │   │   ├── gitext v0.0.0 (*)
+   │   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   │   ├── (dev) gx-safety-tests v0.0.0 (*)
+   │   │   └── gx-screens v0.0.0 (*)
+   │   ├── gx-feature-commit v0.0.0 (*)
+   │   ├── gx-feature-external v0.0.0 (*)
+   │   ├── gx-feature-history-ops v0.0.0 (*)
+   │   ├── gx-feature-hotkeys v0.0.0
+   │   │   ├── gitext v0.0.0 (*)
+   │   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   │   └── gx-screens v0.0.0 (*)
+   │   ├── gx-feature-operations v0.0.0 (*)
+   │   ├── gx-feature-recent v0.0.0 (*)
+   │   ├── gx-feature-remote v0.0.0 (*)
+   │   ├── gx-feature-repo-tools v0.0.0 (*)
+   │   ├── gx-feature-reset-clean v0.0.0 (*)
+   │   ├── gx-feature-scripts v0.0.0
+   │   │   ├── gitext v0.0.0 (*)
+   │   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   │   └── gx-screens v0.0.0 (*)
+   │   ├── gx-feature-settings v0.0.0
+   │   │   ├── gitext v0.0.0 (*)
+   │   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   │   └── gx-screens v0.0.0 (*)
+   │   ├── gx-feature-status v0.0.0 (*)
+   │   ├── gx-feature-ui-prefs v0.0.0
+   │   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   │   └── gx-screens v0.0.0 (*)
+   │   ├── gx-feature-updates v0.0.0
+   │   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   │   └── gx-screens v0.0.0 (*)
+   │   ├── gx-feature-workspace v0.0.0 (*)
+   │   ├── gx-kernel v0.0.0
+   │   │   ├── gitext v0.0.0 (*)
+   │   │   ├── gx-feature-appearance v0.0.0 (*)
+   │   │   ├── gx-feature-branches v0.0.0 (*)
+   │   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   │   ├── gx-feature-command-log v0.0.0 (*)
+   │   │   ├── gx-feature-commit v0.0.0 (*)
+   │   │   ├── gx-feature-external v0.0.0 (*)
+   │   │   ├── gx-feature-files v0.0.0 (*)
+   │   │   ├── gx-feature-history-ops v0.0.0 (*)
+   │   │   ├── gx-feature-hotkeys v0.0.0 (*)
+   │   │   ├── gx-feature-integration v0.0.0 (*)
+   │   │   ├── gx-feature-operations v0.0.0 (*)
+   │   │   ├── gx-feature-recent v0.0.0 (*)
+   │   │   ├── gx-feature-refs v0.0.0 (*)
+   │   │   ├── gx-feature-remote v0.0.0 (*)
+   │   │   ├── gx-feature-repo-tools v0.0.0 (*)
+   │   │   ├── gx-feature-reset-clean v0.0.0 (*)
+   │   │   ├── gx-feature-revisions v0.0.0 (*)
+   │   │   ├── gx-feature-scripts v0.0.0 (*)
+   │   │   ├── gx-feature-search v0.0.0 (*)
+   │   │   ├── gx-feature-settings v0.0.0 (*)
+   │   │   ├── gx-feature-stash v0.0.0 (*)
+   │   │   ├── gx-feature-status v0.0.0 (*)
+   │   │   ├── gx-feature-ui-prefs v0.0.0 (*)
+   │   │   ├── gx-feature-updates v0.0.0 (*)
+   │   │   ├── gx-feature-workspace v0.0.0 (*)
+   │   │   ├── (dev) gx-safety-tests v0.0.0 (*)
+   │   │   ├── gx-screens v0.0.0 (*)
+   │   │   ├── gx-shell v0.0.0
+   │   │   │   ├── gitext v0.0.0 (*)
+   │   │   │   └── gx-screens v0.0.0 (*)
+   │   │   └── gx-test-support v0.0.0
+   │   │       ├── (dev) gitext v0.0.0 (*)
+   │   │       ├── (dev) gx-diff-model v0.0.0
+   │   │       │   ├── (dev) gx-safety-tests v0.0.0 (*)
+   │   │       │   └── gx-screens v0.0.0 (*)
+   │   │       ├── (dev) gx-feature-appearance v0.0.0 (*)
+   │   │       ├── (dev) gx-feature-branches v0.0.0 (*)
+   │   │       ├── (dev) gx-feature-catalog v0.0.0 (*)
+   │   │       ├── (dev) gx-feature-command-log v0.0.0 (*)
+   │   │       ├── (dev) gx-feature-commit v0.0.0 (*)
+   │   │       ├── (dev) gx-feature-external v0.0.0 (*)
+   │   │       ├── (dev) gx-feature-files v0.0.0 (*)
+   │   │       ├── (dev) gx-feature-history-ops v0.0.0 (*)
+   │   │       ├── (dev) gx-feature-hotkeys v0.0.0 (*)
+   │   │       ├── (dev) gx-feature-integration v0.0.0 (*)
+   │   │       ├── (dev) gx-feature-operations v0.0.0 (*)
+   │   │       ├── (dev) gx-feature-recent v0.0.0 (*)
+   │   │       ├── (dev) gx-feature-refs v0.0.0 (*)
+   │   │       ├── (dev) gx-feature-remote v0.0.0 (*)
+   │   │       ├── (dev) gx-feature-repo-tools v0.0.0 (*)
+   │   │       ├── (dev) gx-feature-reset-clean v0.0.0 (*)
+   │   │       ├── (dev) gx-feature-revisions v0.0.0 (*)
+   │   │       ├── (dev) gx-feature-scripts v0.0.0 (*)
+   │   │       ├── (dev) gx-feature-search v0.0.0 (*)
+   │   │       ├── (dev) gx-feature-settings v0.0.0 (*)
+   │   │       ├── (dev) gx-feature-stash v0.0.0 (*)
+   │   │       ├── (dev) gx-feature-status v0.0.0 (*)
+   │   │       ├── (dev) gx-feature-ui-prefs v0.0.0 (*)
+   │   │       ├── (dev) gx-feature-updates v0.0.0 (*)
+   │   │       ├── (dev) gx-feature-workspace v0.0.0 (*)
+   │   │       ├── (dev) gx-git-engine v0.0.0
+   │   │       │   ├── gx-feature-commit v0.0.0 (*)
+   │   │       │   ├── gx-feature-external v0.0.0 (*)
+   │   │       │   ├── gx-feature-files v0.0.0 (*)
+   │   │       │   ├── gx-feature-history-ops v0.0.0 (*)
+   │   │       │   ├── gx-feature-operations v0.0.0 (*)
+   │   │       │   ├── gx-feature-refs v0.0.0 (*)
+   │   │       │   ├── gx-feature-remote v0.0.0 (*)
+   │   │       │   ├── gx-feature-repo-tools v0.0.0 (*)
+   │   │       │   ├── gx-feature-reset-clean v0.0.0 (*)
+   │   │       │   ├── gx-feature-revisions v0.0.0 (*)
+   │   │       │   ├── gx-feature-search v0.0.0 (*)
+   │   │       │   ├── gx-feature-settings v0.0.0 (*)
+   │   │       │   ├── gx-feature-stash v0.0.0 (*)
+   │   │       │   ├── gx-feature-status v0.0.0 (*)
+   │   │       │   ├── gx-feature-workspace v0.0.0 (*)
+   │   │       │   └── (dev) gx-safety-tests v0.0.0 (*)
+   │   │       ├── (dev) gx-kernel v0.0.0 (*)
+   │   │       ├── (dev) gx-platform v0.0.0 (*)
+   │   │       ├── (dev) gx-safety-tests v0.0.0 (*)
+   │   │       ├── (dev) gx-screens v0.0.0 (*)
+   │   │       ├── (dev) gx-shell v0.0.0 (*)
+   │   │       └── xtask v0.0.0
+   │   ├── (dev) gx-safety-tests v0.0.0 (*)
+   │   ├── (dev) gx-screens v0.0.0 (*)
+   │   └── gx-test-support v0.0.0 (*)
+   └── gx-screens v0.0.0 (*)
+
+warning[unlicensed]: a valid license expression could not be retrieved for the crate
+  ┌─ path+file:///Users/tam/data/ai/gitExts-rust/libs/repo-model#gx-repo-model@0.0.0-synthesized.toml:2:9
+  │
+2 │ name = "gx-repo-model"
+  │         ━━━━━━━━━━━━━
+  │
+  ├ gx-repo-model v0.0.0 (*)
+
+error[unlicensed]: gx-repo-model = 0.0.0 is unlicensed
+ ├ gx-repo-model v0.0.0 (*)
+
+warning[no-license-field]: license expression was not specified in manifest for crate 'gx-revision-filter = 0.0.0'
+ ├ gx-revision-filter v0.0.0
+   ├── gx-feature-revisions v0.0.0
+   │   ├── gitext v0.0.0
+   │   ├── gx-feature-catalog v0.0.0
+   │   │   └── gitext v0.0.0 (*)
+   │   ├── (dev) gx-safety-tests v0.0.0
+   │   └── gx-screens v0.0.0
+   │       ├── gitext v0.0.0 (*)
+   │       └── (dev) gx-safety-tests v0.0.0 (*)
+   └── gx-screens v0.0.0 (*)
+
+warning[unlicensed]: a valid license expression could not be retrieved for the crate
+  ┌─ path+file:///Users/tam/data/ai/gitExts-rust/libs/revision-filter#gx-revision-filter@0.0.0-synthesized.toml:2:9
+  │
+2 │ name = "gx-revision-filter"
+  │         ━━━━━━━━━━━━━━━━━━
+  │
+  ├ gx-revision-filter v0.0.0 (*)
+
+error[unlicensed]: gx-revision-filter = 0.0.0 is unlicensed
+ ├ gx-revision-filter v0.0.0 (*)
+
+warning[no-license-field]: license expression was not specified in manifest for crate 'gx-safety-tests = 0.0.0'
+ ├ gx-safety-tests v0.0.0
+
+warning[unlicensed]: a valid license expression could not be retrieved for the crate
+  ┌─ path+file:///Users/tam/data/ai/gitExts-rust/features/tests#gx-safety-tests@0.0.0-synthesized.toml:2:9
+  │
+2 │ name = "gx-safety-tests"
+  │         ━━━━━━━━━━━━━━━
+  │
+  ├ gx-safety-tests v0.0.0 (*)
+
+error[unlicensed]: gx-safety-tests = 0.0.0 is unlicensed
+ ├ gx-safety-tests v0.0.0 (*)
+
+warning[no-license-field]: license expression was not specified in manifest for crate 'gx-screens = 0.0.0'
+ ├ gx-screens v0.0.0
+   ├── gitext v0.0.0
+   └── (dev) gx-safety-tests v0.0.0
+
+warning[unlicensed]: a valid license expression could not be retrieved for the crate
+  ┌─ path+file:///Users/tam/data/ai/gitExts-rust/crates/screens#gx-screens@0.0.0-synthesized.toml:2:9
+  │
+2 │ name = "gx-screens"
+  │         ━━━━━━━━━━
+  │
+  ├ gx-screens v0.0.0 (*)
+
+error[unlicensed]: gx-screens = 0.0.0 is unlicensed
+ ├ gx-screens v0.0.0 (*)
+
+warning[no-license-field]: license expression was not specified in manifest for crate 'gx-scripts-model = 0.0.0'
+ ├ gx-scripts-model v0.0.0
+   ├── gitext v0.0.0
+   ├── gx-feature-scripts v0.0.0
+   │   ├── gitext v0.0.0 (*)
+   │   ├── gx-feature-catalog v0.0.0
+   │   │   └── gitext v0.0.0 (*)
+   │   └── gx-screens v0.0.0
+   │       ├── gitext v0.0.0 (*)
+   │       └── (dev) gx-safety-tests v0.0.0
+   └── gx-screens v0.0.0 (*)
+
+warning[unlicensed]: a valid license expression could not be retrieved for the crate
+  ┌─ path+file:///Users/tam/data/ai/gitExts-rust/libs/scripts-model#gx-scripts-model@0.0.0-synthesized.toml:2:9
+  │
+2 │ name = "gx-scripts-model"
+  │         ━━━━━━━━━━━━━━━━
+  │
+  ├ gx-scripts-model v0.0.0 (*)
+
+error[unlicensed]: gx-scripts-model = 0.0.0 is unlicensed
+ ├ gx-scripts-model v0.0.0 (*)
+
+warning[no-license-field]: license expression was not specified in manifest for crate 'gx-search = 0.0.0'
+ ├ gx-search v0.0.0
+   └── gx-feature-search v0.0.0
+       ├── gx-feature-catalog v0.0.0
+       │   └── gitext v0.0.0
+       └── gx-screens v0.0.0
+           ├── gitext v0.0.0 (*)
+           └── (dev) gx-safety-tests v0.0.0
+
+warning[unlicensed]: a valid license expression could not be retrieved for the crate
+  ┌─ path+file:///Users/tam/data/ai/gitExts-rust/libs/search#gx-search@0.0.0-synthesized.toml:2:9
+  │
+2 │ name = "gx-search"
+  │         ━━━━━━━━━
+  │
+  ├ gx-search v0.0.0 (*)
+
+error[unlicensed]: gx-search = 0.0.0 is unlicensed
+ ├ gx-search v0.0.0 (*)
+
+warning[no-license-field]: license expression was not specified in manifest for crate 'gx-settings-model = 0.0.0'
+ ├ gx-settings-model v0.0.0
+   ├── gitext v0.0.0
+   ├── gx-desktop-model v0.0.0
+   │   ├── gitext v0.0.0 (*)
+   │   ├── gx-feature-external v0.0.0
+   │   │   ├── gitext v0.0.0 (*)
+   │   │   └── gx-feature-catalog v0.0.0
+   │   │       └── gitext v0.0.0 (*)
+   │   ├── gx-feature-integration v0.0.0
+   │   │   └── gx-feature-catalog v0.0.0 (*)
+   │   ├── gx-feature-updates v0.0.0
+   │   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   │   └── gx-screens v0.0.0
+   │   │       ├── gitext v0.0.0 (*)
+   │   │       └── (dev) gx-safety-tests v0.0.0
+   │   ├── gx-screens v0.0.0 (*)
+   │   └── gx-shell v0.0.0
+   │       ├── gitext v0.0.0 (*)
+   │       └── gx-screens v0.0.0 (*)
+   ├── gx-feature-appearance v0.0.0
+   │   ├── gitext v0.0.0 (*)
+   │   └── gx-feature-catalog v0.0.0 (*)
+   ├── gx-feature-catalog v0.0.0 (*)
+   ├── gx-feature-settings v0.0.0
+   │   ├── gitext v0.0.0 (*)
+   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   └── gx-screens v0.0.0 (*)
+   └── gx-screens v0.0.0 (*)
+
+warning[unlicensed]: a valid license expression could not be retrieved for the crate
+  ┌─ path+file:///Users/tam/data/ai/gitExts-rust/libs/settings-model#gx-settings-model@0.0.0-synthesized.toml:2:9
+  │
+2 │ name = "gx-settings-model"
+  │         ━━━━━━━━━━━━━━━━━
+  │
+  ├ gx-settings-model v0.0.0 (*)
+
+error[unlicensed]: gx-settings-model = 0.0.0 is unlicensed
+ ├ gx-settings-model v0.0.0 (*)
+
+warning[no-license-field]: license expression was not specified in manifest for crate 'gx-shell = 0.0.0'
+ ├ gx-shell v0.0.0
+   ├── gitext v0.0.0
+   └── gx-screens v0.0.0
+       ├── gitext v0.0.0 (*)
+       └── (dev) gx-safety-tests v0.0.0
+
+warning[unlicensed]: a valid license expression could not be retrieved for the crate
+  ┌─ path+file:///Users/tam/data/ai/gitExts-rust/crates/shell#gx-shell@0.0.0-synthesized.toml:2:9
+  │
+2 │ name = "gx-shell"
+  │         ━━━━━━━━
+  │
+  ├ gx-shell v0.0.0 (*)
+
+error[unlicensed]: gx-shell = 0.0.0 is unlicensed
+ ├ gx-shell v0.0.0 (*)
+
+warning[no-license-field]: license expression was not specified in manifest for crate 'gx-test-support = 0.0.0'
+ ├ gx-test-support v0.0.0
+   ├── (dev) gitext v0.0.0
+   ├── (dev) gx-diff-model v0.0.0
+   │   ├── (dev) gx-safety-tests v0.0.0
+   │   └── gx-screens v0.0.0
+   │       ├── gitext v0.0.0 (*)
+   │       └── (dev) gx-safety-tests v0.0.0 (*)
+   ├── (dev) gx-feature-appearance v0.0.0
+   │   ├── gitext v0.0.0 (*)
+   │   └── gx-feature-catalog v0.0.0
+   │       └── gitext v0.0.0 (*)
+   ├── (dev) gx-feature-branches v0.0.0
+   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   └── (dev) gx-safety-tests v0.0.0 (*)
+   ├── (dev) gx-feature-catalog v0.0.0 (*)
+   ├── (dev) gx-feature-command-log v0.0.0
+   │   ├── gitext v0.0.0 (*)
+   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   ├── (dev) gx-safety-tests v0.0.0 (*)
+   │   └── gx-screens v0.0.0 (*)
+   ├── (dev) gx-feature-commit v0.0.0
+   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   ├── (dev) gx-safety-tests v0.0.0 (*)
+   │   └── gx-screens v0.0.0 (*)
+   ├── (dev) gx-feature-external v0.0.0
+   │   ├── gitext v0.0.0 (*)
+   │   └── gx-feature-catalog v0.0.0 (*)
+   ├── (dev) gx-feature-files v0.0.0
+   │   ├── gitext v0.0.0 (*)
+   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   ├── (dev) gx-safety-tests v0.0.0 (*)
+   │   └── gx-screens v0.0.0 (*)
+   ├── (dev) gx-feature-history-ops v0.0.0
+   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   ├── (dev) gx-safety-tests v0.0.0 (*)
+   │   └── gx-screens v0.0.0 (*)
+   ├── (dev) gx-feature-hotkeys v0.0.0
+   │   ├── gitext v0.0.0 (*)
+   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   └── gx-screens v0.0.0 (*)
+   ├── (dev) gx-feature-integration v0.0.0
+   │   └── gx-feature-catalog v0.0.0 (*)
+   ├── (dev) gx-feature-operations v0.0.0
+   │   ├── (dev) gx-feature-branches v0.0.0 (*)
+   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   ├── (dev) gx-feature-commit v0.0.0 (*)
+   │   ├── (dev) gx-feature-external v0.0.0 (*)
+   │   ├── (dev) gx-feature-history-ops v0.0.0 (*)
+   │   ├── (dev) gx-feature-remote v0.0.0
+   │   │   ├── gitext v0.0.0 (*)
+   │   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   │   ├── (dev) gx-safety-tests v0.0.0 (*)
+   │   │   └── gx-screens v0.0.0 (*)
+   │   ├── (dev) gx-feature-repo-tools v0.0.0
+   │   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   │   └── gx-screens v0.0.0 (*)
+   │   ├── (dev) gx-feature-reset-clean v0.0.0
+   │   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   │   ├── (dev) gx-safety-tests v0.0.0 (*)
+   │   │   └── gx-screens v0.0.0 (*)
+   │   ├── (dev) gx-feature-stash v0.0.0
+   │   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   │   ├── (dev) gx-safety-tests v0.0.0 (*)
+   │   │   └── gx-screens v0.0.0 (*)
+   │   ├── (dev) gx-safety-tests v0.0.0 (*)
+   │   └── gx-screens v0.0.0 (*)
+   ├── (dev) gx-feature-recent v0.0.0
+   │   ├── gitext v0.0.0 (*)
+   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   ├── (dev) gx-feature-workspace v0.0.0
+   │   │   ├── gitext v0.0.0 (*)
+   │   │   ├── (dev) gx-feature-branches v0.0.0 (*)
+   │   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   │   ├── (dev) gx-feature-commit v0.0.0 (*)
+   │   │   ├── (dev) gx-feature-external v0.0.0 (*)
+   │   │   ├── (dev) gx-feature-files v0.0.0 (*)
+   │   │   ├── (dev) gx-feature-history-ops v0.0.0 (*)
+   │   │   ├── (dev) gx-feature-integration v0.0.0 (*)
+   │   │   ├── (dev) gx-feature-operations v0.0.0 (*)
+   │   │   ├── (dev) gx-feature-refs v0.0.0
+   │   │   │   ├── gitext v0.0.0 (*)
+   │   │   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   │   │   └── gx-screens v0.0.0 (*)
+   │   │   ├── (dev) gx-feature-remote v0.0.0 (*)
+   │   │   ├── (dev) gx-feature-repo-tools v0.0.0 (*)
+   │   │   ├── (dev) gx-feature-reset-clean v0.0.0 (*)
+   │   │   ├── (dev) gx-feature-revisions v0.0.0
+   │   │   │   ├── gitext v0.0.0 (*)
+   │   │   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   │   │   ├── (dev) gx-safety-tests v0.0.0 (*)
+   │   │   │   └── gx-screens v0.0.0 (*)
+   │   │   ├── (dev) gx-feature-search v0.0.0
+   │   │   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   │   │   └── gx-screens v0.0.0 (*)
+   │   │   ├── (dev) gx-feature-stash v0.0.0 (*)
+   │   │   ├── (dev) gx-feature-status v0.0.0
+   │   │   │   ├── gitext v0.0.0 (*)
+   │   │   │   ├── (dev) gx-feature-branches v0.0.0 (*)
+   │   │   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   │   │   ├── (dev) gx-feature-commit v0.0.0 (*)
+   │   │   │   ├── (dev) gx-feature-external v0.0.0 (*)
+   │   │   │   ├── (dev) gx-feature-history-ops v0.0.0 (*)
+   │   │   │   ├── (dev) gx-feature-integration v0.0.0 (*)
+   │   │   │   ├── (dev) gx-feature-operations v0.0.0 (*)
+   │   │   │   ├── (dev) gx-feature-refs v0.0.0 (*)
+   │   │   │   ├── (dev) gx-feature-remote v0.0.0 (*)
+   │   │   │   ├── (dev) gx-feature-repo-tools v0.0.0 (*)
+   │   │   │   ├── (dev) gx-feature-reset-clean v0.0.0 (*)
+   │   │   │   ├── (dev) gx-feature-revisions v0.0.0 (*)
+   │   │   │   ├── (dev) gx-feature-search v0.0.0 (*)
+   │   │   │   ├── (dev) gx-feature-stash v0.0.0 (*)
+   │   │   │   ├── (dev) gx-safety-tests v0.0.0 (*)
+   │   │   │   └── gx-screens v0.0.0 (*)
+   │   │   ├── (dev) gx-safety-tests v0.0.0 (*)
+   │   │   └── gx-screens v0.0.0 (*)
+   │   └── gx-screens v0.0.0 (*)
+   ├── (dev) gx-feature-refs v0.0.0 (*)
+   ├── (dev) gx-feature-remote v0.0.0 (*)
+   ├── (dev) gx-feature-repo-tools v0.0.0 (*)
+   ├── (dev) gx-feature-reset-clean v0.0.0 (*)
+   ├── (dev) gx-feature-revisions v0.0.0 (*)
+   ├── (dev) gx-feature-scripts v0.0.0
+   │   ├── gitext v0.0.0 (*)
+   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   └── gx-screens v0.0.0 (*)
+   ├── (dev) gx-feature-search v0.0.0 (*)
+   ├── (dev) gx-feature-settings v0.0.0
+   │   ├── gitext v0.0.0 (*)
+   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   └── gx-screens v0.0.0 (*)
+   ├── (dev) gx-feature-stash v0.0.0 (*)
+   ├── (dev) gx-feature-status v0.0.0 (*)
+   ├── (dev) gx-feature-ui-prefs v0.0.0
+   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   └── gx-screens v0.0.0 (*)
+   ├── (dev) gx-feature-updates v0.0.0
+   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   └── gx-screens v0.0.0 (*)
+   ├── (dev) gx-feature-workspace v0.0.0 (*)
+   ├── (dev) gx-git-engine v0.0.0
+   │   ├── gx-feature-commit v0.0.0 (*)
+   │   ├── gx-feature-external v0.0.0 (*)
+   │   ├── gx-feature-files v0.0.0 (*)
+   │   ├── gx-feature-history-ops v0.0.0 (*)
+   │   ├── gx-feature-operations v0.0.0 (*)
+   │   ├── gx-feature-refs v0.0.0 (*)
+   │   ├── gx-feature-remote v0.0.0 (*)
+   │   ├── gx-feature-repo-tools v0.0.0 (*)
+   │   ├── gx-feature-reset-clean v0.0.0 (*)
+   │   ├── gx-feature-revisions v0.0.0 (*)
+   │   ├── gx-feature-search v0.0.0 (*)
+   │   ├── gx-feature-settings v0.0.0 (*)
+   │   ├── gx-feature-stash v0.0.0 (*)
+   │   ├── gx-feature-status v0.0.0 (*)
+   │   ├── gx-feature-workspace v0.0.0 (*)
+   │   └── (dev) gx-safety-tests v0.0.0 (*)
+   ├── (dev) gx-kernel v0.0.0
+   │   ├── gitext v0.0.0 (*)
+   │   ├── gx-feature-appearance v0.0.0 (*)
+   │   ├── gx-feature-branches v0.0.0 (*)
+   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   ├── gx-feature-command-log v0.0.0 (*)
+   │   ├── gx-feature-commit v0.0.0 (*)
+   │   ├── gx-feature-external v0.0.0 (*)
+   │   ├── gx-feature-files v0.0.0 (*)
+   │   ├── gx-feature-history-ops v0.0.0 (*)
+   │   ├── gx-feature-hotkeys v0.0.0 (*)
+   │   ├── gx-feature-integration v0.0.0 (*)
+   │   ├── gx-feature-operations v0.0.0 (*)
+   │   ├── gx-feature-recent v0.0.0 (*)
+   │   ├── gx-feature-refs v0.0.0 (*)
+   │   ├── gx-feature-remote v0.0.0 (*)
+   │   ├── gx-feature-repo-tools v0.0.0 (*)
+   │   ├── gx-feature-reset-clean v0.0.0 (*)
+   │   ├── gx-feature-revisions v0.0.0 (*)
+   │   ├── gx-feature-scripts v0.0.0 (*)
+   │   ├── gx-feature-search v0.0.0 (*)
+   │   ├── gx-feature-settings v0.0.0 (*)
+   │   ├── gx-feature-stash v0.0.0 (*)
+   │   ├── gx-feature-status v0.0.0 (*)
+   │   ├── gx-feature-ui-prefs v0.0.0 (*)
+   │   ├── gx-feature-updates v0.0.0 (*)
+   │   ├── gx-feature-workspace v0.0.0 (*)
+   │   ├── (dev) gx-safety-tests v0.0.0 (*)
+   │   ├── gx-screens v0.0.0 (*)
+   │   ├── gx-shell v0.0.0
+   │   │   ├── gitext v0.0.0 (*)
+   │   │   └── gx-screens v0.0.0 (*)
+   │   └── gx-test-support v0.0.0 (*)
+   ├── (dev) gx-platform v0.0.0
+   │   ├── gitext v0.0.0 (*)
+   │   ├── gx-feature-appearance v0.0.0 (*)
+   │   ├── gx-feature-catalog v0.0.0 (*)
+   │   ├── gx-feature-command-log v0.0.0 (*)
+   │   ├── gx-feature-commit v0.0.0 (*)
+   │   ├── gx-feature-external v0.0.0 (*)
+   │   ├── gx-feature-history-ops v0.0.0 (*)
+   │   ├── gx-feature-hotkeys v0.0.0 (*)
+   │   ├── gx-feature-operations v0.0.0 (*)
+   │   ├── gx-feature-recent v0.0.0 (*)
+   │   ├── gx-feature-remote v0.0.0 (*)
+   │   ├── gx-feature-repo-tools v0.0.0 (*)
+   │   ├── gx-feature-reset-clean v0.0.0 (*)
+   │   ├── gx-feature-scripts v0.0.0 (*)
+   │   ├── gx-feature-settings v0.0.0 (*)
+   │   ├── gx-feature-status v0.0.0 (*)
+   │   ├── gx-feature-ui-prefs v0.0.0 (*)
+   │   ├── gx-feature-updates v0.0.0 (*)
+   │   ├── gx-feature-workspace v0.0.0 (*)
+   │   ├── gx-kernel v0.0.0 (*)
+   │   ├── (dev) gx-safety-tests v0.0.0 (*)
+   │   ├── (dev) gx-screens v0.0.0 (*)
+   │   └── gx-test-support v0.0.0 (*)
+   ├── (dev) gx-safety-tests v0.0.0 (*)
+   ├── (dev) gx-screens v0.0.0 (*)
+   ├── (dev) gx-shell v0.0.0 (*)
+   └── xtask v0.0.0
+
+warning[unlicensed]: a valid license expression could not be retrieved for the crate
+  ┌─ path+file:///Users/tam/data/ai/gitExts-rust/crates/test-support#gx-test-support@0.0.0-synthesized.toml:2:9
+  │
+2 │ name = "gx-test-support"
+  │         ━━━━━━━━━━━━━━━
+  │
+  ├ gx-test-support v0.0.0 (*)
+
+error[unlicensed]: gx-test-support = 0.0.0 is unlicensed
+ ├ gx-test-support v0.0.0 (*)
+
+warning[no-license-field]: license expression was not specified in manifest for crate 'gx-ui-kit = 0.0.0'
+ ├ gx-ui-kit v0.0.0
+   ├── gitext v0.0.0
+   ├── gx-screens v0.0.0
+   │   ├── gitext v0.0.0 (*)
+   │   └── (dev) gx-safety-tests v0.0.0
+   └── gx-shell v0.0.0
+       ├── gitext v0.0.0 (*)
+       └── gx-screens v0.0.0 (*)
+
+warning[unlicensed]: a valid license expression could not be retrieved for the crate
+  ┌─ path+file:///Users/tam/data/ai/gitExts-rust/crates/ui-kit#gx-ui-kit@0.0.0-synthesized.toml:2:9
+  │
+2 │ name = "gx-ui-kit"
+  │         ━━━━━━━━━
+  │
+  ├ gx-ui-kit v0.0.0 (*)
+
+error[unlicensed]: gx-ui-kit = 0.0.0 is unlicensed
+ ├ gx-ui-kit v0.0.0 (*)
+
+error[rejected]: failed to satisfy license requirements
+   ┌─ /Users/tam/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/webpki-roots-1.0.12/Cargo.toml:26:12
+   │
+26 │ license = "CDLA-Permissive-2.0"
+   │            ━━━━━━━━━━━━━━━━━━━
+   │            │
+   │            rejected: license is not explicitly allowed
+   │
+   ├ CDLA-Permissive-2.0 - Community Data License Agreement Permissive 2.0:
+   ├   - No additional metadata available for license
+   ├ webpki-roots v1.0.12
+     └── ureq v3.6.0
+         └── gx-platform v0.0.0
+             ├── gitext v0.0.0
+             ├── gx-feature-appearance v0.0.0
+             │   ├── gitext v0.0.0 (*)
+             │   └── gx-feature-catalog v0.0.0
+             │       └── gitext v0.0.0 (*)
+             ├── gx-feature-catalog v0.0.0 (*)
+             ├── gx-feature-command-log v0.0.0
+             │   ├── gitext v0.0.0 (*)
+             │   ├── gx-feature-catalog v0.0.0 (*)
+             │   ├── (dev) gx-safety-tests v0.0.0
+             │   └── gx-screens v0.0.0
+             │       ├── gitext v0.0.0 (*)
+             │       └── (dev) gx-safety-tests v0.0.0 (*)
+             ├── gx-feature-commit v0.0.0
+             │   ├── gx-feature-catalog v0.0.0 (*)
+             │   ├── (dev) gx-safety-tests v0.0.0 (*)
+             │   └── gx-screens v0.0.0 (*)
+             ├── gx-feature-external v0.0.0
+             │   ├── gitext v0.0.0 (*)
+             │   └── gx-feature-catalog v0.0.0 (*)
+             ├── gx-feature-history-ops v0.0.0
+             │   ├── gx-feature-catalog v0.0.0 (*)
+             │   ├── (dev) gx-safety-tests v0.0.0 (*)
+             │   └── gx-screens v0.0.0 (*)
+             ├── gx-feature-hotkeys v0.0.0
+             │   ├── gitext v0.0.0 (*)
+             │   ├── gx-feature-catalog v0.0.0 (*)
+             │   └── gx-screens v0.0.0 (*)
+             ├── gx-feature-operations v0.0.0
+             │   ├── (dev) gx-feature-branches v0.0.0
+             │   │   ├── gx-feature-catalog v0.0.0 (*)
+             │   │   └── (dev) gx-safety-tests v0.0.0 (*)
+             │   ├── gx-feature-catalog v0.0.0 (*)
+             │   ├── (dev) gx-feature-commit v0.0.0 (*)
+             │   ├── (dev) gx-feature-external v0.0.0 (*)
+             │   ├── (dev) gx-feature-history-ops v0.0.0 (*)
+             │   ├── (dev) gx-feature-remote v0.0.0
+             │   │   ├── gitext v0.0.0 (*)
+             │   │   ├── gx-feature-catalog v0.0.0 (*)
+             │   │   ├── (dev) gx-safety-tests v0.0.0 (*)
+             │   │   └── gx-screens v0.0.0 (*)
+             │   ├── (dev) gx-feature-repo-tools v0.0.0
+             │   │   ├── gx-feature-catalog v0.0.0 (*)
+             │   │   └── gx-screens v0.0.0 (*)
+             │   ├── (dev) gx-feature-reset-clean v0.0.0
+             │   │   ├── gx-feature-catalog v0.0.0 (*)
+             │   │   ├── (dev) gx-safety-tests v0.0.0 (*)
+             │   │   └── gx-screens v0.0.0 (*)
+             │   ├── (dev) gx-feature-stash v0.0.0
+             │   │   ├── gx-feature-catalog v0.0.0 (*)
+             │   │   ├── (dev) gx-safety-tests v0.0.0 (*)
+             │   │   └── gx-screens v0.0.0 (*)
+             │   ├── (dev) gx-safety-tests v0.0.0 (*)
+             │   └── gx-screens v0.0.0 (*)
+             ├── gx-feature-recent v0.0.0
+             │   ├── gitext v0.0.0 (*)
+             │   ├── gx-feature-catalog v0.0.0 (*)
+             │   ├── (dev) gx-feature-workspace v0.0.0
+             │   │   ├── gitext v0.0.0 (*)
+             │   │   ├── (dev) gx-feature-branches v0.0.0 (*)
+             │   │   ├── gx-feature-catalog v0.0.0 (*)
+             │   │   ├── (dev) gx-feature-commit v0.0.0 (*)
+             │   │   ├── (dev) gx-feature-external v0.0.0 (*)
+             │   │   ├── (dev) gx-feature-files v0.0.0
+             │   │   │   ├── gitext v0.0.0 (*)
+             │   │   │   ├── gx-feature-catalog v0.0.0 (*)
+             │   │   │   ├── (dev) gx-safety-tests v0.0.0 (*)
+             │   │   │   └── gx-screens v0.0.0 (*)
+             │   │   ├── (dev) gx-feature-history-ops v0.0.0 (*)
+             │   │   ├── (dev) gx-feature-integration v0.0.0
+             │   │   │   └── gx-feature-catalog v0.0.0 (*)
+             │   │   ├── (dev) gx-feature-operations v0.0.0 (*)
+             │   │   ├── (dev) gx-feature-refs v0.0.0
+             │   │   │   ├── gitext v0.0.0 (*)
+             │   │   │   ├── gx-feature-catalog v0.0.0 (*)
+             │   │   │   └── gx-screens v0.0.0 (*)
+             │   │   ├── (dev) gx-feature-remote v0.0.0 (*)
+             │   │   ├── (dev) gx-feature-repo-tools v0.0.0 (*)
+             │   │   ├── (dev) gx-feature-reset-clean v0.0.0 (*)
+             │   │   ├── (dev) gx-feature-revisions v0.0.0
+             │   │   │   ├── gitext v0.0.0 (*)
+             │   │   │   ├── gx-feature-catalog v0.0.0 (*)
+             │   │   │   ├── (dev) gx-safety-tests v0.0.0 (*)
+             │   │   │   └── gx-screens v0.0.0 (*)
+             │   │   ├── (dev) gx-feature-search v0.0.0
+             │   │   │   ├── gx-feature-catalog v0.0.0 (*)
+             │   │   │   └── gx-screens v0.0.0 (*)
+             │   │   ├── (dev) gx-feature-stash v0.0.0 (*)
+             │   │   ├── (dev) gx-feature-status v0.0.0
+             │   │   │   ├── gitext v0.0.0 (*)
+             │   │   │   ├── (dev) gx-feature-branches v0.0.0 (*)
+             │   │   │   ├── gx-feature-catalog v0.0.0 (*)
+             │   │   │   ├── (dev) gx-feature-commit v0.0.0 (*)
+             │   │   │   ├── (dev) gx-feature-external v0.0.0 (*)
+             │   │   │   ├── (dev) gx-feature-history-ops v0.0.0 (*)
+             │   │   │   ├── (dev) gx-feature-integration v0.0.0 (*)
+             │   │   │   ├── (dev) gx-feature-operations v0.0.0 (*)
+             │   │   │   ├── (dev) gx-feature-refs v0.0.0 (*)
+             │   │   │   ├── (dev) gx-feature-remote v0.0.0 (*)
+             │   │   │   ├── (dev) gx-feature-repo-tools v0.0.0 (*)
+             │   │   │   ├── (dev) gx-feature-reset-clean v0.0.0 (*)
+             │   │   │   ├── (dev) gx-feature-revisions v0.0.0 (*)
+             │   │   │   ├── (dev) gx-feature-search v0.0.0 (*)
+             │   │   │   ├── (dev) gx-feature-stash v0.0.0 (*)
+             │   │   │   ├── (dev) gx-safety-tests v0.0.0 (*)
+             │   │   │   └── gx-screens v0.0.0 (*)
+             │   │   ├── (dev) gx-safety-tests v0.0.0 (*)
+             │   │   └── gx-screens v0.0.0 (*)
+             │   └── gx-screens v0.0.0 (*)
+             ├── gx-feature-remote v0.0.0 (*)
+             ├── gx-feature-repo-tools v0.0.0 (*)
+             ├── gx-feature-reset-clean v0.0.0 (*)
+             ├── gx-feature-scripts v0.0.0
+             │   ├── gitext v0.0.0 (*)
+             │   ├── gx-feature-catalog v0.0.0 (*)
+             │   └── gx-screens v0.0.0 (*)
+             ├── gx-feature-settings v0.0.0
+             │   ├── gitext v0.0.0 (*)
+             │   ├── gx-feature-catalog v0.0.0 (*)
+             │   └── gx-screens v0.0.0 (*)
+             ├── gx-feature-status v0.0.0 (*)
+             ├── gx-feature-ui-prefs v0.0.0
+             │   ├── gx-feature-catalog v0.0.0 (*)
+             │   └── gx-screens v0.0.0 (*)
+             ├── gx-feature-updates v0.0.0
+             │   ├── gx-feature-catalog v0.0.0 (*)
+             │   └── gx-screens v0.0.0 (*)
+             ├── gx-feature-workspace v0.0.0 (*)
+             ├── gx-kernel v0.0.0
+             │   ├── gitext v0.0.0 (*)
+             │   ├── gx-feature-appearance v0.0.0 (*)
+             │   ├── gx-feature-branches v0.0.0 (*)
+             │   ├── gx-feature-catalog v0.0.0 (*)
+             │   ├── gx-feature-command-log v0.0.0 (*)
+             │   ├── gx-feature-commit v0.0.0 (*)
+             │   ├── gx-feature-external v0.0.0 (*)
+             │   ├── gx-feature-files v0.0.0 (*)
+             │   ├── gx-feature-history-ops v0.0.0 (*)
+             │   ├── gx-feature-hotkeys v0.0.0 (*)
+             │   ├── gx-feature-integration v0.0.0 (*)
+             │   ├── gx-feature-operations v0.0.0 (*)
+             │   ├── gx-feature-recent v0.0.0 (*)
+             │   ├── gx-feature-refs v0.0.0 (*)
+             │   ├── gx-feature-remote v0.0.0 (*)
+             │   ├── gx-feature-repo-tools v0.0.0 (*)
+             │   ├── gx-feature-reset-clean v0.0.0 (*)
+             │   ├── gx-feature-revisions v0.0.0 (*)
+             │   ├── gx-feature-scripts v0.0.0 (*)
+             │   ├── gx-feature-search v0.0.0 (*)
+             │   ├── gx-feature-settings v0.0.0 (*)
+             │   ├── gx-feature-stash v0.0.0 (*)
+             │   ├── gx-feature-status v0.0.0 (*)
+             │   ├── gx-feature-ui-prefs v0.0.0 (*)
+             │   ├── gx-feature-updates v0.0.0 (*)
+             │   ├── gx-feature-workspace v0.0.0 (*)
+             │   ├── (dev) gx-safety-tests v0.0.0 (*)
+             │   ├── gx-screens v0.0.0 (*)
+             │   ├── gx-shell v0.0.0
+             │   │   ├── gitext v0.0.0 (*)
+             │   │   └── gx-screens v0.0.0 (*)
+             │   └── gx-test-support v0.0.0
+             │       ├── (dev) gitext v0.0.0 (*)
+             │       ├── (dev) gx-diff-model v0.0.0
+             │       │   ├── (dev) gx-safety-tests v0.0.0 (*)
+             │       │   └── gx-screens v0.0.0 (*)
+             │       ├── (dev) gx-feature-appearance v0.0.0 (*)
+             │       ├── (dev) gx-feature-branches v0.0.0 (*)
+             │       ├── (dev) gx-feature-catalog v0.0.0 (*)
+             │       ├── (dev) gx-feature-command-log v0.0.0 (*)
+             │       ├── (dev) gx-feature-commit v0.0.0 (*)
+             │       ├── (dev) gx-feature-external v0.0.0 (*)
+             │       ├── (dev) gx-feature-files v0.0.0 (*)
+             │       ├── (dev) gx-feature-history-ops v0.0.0 (*)
+             │       ├── (dev) gx-feature-hotkeys v0.0.0 (*)
+             │       ├── (dev) gx-feature-integration v0.0.0 (*)
+             │       ├── (dev) gx-feature-operations v0.0.0 (*)
+             │       ├── (dev) gx-feature-recent v0.0.0 (*)
+             │       ├── (dev) gx-feature-refs v0.0.0 (*)
+             │       ├── (dev) gx-feature-remote v0.0.0 (*)
+             │       ├── (dev) gx-feature-repo-tools v0.0.0 (*)
+             │       ├── (dev) gx-feature-reset-clean v0.0.0 (*)
+             │       ├── (dev) gx-feature-revisions v0.0.0 (*)
+             │       ├── (dev) gx-feature-scripts v0.0.0 (*)
+             │       ├── (dev) gx-feature-search v0.0.0 (*)
+             │       ├── (dev) gx-feature-settings v0.0.0 (*)
+             │       ├── (dev) gx-feature-stash v0.0.0 (*)
+             │       ├── (dev) gx-feature-status v0.0.0 (*)
+             │       ├── (dev) gx-feature-ui-prefs v0.0.0 (*)
+             │       ├── (dev) gx-feature-updates v0.0.0 (*)
+             │       ├── (dev) gx-feature-workspace v0.0.0 (*)
+             │       ├── (dev) gx-git-engine v0.0.0
+             │       │   ├── gx-feature-commit v0.0.0 (*)
+             │       │   ├── gx-feature-external v0.0.0 (*)
+             │       │   ├── gx-feature-files v0.0.0 (*)
+             │       │   ├── gx-feature-history-ops v0.0.0 (*)
+             │       │   ├── gx-feature-operations v0.0.0 (*)
+             │       │   ├── gx-feature-refs v0.0.0 (*)
+             │       │   ├── gx-feature-remote v0.0.0 (*)
+             │       │   ├── gx-feature-repo-tools v0.0.0 (*)
+             │       │   ├── gx-feature-reset-clean v0.0.0 (*)
+             │       │   ├── gx-feature-revisions v0.0.0 (*)
+             │       │   ├── gx-feature-search v0.0.0 (*)
+             │       │   ├── gx-feature-settings v0.0.0 (*)
+             │       │   ├── gx-feature-stash v0.0.0 (*)
+             │       │   ├── gx-feature-status v0.0.0 (*)
+             │       │   ├── gx-feature-workspace v0.0.0 (*)
+             │       │   └── (dev) gx-safety-tests v0.0.0 (*)
+             │       ├── (dev) gx-kernel v0.0.0 (*)
+             │       ├── (dev) gx-platform v0.0.0 (*)
+             │       ├── (dev) gx-safety-tests v0.0.0 (*)
+             │       ├── (dev) gx-screens v0.0.0 (*)
+             │       ├── (dev) gx-shell v0.0.0 (*)
+             │       └── xtask v0.0.0
+             ├── (dev) gx-safety-tests v0.0.0 (*)
+             ├── (dev) gx-screens v0.0.0 (*)
+             └── gx-test-support v0.0.0 (*)
+
+warning[no-license-field]: license expression was not specified in manifest for crate 'xtask = 0.0.0'
+ ├ xtask v0.0.0
+
+warning[unlicensed]: a valid license expression could not be retrieved for the crate
+  ┌─ path+file:///Users/tam/data/ai/gitExts-rust/xtask#0.0.0-synthesized.toml:2:9
+  │
+2 │ name = "xtask"
+  │         ━━━━━
+  │
+  ├ xtask v0.0.0 (*)
+
+error[unlicensed]: xtask = 0.0.0 is unlicensed
+ ├ xtask v0.0.0 (*)
+
+warning[license-not-encountered]: license was not encountered
+  ┌─ /Users/tam/data/ai/gitExts-rust/deny.toml:3:120
+  │
+3 │ allow = ["MIT", "Apache-2.0", "Apache-2.0 WITH LLVM-exception", "BSD-2-Clause", "BSD-3-Clause", "ISC", "Unicode-3.0", "Unicode-DFS-2016", "Zlib", "MPL-2.0", "CC0-1.0", "OFL-1.1", "Ubuntu-font-1.0", "BSL-1.0"]
+  │                                                                                                                        ━━━━━━━━━━━━━━━━ unmatched license allowance
+
+licenses FAILED
+exit 4

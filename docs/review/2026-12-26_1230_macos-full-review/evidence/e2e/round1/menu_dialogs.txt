@@ -1,0 +1,13 @@
+
+running 8 tests
+test md_01_cleanup_previews_asks_and_deletes_only_what_was_chosen ... ok
+test md_02_sparse_checkout_limits_the_files_and_disable_brings_them_back ... ok
+test md_03_bisect_starts_and_stops_from_its_dialog ... ok
+test md_04_reflog_lists_a_reference_and_opens_a_branch_dialog_on_a_row ... ok
+test md_05_format_patch_writes_one_file_per_chosen_commit ... ok
+test md_06_apply_patch_takes_a_mail_a_folder_and_a_plain_diff ... ok
+test md_07_view_patch_lists_the_files_and_changes_nothing ... ok
+test md_08_lost_commits_are_listed_looked_at_recovered_and_removed ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 21.42s
+

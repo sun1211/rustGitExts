@@ -1,0 +1,8 @@
+harness                passed 12 failed 0 10s load 5 
+perf_counts            passed 1 failed 0 30s load 4 
+perf_marks             passed 6 failed 0 6s load 3 
+idle_release           passed 2 failed 0 25s load 3 
+repaint                passed 3 failed 0 60s load 2 
+long_history           passed 3 failed 0 19s load 2 
+parity                 passed 3 failed 0 81s load 4 
+TOTAL suites 7 passed 30 failed 0

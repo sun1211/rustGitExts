@@ -1,0 +1,12 @@
+
+running 7 tests
+test rt_01_a_tab_per_repository_and_nothing_of_one_shows_in_the_other ... ok
+test rt_02_the_dashboard_closes_nothing ... ok
+test rt_03_closing_asks_and_falls_back_to_the_repository_that_stays ... ok
+test rt_04_a_half_written_commit_message_waits_in_its_own_repository ... ok
+test rt_05_a_scrolled_history_does_not_scroll_the_other_repository ... ok
+test rt_06_the_rest_of_a_wheel_turn_does_not_scroll_the_next_repository ... ok
+test rt_07_a_repository_that_opens_late_stays_behind_the_last_choice ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 45.32s
+

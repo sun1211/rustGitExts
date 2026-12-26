@@ -1,7 +1,7 @@
 # Rust migration: progress report
 
 Report date: 2026-12-25. Branch `rust_migrate`. Evidence below comes from the real app on macOS (arm64), driven by the e2e suites. The board per step is
-`stages/README.md` §5; where the two disagree, the board wins. Evidence per card: `parity/STATUS.md`. Test cases: `apps/gitext/tests/e2e/E2E-REPORT.md`.
+[`stages/README.md`](../plan/05-rust-migration/stages/README.md) §5; where the two disagree, the board wins. Evidence per card: [`parity/STATUS.md`](../plan/05-rust-migration/parity/STATUS.md). Test cases: `apps/gitext/tests/e2e/E2E-REPORT.md`.
 (The report of 2026-12-18, Linux only, is in git history.)
 
 ## 1. What can go wrong with this status (read first)
@@ -12,7 +12,7 @@ Report date: 2026-12-25. Branch `rust_migrate`. Evidence below comes from the re
 3. **Not tried by hand:** a press on the system menu bar, real Finder drag, the system's own file panels, opening the real Finder, Terminal and browser,
    VoiceOver. The tests use stand-ins for them.
 4. **Five resource limits are missed** (§4); the owner signed the limits and leaves these open.
-5. **Red tests:** four in core, all known; the cause of the HTTP clone one is not known (`resource/STATUS.md` "Final test run").
+5. **Red tests:** four in core, all known; the cause of the HTTP clone one is not known ([`resource/STATUS.md`](../plan/05-rust-migration/resource/STATUS.md) "Final test run").
    One app test failed once in three rounds. The compose and file-watcher tests hang when run from inside `target/` and are not run.
 
 ## 2. Status
@@ -28,7 +28,7 @@ Report date: 2026-12-25. Branch `rust_migrate`. Evidence below comes from the re
 | P8-04 Native look compared with the original | DONE; the Dock badge, the edited dot and Quick Look since `03d60f0` |
 | P8-05 Keyboard and accessibility | DONE by test; VoiceOver NOT TRIED |
 | P8-06 Owner's sign-off | APPROVED by the owner, 2026-12-25 (native look, light and dark) |
-| Resource track | Measured and closed for now, 2026-12-25: five limits missed, nine cards on the "later" list (owner); board in `resource/STATUS.md` |
+| Resource track | Measured and closed for now, 2026-12-25: five limits missed, nine cards on the "later" list (owner); board in [`resource/STATUS.md`](../plan/05-rust-migration/resource/STATUS.md) |
 | P9 Linux | System parts work, app suites PARTIAL: see the board |
 | P9 Windows | TODO, waits for a Windows machine (owner) |
 | P10 Release | NOT STARTED |
@@ -47,8 +47,8 @@ Report date: 2026-12-25. Branch `rust_migrate`. Evidence below comes from the re
 
 ## 4. Resource track: memory, idle CPU, start-up, bundle size
 
-Plan: `resource/PLAN.md` (cards `RES-*`, method of the ShareX Rust resource plan, adapted to this app); board and evidence:
-`resource/STATUS.md`.
+Plan: [`resource/PLAN.md`](../plan/05-rust-migration/resource/PLAN.md) (cards `RES-*`, method of the ShareX Rust resource plan, adapted to this app); board and evidence:
+[`resource/STATUS.md`](../plan/05-rust-migration/resource/STATUS.md).
 
 What can go wrong, first:
 

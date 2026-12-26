@@ -1,0 +1,10 @@
+
+running 5 tests
+test gc_01_a_dragged_edge_changes_the_width_and_it_is_remembered ... ok
+test gc_02_columns_wider_than_the_grid_scroll_sideways ... ok
+test gc_03_a_narrow_graph_scrolls_inside_its_column ... ok
+test gc_04_the_parent_and_child_links_go_to_that_commit ... ok
+test gc_05_a_double_click_opens_the_diff_or_the_commit_dialog ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 18.35s
+

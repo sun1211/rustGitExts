@@ -1,0 +1,20 @@
+
+running 15 tests
+test wt_01_the_worktree_menus_have_the_originals_rows_and_open_the_dialog ... ok
+test wt_02_the_table_lists_what_git_lists_and_the_buttons_follow_the_choice ... ok
+test wt_03_open_selected_opens_the_worktree_and_closes_the_dialog ... ok
+test wt_04_a_double_click_opens_the_worktree ... ok
+test wt_05_delete_asks_first_and_removes_the_worktree ... ok
+test wt_06_a_refused_delete_leaves_gits_words_and_the_worktree ... ok
+test wt_07_prune_forgets_a_worktree_whose_folder_is_gone ... ok
+test wt_08_create_checks_out_an_existing_branch_into_a_new_worktree ... ok
+test wt_09_create_makes_a_new_branch_from_the_current_commit ... ok
+test wt_10_browse_fills_the_directory_box ... ok
+test wt_11_a_refusal_of_git_stays_in_the_sheet ... ok
+test wt_12_the_empty_sections_button_opens_the_sheet ... ok
+test wt_13_close_escape_and_the_sheet_over_the_dialog ... ok
+test wt_14_the_dialog_and_the_sheet_are_laid_out_as_the_originals_markup_is ... ok
+test wt_15_two_quick_presses_on_different_rows_open_nothing ... ok
+
+test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 35.84s
+

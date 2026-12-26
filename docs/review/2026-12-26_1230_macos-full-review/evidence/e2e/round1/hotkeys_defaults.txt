@@ -1,0 +1,29 @@
+
+running 24 tests
+test hd_01_f5_refreshes ... ok
+test hd_02_alt_cmd_down_opens_pull ... ok
+test hd_03_alt_cmd_up_opens_push ... ok
+test hd_04_alt_cmd_b_opens_checkout_branch ... ok
+test hd_05_shift_cmd_g_opens_go_to_commit ... ok
+test hd_06_cmd_comma_opens_settings ... ok
+test hd_07_shift_cmd_f_fetches_in_the_process_window ... ok
+test hd_08_shift_cmd_h_jumps_to_the_current_revision ... ok
+test hd_09_shift_cmd_s_stashes_the_changes ... ok
+test hd_10_alt_cmd_c_opens_the_commit_dialog ... ok
+test hd_11_shift_cmd_c_opens_cherry_pick_for_the_selected_commit ... ok
+test hd_12_shift_cmd_r_opens_revert ... ok
+test hd_13_shift_cmd_k_opens_checkout_revision ... ok
+test hd_14_in_a_text_field_editing_keys_stay_and_menu_keys_and_f5_run ... ok
+test hd_15_cmd_enter_commits_from_the_message_box ... ok
+test hd_16_shift_cmd_enter_amends_after_confirming ... ok
+test hd_17_the_commit_keys_inside_the_commit_dialog_open_no_second_dialog ... ok
+test hx_01_alt_cmd_s_toggles_the_sidebar_and_the_grid_keys_work_without_it ... ok
+test hx_02_shift_cmd_b_opens_create_branch_from_the_selected_commit ... ok
+test hx_03_alt_cmd_m_opens_merge ... ok
+test hx_04_shift_cmd_d_shows_the_dashboard ... ok
+test hx_05_cmd_brackets_go_to_the_parent_and_the_child ... ok
+test hx_06_alt_cmd_f_focuses_the_filter_with_its_text_selected ... ok
+test hx_07_cmd_w_asks_before_closing_the_repository ... ok
+
+test result: ok. 24 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 61.87s
+

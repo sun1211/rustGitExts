@@ -1,0 +1,3 @@
+$ sh -c cargo tree -p gitext -e normal,build --prefix none | grep -c "^gx-control "
+0
+exit 1
