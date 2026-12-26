@@ -1,0 +1,135 @@
+{
+  "binary": "target/release/gitext",
+  "commit": "c0b016daf829228b568d7f88cda4ff6fc00892b3",
+  "load": "06:40:01 up  1:08,  0 user,  load average: 0.89, 1.13, 1.49",
+  "machine": "Intel(R) Xeon(R) Processor @ 2.30GHz",
+  "os": "Ubuntu 24.04.5 LTS",
+  "runs": [
+    {
+      "cpu_ms": 50.0,
+      "first_frame_ms": 58.19384765625,
+      "git_found_ms": 6.768798828125,
+      "kernel_ready_ms": 2.28173828125,
+      "main_entered_ms": 1.640869140625,
+      "window_created_ms": 54.61376953125
+    },
+    {
+      "cpu_ms": 50.0,
+      "first_frame_ms": 57.44287109375,
+      "git_found_ms": 7.246826171875,
+      "kernel_ready_ms": 2.408935546875,
+      "main_entered_ms": 1.791748046875,
+      "window_created_ms": 54.123779296875
+    },
+    {
+      "cpu_ms": 50.0,
+      "first_frame_ms": 55.473388671875,
+      "git_found_ms": 6.659423828125,
+      "kernel_ready_ms": 2.1123046875,
+      "main_entered_ms": 1.664306640625,
+      "window_created_ms": 52.2705078125
+    },
+    {
+      "cpu_ms": 50.0,
+      "first_frame_ms": 57.885009765625,
+      "git_found_ms": 7.89404296875,
+      "kernel_ready_ms": 2.575927734375,
+      "main_entered_ms": 1.95703125,
+      "window_created_ms": 54.19091796875
+    },
+    {
+      "cpu_ms": 50.0,
+      "first_frame_ms": 56.040283203125,
+      "git_found_ms": 6.654296875,
+      "kernel_ready_ms": 2.09912109375,
+      "main_entered_ms": 1.626220703125,
+      "window_created_ms": 52.72119140625
+    },
+    {
+      "cpu_ms": 50.0,
+      "first_frame_ms": 58.594970703125,
+      "git_found_ms": 7.72705078125,
+      "kernel_ready_ms": 2.572021484375,
+      "main_entered_ms": 1.8779296875,
+      "window_created_ms": 55.14501953125
+    },
+    {
+      "cpu_ms": 50.0,
+      "first_frame_ms": 56.814208984375,
+      "git_found_ms": 7.399169921875,
+      "kernel_ready_ms": 2.5791015625,
+      "main_entered_ms": 2.01806640625,
+      "window_created_ms": 53.5380859375
+    },
+    {
+      "cpu_ms": 50.0,
+      "first_frame_ms": 56.090087890625,
+      "git_found_ms": 7.05810546875,
+      "kernel_ready_ms": 2.4130859375,
+      "main_entered_ms": 1.821044921875,
+      "window_created_ms": 52.770263671875
+    },
+    {
+      "cpu_ms": 50.0,
+      "first_frame_ms": 56.395263671875,
+      "git_found_ms": 7.13427734375,
+      "kernel_ready_ms": 2.46923828125,
+      "main_entered_ms": 1.88330078125,
+      "window_created_ms": 53.075439453125
+    },
+    {
+      "cpu_ms": 50.0,
+      "first_frame_ms": 56.021484375,
+      "git_found_ms": 7.137451171875,
+      "kernel_ready_ms": 2.435546875,
+      "main_entered_ms": 1.930419921875,
+      "window_created_ms": 52.7333984375
+    }
+  ],
+  "scenario": "start-window",
+  "summary": {
+    "cpu_ms": {
+      "max": 50.0,
+      "median": 50.0,
+      "min": 50.0,
+      "p50": 50.0,
+      "p95": 50.0
+    },
+    "first_frame_ms": {
+      "max": 58.594970703125,
+      "median": 56.395263671875,
+      "min": 55.473388671875,
+      "p50": 56.395263671875,
+      "p95": 58.594970703125
+    },
+    "git_found_ms": {
+      "max": 7.89404296875,
+      "median": 7.13427734375,
+      "min": 6.654296875,
+      "p50": 7.13427734375,
+      "p95": 7.89404296875
+    },
+    "kernel_ready_ms": {
+      "max": 2.5791015625,
+      "median": 2.4130859375,
+      "min": 2.09912109375,
+      "p50": 2.4130859375,
+      "p95": 2.5791015625
+    },
+    "main_entered_ms": {
+      "max": 2.01806640625,
+      "median": 1.821044921875,
+      "min": 1.626220703125,
+      "p50": 1.821044921875,
+      "p95": 2.01806640625
+    },
+    "window_created_ms": {
+      "max": 55.14501953125,
+      "median": 53.075439453125,
+      "min": 52.2705078125,
+      "p50": 53.075439453125,
+      "p95": 55.14501953125
+    }
+  },
+  "window_s": 120
+}

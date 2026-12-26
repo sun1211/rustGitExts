@@ -1,0 +1,179 @@
+{
+  "binary": "target/release/gitext",
+  "commit": "c0b016daf829228b568d7f88cda4ff6fc00892b3",
+  "load": "06:40:51 up  1:09,  0 user,  load average: 0.56, 1.01, 1.43",
+  "machine": "Intel(R) Xeon(R) Processor @ 2.30GHz",
+  "os": "Ubuntu 24.04.5 LTS",
+  "runs": [
+    {
+      "cpu_percent": 0.0,
+      "footprint_mb": 39.37109375,
+      "footprint_mb_15s": 39.37109375,
+      "footprint_mb_30s": 39.37109375,
+      "footprint_mb_5s": 39.37109375,
+      "footprint_mb_60s": 39.359375,
+      "footprint_mb_90s": 39.359375,
+      "ports": 13.0,
+      "private_dirty_mb": 39.359375,
+      "pss_mb": 120.888671875,
+      "rss_mb": 125.7109375,
+      "software_drawing_threads": 4.0,
+      "swap_mb": 0.0,
+      "switches_per_s": 0.0,
+      "threads": 12.0,
+      "wakeups_per_s": 0.0
+    },
+    {
+      "cpu_percent": 0.0,
+      "footprint_mb": 39.37890625,
+      "footprint_mb_15s": 39.37890625,
+      "footprint_mb_30s": 39.37890625,
+      "footprint_mb_5s": 39.37890625,
+      "footprint_mb_60s": 39.3671875,
+      "footprint_mb_90s": 39.3671875,
+      "ports": 13.0,
+      "private_dirty_mb": 39.3671875,
+      "pss_mb": 119.96875,
+      "rss_mb": 124.765625,
+      "software_drawing_threads": 4.0,
+      "swap_mb": 0.0,
+      "switches_per_s": 0.0,
+      "threads": 12.0,
+      "wakeups_per_s": 0.0
+    },
+    {
+      "cpu_percent": 0.0,
+      "footprint_mb": 39.3984375,
+      "footprint_mb_15s": 39.3984375,
+      "footprint_mb_30s": 39.3984375,
+      "footprint_mb_5s": 39.3984375,
+      "footprint_mb_60s": 39.38671875,
+      "footprint_mb_90s": 39.38671875,
+      "ports": 13.0,
+      "private_dirty_mb": 39.38671875,
+      "pss_mb": 120.03515625,
+      "rss_mb": 124.8359375,
+      "software_drawing_threads": 4.0,
+      "swap_mb": 0.0,
+      "switches_per_s": 0.0,
+      "threads": 12.0,
+      "wakeups_per_s": 0.0
+    }
+  ],
+  "scenario": "idle-dashboard",
+  "summary": {
+    "cpu_percent": {
+      "max": 0.0,
+      "median": 0.0,
+      "min": 0.0,
+      "p50": 0.0,
+      "p95": 0.0
+    },
+    "footprint_mb": {
+      "max": 39.3984375,
+      "median": 39.37890625,
+      "min": 39.37109375,
+      "p50": 39.37890625,
+      "p95": 39.3984375
+    },
+    "footprint_mb_15s": {
+      "max": 39.3984375,
+      "median": 39.37890625,
+      "min": 39.37109375,
+      "p50": 39.37890625,
+      "p95": 39.3984375
+    },
+    "footprint_mb_30s": {
+      "max": 39.3984375,
+      "median": 39.37890625,
+      "min": 39.37109375,
+      "p50": 39.37890625,
+      "p95": 39.3984375
+    },
+    "footprint_mb_5s": {
+      "max": 39.3984375,
+      "median": 39.37890625,
+      "min": 39.37109375,
+      "p50": 39.37890625,
+      "p95": 39.3984375
+    },
+    "footprint_mb_60s": {
+      "max": 39.38671875,
+      "median": 39.3671875,
+      "min": 39.359375,
+      "p50": 39.3671875,
+      "p95": 39.38671875
+    },
+    "footprint_mb_90s": {
+      "max": 39.38671875,
+      "median": 39.3671875,
+      "min": 39.359375,
+      "p50": 39.3671875,
+      "p95": 39.38671875
+    },
+    "ports": {
+      "max": 13.0,
+      "median": 13.0,
+      "min": 13.0,
+      "p50": 13.0,
+      "p95": 13.0
+    },
+    "private_dirty_mb": {
+      "max": 39.38671875,
+      "median": 39.3671875,
+      "min": 39.359375,
+      "p50": 39.3671875,
+      "p95": 39.38671875
+    },
+    "pss_mb": {
+      "max": 120.888671875,
+      "median": 120.03515625,
+      "min": 119.96875,
+      "p50": 120.03515625,
+      "p95": 120.888671875
+    },
+    "rss_mb": {
+      "max": 125.7109375,
+      "median": 124.8359375,
+      "min": 124.765625,
+      "p50": 124.8359375,
+      "p95": 125.7109375
+    },
+    "software_drawing_threads": {
+      "max": 4.0,
+      "median": 4.0,
+      "min": 4.0,
+      "p50": 4.0,
+      "p95": 4.0
+    },
+    "swap_mb": {
+      "max": 0.0,
+      "median": 0.0,
+      "min": 0.0,
+      "p50": 0.0,
+      "p95": 0.0
+    },
+    "switches_per_s": {
+      "max": 0.0,
+      "median": 0.0,
+      "min": 0.0,
+      "p50": 0.0,
+      "p95": 0.0
+    },
+    "threads": {
+      "max": 12.0,
+      "median": 12.0,
+      "min": 12.0,
+      "p50": 12.0,
+      "p95": 12.0
+    },
+    "wakeups_per_s": {
+      "max": 0.0,
+      "median": 0.0,
+      "min": 0.0,
+      "p50": 0.0,
+      "p95": 0.0
+    }
+  },
+  "window_s": 120
+}
