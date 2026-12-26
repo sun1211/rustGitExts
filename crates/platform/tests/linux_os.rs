@@ -5,8 +5,8 @@
 #![cfg(target_os = "linux")]
 
 use std::fs;
-use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
+use std::process::Command;
 use std::time::{Duration, Instant};
 
 use gx_platform::{LinuxOsIntegration, OsIntegration, Unsupported};
@@ -20,8 +20,14 @@ fn program(dir: &TempDir, name: &str, code: i32) -> PathBuf {
         "#!/bin/sh\n{{ pwd; for a in \"$@\"; do echo \"$a\"; done; }} > '{0}.tmp'\nmv '{0}.tmp' '{0}'\nexit {code}\n",
         log.display()
     );
-    fs::write(&file, text).unwrap();
-    fs::set_permissions(&file, fs::Permissions::from_mode(0o755)).unwrap();
+    // Why a shell writes it: a file this process has open for writing is inherited for a moment by every program another test starts, and
+    // Linux refuses to run a file that is open for writing ("text file busy").
+    let written = Command::new("sh")
+        .args(["-c", "printf %s \"$1\" > \"$2\" && chmod 755 \"$2\"", "sh", &text])
+        .arg(&file)
+        .status()
+        .unwrap();
+    assert!(written.success());
     file
 }
 
