@@ -1184,10 +1184,8 @@ fn st_23_each_source_has_its_own_help_stacked_one_under_the_other() {
 
 /// An executable shell script in the app's data folder: the file the fake picker answers with.
 fn make_script(data: &Path, name: &str) -> PathBuf {
-    use std::os::unix::fs::PermissionsExt;
     let path = data.join(name);
-    std::fs::write(&path, "#!/bin/sh\nexit 0\n").unwrap();
-    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    gx_test_support::write_program(&path, "#!/bin/sh\nexit 0\n");
     path
 }
 

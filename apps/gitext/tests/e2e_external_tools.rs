@@ -3,7 +3,6 @@
 #![cfg(feature = "e2e")]
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 
 use gx_e2e_client::{launch_app, temp_dir, App, LaunchOptions};
@@ -54,12 +53,10 @@ fn xt_01_finder_and_terminal_are_asked_for_the_repository_folder() {
     repo.commit_file("a.txt", "a\n", "First").unwrap();
     let dir = temp_dir("tools-opener").unwrap();
     let (log, script) = (dir.join("opened"), dir.join("open.sh"));
-    std::fs::write(
+    gx_test_support::write_program(
         &script,
         format!("#!/bin/sh\necho \"$*\" >> \"{}\"\n", log.display()),
-    )
-    .unwrap();
-    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+    );
     let mut app = launch("xt01", &repo, &script);
     let folder = repo.path().to_string_lossy().into_owned();
     let folder_name = repo.path().file_name().unwrap().to_string_lossy().into_owned();
@@ -113,12 +110,10 @@ fn xt_02_a_revision_link_opens_in_the_browser() {
     repo.commit_file("a.txt", "a\n", "Fix, see #42").unwrap();
     let dir = temp_dir("links-opener").unwrap();
     let (log, script) = (dir.join("opened"), dir.join("open.sh"));
-    std::fs::write(
+    gx_test_support::write_program(
         &script,
         format!("#!/bin/sh\necho \"$*\" >> \"{}\"\n", log.display()),
-    )
-    .unwrap();
-    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+    );
     let data = temp_dir("xt02").unwrap();
     let rules = json!([{ "name": "t", "enabled": true, "searchPattern": "#\\d+", "nestedPattern": "\\d+",
         "urlTemplate": "https://tracker.example/issues/{0}", "category": "", "searchIn": ["message"] }]);
@@ -159,12 +154,10 @@ fn xt_03_the_file_menu_runs_the_difftool_and_opens_history() {
     repo.commit_file("a.txt", "b\n", "Second").unwrap();
     let dir = temp_dir("difftool-script").unwrap();
     let (log, script) = (dir.join("ran"), dir.join("diff.sh"));
-    std::fs::write(
+    gx_test_support::write_program(
         &script,
         format!("#!/bin/sh\ncat \"$2\" >> \"{}\"\n", log.display()),
-    )
-    .unwrap();
-    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+    );
     repo.git(&["config", "diff.tool", "probe"]).unwrap();
     repo.git(&[
         "config",
@@ -198,12 +191,10 @@ fn xt_05_a_working_file_and_the_authors_address_open_in_the_system() {
     repo.commit_file("sub/a.txt", "a\n", "First").unwrap();
     let dir = temp_dir("openfile-opener").unwrap();
     let (log, script) = (dir.join("opened"), dir.join("open.sh"));
-    std::fs::write(
+    gx_test_support::write_program(
         &script,
         format!("#!/bin/sh\necho \"$*\" >> \"{}\"\n", log.display()),
-    )
-    .unwrap();
-    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+    );
     let mut app = launch("xt05", &repo, &script);
     // 1. The author's name in the commit's header.
     app.click_id("commit-info-author").unwrap();
@@ -235,12 +226,10 @@ fn xt_04_a_built_in_tool_with_a_path_runs_and_a_missing_tool_is_reported() {
     repo.commit_file("a.txt", "b\n", "Second").unwrap();
     let dir = temp_dir("difftool-builtin").unwrap();
     let (log, script) = (dir.join("ran"), dir.join("fake-meld.sh"));
-    std::fs::write(
+    gx_test_support::write_program(
         &script,
         format!("#!/bin/sh\ncat \"$2\" >> \"{}\"\n", log.display()),
-    )
-    .unwrap();
-    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+    );
     repo.git(&["config", "diff.tool", "meld"]).unwrap();
     repo.git(&["config", "difftool.meld.path", &script.to_string_lossy()])
         .unwrap();
@@ -273,12 +262,10 @@ fn xt_06_the_difftool_compares_the_two_picked_commits() {
     repo.write("a.txt", "working tree\n").unwrap();
     let dir = temp_dir("difftool-two").unwrap();
     let (log, script) = (dir.join("ran"), dir.join("diff.sh"));
-    std::fs::write(
+    gx_test_support::write_program(
         &script,
         format!("#!/bin/sh\ncat \"$1\" \"$2\" >> \"{}\"\n", log.display()),
-    )
-    .unwrap();
-    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+    );
     repo.git(&["config", "diff.tool", "probe"]).unwrap();
     repo.git(&[
         "config",
