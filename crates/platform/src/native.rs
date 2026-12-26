@@ -9,6 +9,10 @@
 #[cfg(all(feature = "alloc-trace", target_os = "macos"))]
 pub mod alloc_trace;
 
+/// The bytes in use, for tests that hold a memory budget.
+#[cfg(feature = "alloc-trace")]
+pub mod alloc_count;
+
 /// The Dock icon, the window's document state and Quick Look of a Mac.
 #[cfg(target_os = "macos")]
 pub mod mac_app;

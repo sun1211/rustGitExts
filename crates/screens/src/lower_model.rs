@@ -121,16 +121,16 @@ pub fn header(revision: &GitRevision, children: &[String], offset_seconds: i32) 
     let differs =
         revision.committer != revision.author || revision.commit_unix_time != revision.author_unix_time;
     Header {
-        author: revision.author.clone().unwrap_or_else(|| "?".to_owned()),
-        email: revision.author_email.clone(),
+        author: revision.author.as_deref().unwrap_or("?").to_owned(),
+        email: revision.author_email.as_deref().map(str::to_owned),
         caption: if differs { "authored" } else { "committed" },
         when: format_full_date(revision.author_unix_time, offset_seconds),
         committer: differs.then(|| {
-            let name = revision.committer.clone().unwrap_or_default();
+            let name = revision.committer.as_deref().unwrap_or_default();
             // Its address follows the name, when the commit has one (`renderEmail`).
             match revision.committer_email.as_deref().filter(|e| !e.is_empty()) {
                 Some(email) => format!("{name} <{email}>"),
-                None => name,
+                None => name.to_owned(),
             }
         }),
         committer_when: format_full_date(revision.commit_unix_time, offset_seconds),

@@ -214,8 +214,10 @@ fn diff_5mb(setup: &Setup, dir: &Path) -> Result<Numbers, String> {
     // The clock starts with the click itself: the client's own click first polls until the window is settled, about 95 of 225 ms on
     // Linux, which is no part of the diff. The row is known to be there.
     let clicked = now_ms();
-    d.app
-        .call("ui.clickId", json!({ "id": "diff-file-row", "label": "large.txt" }))?;
+    d.app.call(
+        "ui.clickId",
+        json!({ "id": "diff-file-row", "label": "large.txt" }),
+    )?;
     let shown = d.mark_after("diff_ready", clicked)?;
     // 3. The mark tells that the answer is there; the memory counts once its lines are drawn.
     d.app.wait_for_id("diff-line-0-0")?;

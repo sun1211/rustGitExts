@@ -5,7 +5,7 @@
 //! It lives behind `Arc<Mutex<..>>` because a slice must be `Clone` (the kernel keeps a copy while a command runs) and
 //! because jobs on other threads read from it. Nothing here is user-visible state: dropping it only costs a re-read.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use gx_git_engine::RevisionStream;
@@ -25,6 +25,29 @@ struct Rows {
     /// Shared with every page that shows them: a bigger page copies pointers, never commits.
     rows: Vec<Arc<GitRevision>>,
     layout: IncrementalGraphLayout,
+    people: People,
+}
+
+/// The names and mail addresses of the rows read so far, each once.
+#[derive(Default)]
+struct People(HashSet<Arc<str>>);
+
+impl People {
+    /// Puts the texts that are there already in place of the revision's own copies.
+    fn share(&mut self, revision: &mut GitRevision) {
+        let texts = [
+            &mut revision.author,
+            &mut revision.author_email,
+            &mut revision.committer,
+            &mut revision.committer_email,
+        ];
+        for text in texts.into_iter().flatten() {
+            match self.0.get(text) {
+                Some(known) => *text = Arc::clone(known),
+                None => drop(self.0.insert(Arc::clone(text))),
+            }
+        }
+    }
 }
 
 /// One query's history read from a single open `git log`: the rows read so far, and the stream positioned right after
@@ -43,6 +66,7 @@ impl Query {
             rows: Mutex::new(Rows {
                 rows: Vec::new(),
                 layout: IncrementalGraphLayout::default(),
+                people: People::default(),
             }),
             preview,
         }
@@ -58,7 +82,8 @@ impl Query {
             if batch.is_empty() {
                 break;
             }
-            for revision in batch {
+            for mut revision in batch {
+                state.people.share(&mut revision);
                 state.rows.push(Arc::new(if self.preview {
                     preview_revision_body(&revision)
                 } else {

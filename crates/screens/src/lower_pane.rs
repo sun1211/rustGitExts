@@ -345,7 +345,7 @@ fn commit_info_content(
                 &head,
                 &message,
                 details,
-                revision.author.clone().unwrap_or_default(),
+                revision.author.as_deref().unwrap_or_default().to_owned(),
                 &mut pressed,
                 &mut mail,
             );
