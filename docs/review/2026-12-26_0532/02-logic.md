@@ -45,8 +45,8 @@ All of F1–F8 and the two related gaps are fixed. Each was reproduced by a test
 
 The `clean` case of F1 was found while fixing: `git clean -f -d -- 'new[1].txt'` printed `Removing new1.txt` and `Removing new[1].txt`, a permanent delete.
 
-**Decision left to the owner (F8):** in the Push dialog, ticking "Delete" on a row and pressing Push counts as the yes. There is no separate red
-question as there is for Force. Adding one is a change to what the screen shows, so it was not made.
+**Push dialog (decided by the owner after F8):** a push that deletes a remote branch now asks its own red question first, naming the branches;
+Cancel is the default and no setting turns it off. A forced row in the same push is warned about in the same question.
 
 Two older tests in `features/domain/remote/tests/remote.rs` delete on purpose; they now send `"confirmed": true`. Their expected results are unchanged.
 

@@ -6,7 +6,7 @@ Reviewed code: `d8b805a`. The review itself changed no product code; **all findi
 
 1. **FIXED:** eight logic defects (F1–F8), force-with-lease covering every branch, and file names read as patterns. Limits that remain
    are listed per fix. → [02](02-logic.md#fixed-after-the-review-on-request)
-2. **Your call:** the Push dialog asks no separate question before deleting a ticked remote branch. → [02](02-logic.md#fixed-after-the-review-on-request)
+2. **DONE:** the Push dialog now asks in red before deleting a ticked remote branch. → [02](02-logic.md#fixed-after-the-review-on-request)
 3. **Performance (not changed):** idle is clean. First open of a large repository without `commit-graph` is slow (385 ms); scrolling uses
    3 cores without a GPU. → [04](04-performance.md)
 
@@ -25,7 +25,7 @@ Reviewed code: `d8b805a`. The review itself changed no product code; **all findi
 - **Tested:** the commands shown in reports 03 and 04, and the reproductions in 02.
 - **Assumed:** a virtual X11 display in a container stands in for "normal operation of the OS". It has no GPU, window manager or other desktop load.
 - **Open:** real desktop and Wayland; comparison with the old `$SRC` app; the per-frame costs in 04; the code review did not cover all of the code (not reviewed: parts of `git-engine`, most parsers, the watchers, abort/continue paths).
-- **Owner to decide:** Linux limits for threads and program size; a delete question in the Push dialog.
+- **Owner to decide:** Linux limits for threads and program size.
 
 ## Task status
 
