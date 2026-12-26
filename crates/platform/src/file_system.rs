@@ -67,6 +67,13 @@ pub fn write_atomic_with(
     let staged = (|| -> io::Result<()> {
         let mut file = fs::File::create(&temp)?;
         file.write_all(data)?;
+        // 1b. The temp file replaces the target, so it takes the target's mode (executable, private); a new file keeps the default.
+        #[cfg(unix)]
+        match fs::metadata(target) {
+            Ok(old) => file.set_permissions(old.permissions())?,
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+            Err(error) => return Err(error),
+        }
         // 2. `sync_all` makes the bytes durable before the rename makes them visible.
         file.sync_all()?;
         before_rename()
