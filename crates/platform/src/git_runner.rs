@@ -113,9 +113,13 @@ impl StdGitRunner {
             use std::os::unix::process::CommandExt;
             command.process_group(0);
         }
+        crate::process::hide_console(&mut command);
         let mut child = command
             .spawn()
             .map_err(|error| GitRunError::Spawn(error.to_string()))?;
+        // 3a. Windows has no process groups to signal: a job holds git and everything it starts
+        #[cfg(windows)]
+        let job = crate::native::windows_job::Job::of(&child);
         // 4. Feed stdin on its own thread so a full pipe cannot deadlock
         if let (Some(data), Some(mut stdin)) = (request.stdin.clone(), child.stdin.take()) {
             std::thread::spawn(move || {
@@ -139,6 +143,10 @@ impl StdGitRunner {
         // 6. Deliver chunks until both readers end; look at the cancel token between chunks
         loop {
             if cancel.is_cancelled() {
+                #[cfg(windows)]
+                if let Some(job) = &job {
+                    job.terminate();
+                }
                 kill_tree(&mut child);
                 // The readers end by themselves once the killed processes close their pipes
                 return Err(GitRunError::Cancelled);
@@ -232,7 +240,7 @@ fn kill_tree(child: &mut Child) {
             let _ = killpg(group, Signal::SIGKILL);
         }
     }
-    // Windows: a Job Object is P9's job; until then only the immediate child ends
+    // Windows: the caller ended the job already; this covers a job that could not be made, and reaps the child
     let _ = child.kill();
     let _ = child.wait();
 }

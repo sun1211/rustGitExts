@@ -45,12 +45,10 @@ pub struct SystemDiscoveryDeps;
 impl DiscoveryDeps for SystemDiscoveryDeps {
     fn run(&self, git_path: &str, args: &[&str]) -> Option<String> {
         // 1. argv only, no shell; stdin closed so nothing can wait for input
-        let output = Command::new(git_path)
-            .args(args)
-            .stdin(Stdio::null())
-            .stderr(Stdio::null())
-            .output()
-            .ok()?;
+        let mut command = Command::new(git_path);
+        command.args(args).stdin(Stdio::null()).stderr(Stdio::null());
+        crate::process::hide_console(&mut command);
+        let output = command.output().ok()?;
         // 2. A non-zero exit means "not usable"
         if !output.status.success() {
             return None;

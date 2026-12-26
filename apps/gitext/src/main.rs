@@ -1,5 +1,9 @@
 //! `gitext` binary: askpass helper, or the app window. `--smoke-exit` closes it after the first frame.
 
+// Why: a released app is not a console program, so opening it from Explorer brings no console window with it. Debug builds
+//      keep the console for messages.
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
+
 use gitext::cli::{decide_mode, Mode};
 use gitext::compose::{compose, ComposeOptions};
 use gx_screens::about_dialogs::Which;

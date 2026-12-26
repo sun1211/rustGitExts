@@ -9,6 +9,10 @@
 #[cfg(all(feature = "alloc-trace", target_os = "macos"))]
 pub mod alloc_trace;
 
+/// Ending a git call together with everything it started.
+#[cfg(windows)]
+pub(crate) mod windows_job;
+
 /// The Dock icon, the window's document state and Quick Look of a Mac.
 #[cfg(target_os = "macos")]
 pub mod mac_app;

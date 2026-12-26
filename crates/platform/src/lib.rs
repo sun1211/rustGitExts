@@ -17,6 +17,7 @@ pub mod launcher;
 pub mod mac_os;
 pub mod native;
 pub mod paths;
+mod process;
 pub mod repo_watch;
 pub mod repository_scanner;
 pub mod secure_store;
