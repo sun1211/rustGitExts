@@ -355,7 +355,7 @@ The numbers below are from the Mac.
 - **Languages:** English only.
 - **Not there yet:** a signed download, automatic updates, Windows, and the classic Windows-style look.
 
-Details: [progress report](docs/plan/05-rust-migration/PROGRESS-REPORT.md).
+Details: [progress report](docs/review/2026-12-25_1234_progress-report.md).
 
 ## License
 
