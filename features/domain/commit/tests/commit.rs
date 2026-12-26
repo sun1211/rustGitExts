@@ -715,3 +715,42 @@ fn discarding_a_file_with_pattern_characters_in_its_name_leaves_the_other_files_
         assert_eq!(read(bystander), "new\n", "{bystander} keeps its change");
     }
 }
+
+/// Bug: a diff is shown as text, so bytes that are not UTF-8 become U+FFFD. Staging or discarding lines of such a patch wrote that
+/// character into the index or the file. The line actions refuse; nothing changes.
+#[test]
+fn line_actions_refuse_a_patch_whose_text_lost_bytes() {
+    let repo = repo();
+    repo.commit_file("l.txt", "x\ny\n", "latin").unwrap();
+    std::fs::write(repo.path().join("l.txt"), b"x\ncaf\xe9\ny\n").unwrap();
+    let patch = String::from_utf8_lossy(
+        &std::process::Command::new("git")
+            .args(["diff", "--", "l.txt"])
+            .current_dir(repo.path())
+            .envs(repo.env())
+            .output()
+            .unwrap()
+            .stdout,
+    )
+    .into_owned();
+    let mut k = kernel();
+    let id = open(&mut k, &repo);
+    for action in ["stage", "discard"] {
+        let err = on(
+            &mut k,
+            id,
+            "commit.lines",
+            json!({ "patch": patch, "action": action, "confirmed": true }),
+        )
+        .unwrap_err();
+        assert!(
+            matches!(err, CommandError::Failed { ref key, .. } if key == "commit.notUtf8"),
+            "{action}: {err:?}"
+        );
+    }
+    assert_eq!(repo.git(&["diff", "--cached", "--name-only"]).unwrap().trim(), "");
+    assert_eq!(
+        std::fs::read(repo.path().join("l.txt")).unwrap(),
+        b"x\ncaf\xe9\ny\n"
+    );
+}

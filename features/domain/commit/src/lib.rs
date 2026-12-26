@@ -95,6 +95,10 @@ impl Feature for CommitFeature {
             ("commit.emptyMessage", "The commit message is empty"),
             ("commit.badRevision", "That is not a revision"),
             ("commit.badPaths", "Give at least one file"),
+            (
+                "commit.notUtf8",
+                "This change holds text that is not UTF-8, so single lines cannot be applied. Stage or discard the whole file.",
+            ),
             ("commit.badPatch", "The patch is empty"),
             (
                 "commit.discard",
@@ -400,6 +404,11 @@ impl Command for Lines {
     fn run(ctx: &mut Ctx<'_>, p: LinesParams) -> Result<(), CommandError> {
         if p.patch.trim().is_empty() {
             return Err(failed("commit.badPatch", ""));
+        }
+        // 0. A diff reaches the screen as text: a byte that is not UTF-8 is U+FFFD there, and applying the patch would write that
+        //    instead of the byte. A file that really holds U+FFFD is refused too; its whole-file actions still work.
+        if p.patch.contains(char::REPLACEMENT_CHARACTER) {
+            return Err(failed("commit.notUtf8", ""));
         }
         // 1. Discarding lines loses work: it asks first, the other two only move changes between index and tree.
         if p.action == LineAction::Discard && !p.confirmed {
