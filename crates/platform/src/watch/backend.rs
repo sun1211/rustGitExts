@@ -42,21 +42,28 @@ pub fn native_watch_fn() -> WatchFn {
         if !path.exists() {
             return Err(WatchOpenError::NotFound);
         }
-        // 2. The handler runs on notify's thread: translate and forward, never block.
+        // 2. macOS reports real paths, whatever path was asked for (`/var` is a link; the common dir of a linked worktree is
+        //    `<git dir>/../..`). The watchers compare with the path they gave, so what comes back is put in those words.
+        let given = path.to_path_buf();
+        let real = path.canonicalize().unwrap_or_else(|_| given.clone());
+        // 3. The handler runs on notify's thread: translate and forward, never block.
         let handler_sink = Arc::clone(&sink);
         let mut watcher =
             notify::recommended_watcher(move |result: notify::Result<notify::Event>| match result {
                 Ok(event) => {
-                    // 3. Reading a file (git reads the index all the time) must not look like a change.
+                    // 4. Reading a file (git reads the index all the time) must not look like a change.
                     if matches!(event.kind, EventKind::Access(_)) || event.paths.is_empty() {
                         return;
                     }
-                    handler_sink(WatchSignal::Changed(event.paths));
+                    let paths = event.paths.into_iter();
+                    handler_sink(WatchSignal::Changed(
+                        paths.map(|p| as_asked_for(&given, &real, p)).collect(),
+                    ));
                 }
                 Err(_) => handler_sink(WatchSignal::Failed),
             })
             .map_err(|e| WatchOpenError::Other(e.to_string()))?;
-        // 4. Recursive for trees (`refs`, the working tree), shallow for single folders.
+        // 5. Recursive for trees (`refs`, the working tree), shallow for single folders.
         let mode = if recursive {
             RecursiveMode::Recursive
         } else {
@@ -70,6 +77,21 @@ pub fn native_watch_fn() -> WatchFn {
     })
 }
 
+/// `path` as a path under `given`, the folder the caller asked to watch, when the OS reported it under that folder's `real` path. Any
+/// other path stays as it is: Linux and Windows already report under the given folder.
+fn as_asked_for(given: &Path, real: &Path, path: PathBuf) -> PathBuf {
+    // 1. Already in the caller's words.
+    if path.starts_with(given) {
+        return path;
+    }
+    match path.strip_prefix(real) {
+        // 2. The folder itself: joining an empty rest would add a trailing separator.
+        Ok(rest) if rest.as_os_str().is_empty() => given.to_path_buf(),
+        Ok(rest) => given.join(rest),
+        Err(_) => path,
+    }
+}
+
 /// The path relative to `root` with `/` separators; `None` when it is outside `root` or is `root` itself.
 pub fn relative_to(root: &Path, path: &Path) -> Option<String> {
     let rest = path.strip_prefix(root).ok()?;
@@ -79,4 +101,51 @@ pub fn relative_to(root: &Path, path: &Path) -> Option<String> {
         .collect::<Vec<_>>()
         .join("/");
     (!text.is_empty()).then_some(text)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// What the watchers see of `reported` when they watch `given`.
+    fn seen(given: &str, real: &str, reported: &str) -> Option<String> {
+        let path = as_asked_for(Path::new(given), Path::new(real), PathBuf::from(reported));
+        relative_to(Path::new(given), &path)
+    }
+
+    /// macOS: `/var` is a link to `/private/var`, and the events name the latter.
+    #[test]
+    fn a_change_below_a_folder_reached_through_a_link_is_seen() {
+        let seen = seen(
+            "/var/t/repo",
+            "/private/var/t/repo",
+            "/private/var/t/repo/src/a.txt",
+        );
+        assert_eq!(seen.as_deref(), Some("src/a.txt"));
+    }
+
+    /// The common dir of a linked worktree is written with `../..`, as git's `commondir` file has it.
+    #[test]
+    fn a_change_below_a_folder_written_with_dots_is_seen() {
+        let seen = seen(
+            "/r/.git/worktrees/w/../../refs",
+            "/r/.git/refs",
+            "/r/.git/refs/heads/side",
+        );
+        assert_eq!(seen.as_deref(), Some("heads/side"));
+    }
+
+    #[test]
+    fn the_watched_folder_itself_is_the_given_path_and_others_are_left_alone() {
+        let (given, real) = (Path::new("/var/r"), Path::new("/private/var/r"));
+        assert_eq!(
+            as_asked_for(given, real, real.to_path_buf()).as_os_str(),
+            "/var/r"
+        );
+        // Linux and Windows: reported under the given folder.
+        assert_eq!(as_asked_for(given, real, given.join("a")), given.join("a"));
+        // A neighbour with the same beginning is not inside.
+        let neighbour = PathBuf::from("/private/var/repo2/a");
+        assert_eq!(as_asked_for(given, real, neighbour.clone()), neighbour);
+    }
 }

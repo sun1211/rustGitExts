@@ -23,6 +23,13 @@ use serde_json::{json, Value};
 // -- helpers ---------------------------------------------------------------------------------------------------
 
 fn std_runner() -> Arc<dyn gx_contracts::GitRunner> {
+    // git on macOS has the keychain as its password store in the system settings: it would keep the test's login and answer the next
+    // question itself, so no prompt came. The person's own settings may name one too. Set once, for this test binary only.
+    static OWN_SETTINGS: std::sync::Once = std::sync::Once::new();
+    OWN_SETTINGS.call_once(|| {
+        std::env::set_var("GIT_CONFIG_NOSYSTEM", "1");
+        std::env::set_var("GIT_CONFIG_GLOBAL", "/dev/null");
+    });
     Arc::new(gx_platform::StdGitRunner::new(
         "git",
         "git version test",
