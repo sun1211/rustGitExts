@@ -1335,3 +1335,40 @@ fn force_on_one_of_several_pushed_branches_does_not_overwrite_the_others() {
         "git says the other row was rejected"
     );
 }
+
+/// Bug: a bare `--force-with-lease` covers every ref of the command, so a lease on one row also let another, older row overwrite.
+#[test]
+fn force_with_lease_on_one_of_several_pushed_branches_does_not_overwrite_the_others() {
+    let repo = repo();
+    let bare = with_origin(&repo);
+    let current = branch(&repo);
+    // `side` is on the remote with a commit the local branch does not have, and the remote-tracking ref is up to date.
+    repo.git(&["checkout", "-q", "-b", "side"]).unwrap();
+    repo.commit_file("t.txt", "t\n", "theirs").unwrap();
+    repo.git(&["push", "-q", "origin", "side"]).unwrap();
+    let theirs = repo.git(&["rev-parse", "HEAD"]).unwrap();
+    repo.git(&["reset", "-q", "--hard", "HEAD~1"]).unwrap();
+    repo.git(&["checkout", "-q", &current]).unwrap();
+    repo.git(&["commit", "-q", "--amend", "-m", "mine"]).unwrap();
+    let mut k = plain_kernel();
+    let id = open(&mut k, &repo);
+    on(
+        &mut k,
+        id,
+        "remote.pushRefs",
+        json!({ "remote": "origin", "refs": [
+            { "localBranch": current, "remoteBranch": current, "force": "force-with-lease" },
+            { "localBranch": "side", "remoteBranch": "side" },
+        ] }),
+    )
+    .unwrap();
+    let git_dir = bare.to_string_lossy().into_owned();
+    let remote = |name: &str| repo.git(&["--git-dir", &git_dir, "rev-parse", name]).unwrap();
+    assert_eq!(
+        remote(&current),
+        repo.git(&["rev-parse", "HEAD"]).unwrap(),
+        "the leased row"
+    );
+    assert_eq!(remote("side"), theirs, "the row without Force keeps their commit");
+    assert_eq!(last(&k, id).outcome, Outcome::Failed);
+}
