@@ -159,6 +159,8 @@ fn take_left_asks(state: &mut BrowseState, view: &ReadView<'_>, session: Session
                     repo: Some(session.0),
                 });
             }
+            // `goToRevision`: selected and scrolled to; older pages are read when it is not on the loaded one.
+            crate::left_panel::LeftAsk::GoTo(id) => state.grid.go_to = Some(id),
             // `commands.bisectGood(id)` and the others run as operations that show nothing unless they fail (`run(title, operation)`).
             crate::left_panel::LeftAsk::Reveal(shown) => {
                 let overview = view

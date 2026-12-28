@@ -10,6 +10,7 @@ use std::collections::BTreeSet;
 use egui::{Rect, Sense, Ui, Vec2};
 use gx_contracts::RepoSessionInfo;
 use gx_feature_refs::RefsState;
+use gx_git_model::models::{GitRef, RefKind};
 use gx_kernel::{ReadView, SessionId};
 use gx_ui_kit::fonts::{designed_width, weight_family};
 use gx_ui_kit::theme::design::Design;
@@ -256,6 +257,8 @@ pub enum LeftAsk {
         title: &'static str,
         params: serde_json::Value,
     },
+    /// A branch's or a tag's row was picked: the grid goes to this commit.
+    GoTo(String),
     /// "Select in left panel" of the grid's menu: the window shows this ref's row.
     Reveal(crate::grid_menu::PanelRef),
     /// A bisect mark from the grid's menu: the window runs `history.bisect` with this action (and the commit, for good and bad) quietly.
@@ -269,6 +272,22 @@ pub enum LeftAsk {
 /// either: they are messages.
 pub fn is_selectable(kind: &RowKind) -> bool {
     !matches!(kind, RowKind::Root(_) | RowKind::Folder | RowKind::Empty(_))
+}
+
+/// The commit the grid goes to when node `id` is picked (`handleSelect`, `refForNode`): a local branch's, a remote branch's or a tag's; `None`
+/// for the other rows (a remote itself names no commit). The refs are read peeled, so an annotated tag gives its commit, not the tag object.
+fn commit_of_node(id: &str, refs: &[GitRef]) -> Option<String> {
+    // The part before the first `:` is the kind of row; a ref's name cannot hold a `:`.
+    let (scope, name) = id.split_once(':')?;
+    let kind = match scope {
+        "branch" => RefKind::Head,
+        "remote-branch" => RefKind::Remote,
+        "tag" => RefKind::Tag,
+        _ => return None,
+    };
+    refs.iter()
+        .find(|r| r.kind == kind && !r.is_dereference && r.name == name)
+        .map(|r| r.object_id.as_str().to_owned())
 }
 
 /// What a double click on node `id` runs (`activateNode`): a local branch is checked out, a stash is applied. The other kinds
@@ -650,8 +669,12 @@ fn draw_tree(
     for id in toggled {
         state.sidebar.toggle(&id);
     }
-    if selected.is_some() {
-        state.selected = selected;
+    if let Some(id) = selected {
+        // A picked branch or tag also takes the grid to its commit.
+        state
+            .asks
+            .extend(commit_of_node(&id, input.refs).map(LeftAsk::GoTo));
+        state.selected = Some(id);
     }
     // A right click opens the menu of that row, under the pointer (whatever menu was open).
     if menu.is_some() {
@@ -1006,6 +1029,45 @@ mod tests {
         ] {
             assert!(is_selectable(&kind), "{kind:?}");
         }
+    }
+
+    /// Spec (`handleSelect`, `refForNode`): a picked branch, remote branch or tag names its own commit, also when they share a name; a ref that
+    /// is gone and the other rows name none.
+    #[test]
+    fn a_picked_ref_names_its_commit() {
+        let make = |digit: &str, name: &str, remote: &str| {
+            let id = gx_git_model::try_parse_object_id(&digit.repeat(40)).unwrap();
+            gx_git_model::create_git_ref(id, name, remote)
+        };
+        let refs = [
+            make("a", "refs/heads/v1.0", ""),
+            make("b", "refs/tags/v1.0", ""),
+            make("c", "refs/tags/rel/v1.0", ""),
+            make("d", "refs/remotes/origin/v1.0", "origin"),
+            make("e", "refs/heads/origin/v1.0", ""),
+        ];
+        for (id, digit) in [
+            ("branch:v1.0", "a"),
+            ("tag:v1.0", "b"),
+            ("tag:rel/v1.0", "c"),
+            ("remote-branch:origin/v1.0", "d"),
+            ("branch:origin/v1.0", "e"),
+        ] {
+            assert_eq!(commit_of_node(id, &refs), Some(digit.repeat(40)), "{id}");
+        }
+        for id in [
+            "tag:gone",
+            "tag:",
+            "branch:gone",
+            "remote:origin",
+            "stash:stash@{0}",
+            "folder:tag:rel",
+            "root:tags",
+            "",
+        ] {
+            assert_eq!(commit_of_node(id, &refs), None, "{id}");
+        }
+        assert_eq!(commit_of_node("tag:v1.0", &[]), None);
     }
 
     /// Spec (`activateNode`): a double click checks out a local branch and applies a stash; a tag does nothing yet.

@@ -1013,7 +1013,7 @@ fn follow_head(
     }
 }
 
-/// The first time a session's history arrives, HEAD's row is selected (the original jumps to and selects HEAD).
+/// The first time a session's history arrives, HEAD's row is selected and brought into view (the original jumps to and selects HEAD).
 fn select_head_once(
     held: Option<&RevisionsState>,
     state: &mut GridState,
@@ -1043,6 +1043,8 @@ fn select_head_once(
     state
         .selected
         .insert(data.page.revisions[index].object_id.as_str().to_owned());
+    // The checked-out commit may stand below the first rows: scroll to it, as Refresh does.
+    state.reveal = head_slot(data);
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
