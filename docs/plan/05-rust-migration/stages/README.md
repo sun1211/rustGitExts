@@ -209,6 +209,7 @@ The UI cards (`UI-*`) are on `../parity/STATUS.md` and the resource cards (`RES-
 | UI-1 | The app's icon is `docs/gitextensions_v2.svg` (Dock, window), on a transparent background; it replaces `docs/app-icon.png`. The app holds it as `apps/gitext/assets/app-icon.png`, drawn once at 256 × 256 with resvg 0.37: draw it again when the SVG changes. Packaging (P10-06) takes the same SVG | owner, 2026-12-25 |
 | UI-2 | Linux shows the native layout, with its menus in a strip inside the window, where the original shows the classic skin. Dialogs are centred in the area under the strip. Until P8-03 is done | owner, 2026-12-25 |
 | UI-3 | On Linux two pixel comparisons differ from the reference pictures: the shadow under the branch list (`ui_s6_05`, 5 levels where 4 are allowed) and, in the Settings dialog, the "Git Extensions" chevron and the Git check's detail line (`ui_s14_02`). The tests are unchanged and stay red on Linux; cause not known | owner, 2026-12-25 |
+| UI-4 | On Windows the menus of the strip in the window are roomier than on Linux: rows of 28 px, a column for the tick, smaller grey shortcuts at least 32 px from their label, long recent paths on one line (`MenuLook::Roomy`, chosen by `gx_screens::menu::menu_look`). macOS and Linux are unchanged | asked for by the owner, 2026-12-28; the exact numbers wait for the owner's look |
 
 Candidates waiting for the owner:
 

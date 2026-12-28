@@ -258,10 +258,11 @@ impl MenuBar {
     /// height it took.
     #[cfg(not(target_os = "macos"))]
     pub fn strip(&self, ctx: &eframe::egui::Context) -> f32 {
+        let look = gx_screens::menu::menu_look(crate::compose::current_git_platform());
         let shown = eframe::egui::TopBottomPanel::top("menu-strip")
             .exact_height(STRIP_HEIGHT)
             .show(ctx, |ui| {
-                gx_shell::menu_strip::menu_strip(ui, &self.shown, &|_| None)
+                gx_shell::menu_strip::menu_strip(ui, &self.shown, &|_| None, look)
             });
         // The choice runs at the start of the next frame, as one from the system's menu bar does.
         if shown.inner.is_some_and(|id| self.choose(&id)) {

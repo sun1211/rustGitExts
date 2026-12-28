@@ -48,7 +48,7 @@ The screen locked at 12:49. The suites that ended after that, among them the sev
 | open_directory | `tests/e2e_open_directory.rs` | 4 ("Open local repository", P7-07): `od_01` Open waits for text, Go up, Cancel; `od_02` a plain folder is refused in words; `od_03` Browse…, Enter, the recent suggestion, "Open another repo…"; `od_04` ⌘O is the system picker. Suites that open a repository from the Dashboard now go through this dialog (`App::open_picked`) | **PASS (4/4)**, 2026-12-24, mac-primary; 5 break-its red. | **PASS 4/4**, 3 of 3 runs |
 | smart_search | `tests/e2e_smart_search.rs` | 3 (P7-13, ✦ mode): `ss_01` keywords, body line, commit id, Escape, ⌘K; `ss_02` Match case, Whole word, meaning, operators, notice; `ss_03` branch scope, click, arrows, Enter. Of the 19 `$SRC` cases, the 4 plain-filter, the tooltip and the Find bar button are NOT ported | **PASS (3/3) ×3**, 2026-12-24, mac-primary; 4 break-its red. 2026-12-24: `ss_04` added (the plain filter, the four `$SRC` cases): **PASS 4/4 ×3**. `ss_05` added (toggle tooltips): **PASS 5/5 ×3**. | **PASS 5/5**, 3 of 3 runs |
 | command_log | `tests/e2e_command_log.rs` | 2 (P7-11): `cl_01..05` lists git commands, output of the chosen one, `git remote -v` shows no password, Copy, Clear; `cl_06` the More menu and ⌥⌘L open one system window. Layout `p6_02_02` also checks the password never reaches the log | **PASS 2/2 ×3**, 2026-12-24, mac-primary; `p6_02_02` PASS | **PASS 2/2**, 3 of 3 runs |
-| menu_bar | `tests/e2e_menu_bar.rs` | 4 (macOS menu bar): `mb_01` Dashboard vs repository, Open, New Branch/Tag, nothing runs under a dialog, ticked toggle, copy hash, command log, Close Repository asks; `mb_02` Quit; `mb_03` merge in progress: Resolve Conflicts, Abort. `mb_04` About and Changelog, no Check for Updates without a feed. `mb_01` now opens Clone over a repository (the original has no condition on it). Items are sent through the control channel, not pressed on the system menu | `mb_05` the recent repositories settings (pin, unpin, forget, a kept option). P8-04g: `mb_06` order, shortcuts, a changed shortcut, sidebar label, Settings and Keyboard Shortcuts over the Dashboard; `mb_07` Undo Last Commit asks, and is off during a merge; `mb_08` merge base, Blame and File History follow the selection; `mb_09` Stash Staged, Pop, Fetch All, Pull (Merge), Bisect. **PASS 9/9**, 2026-12-25, macOS. The real menu bar was read with `osascript`: titles and greyed-out state as expected | **PASS 10/10**, 3 of 3 runs |
+| menu_bar | `tests/e2e_menu_bar.rs` | 4 (macOS menu bar): `mb_01` Dashboard vs repository, Open, New Branch/Tag, nothing runs under a dialog, ticked toggle, copy hash, command log, Close Repository asks; `mb_02` Quit; `mb_03` merge in progress: Resolve Conflicts, Abort. `mb_04` About and Changelog, no Check for Updates without a feed. `mb_01` now opens Clone over a repository (the original has no condition on it). Items are sent through the control channel, not pressed on the system menu | `mb_05` the recent repositories settings (pin, unpin, forget, a kept option). P8-04g: `mb_06` order, shortcuts, a changed shortcut, sidebar label, Settings and Keyboard Shortcuts over the Dashboard; `mb_07` Undo Last Commit asks, and is off during a merge; `mb_08` merge base, Blame and File History follow the selection; `mb_09` Stash Staged, Pop, Fetch All, Pull (Merge), Bisect. **PASS 9/9**, 2026-12-25, macOS. The real menu bar was read with `osascript`: titles and greyed-out state as expected. Windows only: `mb_10` the roomy menus: rows of 28 px, and the last row of the tallest menu (History) lies in the smallest window (900 × 560) and can be pressed. **PASS 11/11**, 2026-12-28, Windows 11 | **PASS 10/10**, 3 of 3 runs |
 | view_menu | `tests/e2e_view_menu.rs` | 3 (P8-04h): `vw_01` a grid column hides, shows and stays hidden after a restart; `vw_02` Hide Details by the menu and ⌥⌘J, remembered, the grid takes the room; `vw_03` the details right or left of the grid, dragged width kept, the header and subject wrap, the Commit tab comes back | **PASS 3/3**, 2026-12-25, macOS (once) | **PASS 3/3**, 3 of 3 runs |
 | grid_columns | `tests/e2e_grid_columns.rs` | 5 (P8-04i): `gc_01` a dragged column edge, its minimum, remembered after a restart; `gc_02` columns wider than the grid scroll sideways, header and rows together; `gc_03` a graph narrower than its lanes scrolls inside its column; `gc_04` Parents and Children links; `gc_05` double click: Diff tab, or the Commit dialog on the uncommitted row | **PASS 5/5**, 2026-12-25, macOS (once) | **PASS 5/5**, 3 of 3 runs |
 | grid_selection | `tests/e2e_grid_selection.rs` | 2 (P8-04j): `gs_01` two picked commits are compared in the Diff tab from the first to the second, the Commit tab follows the last, the menu bar keeps the order; `gs_02` Shift+arrow, Shift+click, ⌘-click (also as the second of two quick clicks), End and Home bring the row into view | **PASS 2/2**, 2026-12-25, macOS (8 runs) | **PASS 2/2**, 3 of 3 runs |
@@ -217,6 +217,20 @@ re-run. Cases changed for Windows (paths, escaping, clone setup, rounded window 
 | worktrees | 14 / 1 | the layout expects long paths to wrap |
 
 Every suite not listed passed. Details: `docs/review/2026-12-26-windows-adaptation/README.md`.
+
+### Roomy menus, 2026-12-28
+
+Same machine, `ac37e6c` plus the roomy Windows menus, two cases at a time in each of two suites. Only the suites that use the menus were run; the others were not.
+
+| Suite | Passed / failed | Note |
+|---|---|---|
+| menu_bar | 11 / 0 | with the new `mb_10` |
+| menu_dialogs | 7 / 1 | `md_06` waits for the Unix words `No such file`; Windows says `The system cannot find the path specified. (os error 3)` |
+| menu_toolbar | 1 / 0 | classic strip |
+| app_dialogs | 5 / 0 | |
+| a11y | 7 / 0 | |
+| repo_tools | 5 / 0 | |
+| view_menu | 3 / 0 | |
 
 ## `$SRC` suites not yet ported (59 files, about 660 cases by grep; the original report counts 699 entries including `.each` rows)
 

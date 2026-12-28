@@ -547,3 +547,34 @@ fn mb_08_the_strip_in_the_window_opens_its_menus_and_runs_their_items() {
         .unwrap();
     assert!(app.quit().unwrap());
 }
+
+/// The Windows menus have room (owner, 2026-12-28), and the tallest one still fits the smallest window: egui's menus do not scroll, so a row
+/// below the edge could not be reached.
+#[cfg(target_os = "windows")]
+#[test]
+fn mb_10_the_roomy_menus_fit_the_smallest_window() {
+    let repo = TempRepo::in_folder("menubar").unwrap();
+    repo.commit_file("a.txt", "a\n", "First").unwrap();
+    let mut app = launch("mb10", &repo);
+    open(&mut app, &repo);
+    // 1. The smallest window is 900 x 560; the harness counts from under the 22 px strip.
+    let bottom = 538.0;
+    app.call("ui.resize", json!({ "width": 900.0, "height": bottom }))
+        .unwrap();
+    app.wait_idle().unwrap();
+    // 2. History is the tallest menu: its rows are 28 px high and its last one lies inside the window.
+    app.click_id("menu-top-history").unwrap();
+    let first = app.wait_for_id("menu-go-head").unwrap();
+    let last = app.wait_for_id("menu-reset-filters").unwrap();
+    assert!(
+        (first.rect[3] - first.rect[1] - 28.0).abs() < 0.01,
+        "{:?}",
+        first.rect
+    );
+    assert!(last.rect[3] < bottom, "{:?}", last.rect);
+    // 3. The last row can be pressed: the menu closes.
+    app.click_id("menu-reset-filters").unwrap();
+    app.wait_for("the menu is closed", |n| n.iter().all(|x| x.id != "menu-go-head"))
+        .unwrap();
+    assert!(app.quit().unwrap());
+}

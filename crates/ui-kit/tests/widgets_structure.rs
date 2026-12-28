@@ -102,7 +102,7 @@ fn menu_item_disabled_with_reason_cannot_be_chosen_and_shows_reason() {
     ];
     let mut harness = Harness::new_ui_state(
         |ui, s: &mut Vec<String>| {
-            if let Some(id) = draw_menu_entries(ui, &entries, "menu-") {
+            if let Some(id) = draw_menu_entries(ui, &entries, "menu-", MenuLook::Compact) {
                 s.push(id);
             }
         },
@@ -116,6 +116,97 @@ fn menu_item_disabled_with_reason_cannot_be_chosen_and_shows_reason() {
     harness.run();
     assert_eq!(harness.state(), &vec!["fetch".to_string()]);
     harness.get_by_label("Commit");
+}
+
+/// A menu of three rows drawn in `look`: a ticked one, the same label without a tick, and one with a shortcut.
+fn drawn_menu(look: MenuLook) -> Harness<'static> {
+    let row = |id: &str, checked: bool, shortcut: Option<&str>| {
+        MenuEntry::Item(MenuItem {
+            checked,
+            shortcut: shortcut.map(Into::into),
+            ..MenuItem::new(id, "Fetch")
+        })
+    };
+    let entries = vec![
+        row("ticked", true, None),
+        row("plain", false, None),
+        row("keyed", false, Some("Ctrl+Shift+F")),
+    ];
+    let mut harness = Harness::new_ui(move |ui| {
+        // A real opened menu: egui gives its rows other margins than a plain area has.
+        ui.menu_button("Menu", |ui| {
+            // Left-aligned rows keep their own width, so a test can compare what each one needs.
+            ui.with_layout(egui::Layout::top_down(egui::Align::LEFT), |ui| {
+                draw_menu_entries(ui, &entries, "menu-", look);
+            });
+        });
+    });
+    gx_ui_kit::theme::design::apply(&harness.ctx, false);
+    harness.run();
+    harness.get_by_label("Menu").click();
+    harness.run();
+    harness
+}
+
+fn bounds(h: &Harness<'_>, id: &str) -> egui::accesskit::Rect {
+    by_id(h, id).raw_bounds().unwrap()
+}
+
+// Requirement (owner, 2026-12-28): the menus of the Windows strip have room: rows of 28 px without dead gaps between them.
+#[test]
+fn roomy_menu_rows_are_28_high_and_touch() {
+    let h = drawn_menu(MenuLook::Roomy);
+    let (first, second) = (bounds(&h, "menu-ticked"), bounds(&h, "menu-plain"));
+    assert_eq!((first.height(), second.height()), (28.0, 28.0));
+    assert_eq!(second.y0, first.y1);
+}
+
+// Requirement: a tick sits in a column of its own, so it neither moves nor renames its label; a screen reader is told of it.
+#[test]
+fn a_roomy_tick_does_not_move_the_label_and_is_announced() {
+    let h = drawn_menu(MenuLook::Roomy);
+    let (ticked, plain) = (by_id(&h, "menu-ticked"), by_id(&h, "menu-plain"));
+    assert_eq!(
+        bounds(&h, "menu-ticked").width(),
+        bounds(&h, "menu-plain").width()
+    );
+    assert_eq!(ticked.label().as_deref(), Some("Fetch"));
+    assert_eq!(ticked.toggled(), Some(egui::accesskit::Toggled::True));
+    assert_eq!(plain.toggled(), None);
+}
+
+// Requirement: a shortcut is at least 32 px from its label.
+#[test]
+fn a_roomy_shortcut_keeps_its_distance_from_the_label() {
+    let extra = |look| {
+        let h = drawn_menu(look);
+        bounds(&h, "menu-keyed").width() - bounds(&h, "menu-plain").width()
+    };
+    // The compact row has egui's gap of 8 px and a wider (13 px) shortcut; 32 px of gap outweighs the smaller text.
+    assert!(extra(MenuLook::Roomy) > extra(MenuLook::Compact) + 8.0);
+}
+
+// Edge case: a recent repository with a very long path. A wrapped row would push a full list out of a small window.
+#[test]
+fn a_roomy_row_with_a_very_long_label_stays_one_line() {
+    let entries = vec![item(&"C:\\folder ".repeat(40))];
+    let mut h = Harness::new_ui(move |ui| {
+        ui.menu_button("Menu", |ui| draw_menu_entries(ui, &entries, "", MenuLook::Roomy));
+    });
+    h.run();
+    h.get_by_label("Menu").click();
+    h.run();
+    assert_eq!(bounds(&h, &"C:\\folder ".repeat(40)).height(), 28.0);
+}
+
+// Requirement: the other systems keep their menus exactly as they were (measured in the app before the change: 18 px rows, 21 px apart).
+#[test]
+fn compact_menu_rows_are_unchanged() {
+    let h = drawn_menu(MenuLook::Compact);
+    let (first, second) = (bounds(&h, "menu-ticked"), bounds(&h, "menu-plain"));
+    assert_eq!(first.height(), 18.0);
+    assert_eq!(second.y0 - first.y0, 21.0);
+    assert_eq!(by_id(&h, "menu-ticked").label().as_deref(), Some("✓ Fetch"));
 }
 
 // ---- tool strip ---------------------------------------------------------------------------

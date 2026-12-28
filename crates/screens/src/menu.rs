@@ -10,6 +10,7 @@ use gx_menu_model::{
     build_menu_model, derive_menu_context, flatten_model, windows_menu_spec, BranchesMode, InfoPosition,
     MenuColumns, MenuContextInput, MenuFilterInput, MenuLayoutInput, MenuModelMenu, RecentSource,
 };
+use gx_ui_kit::widgets::menu::MenuLook;
 
 use crate::Intent;
 
@@ -67,11 +68,19 @@ pub fn build_menus(view: &ReadView<'_>, platform: PlatformName) -> Vec<MenuModel
     )
 }
 
+/// How the in-window menus are drawn: Windows has the roomy look (owner, 2026-12-28), the other systems keep the compact one.
+pub fn menu_look(platform: PlatformName) -> MenuLook {
+    match platform {
+        PlatformName::Windows => MenuLook::Roomy,
+        PlatformName::Mac | PlatformName::Linux => MenuLook::Compact,
+    }
+}
+
 /// Draws the strip and returns the intents of the chosen item.
 pub fn menu_bar(ui: &mut Ui, view: &ReadView<'_>, platform: PlatformName, out: &mut Vec<Intent>) {
     let menus = build_menus(view, platform);
     // 1. The widget returns the chosen node id.
-    let Some(chosen) = gx_shell::menu_strip::menu_strip(ui, &menus, &|_| None) else {
+    let Some(chosen) = gx_shell::menu_strip::menu_strip(ui, &menus, &|_| None, menu_look(platform)) else {
         return;
     };
     // 2. Find the node and its command, then map it.

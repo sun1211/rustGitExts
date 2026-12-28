@@ -5,16 +5,25 @@
 use gx_contracts::{AppCommand, AppCommandArg};
 use gx_git_model::PlatformName;
 use gx_kernel::SessionId;
-use gx_screens::menu::{build_menus, command_intents};
+use gx_screens::menu::{build_menus, command_intents, menu_look};
 use gx_screens::toolbar::button_intents;
 use gx_screens::Intent;
 use gx_test_support::TestKernel;
+use gx_ui_kit::widgets::menu::MenuLook;
 
 fn cmd(id: &str, arg: Option<&str>) -> AppCommand {
     AppCommand {
         id: id.into(),
         args: arg.map(|a| vec![AppCommandArg::Text(a.into())]),
     }
+}
+
+// Requirement (owner, 2026-12-28): only Windows gets the roomy menus; macOS and Linux stay as they are.
+#[test]
+fn only_windows_has_the_roomy_menus() {
+    assert_eq!(menu_look(PlatformName::Windows), MenuLook::Roomy);
+    assert_eq!(menu_look(PlatformName::Mac), MenuLook::Compact);
+    assert_eq!(menu_look(PlatformName::Linux), MenuLook::Compact);
 }
 
 #[test]
